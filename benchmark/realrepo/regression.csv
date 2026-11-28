@@ -1,0 +1,14 @@
+id,expected,why
+fivetran_log@v1.4.1,FAIL,confirmed catch (run 5 hand-read: the finding matches the release note)
+shopify_source@v0.8.3,FAIL,confirmed catch
+marketo_source@v0.7.2,FAIL,confirmed catch
+workday@v0.1.1,FAIL,confirmed catch
+sage_intacct@v0.5.0,FAIL,confirmed catch
+quickbooks@v0.15.0,FAIL,confirmed catch
+zendesk_source@v0.18.1,FAIL,confirmed catch
+stripe@v0.14.1,FAIL,confirmed catch: quantity = 0 divides by zero (lost once to the robustness rule; study run 46191429535)
+fivetran_log@v2.4.0-a1,FAIL,a refactor that really changes output (run 5: one of the 2 real refactor flags)
+pendo@v1.4.0,PASS,refactor: no false alarm
+asana@v1.4.0,PASS,refactor: no false alarm
+iterable@v1.5.0,PASS,refactor: no false alarm
+jira@v1.10.3,PASS,memory guard: a 16.8 MB seed once made fixwitness grow past 5 GB and kill the runner

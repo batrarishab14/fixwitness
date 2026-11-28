@@ -17,7 +17,9 @@ stripe@v0.14.1 was caught in run 5 because `quantity = 0` makes the fixed query 
 (a data change that only CRASHES on malformed text is a review finding, not a failure) filed that input under its category, `numeric-format`, and demoted it.
 Zero is not malformed text. Fix (this branch): an input is demoted only if its value does not fit its column (a whole number in an integer column,
 a decimal in a numeric one); `quantity = 0` fits, so the crash stays a failure. A regression test fails without the rule and passes with it.
-NOT yet re-measured on the real study: after the fix is merged, run only=stripe@v0.14.1,fivetran_log@v1.4.1 (the two catches that had only text-format categories).
+Re-measured on the real study after the fix was merged (GitHub run 46191429535, main 2c88277, only=stripe@v0.14.1,fivetran_log@v1.4.1, results on
+branch study-results-only): **stripe@v0.14.1 is FAIL again** (`quantity` = 0: DivisionByZero in the fixed query, 1 difference) and fivetran_log@v1.4.1 is FAIL (7 differences).
+So all 22 hand-confirmed catches of run 5 are kept. A full study re-run on the final code has NOT been done; this confirms only these two candidates.
 
 ## What is NOT claimed
 No new catch rate: the new FAIL (quickbooks@v0.5.1) is unclear against its release note, so the confirmed count stays 22 of 63 checked. The 13 "not exercisable"

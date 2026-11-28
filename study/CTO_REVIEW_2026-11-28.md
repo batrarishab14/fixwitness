@@ -71,8 +71,8 @@ peer-reviewed paper is evidence a stranger can verify; it does not depend on any
 | E2 | **Precondition synthesis from the SQL itself**: parse joins/filters (sqlglot) and add the rows they need (2 children per parent, ties on timestamps, a second row per key/type); merge `exercise-synthesis` after re-validation | Re-run the study: confirmed catches up from 22/63, false alarms on refactors still 0 new; every new catch hand-read |
 | E3 | **Honest confidence**: replace rule-of-three with what was exercised (share of changed predicates/joins reached by an input) and the benchmark's measured miss rate | Report never shows 99/100 when the change's conditions were not exercised |
 | E4 | **Speed**: compare only models downstream of the change, adaptive case budget, reuse the base build | Typical dbt PR < 2 min; jira package < 3 min |
-| E5 | **Real-world corpus in CI**: nightly run on ~10 public dbt packages; crash/timeout/memory = failing build | Runs nightly; any regression opens an issue |
-| E6 | **GitHub Action + PR comment** ("these 3 numbers changed, here is the smallest input") on the Marketplace | One-file install in a test repo, comment appears |
+| E5 | **Real-world corpus in CI**: weekly run on 13 public dbt packages with hand-verified expected outcomes (benchmark/realrepo/regression.csv, workflow `regression`); crash/timeout/memory/changed outcome = failing job | DONE 28 Nov (first run on its PR) |
+| E6 | **CORRECTION (28 Nov): this already exists** (`action.yml`, `comment: true`, used in ci.yml). What is missing is the v0.6.0 release it points to (a user step). ~~GitHub Action + PR comment~~ ("these 3 numbers changed, here is the smallest input") on the Marketplace | One-file install in a test repo, comment appears |
 | A1 | YOU: PyPI v0.6.x release, GitHub Pages, Zendesk #284 PR | `pip install fixwitness` works on a clean laptop |
 | A2 | YOU + me: 2-3 more upstream fixes (you supply open-issue links; I reproduce, fix, write proof) | Each PR approved by you before it is opened |
 | R1 | Public benchmark release ("real dbt bug fixes + labels + harness") with a DOI | Others can run it with one command |

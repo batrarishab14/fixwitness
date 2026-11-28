@@ -1,0 +1,47 @@
+name: regression
+# Real-package regression check: 13 Fivetran dbt packages whose outcomes were verified by hand
+# (benchmark/realrepo/regression.csv). Weekly, by hand, and when the list or this file changes on the working branch.
+# A changed outcome, a crash, a timeout or an out-of-memory candidate fails the job.
+on:
+  schedule:
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [claude/fixwitness-memory-leak-8ej3fi]
+    paths: ["benchmark/realrepo/regression.csv", "benchmark/realrepo/check_regression.py", ".github/workflows/regression.yml"]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: test}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      FIXWITNESS_STUDY_WAREHOUSE: postgres://ci@localhost:5432/test
+      PGPASSWORD: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet -e . dbt-core dbt-postgres dbt-duckdb sqlglot "psycopg[binary]"
+      - name: Run the 13 candidates
+        run: |
+          ids=$(python3 -c "import csv;print(','.join(r['id'] for r in csv.DictReader(open('benchmark/realrepo/regression.csv'))))")
+          python benchmark/realrepo/run_study.py --shard 0 --shards 1 --clones "$RUNNER_TEMP/clones" --out study-out --only "$ids" 2>&1 | tee regression.log
+      - name: Compare with the expected outcomes
+        run: python benchmark/realrepo/check_regression.py study-out/results_00.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regression
+          path: |
+            regression.log
+            study-out/results_*.csv
+          if-no-files-found: ignore
