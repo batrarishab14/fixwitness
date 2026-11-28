@@ -2290,6 +2290,25 @@ class RobustnessFindingsTests(TempDirTest):
         self.assertEqual(result["verdict"], "PASS")
         self.assertGreater(result["behavior"]["review_differences"], 0)
 
+    def test_a_crash_on_an_ordinary_value_of_a_numeric_column_still_fails(self):
+        """stripe@v0.14.1: quantity = 0 made the fixed query divide by zero. Zero is a number, not malformed text."""
+        result = self.run_pair("float(v) if float(v) != 0 else 1 / 0")  # crashes on the number 0 only
+        self.assertEqual(result["verdict"], "FAIL")
+        failing = [d for d in result["differences"] if d["kind"] == "valid"]
+        self.assertTrue(any(d["value"] == "0" for d in failing), failing)
+
+    def test_fits_column(self):
+        from fixwitness.core import _fits_column
+        self.assertTrue(_fits_column("integer", "0"))
+        self.assertTrue(_fits_column("number", "0.005 | 0.005"))
+        self.assertTrue(_fits_column("number", "-3"))
+        self.assertFalse(_fits_column("integer", "1.0"))      # a decimal in an integer column
+        self.assertFalse(_fits_column("number", " 42 "))      # padded
+        self.assertFalse(_fits_column("number", "2_500"))
+        self.assertFalse(_fits_column("number", "+7"))
+        self.assertFalse(_fits_column("text", "0"))
+        self.assertFalse(_fits_column(None, "0"))
+
     def test_strict_robustness_makes_it_a_failure(self):
         result = self.run_pair(self.STRICT_PARSE, strict_robustness=True)
         self.assertEqual(result["verdict"], "FAIL")
