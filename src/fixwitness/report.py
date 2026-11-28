@@ -38,6 +38,8 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     beh = proof["behavior"]
     lines = [f"## fixwitness: PASS, confidence {conf['score']}/100 ({conf['level']})" if v == "PASS"
              else f"## fixwitness: {v}", ""]
+    if v == "PASS" and conf.get("limitation"):
+        lines += [f"_{conf['limitation']}_", ""]
     run_after = proof["config"].get("run_after")
     inp = proof["inputs"]
     if "tables" in inp:
