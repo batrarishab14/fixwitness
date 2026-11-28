@@ -113,3 +113,16 @@ Whether to start with step 4 (find still-open bugs in popular non-dbt products) 
 - Do NOT edit src/ in /home/user/fixwitness while run 1 is going (it executes that tree); develop in a `git worktree` with PYTHONPATH.
 - Next: compare the two runs; if E1 works, run the study refactor + bug candidates on the branch; then E2 (precondition synthesis, merge/re-validate exercise-synthesis), E3 honest confidence, E4 speed, E5 nightly corpus, E6 PR Action.
 - User decisions pending: merge exercise-synthesis / mutation-bench; Zendesk #284 PR; PyPI release; Pages; open issue links for a second upstream fix (I cannot read issues on other repos).
+
+## 12. UPDATE 28 Nov 1:15 PM EST (supersedes sections 3 and 11 where they conflict)
+- MERGED into main, all CI green: PR #1, #2, #3, and PR #4 (64ff597): `--profile migration`, `--same-numbers`, robustness findings (a data change that
+  only crashes on malformed text is a review finding; not for repairs or file-structure categories; `--strict-robustness` restores it), the pandas->Polars
+  migration benchmark (benchmark/migration/, CI workflow migration-bench, results on branch migration-results) and the CTO review.
+- Migration benchmark result (CI, commit 7f71d51): 9/9 wrong migrations caught in every setting; correct migrations wrongly flagged: previous code 8/8, default 4/8,
+  tuned 2/8, `--profile migration` 0/8. LIMITS: author-written, 8 tasks, one library pair, profile fitted after seeing the runs. See benchmark/migration/RESULTS.md.
+- NOT measured: the real-package study (catch rate, false alarms) with the new code. It has not been re-run.
+- Still unmerged: `exercise-synthesis` (includes exercise-check, which is already in main via PR #3, so expect conflicts), `mutation-bench`.
+- Working branch `claude/fixwitness-memory-leak-8ej3fi` was restarted from main after PR #4.
+- The sandbox container restarts every ~30-60 min and wipes /tmp: run heavy jobs on GitHub Actions (benchmark/study workflows), not here.
+- Next (CTO review section 5): E3 honest confidence score, E6 PR-comment GitHub Action, re-run the real-package study on CI, E4 speed, E5 nightly corpus; then E2 precondition synthesis and the paper.
+- User-only: Zendesk #284 PR, PyPI release (+ `pypi` environment, trusted publisher), enable GitHub Pages, decide on exercise-synthesis / mutation-bench, give open-issue links for a second upstream fix.
