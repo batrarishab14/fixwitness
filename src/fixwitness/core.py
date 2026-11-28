@@ -716,7 +716,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
                         f"run to run (for example ties in ORDER BY or row_number()), so a difference there is not "
                         f"the change's (cases {', '.join(e['id'] for e in unstable_cases[:8])})")
 
-    score = confidence(verdict, len(identical), all(claims))
+    score = confidence(verdict, len(identical), all(claims),
+                       kinds=len({(e.get("column"), e.get("category")) for e in identical}))
     families = sorted({e["family"] for e in attacks if e["before"]["exploited"]})
     core = {
         "tool": {"name": "fixwitness", "version": __version__},

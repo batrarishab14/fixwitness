@@ -213,6 +213,10 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(confidence("FAIL", 100, True)["score"], 0)
         self.assertEqual(confidence("PASS", 30, True)["score"], 90)
         self.assertEqual(confidence("PASS", 30, False)["score"], 63)
+        # a hundred variations of three kinds of change count as three pieces of evidence
+        self.assertEqual(confidence("PASS", 100, True, kinds=3)["score"], 0)
+        self.assertEqual(confidence("PASS", 100, True, kinds=30)["score"], 90)
+        self.assertIn("Not a proof", confidence("PASS", 100, True)["limitation"])
 
 
 class ConfigTests(unittest.TestCase):
@@ -247,7 +251,9 @@ class ExampleTests(ExampleBase):
         safe = self.example("python_eval", "clean_amounts_fix_safe.py")
         self.assertEqual(safe["verdict"], "PASS")
         self.assertIn("code-injection", safe["security"]["families_reproduced"])
-        self.assertGreaterEqual(safe["confidence"]["score"], 90)
+        # the score counts kinds of change checked, not raw inputs: a 3-column sample gives a modest score
+        self.assertGreaterEqual(safe["confidence"]["score"], 60)
+        self.assertIn("Not a proof", safe["confidence"]["limitation"])
 
     def test_shell_naive_fails_safe_passes(self):
         self.assertEqual(self.example("shell_eval", "normalize_regions_fix_naive.sh")["verdict"], "FAIL")
@@ -285,7 +291,7 @@ class RepairModeTests(ExampleBase):
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
         self.assertEqual(proof["incident"]["status"], "resolved")
         self.assertEqual(proof["confidence"]["components"]["reproduction_factor"], 1.0)
-        self.assertGreaterEqual(proof["confidence"]["score"], 90)
+        self.assertGreaterEqual(proof["confidence"]["score"], 60)
         self.assertEqual(proof["security"]["payloads"], 0)
 
     def test_unrepaired_job_still_fails(self):
