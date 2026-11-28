@@ -126,3 +126,10 @@ Whether to start with step 4 (find still-open bugs in popular non-dbt products) 
 - The sandbox container restarts every ~30-60 min and wipes /tmp: run heavy jobs on GitHub Actions (benchmark/study workflows), not here.
 - Next (CTO review section 5): E3 honest confidence score, E6 PR-comment GitHub Action, re-run the real-package study on CI, E4 speed, E5 nightly corpus; then E2 precondition synthesis and the paper.
 - User-only: Zendesk #284 PR, PyPI release (+ `pypi` environment, trusted publisher), enable GitHub Pages, decide on exercise-synthesis / mutation-bench, give open-issue links for a second upstream fix.
+
+## 13. UPDATE 28 Nov 3:30 PM EST
+- PR #5 (honest confidence score, "not a proof" under every PASS) MERGED (4c4d6ce). main CI green.
+- Study re-run 6 (116 rows) compared with run 5: 21 of 22 confirmed catches kept, no new refactor false alarm, 13 silent PASSes became "not exercisable". One catch LOST,
+  stripe@v0.14.1, because my robustness rule demoted a crash on quantity = 0 (a valid number, category numeric-format). Fixed in PR #6 (a value that fits its numeric column is never demoted).
+  See study/RUN6_COMPARISON.md. After PR #6 merges: re-run only=stripe@v0.14.1,fivetran_log@v1.4.1 on CI and confirm; and the migration bench must still show 0/8 false alarms (migration-bench workflow runs on push).
+- Next: E6 PR-comment GitHub Action; E4 speed; E5 nightly corpus; then E2 and the paper. Lesson: after any change to what counts as a failure, re-run the real-package study, not only the synthetic benchmark.
