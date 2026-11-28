@@ -65,8 +65,15 @@ def _compile_patterns(patterns: list[str]) -> list[re.Pattern]:
     return compiled
 
 
+# Malformed-text inputs: a data change that only crashes on these (the original ran them) is a robustness finding.
+# File-structure categories (delimiter-mix, csv-structure, file-structure, schema, header-names) are NOT here: a change
+# that crashes on those fails, and a self-healing repair is judged on exactly that.
+ROBUSTNESS_CRASH_CATEGORIES = frozenset({"numeric-format", "whitespace", "pairs", "shell-metachar", "unicode", "long",
+                                         "punctuation", "quotes", "date-format"})
+
+
 def _evaluate(case: Case, before: RunResult, after: RunResult, opts: CompareOptions,
-              expected: CompareOptions | None = None) -> tuple[dict, list[str]]:
+              expected: CompareOptions | None = None, robustness_as_review: bool = False) -> tuple[dict, list[str]]:
     entry = {
         "id": case.id, "category": case.category, "kind": case.kind, "column": case.column,
         "family": case.family, "value": _short(case.value),
@@ -84,6 +91,8 @@ def _evaluate(case: Case, before: RunResult, after: RunResult, opts: CompareOpti
         status = "after-failed"
         details.append("the fix failed where the original worked: "
                        + (after.error or ("timed out" if after.timed_out else _tail(after.stderr)) or "no output"))
+        if robustness_as_review and case.kind == "valid" and case.category in ROBUSTNESS_CRASH_CATEGORIES:
+            entry["kind"] = "review"  # reported as a robustness finding; --strict-robustness makes it a failure
     else:
         status, details = compare(before.output, after.output, opts)
         if status == "changed" and expected is not None \
@@ -564,7 +573,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
     opts = CompareOptions(mode=plan.output, ignore_columns=set(cfg.ignore_columns),
                           ignore_patterns=_compile_patterns(cfg.ignore_patterns),
                           tolerance=cfg.tolerance, unordered=cfg.unordered,
-                          columns_by_name=plan.sql is not None and not cfg.function and not cfg.sql_ordered)
+                          columns_by_name=plan.sql is not None and not cfg.function and not cfg.sql_ordered,
+                          numeric_forms=cfg.same_numbers)
     unstable, warnings, baseline = _baseline(plan, opts, cfg.auto_ignore_unstable)
     if unstable:
         opts.ignore_columns |= unstable
@@ -582,6 +592,9 @@ def _run(plan: Plan, cfg: Config) -> dict:
     inv_b, inv_a, server = plan.invocation, plan.fix_invocation, _frame_server(plan, cfg, warnings)
     if server is not None:
         inv_b, inv_a = server[1](inv_b), server[1](inv_a)
+
+    # Not for a repair (an incident input): there the fix is judged on whether it handles odd input.
+    robustness = not cfg.attacks and not cfg.strict_robustness and plan.output == "csv" and plan.incident is None
 
     def one(case: Case):
         case_dir = plan.work / "cases" / case.id
@@ -602,7 +615,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
             n_in, n_out = _data_rows(case.content), _data_rows(b.output)
             if n_in is not None and n_out is not None:
                 rows = (n_in, n_out)
-        entry, details = _evaluate(case, b, a, opts, expected_opts)
+        entry, details = _evaluate(case, b, a, opts, expected_opts, robustness)
         if again is not None and entry["status"] == "changed" and again.ok and again.output is not None:
             st, det = compare(b.output, again.output, opts)
             if st == "changed":

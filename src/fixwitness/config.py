@@ -64,6 +64,16 @@ class Config:
     # A PASS on code no input reached proves nothing: report "not exercisable with this data" instead
     # (INCONCLUSIVE) when the change tests a value no input has, or uses a column that is empty everywhere
     exercise_check: bool = True
+    # A data change (attacks off) that crashes on a malformed-text input the original ran (a number written 2_500,
+    # padded with spaces ...) is reported as a robustness finding, not a failure; a changed VALUE always fails.
+    strict_robustness: bool = False
+    # Library migrations (pandas -> Polars ...) print the same number differently ("1" / "1.0", "1e+30" / "1e30"):
+    # compare numbers by value (exact decimal equality; a lost digit still differs, "007" stays text).
+    same_numbers: bool = False
+    # A preset: "migration" (a rewrite between libraries or dialects: pandas -> Polars, Snowflake -> BigQuery) compares
+    # numbers by value and reports text-format edge cases (padded or odd numbers, odd characters) as review findings,
+    # so what is left are the semantic differences. Settings you give yourself win.
+    profile: str | None = None
     # Differences someone marked as intended ([[accept]] in fixwitness.toml): inputs of that category
     # (and column) for that target are reported as "reviewed", not failed.
     accept: list[dict] | None = None
@@ -192,8 +202,23 @@ def load_config(path: Path | None, overrides: dict) -> Config:
             setattr(cfg, name, [v.strip() for v in value.split(",") if v.strip()])
     cfg.max_cases, cfg.rows, cfg.seed, cfg.workers = int(cfg.max_cases), int(cfg.rows), int(cfg.seed), int(cfg.workers)
     cfg.timeout, cfg.tolerance = float(cfg.timeout), float(cfg.tolerance)
+    _apply_profile(cfg)
     cfg.validate()
     return cfg
+
+
+MIGRATION_REVIEW = ["numeric-format", "delimiter-mix", "shell-metachar", "csv-structure", "unicode", "long", "punctuation",
+                    "quotes", "whitespace", "pairs"]
+
+
+def _apply_profile(cfg: "Config") -> None:
+    if not cfg.profile:
+        return
+    if cfg.profile != "migration":
+        raise ConfigError(f"unknown profile {cfg.profile!r} (known: migration)")
+    if not cfg.review:
+        cfg.review = list(MIGRATION_REVIEW)
+    cfg.same_numbers = True
 
 
 def append_accept(path: Path, target: str | None, category: str, column: str | None, note: str | None) -> dict:
