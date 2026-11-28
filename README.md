@@ -424,11 +424,15 @@ The score is a transparent heuristic, not the probability that the fix is correc
 score = 100 × (1 − 3/n) × r
 ```
 
-- **n** is the number of valid inputs that gave the same output. With zero differences in *n* inputs, the "rule of three" puts the 95% upper bound on the share of such inputs the fix would change at about 3/*n*.
+- **n** is the number of valid inputs that gave the same output, or the number of distinct (column, category) kinds of change they cover if that is smaller (a hundred variations of one cell are not a hundred independent pieces of evidence). With zero differences in *n* inputs, the "rule of three" puts the 95% upper bound on the share of such inputs the fix would change at about 3/*n*.
 - **r** is 1.0 when every claim was demonstrated on the original (the exploit worked on it, the incident input broke it). Otherwise it is 0.7.
 - The score is **0** unless the verdict is PASS.
 
 Bands: **HIGH** ≥ 90, **MEDIUM** ≥ 75, **LOW** below that.
+
+**A PASS is not a proof**, and the report says so under every PASS. The inputs are variations of the first rows of your sample. In the
+real-package study fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed), and most misses were bugs whose rows the sample
+did not contain. When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
 
 ## The proof record
 
