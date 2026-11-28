@@ -133,3 +133,10 @@ Whether to start with step 4 (find still-open bugs in popular non-dbt products) 
   stripe@v0.14.1, because my robustness rule demoted a crash on quantity = 0 (a valid number, category numeric-format). Fixed in PR #6 (a value that fits its numeric column is never demoted).
   See study/RUN6_COMPARISON.md. After PR #6 merges: re-run only=stripe@v0.14.1,fivetran_log@v1.4.1 on CI and confirm; and the migration bench must still show 0/8 false alarms (migration-bench workflow runs on push).
 - Next: E6 PR-comment GitHub Action; E4 speed; E5 nightly corpus; then E2 and the paper. Lesson: after any change to what counts as a failure, re-run the real-package study, not only the synthetic benchmark.
+
+## 14. UPDATE 28 Nov 5:45 PM EST
+- PR #6 merged (2c88277): stripe@v0.14.1 catch restored; confirmed on the real study (run 46191429535): stripe FAIL, fivetran_log@v1.4.1 FAIL. All 22 hand-confirmed catches kept.
+- CORRECTION: the PR-comment GitHub Action (E6) already exists (action.yml, used in ci.yml). Adoption is gated on the v0.6.0 release (user step), not code.
+- New (PR #7): weekly real-package regression check, `.github/workflows/regression.yml` + benchmark/realrepo/regression.csv (13 packages, outcomes verified) + check_regression.py.
+  Against study run 6 it flags exactly the lost stripe catch. Add to it only outcomes you verified by hand.
+- Still unmerged: exercise-synthesis, mutation-bench. User-only: release v0.6.0 + PyPI, Pages, Zendesk #284 PR.

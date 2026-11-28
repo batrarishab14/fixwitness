@@ -2346,6 +2346,32 @@ class RobustnessFindingsTests(TempDirTest):
         self.assertEqual(compare(b"x\n0.0\n", b"x\n0.5\n", CompareOptions(mode="csv"))[0], "changed")
 
 
+class RegressionCheckTests(unittest.TestCase):
+    """benchmark/realrepo/check_regression.py: the weekly real-package check reports a changed outcome."""
+
+    def test_reports_a_changed_outcome_and_a_missing_candidate(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_regression", ROOT / "benchmark" / "realrepo" / "check_regression.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        expected = [{"id": "a", "expected": "FAIL", "why": "catch"}, {"id": "b", "expected": "PASS", "why": "guard"},
+                    {"id": "c", "expected": "PASS", "why": "guard"}]
+        results = [{"id": "a", "outcome": "PASS", "detail": ""}, {"id": "b", "outcome": "PASS", "detail": ""}]
+        problems = mod.check(results, expected)
+        self.assertEqual(len(problems), 2)
+        self.assertIn("a: PASS instead of FAIL", problems[0])
+        self.assertIn("c: did not run", problems[1])
+        self.assertEqual(mod.check([{"id": "a", "outcome": "FAIL"}, {"id": "b", "outcome": "PASS"},
+                                    {"id": "c", "outcome": "PASS"}], expected), [])
+
+    def test_the_expected_file_is_well_formed(self):
+        import csv
+        rows = list(csv.DictReader((ROOT / "benchmark" / "realrepo" / "regression.csv").open(encoding="utf-8")))
+        self.assertGreaterEqual(len(rows), 10)
+        self.assertTrue(all(r["expected"] in ("PASS", "FAIL") and r["id"] and r["why"] for r in rows))
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+
+
 class RollingWindowRowsTests(TempDirTest):
     """Code that needs N rows writes nothing for fewer, so a 3-row case compared empty with empty."""
     SCRIPT = """
