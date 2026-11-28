@@ -136,11 +136,12 @@ def same(a: Path, b: Path) -> bool:
         return False
 
 
-def fixwitness(before: Path, after: Path, sample: Path, work: Path, review: str = "", same_numbers: bool = False) -> dict:
+def fixwitness(before: Path, after: Path, sample: Path, work: Path, review: str = "", same_numbers: bool = False,
+               profile: str = "") -> dict:
     t = time.time()
     p = subprocess.run([sys.executable, "-m", "fixwitness", "check", "--before", str(before), "--after", str(after),
                         "--sample", str(sample), "--no-attacks", "--out-dir", str(work / "out")]
-                       + (["--review", review] if review else []) + (["--same-numbers"] if same_numbers else []),
+                       + (["--review", review] if review else []) + (["--same-numbers"] if same_numbers else []) + (["--profile", profile] if profile else []),
                        capture_output=True, text=True, timeout=1500)
     proof = work / "out" / "proof.json"
     d = json.loads(proof.read_text()) if proof.exists() else {}
@@ -198,7 +199,7 @@ def main() -> int:
         res = fixwitness(a, b, sample, r["dir"] / f"w_{r['variant']}")
         tuned = fixwitness(a, b, sample, r["dir"] / f"t_{r['variant']}", TUNED_REVIEW)
         tuned2 = fixwitness(a, b, sample, r["dir"] / f"u_{r['variant']}", TUNED2_REVIEW)
-        migrated = fixwitness(a, b, sample, r["dir"] / f"m_{r['variant']}", same_numbers=True)
+        migrated = fixwitness(a, b, sample, r["dir"] / f"p_{r['variant']}", profile="migration")
         out = {**res, "verdict_tuned": tuned["verdict"], "changed_tuned": tuned["changed"],
                "verdict_tuned2": tuned2["verdict"], "changed_tuned2": tuned2["changed"],
                "verdict_migration": migrated["verdict"], "changed_migration": migrated["changed"]}
@@ -220,14 +221,14 @@ def main() -> int:
         w.writerows(results)
     wrong = [r for r in results if r["really_different"]]
     right = [r for r in results if r["correct"]]
-    print(f"{'task':22} {'variant':18} correct really_diff sample_test default tuned  tuned2   --same-numbers")
+    print(f"{'task':22} {'variant':18} correct really_diff sample_test default tuned  tuned2   --profile migration")
     for r in results:
         print(f"{r['task']:22} {r['variant']:18} {r['correct']!s:7} {r['really_different']!s:11} {r['sample_test_catches']!s:11} {r['verdict']:8} {r['verdict_tuned']:8} {r['verdict_tuned2']:8} {r['verdict_migration']}")
     print(f"\nreally different migrations: {len(wrong)}; caught by sample test {sum(r['sample_test_catches'] for r in wrong)}, "
           f"by fixwitness default {sum(r['fixwitness_catches'] for r in wrong)}, tuned {sum(r['tuned_catches'] for r in wrong)}, "
-          f"tuned2 {sum(r['tuned2_catches'] for r in wrong)}, --same-numbers {sum(r['migration_catches'] for r in wrong)}")
+          f"tuned2 {sum(r['tuned2_catches'] for r in wrong)}, --profile migration {sum(r['migration_catches'] for r in wrong)}")
     print(f"correct migrations: {len(right)}; false alarms: default {sum(r['fixwitness_catches'] for r in right)}, "
-          f"tuned {sum(r['tuned_catches'] for r in right)}, tuned2 {sum(r['tuned2_catches'] for r in right)}, --same-numbers {sum(r['migration_catches'] for r in right)}; verdicts default {sorted({r['verdict'] for r in right})}, tuned {sorted({r['verdict_tuned'] for r in right})}, tuned2 {sorted({r['verdict_tuned2'] for r in right})}")
+          f"tuned {sum(r['tuned_catches'] for r in right)}, tuned2 {sum(r['tuned2_catches'] for r in right)}, --profile migration {sum(r['migration_catches'] for r in right)}; verdicts default {sorted({r['verdict'] for r in right})}, tuned {sorted({r['verdict_tuned'] for r in right})}, tuned2 {sorted({r['verdict_tuned2'] for r in right})}")
     print(f"sample: {args.sample_rows} rows; NULL cust {sum(1 for l in lines[1:args.sample_rows+1] if l.split(',')[1]=='')}, "
           f"NULL amount {sum(1 for l in lines[1:args.sample_rows+1] if l.split(',')[3]=='')}")
     return 0

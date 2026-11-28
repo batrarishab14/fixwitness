@@ -2306,6 +2306,15 @@ class RobustnessFindingsTests(TempDirTest):
         self.assertFalse(same("007", "7"))
         self.assertEqual(compare(b"x\n1\n", b"x\n1.0\n", CompareOptions(mode="csv"))[0], "changed")  # the default
 
+    def test_the_migration_profile_sets_its_options_and_yields_to_the_user(self):
+        cfg = load_config(None, {"profile": "migration", "before": "a.py", "after": "b.py"})
+        self.assertTrue(cfg.same_numbers)
+        self.assertIn("whitespace", cfg.review)
+        own = load_config(None, {"profile": "migration", "review": "case", "before": "a.py", "after": "b.py"})
+        self.assertEqual(own.review, ["case"])
+        with self.assertRaises(ConfigError):
+            load_config(None, {"profile": "nope", "before": "a.py", "after": "b.py"})
+
     def test_the_sign_of_a_zero_is_not_a_difference(self):
         from fixwitness.compare import CompareOptions, compare
         self.assertEqual(compare(b"x\n0.0\n", b"x\n-0.0\n", CompareOptions(mode="csv"))[0], "same-data")
