@@ -72,8 +72,35 @@ ROBUSTNESS_CRASH_CATEGORIES = frozenset({"numeric-format", "whitespace", "pairs"
                                          "punctuation", "quotes", "date-format"})
 
 
+_WHOLE = re.compile(r"-?[0-9]+")
+_DECIMAL = re.compile(r"-?[0-9]+(?:[.][0-9]+)?")
+
+
+def _fits_column(kind: str | None, value: str | None) -> bool:
+    """Is `value` an ordinary value of a numeric column (a whole number, or a decimal)? A crash on such a value
+    is a real failure, never a robustness finding (a divide-by-zero on quantity 0)."""
+    if kind not in ("integer", "number") or value is None:
+        return False
+    pattern = _WHOLE if kind == "integer" else _DECIMAL
+    return all(pattern.fullmatch(part.strip()) is not None and part == part.strip() for part in value.split(" | "))
+
+
+def _column_kinds(plan: Plan) -> dict[str, str]:
+    """Column kinds of the sample, keyed the way a case names its column (table.column for SQL)."""
+    try:
+        if plan.sql is not None:
+            return {f"{t}.{c}": k for t, cols in plan.sql["types"].items() for c, k in cols.items()}
+        if plan.sample_format == "csv":
+            from fixwitness.sql import table_types
+            return dict(table_types(plan.sample))
+    except Exception:
+        pass
+    return {}
+
+
 def _evaluate(case: Case, before: RunResult, after: RunResult, opts: CompareOptions,
-              expected: CompareOptions | None = None, robustness_as_review: bool = False) -> tuple[dict, list[str]]:
+              expected: CompareOptions | None = None, robustness_as_review: bool = False,
+              kinds: dict[str, str] | None = None) -> tuple[dict, list[str]]:
     entry = {
         "id": case.id, "category": case.category, "kind": case.kind, "column": case.column,
         "family": case.family, "value": _short(case.value),
@@ -91,7 +118,8 @@ def _evaluate(case: Case, before: RunResult, after: RunResult, opts: CompareOpti
         status = "after-failed"
         details.append("the fix failed where the original worked: "
                        + (after.error or ("timed out" if after.timed_out else _tail(after.stderr)) or "no output"))
-        if robustness_as_review and case.kind == "valid" and case.category in ROBUSTNESS_CRASH_CATEGORIES:
+        if robustness_as_review and case.kind == "valid" and case.category in ROBUSTNESS_CRASH_CATEGORIES \
+                and not _fits_column((kinds or {}).get(case.column or ""), case.value):
             entry["kind"] = "review"  # reported as a robustness finding; --strict-robustness makes it a failure
     else:
         status, details = compare(before.output, after.output, opts)
@@ -594,6 +622,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
         inv_b, inv_a = server[1](inv_b), server[1](inv_a)
 
     # Not for a repair (an incident input): there the fix is judged on whether it handles odd input.
+    kinds = _column_kinds(plan)
     robustness = not cfg.attacks and not cfg.strict_robustness and plan.output == "csv" and plan.incident is None
 
     def one(case: Case):
@@ -615,7 +644,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
             n_in, n_out = _data_rows(case.content), _data_rows(b.output)
             if n_in is not None and n_out is not None:
                 rows = (n_in, n_out)
-        entry, details = _evaluate(case, b, a, opts, expected_opts, robustness)
+        entry, details = _evaluate(case, b, a, opts, expected_opts, robustness, kinds)
         if again is not None and entry["status"] == "changed" and again.ok and again.output is not None:
             st, det = compare(b.output, again.output, opts)
             if st == "changed":
