@@ -1,0 +1,159 @@
+From af591af6204c0cf09bfc6b902bea6fdd2e0ec594 Mon Sep 17 00:00:00 2001
+From: Rishab Batra <batrarishab14@gmail.com>
+Date: Sun, 29 Nov 2026 00:14:36 +0000
+Subject: [PATCH] feat: two rows with a value the SQL compares a column with,
+ so a join or filter can fan out
+
+The commonest real miss in the study is a bug that needs two matching rows (two accounts of the
+type a query joins on) while the sample has one at most. For each value the SQL compares a text
+column with, a case now gives two rows of each table with that column that value (capped at 8;
+the project's dbt tests still apply), and a value the change tests that no input has also gets a
+two-row case. Regression test: a fan-out the fix de-duplicates is now FAIL (it was PASS).
+Full suite: 177 passed, 9 skipped.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01REmvLBFFRRaHE5mu9XimH6
+---
+ src/fixwitness/core.py   | 77 +++++++++++++++++++++++++++++++++++++---
+ tests/test_fixwitness.py | 17 +++++++++
+ 2 files changed, 90 insertions(+), 4 deletions(-)
+
+diff --git a/src/fixwitness/core.py b/src/fixwitness/core.py
+index 9f31953..35e3492 100644
+--- a/src/fixwitness/core.py
++++ b/src/fixwitness/core.py
+@@ -434,16 +434,23 @@ def _precondition_cases(plan: Plan, cases: list[Case], found: dict, renames: dic
+                         header, data = parse_sample(tables[t])
+                     except Exception:
+                         continue
+-                    for row in dict.fromkeys((min(1, len(data) - 1), 0)):
+-                        if row < 0 or len(extra) >= MAX_PRECONDITION_CASES:
++                    # One row with the value, then two rows with it: a join or filter on that value fans out
++                    # (duplicates) only when two rows have it, e.g. two accounts of the type the change tests.
++                    variants = [(row,) for row in dict.fromkeys((min(1, len(data) - 1), 0)) if row >= 0]
++                    if len(data) >= 2:
++                        variants.append((0, 1))
++                    for which in variants:
++                        if len(extra) >= MAX_PRECONDITION_CASES:
+                             continue
+                         rows = [list(r) for r in data]
+-                        rows[row][header.index(c)] = f["value"]
++                        for row in which:
++                            rows[row][header.index(c)] = f["value"]
+                         buf = io.StringIO()
+                         w = csv.writer(buf, lineterminator="\n")
+                         w.writerow(header)
+                         w.writerows(rows)
+-                        extra.append(Case(id=f"{len(cases) + len(extra):03d}", category="precondition",
++                        extra.append(Case(id=f"{len(cases) + len(extra):03d}",
++                                          category="precondition-pair" if len(which) > 1 else "precondition",
+                                           kind="valid", column=f"{t}.{c}", value=f["value"],
+                                           content=make_bundle({**tables, t: buf.getvalue().encode("utf-8")}, types)))
+     if extra and plan.sql.get("contracts"):
+@@ -451,6 +458,63 @@ def _precondition_cases(plan: Plan, cases: list[Case], found: dict, renames: dic
+     return extra
+ 
+ 
++MAX_FANOUT_CASES = 8   # cases where two rows share a value the SQL compares a column with
++
++
++def _fanout_cases(plan: Plan, cases: list[Case]) -> list[Case]:
++    """For each value the SQL compares a text column with (`a.account_type = 'Accounts Payable'`), a case where
++    two rows of each table with that column have it. A join or filter on that value fans out (duplicates rows)
++    only when two rows match, and the sample usually has one at most: the commonest real miss in the study."""
++    from fixwitness import exercise
++    from fixwitness.cases import parse_sample
++    from fixwitness.sql import make_bundle, seed_column_key
++    _, _, whole = _changed_code(plan)
++    if not whole:
++        return []
++    types = plan.sql["types"]
++    tables, _ = link_tables(plan.sql["tables"], types, 3, set(), _exact_types(plan))
++    renames = _renames(plan)
++    originals = exercise._originals(whole)
++    done = {(c.column, c.value) for c in cases if c.category == "precondition-pair"}
++    extra: list[Case] = []
++    for lit, cols in sorted(exercise.predicate_columns(whole).items()):
++        value = originals.get(lit, lit).strip("%_ ")
++        if not value:
++            continue
++        for col in sorted(cols):
++            names = {seed_column_key(n) for n in exercise._expand(col, renames)}
++            for t in sorted(tables):
++                for c, kind in types.get(t, {}).items():
++                    if kind != "text" or seed_column_key(c) not in names or (f"{t}.{c}", value) in done:
++                        continue
++                    if len(extra) >= MAX_FANOUT_CASES:
++                        return _with_contracts(plan, extra, tables)
++                    try:
++                        header, data = parse_sample(tables[t])
++                    except Exception:
++                        continue
++                    if len(data) < 2:
++                        continue
++                    rows = [list(r) for r in data]
++                    i = header.index(c)
++                    rows[0][i] = rows[1][i] = value
++                    buf = io.StringIO()
++                    w = csv.writer(buf, lineterminator="\n")
++                    w.writerow(header)
++                    w.writerows(rows)
++                    done.add((f"{t}.{c}", value))
++                    extra.append(Case(id=f"{len(cases) + len(extra):03d}", category="precondition-pair", kind="valid",
++                                      column=f"{t}.{c}", value=value,
++                                      content=make_bundle({**tables, t: buf.getvalue().encode("utf-8")}, types)))
++    return _with_contracts(plan, extra, tables)
++
++
++def _with_contracts(plan: Plan, extra: list[Case], tables: dict) -> list[Case]:
++    if extra and plan.sql.get("contracts"):
++        _apply_contracts(plan, extra, list(plan.sql["contracts"]), tables)
++    return extra
++
++
+ def _exercise(plan: Plan, cases: list[Case]) -> dict:
+     """Did any input reach the code the change touched? (see exercise.py)"""
+     from fixwitness import exercise
+@@ -667,6 +731,11 @@ def _run(plan: Plan, cfg: Config) -> dict:
+             cases = cases + extra
+             plan.notes.append(f"no input had the value(s) the change tests, so {len(extra)} cases give it to the "
+                               "column it is compared with: " + ", ".join(sorted({c.value for c in extra})[:5]))
++        fan = _fanout_cases(plan, cases)
++        if fan:
++            cases = cases + fan
++            plan.notes.append(f"{len(fan)} cases give two rows a value the SQL compares a column with, so a join or "
++                              "filter on it can fan out: " + ", ".join(sorted({c.value for c in fan})[:5]))
+ 
+     inv_b, inv_a, server = plan.invocation, plan.fix_invocation, _frame_server(plan, cfg, warnings)
+     if server is not None:
+diff --git a/tests/test_fixwitness.py b/tests/test_fixwitness.py
+index 220e295..cce660c 100644
+--- a/tests/test_fixwitness.py
++++ b/tests/test_fixwitness.py
+@@ -1146,6 +1146,23 @@ class ExerciseCheckTests(TempDirTest):
+         off = self.run_sql(self.ACCOUNTS, after=after, exercise_check=False)
+         self.assertEqual(off["verdict"], "PASS")  # what the check was for: nothing reached the change
+ 
++    def test_two_rows_with_the_tested_value_expose_a_fan_out(self):
++        """quickbooks@v0.5.3 in miniature: the buggy query joins every account of a type, so two such accounts
++        duplicate each payment; the fix keeps one. One synthesised row shows nothing; two rows do."""
++        write(self.tmp / "payments.csv", "id,amount\n1,10\n2,20\n3,30\n")
++        write(self.tmp / "accounts.csv", self.ACCOUNTS)
++        buggy = ("select p.id, p.amount from payments p join accounts a on a.account_type = 'Accounts Payable'\n")
++        fixed = ("select distinct p.id, p.amount from payments p join accounts a on a.account_type = 'Accounts Payable'\n")
++        write(self.tmp / "before.sql", fixed)   # a bug arrives: the fixed version is the original
++        write(self.tmp / "after.sql", buggy)
++        proof = self.check(before=str(self.tmp / "before.sql"), after=str(self.tmp / "after.sql"), engine="sqlite",
++                           tables={"payments": str(self.tmp / "payments.csv"), "accounts": str(self.tmp / "accounts.csv")},
++                           max_cases=80)
++        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
++        pair = [d for d in proof["differences"] if d["category"] == "precondition-pair"]
++        self.assertTrue(pair, [d["category"] for d in proof["differences"]])
++        self.assertEqual(pair[0]["column"], "accounts.account_type")
++
+     def test_the_check_can_be_turned_off(self):
+         proof = self.run_sql(self.ACCOUNTS, exercise_check=False)
+         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+-- 
+2.43.0
+
