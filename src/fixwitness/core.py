@@ -458,6 +458,19 @@ def _precondition_cases(plan: Plan, cases: list[Case], found: dict, renames: dic
     return extra
 
 
+def _names_on_changed_lines(before: str, after: str) -> set[str]:
+    """Every name written on a line that differs between the two versions. A column wrapped in a new call
+    (`nullif(total_amount, 0)`) is used the same number of times before and after, so counting uses misses it;
+    the lines that changed do not."""
+    import difflib
+    from fixwitness import exercise
+    names: set[str] = set()
+    for line in difflib.ndiff(before.splitlines(), after.splitlines()):
+        if line[:2] in ("- ", "+ "):
+            names |= set(exercise._names(line[2:], False))
+    return names
+
+
 def _fill_empty_used_columns(plan: Plan, tables: dict[str, bytes], types: dict) -> tuple[dict[str, bytes], list[str]]:
     """Columns the change uses that are empty in every row of the sample (quickbooks@v0.9.1: `total_amount` is NULL
     everywhere, so a sign flip on it never shows, because no row has an amount when `credit` is flipped): give the
@@ -469,9 +482,9 @@ def _fill_empty_used_columns(plan: Plan, tables: dict[str, bytes], types: dict) 
     before, after, whole = _changed_code(plan)
     if not whole:
         return tables, []
-    nb, na = exercise._names(before or "", False), exercise._names(after or "", False)
     renames = _renames(plan)
-    wanted = {seed_column_key(n) for k in set(nb) | set(na) if nb[k] != na[k] for n in exercise._expand(k, renames)}
+    wanted = {seed_column_key(n) for k in _names_on_changed_lines(before or "", after or "")
+              for n in exercise._expand(k, renames)}
     read = set((plan.inputs.get("dbt") or {}).get("changed_tables") or []) or set(tables)
     out, filled = dict(tables), []
     for t in sorted(read & set(tables)):
