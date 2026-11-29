@@ -419,7 +419,7 @@ def _precondition_cases(plan: Plan, cases: list[Case], found: dict, renames: dic
     from fixwitness.sql import make_bundle, seed_column_key
     types = plan.sql["types"]
     read = set((plan.inputs.get("dbt") or {}).get("changed_tables") or []) or set(types)
-    tables, _ = link_tables(plan.sql["tables"], types, 3, set(), _exact_types(plan))
+    tables, _, _ = _working_tables(plan, 3, set(), _exact_types(plan))
     extra: list[Case] = []
     for f in found["findings"]:
         if f["kind"] not in ("literal-absent", "guard-absent") or not f.get("value"):
@@ -458,6 +458,59 @@ def _precondition_cases(plan: Plan, cases: list[Case], found: dict, renames: dic
     return extra
 
 
+def _fill_empty_used_columns(plan: Plan, tables: dict[str, bytes], types: dict) -> tuple[dict[str, bytes], list[str]]:
+    """Columns the change uses that are empty in every row of the sample (quickbooks@v0.9.1: `total_amount` is NULL
+    everywhere, so a sign flip on it never shows, because no row has an amount when `credit` is flipped): give the
+    first rows ordinary values, so every other kind of case (flipped booleans, tested values, fan-out) runs on rows
+    that have them. The tables as given still run as case 000."""
+    from fixwitness import exercise
+    from fixwitness.cases import parse_sample
+    from fixwitness.sql import seed_column_key
+    before, after, whole = _changed_code(plan)
+    if not whole:
+        return tables, []
+    nb, na = exercise._names(before or "", False), exercise._names(after or "", False)
+    renames = _renames(plan)
+    wanted = {seed_column_key(n) for k in set(nb) | set(na) if nb[k] != na[k] for n in exercise._expand(k, renames)}
+    read = set((plan.inputs.get("dbt") or {}).get("changed_tables") or []) or set(tables)
+    out, filled = dict(tables), []
+    for t in sorted(read & set(tables)):
+        try:
+            header, data = parse_sample(tables[t])
+        except Exception:
+            continue
+        if not data:
+            continue
+        rows = [list(r) for r in data]
+        changed = False
+        for i, c in enumerate(header):
+            if seed_column_key(c) not in wanted or any(r[i].strip() for r in data):
+                continue
+            kind = types.get(t, {}).get(c, "text")
+            if kind not in ("integer", "number", "text"):
+                continue  # booleans, dates and timestamps: no ordinary value to give
+            for row, v in zip(rows, ("7", "12", "5")):
+                row[i] = v
+            filled.append(f"{t}.{c}")
+            changed = True
+        if changed:
+            buf = io.StringIO()
+            w = csv.writer(buf, lineterminator="\n")
+            w.writerow(header)
+            w.writerows(rows)
+            out[t] = buf.getvalue().encode("utf-8")
+    return out, filled
+
+
+def _working_tables(plan: Plan, rows: int, unique: set, exact: dict, fill: bool = True):
+    """The tables the cases are built from: linked keys, and (exercise check on) empty columns the change uses filled."""
+    tables, links = link_tables(plan.sql["tables"], plan.sql["types"], rows, unique, exact)
+    filled: list[str] = []
+    if fill:
+        tables, filled = _fill_empty_used_columns(plan, tables, plan.sql["types"])
+    return tables, links, filled
+
+
 MAX_FANOUT_CASES = 8   # cases where two rows share a value the SQL compares a column with
 
 
@@ -472,7 +525,7 @@ def _fanout_cases(plan: Plan, cases: list[Case]) -> list[Case]:
     if not whole:
         return []
     types = plan.sql["types"]
-    tables, _ = link_tables(plan.sql["tables"], types, 3, set(), _exact_types(plan))
+    tables, _, _ = _working_tables(plan, 3, set(), _exact_types(plan))
     renames = _renames(plan)
     originals = exercise._originals(whole)
     done = {(c.column, c.value) for c in cases if c.category == "precondition-pair"}
@@ -602,7 +655,10 @@ def _cases(plan: Plan, cfg: Config) -> list[Case]:
         contracts = list(plan.sql.get("contracts") or [])
         unique = {(c["table"], c["columns"][0].lower()) for c in contracts if c["test"] == "unique" and len(c["columns"]) == 1}
         exact = _exact_types(plan)
-        tables, links = link_tables(plan.sql["tables"], plan.sql["types"], cfg.rows, unique, exact)
+        tables, links, filled = _working_tables(plan, cfg.rows, unique, exact, fill=cfg.exercise_check)
+        if filled:
+            plan.notes.append("these columns are empty in every row of the sample but the change uses them, so the cases "
+                              "give their first rows ordinary values (the tables as given are case 000): " + ", ".join(filled))
         if links and not any(n.startswith("the sample's tables did not join") for n in plan.notes):
             plan.notes.append("the sample's tables did not join on these keys, so the cases use matching keys "
                               "(the tables as given are case 000): " + ", ".join(links))
@@ -611,7 +667,7 @@ def _cases(plan: Plan, cfg: Config) -> list[Case]:
                                        cfg.seed, cfg.review, plan.sql["incident_tables"], focus(plan, cols), exact)
         except ValueError as exc:
             raise PlanError(str(exc)) from exc
-        if links:  # the tables exactly as given still run, first
+        if links or filled:  # the tables exactly as given still run, first
             from fixwitness.sql import make_bundle
             given = Case(id="000", category="file-structure", kind="valid", column=None,
                          value="<tables as given>", content=make_bundle(plan.sql["tables"], plan.sql["types"]))
