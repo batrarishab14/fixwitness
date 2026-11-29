@@ -2423,6 +2423,43 @@ class RegressionCheckTests(unittest.TestCase):
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
 
 
+class ReportAnswerTests(TempDirTest):
+    """The first lines of a result are the answer: what is wrong, one example, how to reproduce it."""
+
+    def result(self):
+        write(self.tmp / "sample.csv", "id,amount\n1,10\n2,\n3,30\n")
+        body = """
+            import csv, sys
+            rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+            n = %s
+            w = csv.writer(open(sys.argv[2], "w", newline=""))
+            w.writerow(["n"])
+            w.writerow([n])
+        """
+        write(self.tmp / "before.py", body % "len(rows)")
+        write(self.tmp / "after.py", body % "len([r for r in rows if r['amount']])")
+        os.chdir(self.tmp)
+        return self.check(before="before.py", after="after.py", sample="sample.csv", attacks=False)
+
+    def test_a_changed_value_is_said_as_a_changed_value(self):
+        proof = self.result()
+        self.assertEqual(proof["verdict"], "FAIL")
+        text = " ".join(d.get("explanation") or "" for d in proof["differences"])
+        self.assertIn("`n` changes from 3 to 2", text)        # not "1 row instead of 1; a new row appears"
+        self.assertNotIn("a new row", text)
+
+    def test_the_report_starts_with_the_answer(self):
+        from fixwitness.report import markdown
+        text = markdown(self.result(), "out/proof.json")
+        head = text.split("\n\n")[:4]
+        self.assertTrue(head[0].startswith("## fixwitness: FAIL"))
+        self.assertIn("The fix changes output on", head[1])
+        self.assertTrue(head[2].startswith("For example:"), head)
+        self.assertIn("fixwitness replay out/proof.json", text)
+        self.assertNotIn("Security | not checked", text)       # no row for a check nobody asked for
+        self.assertNotIn("**Why:**", text)                      # the first reason is the answer; it is not repeated
+
+
 class AutoMigrationProfileTests(TempDirTest):
     """Two sides that import different DataFrame libraries are a migration: the profile applies by itself."""
     BODY = """
