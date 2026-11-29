@@ -1,0 +1,6 @@
+fivetran_log@v1.0.1                      refactor  PASS            0    88s  -
+jira@v0.16.0                             bug       PASS            0   303s  -
+quickbooks@v1.8.1                        refactor  PASS            0   133s  -
+salesforce@v1.1.1                        bug       FAIL           50   133s  If a `sf_task_data` row has an empty `referral_account_c`, in `salesforce__daily_activity`, the output has 2576 rows ins
+zendesk@v0.11.1                          refactor  not checked     0    41s  no dbt model's compiled SQL changed between the two versions
+stripe_source@v0.9.3                     refactor  not checked     0    88s  not exercisable with this data: no input reaches what the change touched ('sub%'), so identical output proves nothing ab
