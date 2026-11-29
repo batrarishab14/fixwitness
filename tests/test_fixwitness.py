@@ -1163,6 +1163,22 @@ class ExerciseCheckTests(TempDirTest):
         self.assertTrue(pair, [d["category"] for d in proof["differences"]])
         self.assertEqual(pair[0]["column"], "accounts.account_type")
 
+    def test_a_column_empty_in_every_row_is_filled_so_a_flipped_flag_shows(self):
+        """quickbooks@v0.9.1 in miniature: `amount` is NULL in every row, so negating it when `flag = 'y'` changes
+        nothing on any input built from the sample (no row has an amount AND flag 'y'); with the column filled,
+        the flag case reaches the change. The tables as given still run as case 000."""
+        write(self.tmp / "t.csv", "id,amount,flag\n1,,n\n2,,n\n3,,n\n")
+        write(self.tmp / "before.sql", "select id, amount from t\n")
+        write(self.tmp / "after.sql", "select id, case when flag = 'y' then -amount else amount end as amount from t\n")
+        kw = dict(before=str(self.tmp / "before.sql"), after=str(self.tmp / "after.sql"), engine="sqlite",
+                  tables={"t": str(self.tmp / "t.csv")}, max_cases=120)
+        proof = self.check(**kw)
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+        self.assertTrue(any("empty in every row" in n for n in proof["notes"]), proof["notes"])
+        self.assertEqual(proof["cases"][0]["status"], "identical")  # case 000: the tables as given
+        off = self.check(**kw, exercise_check=False)
+        self.assertNotEqual(off["verdict"], "FAIL", off["reasons"])  # nothing reached the change without the fill
+
     def test_the_check_can_be_turned_off(self):
         proof = self.run_sql(self.ACCOUNTS, exercise_check=False)
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
