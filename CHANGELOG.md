@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.6.0 (unreleased until the GitHub release is published)
+
+**Checks the whole change, honestly.**
+
+### New
+- `--profile migration` for rewrites between libraries or dialects (pandas -> Polars, one SQL dialect to another): numbers are compared by value
+  and crashes on malformed text are review findings; a changed value still fails. On a small author-written benchmark of 17 pandas -> Polars
+  migrations it caught 9 of 9 wrong ones and flagged 0 of 8 correct ones (default settings flag 8 of 8). See benchmark/migration/RESULTS.md.
+- `--same-numbers`: "1" and "1.0", "1e+30" and "1e30" are the same number (exact decimal equality; a lost digit still differs).
+- `--strict-robustness`: fail a data change that crashes on malformed text (otherwise a review finding).
+- **Not exercisable with this data**: a PASS becomes INCONCLUSIVE when the change tests a value no input has, or reads a column empty in every input.
+- **Precondition synthesis** (SQL/dbt): a value the change tests that no input has is given to its column; and for each value the SQL compares a
+  column with, two rows get it, so a join or filter can fan out. On Fivetran's dbt packages this added one hand-confirmed catch in a held-out half.
+- More rows per case when the first 3 give the original no output (rolling windows), in CSV script mode.
+- A weekly CI check on 13 real dbt packages with hand-verified outcomes.
+
+### Changed
+- The confidence score counts the distinct kinds of change checked, not raw inputs, and every PASS report says it is not a proof
+  (small samples now score lower: the demo went from about 96 to 67).
+- `-0.0` and `0.0` compare equal.
+
+### Fixed
+- Memory: SQL cases no longer each hold a copy of every table (a 16.8 MB seed made a check grow past 5 GB).
+- A crash on an ordinary value of a numeric column (a division by zero on 0) is always a failure, never a robustness finding.
+
+### Measured (real-package study, Fivetran dbt packages; study/RUN8_COMPARISON.md)
+- Real bug fixes: 23 of 63 checked are hand-confirmed catches (37%). Real refactors: 2 flagged in 22 checked, both real; no false alarm.
+
+## 0.4.0
+See the v0.4.0 release on GitHub.
