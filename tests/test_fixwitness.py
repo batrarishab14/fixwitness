@@ -1126,7 +1126,7 @@ class ExerciseCheckTests(TempDirTest):
         self.assertEqual(proof["confidence"]["score"], 0)
         self.assertEqual([f["kind"] for f in proof["exercise"]["findings"]], ["literal-absent"])
         from fixwitness.report import markdown
-        self.assertIn("not exercisable with this data", markdown(proof))
+        self.assertIn("not exercisable with this data", markdown(proof).lower())  # the answer sentence starts with a capital
 
     def test_same_change_with_a_row_that_has_the_value_is_caught(self):
         proof = self.run_sql(self.ACCOUNTS + "4,Accounts Payable,Bank,40\n")
