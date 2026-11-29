@@ -31,6 +31,23 @@ def _what(proof: dict) -> str:
     return f"`{inp['before']['name']}` (original) vs `{inp['after']['name']}` (fix)"
 
 
+def _answer(proof: dict, proof_file: str | None) -> list[str]:
+    """The answer in plain words, before any table: what is wrong, one example, and how to reproduce it."""
+    v = proof["verdict"]
+    reasons = proof.get("reasons") or []
+    if v == "PASS" or not reasons:
+        return []
+    first = reasons[0][:1].upper() + reasons[0][1:]
+    out = [f"**{first}.**", ""]
+    if v == "FAIL":
+        diffs = [d for d in proof.get("differences", []) if d.get("kind") != "review" and d.get("explanation")]
+        if diffs:
+            out += [f"For example: {diffs[0]['explanation']}", ""]
+        if proof_file:
+            out += [f"Reproduce it: `fixwitness replay {proof_file}`", ""]
+    return out
+
+
 def markdown(proof: dict, proof_file: str | None = None) -> str:
     v = proof["verdict"]
     conf = proof["confidence"]
@@ -40,6 +57,12 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
              else f"## fixwitness: {v}", ""]
     if v == "PASS" and conf.get("limitation"):
         lines += [f"_{conf['limitation']}_", ""]
+        k = conf.get("components", {}).get("kinds_of_change_checked")
+        if conf.get("level") != "HIGH" and k:
+            lines += [f"_Why the score is {conf['level']}: the {conf['components'].get('valid_inputs_identical')} inputs cover only "
+                      f"{k} different kinds of change (a column x a kind of edit case); a sample with more columns and rows "
+                      "raises it._", ""]
+    lines += _answer(proof, proof_file)
     run_after = proof["config"].get("run_after")
     inp = proof["inputs"]
     if "tables" in inp:
@@ -82,8 +105,7 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
         fams = f": {', '.join(sec['families_reproduced'])}" if sec.get("families_reproduced") else ""
         lines.append(f"| Hole closed | {_mark(sec['hole_closed'])}: {sec['fix_exploited']} of {sec['payloads']} attack "
                      f"payloads worked on the fix ({sec['original_exploited']} worked on the original{fams}) |")
-    else:
-        lines.append("| Security | not checked (attack payloads turned off) |")
+    # (no row when attack payloads are off: a data change has no security question to answer)
     same = beh["changed"] == 0 and beh["identical"] > 0
     apart = " apart from the expected change" if proof["config"].get("expect_change") else ""
     lines.append(f"| Data unchanged | {_mark(same)}: {beh['identical']} of {beh['identical'] + beh['changed']} "
@@ -102,8 +124,10 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
         lines.append(f"| Needs review | {beh['review_differences']} of {beh['review_inputs']} inputs in review "
                      f"categories ({what}) differ |")
     lines.append("")
-    if proof["reasons"]:
-        lines += ["**Why:** " + "; ".join(proof["reasons"]) + ".", ""]
+    # the first reason is already the answer at the top of a FAIL or INCONCLUSIVE; list only the others
+    rest = proof["reasons"][1:] if v != "PASS" else proof["reasons"]
+    if rest:
+        lines += ["**Also:** " + "; ".join(rest) + ".", ""] if v != "PASS" else ["**Why:** " + "; ".join(rest) + ".", ""]
     for n in proof.get("notes", []):
         if "migration profile is applied" in n:  # the one note that changes how the result is read
             lines.append(f"- Note: {n}")

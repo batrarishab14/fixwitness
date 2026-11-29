@@ -43,6 +43,7 @@ def confidence(verdict: str, identical_valid: int, reproduced: bool, kinds: int 
     """`kinds`: how many different (column, category) kinds of change the identical inputs covered. A hundred
     variations of one cell are not a hundred independent pieces of evidence, so the rule of three counts the
     smaller of the two numbers."""
+    inputs = identical_valid
     if kinds is not None and kinds > 0:
         identical_valid = min(identical_valid, kinds)
     if verdict != "PASS" or identical_valid <= 0:
@@ -66,7 +67,8 @@ def confidence(verdict: str, identical_valid: int, reproduced: bool, kinds: int 
         "score": score,
         "level": level,
         "components": {
-            "valid_inputs_identical": identical_valid,
+            "valid_inputs_identical": inputs,
+            "kinds_of_change_checked": identical_valid,
             "evidence_strength": round(evidence, 3),
             "reproduction_factor": factor,
             "original_exploit_reproduced": reproduced,
