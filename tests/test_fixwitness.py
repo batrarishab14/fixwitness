@@ -1146,6 +1146,23 @@ class ExerciseCheckTests(TempDirTest):
         off = self.run_sql(self.ACCOUNTS, after=after, exercise_check=False)
         self.assertEqual(off["verdict"], "PASS")  # what the check was for: nothing reached the change
 
+    def test_two_rows_with_the_tested_value_expose_a_fan_out(self):
+        """quickbooks@v0.5.3 in miniature: the buggy query joins every account of a type, so two such accounts
+        duplicate each payment; the fix keeps one. One synthesised row shows nothing; two rows do."""
+        write(self.tmp / "payments.csv", "id,amount\n1,10\n2,20\n3,30\n")
+        write(self.tmp / "accounts.csv", self.ACCOUNTS)
+        buggy = ("select p.id, p.amount from payments p join accounts a on a.account_type = 'Accounts Payable'\n")
+        fixed = ("select distinct p.id, p.amount from payments p join accounts a on a.account_type = 'Accounts Payable'\n")
+        write(self.tmp / "before.sql", fixed)   # a bug arrives: the fixed version is the original
+        write(self.tmp / "after.sql", buggy)
+        proof = self.check(before=str(self.tmp / "before.sql"), after=str(self.tmp / "after.sql"), engine="sqlite",
+                           tables={"payments": str(self.tmp / "payments.csv"), "accounts": str(self.tmp / "accounts.csv")},
+                           max_cases=80)
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+        pair = [d for d in proof["differences"] if d["category"] == "precondition-pair"]
+        self.assertTrue(pair, [d["category"] for d in proof["differences"]])
+        self.assertEqual(pair[0]["column"], "accounts.account_type")
+
     def test_the_check_can_be_turned_off(self):
         proof = self.run_sql(self.ACCOUNTS, exercise_check=False)
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
