@@ -47,7 +47,7 @@ class Config:
     attacks: bool = True                    # run attack payloads (turn off for pure repairs/refactors)
     columns: list[str] | None = None
     review: list[str] = field(default_factory=list)
-    max_cases: int = 300
+    max_cases: int = 600
     rows: int = 3
     seed: int = 1337
     # Comparison
