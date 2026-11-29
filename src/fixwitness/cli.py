@@ -421,9 +421,10 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--strict-robustness", action="store_true",
                    help="fail a data change that crashes on a malformed-text input the original ran "
                         "(by default that is reported as a robustness finding)")
-    p.add_argument("--profile", choices=["migration"],
+    p.add_argument("--profile", choices=["migration", "none"],
                    help="a preset: migration = a rewrite between libraries or dialects (numbers compared by value; "
-                        "text-format edge cases reported as review findings, not failures)")
+                        "text-format edge cases reported as review findings, not failures); applied by itself when "
+                        "the two sides import different DataFrame libraries; none = never")
     p.add_argument("--same-numbers", action="store_true",
                    help="compare numbers by value: \"1\" and \"1.0\", \"1e+30\" and \"1e30\" are the same "
                         "(for library migrations; by default an integer turning into a decimal is a change)")

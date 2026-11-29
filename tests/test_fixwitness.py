@@ -2418,6 +2418,41 @@ class RegressionCheckTests(unittest.TestCase):
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
 
 
+class AutoMigrationProfileTests(TempDirTest):
+    """Two sides that import different DataFrame libraries are a migration: the profile applies by itself."""
+    BODY = """
+        import csv, sys
+        rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+        total = sum(float(r["amount"]) for r in rows if r["amount"])
+        w = csv.writer(open(sys.argv[2], "w", newline=""))
+        w.writerow(["total"])
+        w.writerow([%s])
+    """
+
+    def run_pair(self, before_lib, after_lib, **settings):
+        # the library import sits in a branch that never runs, so neither library has to be installed
+        body = textwrap.dedent(self.BODY).lstrip()
+        write(self.tmp / "before.py", f"if False:\n    import {before_lib}\n" + body % "int(total)")
+        write(self.tmp / "after.py", f"if False:\n    import {after_lib}\n" + body % "float(total)")
+        write(self.tmp / "sample.csv", "amount\n1\n2\n3\n")
+        os.chdir(self.tmp)
+        return self.check(before="before.py", after="after.py", sample="sample.csv", attacks=False, **settings)
+
+    def test_pandas_to_polars_applies_the_migration_profile(self):
+        proof = self.run_pair("pandas", "polars")
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])  # "6" and "6.0" are the same number
+        self.assertTrue(any("migration profile is applied" in n for n in proof["notes"]), proof["notes"])
+
+    def test_the_same_library_on_both_sides_is_not_a_migration(self):
+        proof = self.run_pair("pandas", "pandas")
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])  # an int turning into a float is a change
+        self.assertFalse(any("migration profile" in n for n in proof["notes"]))
+
+    def test_profile_none_turns_it_off(self):
+        proof = self.run_pair("pandas", "polars", profile="none")
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+
+
 class RollingWindowRowsTests(TempDirTest):
     """Code that needs N rows writes nothing for fewer, so a 3-row case compared empty with empty."""
     SCRIPT = """

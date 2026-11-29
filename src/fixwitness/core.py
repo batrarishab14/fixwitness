@@ -756,7 +756,32 @@ def _widen(plan: Plan, cfg: Config, baseline: bytes | None, warnings: list[str])
     return dataclasses.replace(cfg, rows=k)
 
 
+_LIB_IMPORT = re.compile(r"^\s*(?:import|from)\s+(pandas|polars|pyspark)\b", re.M)
+
+
+def _auto_profile(plan: Plan, cfg: Config) -> Config:
+    """A rewrite between DataFrame libraries (pandas -> Polars ...) is a migration: apply the migration profile, unless
+    the user chose a profile, review categories or number comparison themselves (`--profile none` turns this off)."""
+    from fixwitness.config import _apply_profile
+    if cfg.profile or cfg.review or cfg.same_numbers:
+        return cfg
+    try:
+        before, after, _ = _changed_code(plan)
+    except Exception:
+        return cfg
+    lb, la = set(_LIB_IMPORT.findall(before or "")), set(_LIB_IMPORT.findall(after or ""))
+    if lb == la or not (lb or la):
+        return cfg
+    new = dataclasses.replace(cfg, profile="migration")
+    _apply_profile(new)
+    plan.notes.append(f"the two sides import different DataFrame libraries ({', '.join(sorted(lb)) or 'none'} -> "
+                      f"{', '.join(sorted(la)) or 'none'}), so the migration profile is applied: numbers compared by value, "
+                      "malformed-text crashes reported as review findings (--profile none turns this off)")
+    return new
+
+
 def _run(plan: Plan, cfg: Config) -> dict:
+    cfg = _auto_profile(plan, cfg)
     if plan.sql is not None:
         # A SQL query has no injectable input, so attacks don't apply. Sums may be added in another
         # order by an equivalent query, so numbers are compared with a small relative tolerance.

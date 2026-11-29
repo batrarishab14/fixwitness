@@ -214,8 +214,10 @@ MIGRATION_REVIEW = ["numeric-format", "delimiter-mix", "shell-metachar", "csv-st
 def _apply_profile(cfg: "Config") -> None:
     if not cfg.profile:
         return
+    if cfg.profile == "none":
+        return  # no profile, and the automatic migration profile is off too
     if cfg.profile != "migration":
-        raise ConfigError(f"unknown profile {cfg.profile!r} (known: migration)")
+        raise ConfigError(f"unknown profile {cfg.profile!r} (known: migration, none)")
     if not cfg.review:
         cfg.review = list(MIGRATION_REVIEW)
     cfg.same_numbers = True
