@@ -577,7 +577,7 @@ _KEY = re.compile(r"(?:^|_)id$", re.I)
 
 def _names_for(table: str) -> set[str]:
     """What a key column may call a table's rows: orders -> order; shopify_order_data -> order."""
-    t = re.sub(r"_(data|history|tmp|raw|table)$", "", table.lower())
+    t = re.sub(r"(_(data|history|tmp|raw|table))+$", "", table.lower())  # conversation_history_data -> conversation
     words = t.split("_")
     forms = {t, words[-1]}
     if len(words) > 1:

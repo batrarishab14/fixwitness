@@ -671,6 +671,16 @@ class LinkedKeysTests(TempDirTest):
         both = {"orders": self.ORD.encode(), "customers": self.CUS.encode(), "customer": self.CUS.encode()}
         self.assertEqual(link_tables(both, {t: table_types(v) for t, v in both.items()})[1], [])  # ambiguous
 
+    def test_link_table_with_two_suffixes(self):
+        # `conversation_history_data` is the table of `conversation_id`: both suffixes come off (intercom seeds)
+        from fixwitness.sql import _names_for, link_tables, table_types
+        self.assertIn("conversation", _names_for("conversation_history_data"))
+        tables = {"conversation_history_data": b"id,note\n10,a\n11,b\n",
+                  "conversation_contact_history_data": b"contact_id,conversation_id\n5,900\n6,901\n"}
+        types = {t: table_types(v) for t, v in tables.items()}
+        links = link_tables(tables, types)[1]
+        self.assertIn("conversation_contact_history_data.conversation_id -> conversation_history_data.id", links)
+
     def test_exact_types_respected(self):
         from fixwitness.sql import fits_exact, link_tables, table_types
         self.assertTrue(fits_exact("2147483647", "integer"))
