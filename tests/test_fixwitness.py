@@ -254,6 +254,11 @@ class ExampleTests(ExampleBase):
         # the score counts kinds of change checked, not raw inputs: a 3-column sample gives a modest score
         self.assertGreaterEqual(safe["confidence"]["score"], 60)
         self.assertIn("Not a proof", safe["confidence"]["limitation"])
+        from fixwitness.report import markdown
+        text = markdown(safe)
+        self.assertIn("Why the score is", text)  # a PASS that is not HIGH says why
+        self.assertIn("different kinds of change", text)
+        self.assertGreater(safe["confidence"]["components"]["kinds_of_change_checked"], 0)
 
     def test_shell_naive_fails_safe_passes(self):
         self.assertEqual(self.example("shell_eval", "normalize_regions_fix_naive.sh")["verdict"], "FAIL")
