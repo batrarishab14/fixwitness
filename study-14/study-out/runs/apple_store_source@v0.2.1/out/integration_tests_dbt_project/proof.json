@@ -1,0 +1,6234 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "85041fcf68f23d5627d3a85c1a157c057e70c1d72a05837b92083cc2b8a50f82",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "dbd7c7fe73a90e52a0f94fbb90774bfbcc61f1f0",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "5443de39790e419d3ea7da6ea50f470ce6e0bb8d6170488edaa462e6874b2ce0"
+      },
+      {
+        "path": "README.md",
+        "status": "M",
+        "sha256": "d8a2a294c9a6b767a2e6741d83234931b7beb533f0b3568c8a196410b578a3ba"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "c96af48ddf0de11923567479c3843ff36e45a67b9674b854e80b23b833db7694"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "8cf3b5b36a7d71b3400ec3867c0b5f5ff00b5e437be3eef39e11fe24c0d5c103"
+      },
+      {
+        "path": "docs/index.html",
+        "status": "M",
+        "sha256": "bb840a55b54e917c417d78fa977700ffbff8fcc5d54d94652e706224a1cf4e0f"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "d97368beb25459af6e7ccbe892cf6fd6224e682fee0d52db11e935a924f9d654"
+      },
+      {
+        "path": "docs/run_results.json",
+        "status": "M",
+        "sha256": "d97d329caf78c7bc3db178fb5c767627456791da47a4143adf4c24313e664122"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "3b6b4af68fc00beaaebf7491bbb24de68494ec68760bd2b9b4e68f123bb3df90"
+      },
+      {
+        "path": "models/stg_apple_store__sales_subscription_events.sql",
+        "status": "M",
+        "sha256": "48ee5e49a6449e2c12f7fdc9c2a803e260c1c7885b2d566593408dc0c1a26e4b"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "stg_apple_store__sales_subscription_events"
+      ],
+      "compared": [
+        "stg_apple_store__sales_subscription_events"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "sales_subscription_events"
+      ]
+    },
+    "tables": {
+      "sales_subscription_events": {
+        "name": "sales_subscription_events.csv",
+        "sha256": "d46a129a8b675980ccba3fed1fc21d3008ceeb83f8214e4861fd6dd1885d1214"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stg_apple_store__sales_subscription_events {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "outputs": [
+        "stg_apple_store__sales_subscription_events"
+      ]
+    },
+    "frame": null,
+    "max_cases": 600,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true
+  },
+  "verdict": "PASS",
+  "reasons": [],
+  "confidence": {
+    "score": 99,
+    "level": "HIGH",
+    "components": {
+      "valid_inputs_identical": 215,
+      "evidence_strength": 0.986,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 600,
+    "identical": 600,
+    "changed": 0,
+    "not_comparable": 0,
+    "review_inputs": 0,
+    "review_differences": 0,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 0,
+    "columns_checked": 1
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "schema",
+      "kind": "valid",
+      "column": "sales_subscription_events",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_canceled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_canceled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.previous_subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.previous_subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "308",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "309",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "310",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "311",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "312",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "313",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "314",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "315",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "316",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "317",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "318",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "319",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "320",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "321",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "322",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "323",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "324",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "325",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "326",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "327",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "328",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "329",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "330",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "331",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "332",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "333",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "334",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "335",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "336",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "337",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "338",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "339",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "340",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "341",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "342",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "343",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "344",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "345",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "346",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "347",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "348",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "349",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "350",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "351",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "352",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "353",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "354",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "355",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "356",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "357",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "358",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "359",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "360",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "361",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "362",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "363",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "364",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "365",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "366",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "367",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "368",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "369",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "370",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "371",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "372",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "373",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "374",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "375",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "376",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "377",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "378",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "379",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "380",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "381",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "382",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "383",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "384",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "385",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "386",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "387",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "388",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "389",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "390",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "391",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "392",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "393",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "394",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "395",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "396",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "397",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "398",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "399",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "400",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "401",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "402",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "403",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "404",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "405",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "406",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "407",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "408",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "409",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "410",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "411",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "412",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "413",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "414",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "415",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "416",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "417",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "418",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "419",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "420",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "421",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "422",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "423",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "424",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "425",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "426",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "427",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "428",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "429",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "430",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "431",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "432",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "433",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "434",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "435",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "436",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "437",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "438",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "439",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "440",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "441",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "442",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "443",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "444",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "445",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "446",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "447",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "448",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "449",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "450",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "451",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "452",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "453",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "454",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "455",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "456",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "457",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "458",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "459",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "460",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "461",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "462",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "463",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "464",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "465",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "466",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "467",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "468",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "469",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "470",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "471",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "472",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_before_canceling",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "473",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_before_canceling",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "474",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_before_canceling",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "475",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_before_canceling",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "476",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "477",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "478",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "479",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "480",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.marketing_opt_in_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "481",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.marketing_opt_in_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "482",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.promotional_offer_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "483",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.promotional_offer_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "484",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "485",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "486",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "487",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "488",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "489",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "490",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "491",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "492",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "493",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.previous_subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "494",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.previous_subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "495",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "496",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "497",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "498",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "499",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "500",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "501",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "502",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "503",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "504",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "505",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "506",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "507",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "508",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "509",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "510",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "511",
+      "category": "long",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "512",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "513",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "514",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "515",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "516",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "517",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.promotional_offer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "518",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.promotional_offer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "519",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "520",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "521",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "522",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "523",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "524",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "525",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_subscription_events._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "526",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_offer_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "527",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_offer_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "528",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_offer_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "529",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_offer_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "530",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "531",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "532",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.vendor_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "533",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events._index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "534",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.event_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "535",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "536",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_canceled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "537",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "538",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.consecutive_paid_periods",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "539",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.previous_subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "540",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.cancellation_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "541",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "542",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "543",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "544",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.original_start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "545",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "546",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.days_before_canceling",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "547",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "548",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.marketing_opt_in_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "549",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.promotional_offer_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "550",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "551",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.previous_subscription_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "552",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "553",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "554",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "555",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.promotional_offer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "556",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_apple_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "557",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "558",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_offer_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "559",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_offer_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "560",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "sales_subscription_events",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "561",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "562",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "563",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "564",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "565",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events._filename",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "566",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "567",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "568",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "569",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.app_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "570",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "571",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "572",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "573",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.subscription_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "574",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "575",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "576",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "577",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.proceeds_reason",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "578",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "579",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "580",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "581",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.standard_subscription_duration",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "582",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "583",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "584",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "585",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "586",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.device",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "587",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "588",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "589",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "590",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "591",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "592",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "593",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "594",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "595",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "596",
+      "category": "case",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "597",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "598",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sales_subscription_events.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "599",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sales_subscription_events._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: dbd7c7fe73a9 (dbd7c7fe73a9); fix: your working tree (9 changed files)",
+    "dbt: switched on apple_store__using_subscriptions (the variables that enable the models the change edited; they are off by default, so the change would compile to nothing)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 32 models; compiled SQL changed in stg_apple_store__sales_subscription_events; comparing stg_apple_store__sales_subscription_events (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (1 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "the project's dbt tests are used as rules on the input tables (14: app.id unique, app_store_source_type_device.date+app_id+source_type+device unique, app_store_platform_version_source_type.date+app_id+source_type+platform_version unique, app_store_territory_source_type.date+app_id+source_type+territory unique, crashes_app_version.date+app_id+device+app_version unique, crashes_platform_version.date+app_id+device+platform_version unique, downloads_source_type_device.date+app_id+source_type+device unique, downloads_platform_version_source_type.date+app_id+source_type+platform_version unique, downloads_territory_source_type.date+app_id+source_type+territory unique, sales_account.id unique, usage_app_version_source_type.date+app_id+source_type+app_version unique, usage_source_type_device.date+app_id+source_type+device unique, ...); no generated input breaks them"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "date-format": "valid dates, leap days and unpadded months/days",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "duplicate-row": "a whole row repeated",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "schema": "an extra column (including each column that is new in the incident file) and reordered columns",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-11-29T11:18:55Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_apple_store_source",
+    "base": "dbd7c7fe73a9",
+    "base_commit": "dbd7c7fe73a90e52a0f94fbb90774bfbcc61f1f0",
+    "path": "/home/runner/work/_temp/clones/dbt_apple_store_source/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stg_apple_store__sales_subscription_events {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 600,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

@@ -1,0 +1,6491 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "2c63204630e5773b331ad83a5aa8015c54b5ecdb90238721f6431f62178c98eb",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "95bf3846d16ecb448b89e457927a3b2ce91bdf3a",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": ".buildkite/scripts/run_models.sh",
+        "status": "M",
+        "sha256": "3ed2d6e173c32e36b55f1605384807c4b8329a011bb67d97884cb66f934e2219"
+      },
+      {
+        "path": ".gitignore",
+        "status": "M",
+        "sha256": "cff9b8377a30fa4d38eaf49e4ea46d556c53364de62cfe44958db23c85a5c9c9"
+      },
+      {
+        "path": ".quickstart/quickstart.yml",
+        "status": "M",
+        "sha256": "356f23353b8d98cc1269d9eb6f5de683edb4080d8305a46cddc781b0f5246afd"
+      },
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "ed58830c7f7fd12c8387d52d7074151295ae2c00882e4a8238dbaf2a30aa17cf"
+      },
+      {
+        "path": "LICENSE",
+        "status": "M",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      {
+        "path": "README.md",
+        "status": "M",
+        "sha256": "fe750ec1c258e90c5f57f75654c3dbd2d9d3f70843c4739575b8d7be4f960d5d"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "6c4ffadf39eee8e64508686c52df287d4145fccc1a7af1e272809e41bdc25c4c"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "94d288e21051e1409e695bca00e68d67998c3190e8725ae17e704ddc928a29ab"
+      },
+      {
+        "path": "docs/index.html",
+        "status": "M",
+        "sha256": "cfa65f7879496340e1b5759129d264bdd7510300b8d0611c836833dd157a5dfa"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "aeb45e4f4172ca23d0e0be3ed869e73443e037e7d8a8bc3e6ea9d836b1266a90"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "93d2572d7d54a3e602f2d6d9af504410c262140c4fdbbfbd810f879177eea91d"
+      },
+      {
+        "path": "integration_tests/requirements.txt",
+        "status": "M",
+        "sha256": "aa4677c167663dffe360b5ea7b955d134a61419c62337079cbacbdcd8d59de0e"
+      },
+      {
+        "path": "integration_tests/seeds/ticket_chat_data.csv",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "integration_tests/seeds/ticket_chat_event_data.csv",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "models/intermediate/int_zendesk__updates.sql",
+        "status": "M",
+        "sha256": "b89aed47c31db49ae4c4ec8b7d05d66a65911b3dec1c6410f4936546411409ae"
+      },
+      {
+        "path": "models/resolution_times/int_zendesk__ticket_resolution_times_calendar.sql",
+        "status": "M",
+        "sha256": "689c1a5801eeb32d54808e964aef1f89c1170146b397c95259eeafa3c03ecf23"
+      },
+      {
+        "path": "packages.yml",
+        "status": "M",
+        "sha256": "d277443de8658e77b5df176473a9ce29d055bdc484143aa45a2974421934922f"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "int_zendesk__updates",
+        "zendesk__ticket_metrics"
+      ],
+      "compared": [
+        "zendesk__sla_policies",
+        "zendesk__ticket_enriched",
+        "zendesk__ticket_metrics",
+        "zendesk__ticket_summary"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "brand_data_postgres",
+        "daylight_time_data",
+        "domain_name_data",
+        "group_data",
+        "organization_data",
+        "organization_tag_data",
+        "schedule_data",
+        "schedule_holiday_data",
+        "ticket_comment_data",
+        "ticket_data",
+        "ticket_field_history_data",
+        "ticket_form_history_data",
+        "ticket_schedule_data",
+        "ticket_tag_data",
+        "time_zone_data",
+        "user_data",
+        "user_tag_data"
+      ]
+    },
+    "tables": {
+      "time_zone_data": {
+        "name": "time_zone_data.csv",
+        "sha256": "6cefa7e0130fc020e647290881b889956e4c928efe05eae2b5014ac12ced4c4d"
+      },
+      "ticket_schedule_data": {
+        "name": "ticket_schedule_data.csv",
+        "sha256": "9d689196418e0ecfb021986f1b20d69075518c28126bbbcba65e5070d3d198ad"
+      },
+      "organization_tag_data": {
+        "name": "organization_tag_data.csv",
+        "sha256": "7ae5a449ceb5f7c1e4e26745865d1cf69db0327ca92faed334092e048592088a"
+      },
+      "domain_name_data": {
+        "name": "domain_name_data.csv",
+        "sha256": "a83d97a6a121352f790e4febe22ffa13f25b97d0b49d507a0b65b033966b138d"
+      },
+      "ticket_comment_data": {
+        "name": "ticket_comment_data.csv",
+        "sha256": "8b0691998bc1fd22e239c24f4ca8bb1db666132d6ab4518e4ceba486920c6672"
+      },
+      "organization_data": {
+        "name": "organization_data.csv",
+        "sha256": "7afa26574414da4627aef3176733472c262a70ef1aed00db43ea97c4797efe4f"
+      },
+      "user_tag_data": {
+        "name": "user_tag_data.csv",
+        "sha256": "190b86f18984aa0e01d2f5fcaae4d018bdedb5f253851d9c5283d803c31bf39a"
+      },
+      "schedule_data": {
+        "name": "schedule_data.csv",
+        "sha256": "2518ff860d2e4311425def05faf9b1bbfa6eacfbfb1ee4a1dba5b8942760bc6d"
+      },
+      "daylight_time_data": {
+        "name": "daylight_time_data.csv",
+        "sha256": "60429f6c6a7ed4c2180206b592bd5b4b73d3921be7601a33f0851382506dbbcc"
+      },
+      "ticket_data": {
+        "name": "ticket_data.csv",
+        "sha256": "b1f0b94c4597873062bbd5dfb438db33f8e8a7ea8a75e0784ae11172758f7b7d"
+      },
+      "ticket_field_history_data": {
+        "name": "ticket_field_history_data.csv",
+        "sha256": "814a4c707d0d35836bf7e08721211a5aa501be1edc8c31caf126a7d53bad97aa"
+      },
+      "ticket_tag_data": {
+        "name": "ticket_tag_data.csv",
+        "sha256": "7ce5092589c615c3334f0f2c9a8ad8939c5d0240a57fa38ff325fd969ad42a65"
+      },
+      "brand_data_postgres": {
+        "name": "brand_data_postgres.csv",
+        "sha256": "82614596224e3270893b886441eb4238e59d5c93ef9a4961ee972041805c8c45"
+      },
+      "group_data": {
+        "name": "group_data.csv",
+        "sha256": "558bf72c486cc7bd9ac2abc473eb9cd6b3efe1c9f6ccc765c12c31149fe65acb"
+      },
+      "ticket_form_history_data": {
+        "name": "ticket_form_history_data.csv",
+        "sha256": "b8cf148d1cebb172c4a2ad91a5a83f1a735d0f2fe01db45deed55b8b85a0f746"
+      },
+      "schedule_holiday_data": {
+        "name": "schedule_holiday_data.csv",
+        "sha256": "18cfccedffc810b383f41290588ea0b2731deed4839f3e13613298b3f221490f"
+      },
+      "user_data": {
+        "name": "user_data.csv",
+        "sha256": "097ad8b6522c46de4154f602866d192dbbc2225965c851e94a060ce31d5597ac"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs zendesk__sla_policies,zendesk__ticket_enriched,zendesk__ticket_metrics,zendesk__ticket_summary {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "outputs": [
+        "zendesk__sla_policies",
+        "zendesk__ticket_enriched",
+        "zendesk__ticket_metrics",
+        "zendesk__ticket_summary"
+      ]
+    },
+    "frame": null,
+    "max_cases": 600,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true
+  },
+  "verdict": "INCONCLUSIVE",
+  "reasons": [
+    "not exercisable with this data: no input reaches what the change touched ('native_messaging'), so identical output proves nothing about it; add rows that have it"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 466,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 597,
+    "identical": 470,
+    "changed": 0,
+    "not_comparable": 2,
+    "review_inputs": 14,
+    "review_differences": 0,
+    "expected_change": 0,
+    "unstable": 128
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": false,
+    "findings": [
+      {
+        "kind": "literal-absent",
+        "name": "native_messaging",
+        "detail": "the change tests a value against 'native_messaging', but no cell of any of the 612 inputs contains it",
+        "value": "native_messaging",
+        "columns": []
+      }
+    ],
+    "literals_checked": 5,
+    "columns_checked": 8
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "empty",
+      "kind": "review",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "empty",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "empty",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "null-column",
+      "kind": "review",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "time_zone_data",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_schedule_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "organization_tag_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "empty",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "empty",
+      "kind": "review",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "empty",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "empty",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "null-column",
+      "kind": "review",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "domain_name_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "empty",
+      "kind": "review",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "null-column",
+      "kind": "review",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_comment_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "empty",
+      "kind": "review",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.details",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.details",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.external_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.external_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.group_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.notes",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.notes",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.shared_comments",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.shared_comments",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.shared_comments",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.shared_tickets",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.shared_tickets",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.shared_tickets",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.url",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.url",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.url",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "null-column",
+      "kind": "review",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.details",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.external_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.notes",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.shared_comments",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.shared_tickets",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.url",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "organization_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "flip",
+      "kind": "valid",
+      "column": "organization_data.shared_comments",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "flip",
+      "kind": "valid",
+      "column": "organization_data.shared_tickets",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_tag_data.tag",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_tag_data.tag",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_tag_data.tag",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "user_tag_data.user_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "user_tag_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_tag_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_tag_data.user_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_tag_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_tag_data.tag",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_tag_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_tag_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "user_tag_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "user_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.end_time",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.end_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.end_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.end_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "schedule_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.start_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.start_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.start_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.start_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_deleted",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.end_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "schedule_data.end_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.end_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.end_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.end_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.name",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.start_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "schedule_data.start_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.start_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.start_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.start_time_utc",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.time_zone",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.end_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.start_time",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.end_time_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.start_time_utc",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.time_zone",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "schedule_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "flip",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "schedule_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "empty",
+      "kind": "valid",
+      "column": "daylight_time_data.time_zone",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "daylight_time_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "daylight_time_data.time_zone",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "daylight_time_data.year",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "empty",
+      "kind": "valid",
+      "column": "daylight_time_data.year",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "daylight_time_data.year",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "empty",
+      "kind": "valid",
+      "column": "daylight_time_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "daylight_time_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "daylight_time_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "empty",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_end_utc",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_end_utc",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_end_utc",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_offset",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "empty",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_offset",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_offset",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "empty",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_start_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_start_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_start_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "daylight_time_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "daylight_time_data.year",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "daylight_time_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_end_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_offset",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_start_utc",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "daylight_time_data",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "daylight_time_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_end_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_start_utc",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "empty",
+      "kind": "review",
+      "column": "ticket_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.allow_channelback",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.allow_channelback",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.allow_channelback",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.brand_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.brand_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.brand_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.brand_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "308",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "309",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "310",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.due_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "311",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.due_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "312",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "313",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "314",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.has_incidents",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "315",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.is_public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "316",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.is_public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "317",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.is_public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "318",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "319",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "320",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "321",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "322",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "323",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "324",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "325",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "326",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "327",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "328",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "329",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "330",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.recipient",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "331",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.requester_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "332",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.requester_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "333",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "334",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "335",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "336",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "337",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "338",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "339",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "340",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "341",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "342",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.subject",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "343",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.submitter_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "344",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.submitter_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "345",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.ticket_form_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "346",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "347",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "348",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "349",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "350",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "351",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "352",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "353",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "354",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "355",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "356",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "357",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "358",
+      "category": "null-column",
+      "kind": "review",
+      "column": "ticket_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "359",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "360",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.allow_channelback",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "361",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "362",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.brand_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "363",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "364",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "365",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.due_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "366",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.is_public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "367",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.priority",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "368",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "369",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "370",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "371",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "372",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "373",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "374",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "375",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.via_channel",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "376",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "377",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_data.allow_channelback",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "378",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "379",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data.due_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "380",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_data.has_incidents",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "381",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_data.is_public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "382",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "383",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "384",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "385",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "386",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "387",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "388",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "389",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "390",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "391",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "392",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "393",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "394",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_field_history_data.ticket_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "395",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_field_history_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "396",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "397",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data.ticket_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "398",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "399",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data.updated",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "400",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data.updated",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "401",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data.updated",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "402",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "403",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "404",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "405",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_field_history_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "406",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_field_history_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "407",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "408",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data.user_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "409",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "410",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "411",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "412",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "413",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "414",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "415",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "416",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "417",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "418",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "419",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "420",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "421",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "422",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data.updated",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "423",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "424",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data.user_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "425",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "426",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_field_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "427",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "428",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "429",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "430",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_field_history_data.updated",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "431",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_field_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "432",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_tag_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "433",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_tag_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "434",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_tag_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "435",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_tag_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "436",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_tag_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "437",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_tag_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "438",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "439",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_tag_data.ticket_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "440",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "441",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_tag_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "442",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_tag_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "443",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "brand_data_postgres.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "444",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "brand_data_postgres.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "445",
+      "category": "empty",
+      "kind": "valid",
+      "column": "brand_data_postgres.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "446",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "brand_data_postgres.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "447",
+      "category": "empty",
+      "kind": "valid",
+      "column": "brand_data_postgres._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "448",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "brand_data_postgres._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "449",
+      "category": "empty",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "450",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "451",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_height",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "452",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "453",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_size",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "454",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_width",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "455",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "brand_data_postgres.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "456",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "brand_data_postgres._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "457",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "458",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "brand_data_postgres",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "459",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "460",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "brand_data_postgres._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "461",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "462",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.\"default\"",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "463",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.has_help_center",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "464",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "465",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_inline",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "466",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "group_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "467",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "group_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "468",
+      "category": "empty",
+      "kind": "valid",
+      "column": "group_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "469",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "group_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "470",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "group_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "471",
+      "category": "empty",
+      "kind": "valid",
+      "column": "group_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "472",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "group_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "473",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "group_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "474",
+      "category": "empty",
+      "kind": "valid",
+      "column": "group_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "475",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "group_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "476",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "group_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "477",
+      "category": "empty",
+      "kind": "valid",
+      "column": "group_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "478",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "group_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "479",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "group_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "480",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "group_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "481",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "group_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "482",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "group_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "483",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "group_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "484",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "group_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "485",
+      "category": "flip",
+      "kind": "valid",
+      "column": "group_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "486",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "group_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "487",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "group_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "488",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "group_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "489",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_form_history_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "490",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_form_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "491",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_form_history_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "492",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_form_history_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "493",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_form_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "494",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_form_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "495",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_form_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "496",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_form_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "497",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_form_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "498",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_form_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "499",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_form_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "500",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "501",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "502",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "503",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_form_history_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "504",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_form_history_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "505",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_form_history_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "506",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_form_history_data.id",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "507",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_form_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "508",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_form_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "509",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "510",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_form_history_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "511",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_form_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "512",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_form_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "513",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_form_history_data._fivetran_deleted",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "514",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_form_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "515",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "516",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_form_history_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "517",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_form_history_data.end_user_visible",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "518",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_holiday_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "519",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "schedule_holiday_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "520",
+      "category": "empty",
+      "kind": "review",
+      "column": "schedule_holiday_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "521",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_holiday_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "522",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_holiday_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "523",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_holiday_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "524",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "schedule_holiday_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "525",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_holiday_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "526",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_holiday_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "527",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_holiday_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "528",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_holiday_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "529",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_holiday_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "530",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "schedule_holiday_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "531",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "schedule_holiday_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "532",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_holiday_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "533",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_holiday_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "534",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "schedule_holiday_data.start_date",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "535",
+      "category": "empty",
+      "kind": "valid",
+      "column": "schedule_holiday_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "536",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "schedule_holiday_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "537",
+      "category": "null-column",
+      "kind": "review",
+      "column": "schedule_holiday_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "538",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_holiday_data.schedule_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "539",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_holiday_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "540",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_holiday_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "541",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "schedule_holiday_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "542",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "schedule_holiday_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "543",
+      "category": "flip",
+      "kind": "valid",
+      "column": "schedule_holiday_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "544",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "schedule_holiday_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "545",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "546",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "user_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "547",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "user_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "548",
+      "category": "empty",
+      "kind": "review",
+      "column": "user_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "549",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "550",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "551",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "552",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "553",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "554",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "555",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "556",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "557",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "558",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "559",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "560",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.last_login_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "561",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.last_login_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "562",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.last_login_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "563",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "user_data.locale_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "564",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "user_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "565",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "566",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "567",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "568",
+      "category": "long",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "569",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "570",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "571",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "572",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "573",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "574",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "575",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "576",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "577",
+      "category": "null-column",
+      "kind": "review",
+      "column": "user_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "578",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data._fivetran_synced",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "579",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "580",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.created_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "581",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.last_login_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "582",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "583",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.updated_at",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "584",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "user_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "585",
+      "category": "case",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "586",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "587",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "user_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "588",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "589",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.chat_only",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "590",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "user_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "591",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "user_data.last_login_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "592",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.moderator",
+      "family": null,
+      "status": "unstable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "593",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.only_private_comments",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "594",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.restricted_agent",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "595",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.shared",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "596",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.shared_agent",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "597",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.suspended",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "598",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.two_factor_auth_enabled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "599",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "user_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "600",
+      "category": "precondition",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "601",
+      "category": "precondition",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "602",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "603",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "604",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "605",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "606",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "607",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "608",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "609",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "610",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: 95bf3846d16e (95bf3846d16e); fix: your working tree (17 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 67 models; compiled SQL changed in int_zendesk__updates, zendesk__ticket_metrics; comparing zendesk__sla_policies, zendesk__ticket_enriched, zendesk__ticket_metrics, zendesk__ticket_summary (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (17 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "these columns are empty in every row of the sample but the change uses them, so the cases give their first rows ordinary values (the tables as given are case 000): ticket_field_history_data.user_id",
+    "the sample's tables did not join on these keys, so the cases use matching keys (the tables as given are case 000): ticket_schedule_data.ticket_id -> ticket_data.id, ticket_schedule_data.schedule_id -> schedule_data.id, organization_tag_data.organization_id -> organization_data.id, domain_name_data.organization_id -> organization_data.id, ticket_comment_data.user_id -> user_data.id, user_tag_data.user_id -> user_data.id, ticket_data.group_id -> group_data.id, ticket_data.organization_id -> organization_data.id, user_data.organization_id -> organization_data.id",
+    "the project's dbt tests are used as rules on the input tables (7: ticket_data.id not_null, domain_name_data.organization_id not_null, organization_data.id not_null, ticket_comment_data.id not_null, user_data.id not_null, time_zone_data.time_zone not_null, schedule_holiday_data.id not_null); 14 inputs break one and are reviewed, not failed",
+    "the project's dbt tests are used as rules on the input tables (7: ticket_data.id not_null, domain_name_data.organization_id not_null, organization_data.id not_null, ticket_comment_data.id not_null, user_data.id not_null, time_zone_data.time_zone not_null, schedule_holiday_data.id not_null); no generated input breaks them",
+    "no input had the value(s) the change tests, so 3 cases give it to the column it is compared with: comment - chat",
+    "the project's dbt tests are used as rules on the input tables (7: ticket_data.id not_null, domain_name_data.organization_id not_null, organization_data.id not_null, ticket_comment_data.id not_null, user_data.id not_null, time_zone_data.time_zone not_null, schedule_holiday_data.id not_null); no generated input breaks them",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: -, admin, agent, agent_work_time, assignee_id"
+  ],
+  "warnings": [
+    "2 valid inputs could not be compared because the original failed on them",
+    "128 inputs were left out: on them the original's own output changes from run to run (for example ties in ORDER BY or row_number()), so a difference there is not the change's (cases 003, 004, 005, 006, 011, 012, 013, 014)"
+  ],
+  "incident_details": null,
+  "differences": [],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "date-format": "valid dates, leap days and unpadded months/days",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "duplicate-row": "a whole row repeated",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition": "precondition",
+    "precondition-pair": "precondition-pair",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-11-29T10:54:05Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_zendesk",
+    "base": "95bf3846d16e",
+    "base_commit": "95bf3846d16ecb448b89e457927a3b2ce91bdf3a",
+    "path": "/home/runner/work/_temp/clones/dbt_zendesk/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs zendesk__sla_policies,zendesk__ticket_enriched,zendesk__ticket_metrics,zendesk__ticket_summary {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 600,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

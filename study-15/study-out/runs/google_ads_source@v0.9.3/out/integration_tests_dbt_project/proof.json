@@ -1,0 +1,6311 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "ae800cbfd6867be5dc17453d70009b69da292df8971021c97586a346db4a2bb4",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "f2412c96cb99f73c456b442cc53de1f8e5324b7b",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "9bc834a37bc65f5d2999f6c713daaef40908e579855635af230d8081f77ae4f4"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "b943b06cca3f6391511363742a3e9871f922bf6ecade0ff4aaf746d136981bc7"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "94a40a4d970a5d2af9d24baf5201d3286a1bf14e54b524f4f400e3ee22f41bdb"
+      },
+      {
+        "path": "docs/index.html",
+        "status": "M",
+        "sha256": "de08ab04b5de2fa1e46f59478782f42e99a9d2328c7039fc10407cc78f131d29"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "768543015b917bef1e08ccb0f3f03a058baffdf8250538d09677e2fe4d108e4d"
+      },
+      {
+        "path": "docs/run_results.json",
+        "status": "M",
+        "sha256": "7371cc533801c7075bb7889fe5bb8152e820887f0fc54e7e7c2bda5bcf6ff7e4"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "b42952c627aec753394d54db21814cb6b0f5f2b72c7920338a08377aabae234b"
+      },
+      {
+        "path": "macros/get_account_history_columns.sql",
+        "status": "M",
+        "sha256": "29a60a064060fc9c837ce8ad672c8a6344af5a9f806007c41c400b4ac6dc6cda"
+      },
+      {
+        "path": "macros/get_ad_group_criterion_history_columns.sql",
+        "status": "M",
+        "sha256": "8e2429d6f57d70033f091d77901f043fdfd5adcb7454b05b78df59ef545d6015"
+      },
+      {
+        "path": "macros/get_ad_group_history_columns.sql",
+        "status": "M",
+        "sha256": "817e03c0aace90f0032996b69235de76f0f985d2190dafb10074c4bd64a634f0"
+      },
+      {
+        "path": "macros/get_ad_history_columns.sql",
+        "status": "M",
+        "sha256": "4e703c143dc2baa79ef47bee14348351157412d3a55be284076448026694f642"
+      },
+      {
+        "path": "macros/get_campaign_history_columns.sql",
+        "status": "M",
+        "sha256": "8e0072513881e02ffbcddd9969aa81870269525f848296d3cb1f6c048911ce19"
+      },
+      {
+        "path": "models/src_google_ads.yml",
+        "status": "M",
+        "sha256": "058ab39d3d0ee08f36cf82689670a0f42bf03174d4f64ebc83e6ad4ac1581c8a"
+      },
+      {
+        "path": "models/stg_google_ads__account_history.sql",
+        "status": "M",
+        "sha256": "343005eab065e14bf0ee42e8efc615b9397add7d783d1e2e77158d2781f253bb"
+      },
+      {
+        "path": "models/stg_google_ads__ad_group_criterion_history.sql",
+        "status": "M",
+        "sha256": "0f6a6882c94309772926b30b0b1d0ddf5f38fa9cdc8133ad6d771ead57c0a6a3"
+      },
+      {
+        "path": "models/stg_google_ads__ad_group_history.sql",
+        "status": "M",
+        "sha256": "a74962ca2bca2e4507e3c647d9dd4ff276be310258c25d99c1228024b6e7e03c"
+      },
+      {
+        "path": "models/stg_google_ads__ad_history.sql",
+        "status": "M",
+        "sha256": "e0ff6b7aea218822442000bf423b307647e99e54c9bf48ed4bf411bcc6f00edb"
+      },
+      {
+        "path": "models/stg_google_ads__campaign_history.sql",
+        "status": "M",
+        "sha256": "48aacc738e5cbe391f544a5e16f40107b193fb5e84e3b7f1a3673cfe51e42bed"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "stg_google_ads__account_history",
+        "stg_google_ads__ad_group_criterion_history",
+        "stg_google_ads__ad_group_history",
+        "stg_google_ads__ad_history",
+        "stg_google_ads__campaign_history"
+      ],
+      "compared": [
+        "stg_google_ads__account_history",
+        "stg_google_ads__ad_group_criterion_history",
+        "stg_google_ads__ad_group_history",
+        "stg_google_ads__ad_history",
+        "stg_google_ads__campaign_history"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "account_history_data",
+        "ad_group_criterion_history_data",
+        "ad_group_history_data",
+        "ad_history_data",
+        "campaign_history_data"
+      ]
+    },
+    "tables": {
+      "account_history_data": {
+        "name": "account_history_data.csv",
+        "sha256": "9271895298b2461943a28d1d5e3c0d8cfe921f3c6efa48bcf7df6a84abba29fe"
+      },
+      "ad_history_data": {
+        "name": "ad_history_data.csv",
+        "sha256": "bedc098cd6bcf9641b5e8b32630008e3b23ad7f8fe42a0e35e3479e48892f3db"
+      },
+      "ad_group_criterion_history_data": {
+        "name": "ad_group_criterion_history_data.csv",
+        "sha256": "108de9fd330418cad863135204a871aa2d5cc4b1e75c2618c1d37227977e76b8"
+      },
+      "ad_group_history_data": {
+        "name": "ad_group_history_data.csv",
+        "sha256": "e1d6fb23d1ad48557575319b57b981f5ad6c8ae17b0d54b14a2659debae5a674"
+      },
+      "campaign_history_data": {
+        "name": "campaign_history_data.csv",
+        "sha256": "f8f9f24489e17d605e67144bfe9b2f3588b0845be44fa33db401112d2bf0a13c"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stg_google_ads__account_history,stg_google_ads__ad_group_criterion_history,stg_google_ads__ad_group_history,stg_google_ads__ad_history,stg_google_ads__campaign_history {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "outputs": [
+        "stg_google_ads__account_history",
+        "stg_google_ads__ad_group_criterion_history",
+        "stg_google_ads__ad_group_history",
+        "stg_google_ads__ad_history",
+        "stg_google_ads__campaign_history"
+      ]
+    },
+    "frame": null,
+    "max_cases": 600,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true
+  },
+  "verdict": "PASS",
+  "reasons": [],
+  "confidence": {
+    "score": 99,
+    "level": "HIGH",
+    "components": {
+      "valid_inputs_identical": 390,
+      "evidence_strength": 0.992,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 600,
+    "identical": 600,
+    "changed": 0,
+    "not_comparable": 0,
+    "review_inputs": 0,
+    "review_differences": 0,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 0,
+    "columns_checked": 0
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "account_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "schema",
+      "kind": "valid",
+      "column": "account_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.auto_tagging_enabled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.auto_tagging_enabled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.auto_tagging_enabled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "long",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.descriptive_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.final_url_suffix",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.final_url_suffix",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.hidden",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.hidden",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.manager",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_history_data.manager_customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.manager_customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.manager_customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "long",
+      "kind": "valid",
+      "column": "account_history_data.manager_customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.manager_customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "long",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.pay_per_conversion_eligibility_failure_reasons",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.pay_per_conversion_eligibility_failure_reasons",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "long",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_history_data.tracking_url_template",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.auto_tagging_enabled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.descriptive_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.final_url_suffix",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.hidden",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.manager",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.manager_customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.pay_per_conversion_eligibility_failure_reasons",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.time_zone",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_history_data.tracking_url_template",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "account_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.currency_code",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.optimization_score",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_history_data.test_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "flip",
+      "kind": "valid",
+      "column": "account_history_data.auto_tagging_enabled",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "flip",
+      "kind": "valid",
+      "column": "account_history_data.final_url_suffix",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "flip",
+      "kind": "valid",
+      "column": "account_history_data.hidden",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "flip",
+      "kind": "valid",
+      "column": "account_history_data.pay_per_conversion_eligibility_failure_reasons",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "ad_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "schema",
+      "kind": "valid",
+      "column": "ad_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.display_url",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.display_url",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "308",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "309",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "310",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.display_url",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "311",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "312",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ad_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "313",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "314",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "315",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "316",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "317",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "318",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "319",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "320",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_history_data.final_urls",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "321",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "322",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "323",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "324",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "325",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "326",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "327",
+      "category": "schema",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "328",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "329",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "330",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "331",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "332",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "333",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "334",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "335",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "336",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "337",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "338",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "339",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "340",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "341",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "342",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "343",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.base_campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "344",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.base_campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "345",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.base_campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "346",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.base_campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "347",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.base_campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "348",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "349",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "350",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "351",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "352",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "353",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "354",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "355",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "356",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "357",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "358",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "359",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "360",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "361",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "362",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "363",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "364",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "365",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "366",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "367",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "368",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "369",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "370",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "371",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "372",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "373",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "374",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "375",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "376",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "377",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "378",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "379",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "380",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "381",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "382",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "383",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "384",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "385",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "386",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "387",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "388",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "389",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "390",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "391",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "392",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "393",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.ad_group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "394",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.base_campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "395",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "396",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "397",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "398",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "399",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "400",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "401",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "402",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "403",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "404",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "405",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_match_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "406",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "407",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "408",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "409",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.keyword_text",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "410",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "411",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_group_criterion_history_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "412",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "ad_group_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "413",
+      "category": "schema",
+      "kind": "valid",
+      "column": "ad_group_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "414",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "415",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "416",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "417",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "418",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ad_group_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "419",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_group_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "420",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "421",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "422",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "423",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "424",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "425",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "426",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "427",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "428",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "429",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "430",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "431",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "432",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "433",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "434",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "435",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "436",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "437",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "438",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "439",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "440",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "441",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "442",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "443",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "444",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "445",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "446",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "447",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "448",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "449",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "450",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "451",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "452",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "453",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "454",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "455",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "456",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "457",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "458",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "459",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "460",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "461",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "462",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "463",
+      "category": "long",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "464",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "465",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "466",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "467",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "468",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "469",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "470",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "471",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_history_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "472",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "473",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "474",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "475",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "476",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ad_group_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "477",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "478",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "479",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "480",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "481",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.campaign_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "482",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "483",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "484",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "485",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "486",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "487",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "488",
+      "category": "case",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "489",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "490",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ad_group_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "491",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ad_group_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "492",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "campaign_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "493",
+      "category": "schema",
+      "kind": "valid",
+      "column": "campaign_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "494",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "495",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "496",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "497",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "498",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "499",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "campaign_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "500",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "campaign_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "501",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "502",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "503",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "504",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "505",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "506",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "507",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "508",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "509",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "510",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "511",
+      "category": "long",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "512",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "513",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "514",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "515",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "516",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "517",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "campaign_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "518",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "519",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "520",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "521",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "522",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "523",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "524",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "525",
+      "category": "long",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "526",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "527",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "528",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "529",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "530",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "531",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "532",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "533",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "534",
+      "category": "long",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "535",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "536",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "537",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "538",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "539",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "540",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "campaign_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "541",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "542",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "543",
+      "category": "date-format",
+      "kind": "valid",
+      "column": "campaign_history_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "544",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "545",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "546",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "547",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "548",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "549",
+      "category": "long",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "550",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "551",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "552",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "553",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "554",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "555",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "556",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "557",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "558",
+      "category": "long",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "559",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "560",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "561",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "562",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "563",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "564",
+      "category": "empty",
+      "kind": "valid",
+      "column": "campaign_history_data.tracking_url_template",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "565",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "campaign_history_data.tracking_url_template",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "566",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "567",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "568",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "569",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "570",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "571",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "572",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "573",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.end_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "574",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "575",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "576",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "campaign_history_data.tracking_url_template",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "577",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "campaign_history_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "578",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "579",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "580",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "581",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "582",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "583",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "584",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "585",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "586",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "587",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "588",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "589",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "590",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.advertising_channel_subtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "591",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "592",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "593",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "594",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.serving_status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "595",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "596",
+      "category": "case",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "597",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "598",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "campaign_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "599",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "campaign_history_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: f2412c96cb99 (f2412c96cb99); fix: your working tree (18 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 20 models; compiled SQL changed in stg_google_ads__account_history, stg_google_ads__ad_group_criterion_history, stg_google_ads__ad_group_history, stg_google_ads__ad_history, stg_google_ads__campaign_history; comparing stg_google_ads__account_history, stg_google_ads__ad_group_criterion_history, stg_google_ads__ad_group_history, stg_google_ads__ad_history, stg_google_ads__campaign_history (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (5 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "the project's dbt tests are used as rules on the input tables (15: ad_stats_data.date not_null, ad_stats_data.ad_id not_null, ad_stats_data.ad_id+ad_network_type+device+ad_group_id+keyword_ad_group_criterion+date unique, ad_group_stats_data.date not_null, ad_group_stats_data.id not_null, ad_group_stats_data.id+device+ad_network_type+date unique, campaign_stats_data.date not_null, campaign_stats_data.id not_null, campaign_stats_data.id+ad_network_type+device+date unique, keyword_stats_data.date not_null, keyword_stats_data._fivetran_id not_null, keyword_stats_data._fivetran_id+date unique, ...); no generated input breaks them"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "date-format": "valid dates, leap days and unpadded months/days",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "duplicate-row": "a whole row repeated",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "schema": "an extra column (including each column that is new in the incident file) and reordered columns",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-11-29T10:52:58Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_google_ads_source",
+    "base": "f2412c96cb99",
+    "base_commit": "f2412c96cb99f73c456b442cc53de1f8e5324b7b",
+    "path": "/home/runner/work/_temp/clones/dbt_google_ads_source/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stg_google_ads__account_history,stg_google_ads__ad_group_criterion_history,stg_google_ads__ad_group_history,stg_google_ads__ad_history,stg_google_ads__campaign_history {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 600,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

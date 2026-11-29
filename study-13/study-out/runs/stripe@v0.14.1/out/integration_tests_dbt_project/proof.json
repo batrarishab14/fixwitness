@@ -1,0 +1,6392 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "01d5483d953018f5357309cd9517b9f53080bdbdcd10136547c354f846b52481",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "e2677a51f24d37e698a4f9694e1f3426ddb39cff",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "2c433faa4fa1296e3cb80fb8029ee52a1a204e962db2a49fd7b422acdaca4172"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "6d28e408335a5cffbca4d09d62e7883f8fc6447a59f4976c4c8d3779234f2f5e"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "8a7beadf68cd11388f0f0e1fcce5bfcf1ab9ca624e5f3a97d8ac1e41a2171891"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "fd498225741adcaae1d6f21fdd2d2a7a9e9cfb10c3e55e25f379e86ecdba9167"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "882c790cfdb5b6fd36aab8810aef948d30da04942a1d8bb0752e898254706d59"
+      },
+      {
+        "path": "integration_tests/seeds/invoice_line_item_data.csv",
+        "status": "M",
+        "sha256": "cd9ae8ef604054ac122f2e4d3f5b21179edf4f1ad7791ea5ae5de20cb67707f6"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_line_item_enhanced_count.sql",
+        "status": "M",
+        "sha256": "3dbb5a7905f77e86a5f22816d6c9e5d47f33dfafe83d47412ed757735a97c1dd"
+      },
+      {
+        "path": "models/standardized_models/stripe__line_item_enhanced.sql",
+        "status": "M",
+        "sha256": "c58989639cc4789720dba22642044161aa878e3a4cd54b426438e11bd0d3d20c"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "stripe__line_item_enhanced"
+      ],
+      "compared": [
+        "stripe__line_item_enhanced"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "account_data",
+        "balance_transaction_data",
+        "charge_data",
+        "customer_data",
+        "discount_data_postgres",
+        "fee_data",
+        "invoice_data",
+        "invoice_line_item_data",
+        "payment_intent_data",
+        "payment_method_data",
+        "price_data",
+        "product_data",
+        "refund_data",
+        "subscription_history_data"
+      ]
+    },
+    "tables": {
+      "fee_data": {
+        "name": "fee_data.csv",
+        "sha256": "a4cfaa9d97e000f4fab6e7f3865813cd1448a26405591110dfc8a6f515c3280d"
+      },
+      "account_data": {
+        "name": "account_data.csv",
+        "sha256": "982fdecf8b5a40f62f39d82d2dc9b2d8525f4cedea76e2655ee9431369a4e7a4"
+      },
+      "balance_transaction_data": {
+        "name": "balance_transaction_data.csv",
+        "sha256": "7ff6bf55648d7bdffd68218fe97a6e13384774408d787c4bf2474a33e55915ba"
+      },
+      "price_data": {
+        "name": "price_data.csv",
+        "sha256": "aaf4740101122eeead33ca8ca4d36bd7cb17251919dce443982dc8c05e1e4a40"
+      },
+      "customer_data": {
+        "name": "customer_data.csv",
+        "sha256": "460905176b484f16685e7095e38a7bc8d222be10166df0ed60d277f6548cbdec"
+      },
+      "payment_intent_data": {
+        "name": "payment_intent_data.csv",
+        "sha256": "5dd5bfa45bfcc7f088040d0fc10bfe230aed384a0fd8f548d60434ac1b303bb2"
+      },
+      "refund_data": {
+        "name": "refund_data.csv",
+        "sha256": "68fbe96642fd616f7ed6a38fbd1b9690f501b3aab2abd54d0f91e499cc3703ac"
+      },
+      "payment_method_data": {
+        "name": "payment_method_data.csv",
+        "sha256": "236fc68cb0fc4622f0a2f792b355ff456a38615dde75b1f3bb737848c31e16a5"
+      },
+      "invoice_data": {
+        "name": "invoice_data.csv",
+        "sha256": "f5865aa7256227909df6a449eb960a7ee46dde040cac1f242336044fb59373e1"
+      },
+      "product_data": {
+        "name": "product_data.csv",
+        "sha256": "b1e74067a7fc56188bba873b566093169dc63803a1896971618be6fa079a45bc"
+      },
+      "discount_data_postgres": {
+        "name": "discount_data_postgres.csv",
+        "sha256": "ea5592fc8174276d01cc4d71322a3b81bc6acb0ba00c17b27621b241bc989a09"
+      },
+      "charge_data": {
+        "name": "charge_data.csv",
+        "sha256": "e8cc9a525d46e61c2a71891e4c819311d53aa4ebc3e1af730bfdbbfe911769a5"
+      },
+      "subscription_history_data": {
+        "name": "subscription_history_data.csv",
+        "sha256": "7c9df975dbe37c8f43cb336027675a4eca5a0ae655826290e629bbd3030347bc"
+      },
+      "invoice_line_item_data": {
+        "name": "invoice_line_item_data.csv",
+        "sha256": "ff600bd514ac8648c76e7b1494e5a827f8049b28630f5d4d7f2a5f26e592a96e"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stripe__line_item_enhanced {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "outputs": [
+        "stripe__line_item_enhanced"
+      ]
+    },
+    "frame": null,
+    "max_cases": 600,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true
+  },
+  "verdict": "FAIL",
+  "reasons": [
+    "the fix changes output on 1 valid inputs"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 595,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 600,
+    "identical": 599,
+    "changed": 1,
+    "not_comparable": 0,
+    "review_inputs": 8,
+    "review_differences": 0,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 0,
+    "columns_checked": 2
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "empty",
+      "kind": "review",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "long",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "fee_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "fee_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "empty",
+      "kind": "valid",
+      "column": "fee_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "fee_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "empty",
+      "kind": "valid",
+      "column": "fee_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "fee_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "empty",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "long",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "empty",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "long",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "null-column",
+      "kind": "review",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "fee_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "fee_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "case",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "fee_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "case",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "fee_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "case",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "empty",
+      "kind": "review",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.company_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "long",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "null-column",
+      "kind": "review",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.company_name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "case",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "account_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "account_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "empty",
+      "kind": "review",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "long",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "balance_transaction_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "balance_transaction_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.available_on",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.available_on",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "balance_transaction_data.available_on",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "balance_transaction_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "long",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "balance_transaction_data.fee",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "balance_transaction_data.fee",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.fee",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.fee",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "long",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "empty",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "long",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "null-column",
+      "kind": "review",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.available_on",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.fee",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "case",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "balance_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "case",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "balance_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "case",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "balance_transaction_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "case",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "balance_transaction_data.available_on",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "balance_transaction_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "empty",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "long",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "empty",
+      "kind": "valid",
+      "column": "price_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "price_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "empty",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "long",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "empty",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "long",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "empty",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "long",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "price_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "price_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "empty",
+      "kind": "valid",
+      "column": "price_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "price_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "price_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "case",
+      "kind": "valid",
+      "column": "price_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "case",
+      "kind": "valid",
+      "column": "price_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "case",
+      "kind": "valid",
+      "column": "price_data.product_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "case",
+      "kind": "valid",
+      "column": "price_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "price_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "empty",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "long",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "empty",
+      "kind": "valid",
+      "column": "customer_data.address_city",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "customer_data.address_city",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "empty",
+      "kind": "valid",
+      "column": "customer_data.address_country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "customer_data.address_country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "empty",
+      "kind": "valid",
+      "column": "customer_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "customer_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "customer_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "empty",
+      "kind": "valid",
+      "column": "customer_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "customer_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "empty",
+      "kind": "valid",
+      "column": "customer_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "customer_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "empty",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "long",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "customer_data.address_city",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "customer_data.address_country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "customer_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "customer_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "customer_data.email",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "case",
+      "kind": "valid",
+      "column": "customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "case",
+      "kind": "valid",
+      "column": "customer_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "customer_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "long",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_intent_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "payment_intent_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_intent_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_intent_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "long",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "long",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "long",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "long",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "308",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "309",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "310",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "311",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "312",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "313",
+      "category": "case",
+      "kind": "valid",
+      "column": "payment_intent_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "314",
+      "category": "case",
+      "kind": "valid",
+      "column": "payment_intent_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "315",
+      "category": "case",
+      "kind": "valid",
+      "column": "payment_intent_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "316",
+      "category": "case",
+      "kind": "valid",
+      "column": "payment_intent_data.payment_method_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "317",
+      "category": "case",
+      "kind": "valid",
+      "column": "payment_intent_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "318",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "payment_intent_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "319",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "payment_intent_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "320",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "321",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "322",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "323",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "324",
+      "category": "empty",
+      "kind": "review",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "325",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "326",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "327",
+      "category": "long",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "328",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "329",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "330",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "331",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "332",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "333",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "refund_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "334",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "refund_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "335",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "336",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "337",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "338",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "339",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "340",
+      "category": "long",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "341",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "342",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "343",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "344",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "345",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "346",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "347",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "348",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "349",
+      "category": "long",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "350",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "351",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "352",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "353",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "354",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "355",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "356",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "357",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "358",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "359",
+      "category": "long",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "360",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "361",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "362",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "363",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "364",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "refund_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "365",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "366",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "367",
+      "category": "null-column",
+      "kind": "review",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "368",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "369",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "370",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "371",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "372",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "373",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "374",
+      "category": "case",
+      "kind": "valid",
+      "column": "refund_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "375",
+      "category": "case",
+      "kind": "valid",
+      "column": "refund_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "376",
+      "category": "case",
+      "kind": "valid",
+      "column": "refund_data.charge_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "377",
+      "category": "case",
+      "kind": "valid",
+      "column": "refund_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "378",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "refund_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "379",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_method_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "380",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_method_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "381",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_method_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "382",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_method_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "383",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_method_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "384",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_method_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "385",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_method_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "386",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_method_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "387",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_method_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "388",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_method_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "389",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_method_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "390",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_method_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "391",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_method_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "392",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_method_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "393",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_method_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "394",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_method_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "395",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "payment_method_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "396",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "397",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "398",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "399",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "400",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "invoice_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "401",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "402",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "403",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "404",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "405",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "406",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "407",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "408",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "409",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "410",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "411",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "412",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "413",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "invoice_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "414",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "415",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "416",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "417",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "418",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "419",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "420",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "invoice_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "421",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "422",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "423",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "424",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "425",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "426",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "427",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "428",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "429",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "430",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.unit_amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "431",
+      "category": "empty",
+      "kind": "valid",
+      "column": "product_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "432",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "product_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "433",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "product_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "434",
+      "category": "empty",
+      "kind": "valid",
+      "column": "product_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "435",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "product_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "436",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "product_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "437",
+      "category": "empty",
+      "kind": "valid",
+      "column": "product_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "438",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "product_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "439",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "product_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "440",
+      "category": "empty",
+      "kind": "valid",
+      "column": "product_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "441",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "product_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "442",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "product_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "443",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "product_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "444",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "product_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "445",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "product_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "446",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "product_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "447",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "product_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "448",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "449",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "450",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "discount_data_postgres.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "451",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "452",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "453",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "discount_data_postgres.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "454",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "discount_data_postgres.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "455",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "456",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "457",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "458",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "459",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "discount_data_postgres.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "460",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "461",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "462",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "discount_data_postgres.end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "463",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "464",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "465",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "discount_data_postgres.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "466",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "467",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "468",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "discount_data_postgres.start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "469",
+      "category": "empty",
+      "kind": "valid",
+      "column": "discount_data_postgres.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "470",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "discount_data_postgres.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "471",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "discount_data_postgres.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "472",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "473",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "474",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "475",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "476",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "477",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "478",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "479",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "discount_data_postgres.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "480",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "discount_data_postgres.end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "481",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "482",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "483",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "charge_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "484",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "charge_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "485",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "charge_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "486",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "487",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "488",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "489",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "490",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "491",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "492",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "493",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "494",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "charge_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "495",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "496",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "497",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "charge_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "498",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "499",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "500",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "charge_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "501",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "502",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "503",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.payment_intent_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "504",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.payment_intent_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "505",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "charge_data.payment_intent_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "506",
+      "category": "empty",
+      "kind": "valid",
+      "column": "charge_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "507",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "charge_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "508",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "charge_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "509",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "510",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "511",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.balance_transaction_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "512",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.connected_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "513",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "514",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "515",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "516",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "517",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.payment_intent_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "518",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "charge_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "519",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "charge_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "520",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "521",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "522",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "523",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.cancel_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "524",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.cancel_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "525",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.cancel_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "526",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "527",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "528",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "529",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "530",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "531",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "532",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "533",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "534",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "535",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "536",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "537",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "538",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "539",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "540",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "541",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.ended_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "542",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.ended_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "543",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.ended_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "544",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "subscription_history_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "545",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "subscription_history_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "546",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "547",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "548",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "549",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "550",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "551",
+      "category": "empty",
+      "kind": "valid",
+      "column": "subscription_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "552",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "subscription_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "553",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "subscription_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "554",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "555",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.cancel_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "556",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "557",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "558",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "559",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "560",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.customer_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "561",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.ended_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "562",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "563",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "564",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "subscription_history_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "565",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "subscription_history_data.cancel_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "566",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "subscription_history_data.canceled_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "567",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "subscription_history_data.created",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "568",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_end",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "569",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "subscription_history_data.current_period_start",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "570",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "subscription_history_data.ended_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "571",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "subscription_history_data.start_date",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "572",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "573",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "574",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_line_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "575",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_item_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "576",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_item_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "577",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_line_item_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "578",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_line_item_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "579",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "invoice_line_item_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "580",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_item_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "581",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_item_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "582",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_item_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "583",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_item_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "584",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_line_item_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "585",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_line_item_data.quantity",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "586",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "invoice_line_item_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "587",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_item_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "588",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_item_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "589",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_item_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "590",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_item_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "591",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_line_item_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "592",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_item_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "593",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_item_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "594",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "595",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_item_data.invoice_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "596",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_item_data.amount",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "597",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_item_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "598",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_item_data.quantity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "599",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_item_data.subscription_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "600",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "601",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "602",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "payment_method_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "603",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "product_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "604",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "balance_transaction_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "605",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "fee_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "606",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "payment_method_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "607",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "product_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: e2677a51f24d (e2677a51f24d); fix: your working tree (8 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 58 models; compiled SQL changed in stripe__line_item_enhanced; comparing stripe__line_item_enhanced (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (14 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "the sample's tables did not join on these keys, so the cases use matching keys (the tables as given are case 000): fee_data.balance_transaction_id -> balance_transaction_data.id, price_data.product_id -> product_data.id, payment_intent_data.customer_id -> customer_data.id, payment_intent_data.payment_method_id -> payment_method_data.id, refund_data.balance_transaction_id -> balance_transaction_data.id, refund_data.charge_id -> charge_data.id, payment_method_data.customer_id -> customer_data.id, invoice_data.customer_id -> customer_data.id, discount_data_postgres.customer_id -> customer_data.id, discount_data_postgres.invoice_id -> invoice_data.invoice_id, charge_data.customer_id -> customer_data.id, charge_data.payment_intent_id -> payment_intent_data.id, subscription_history_data.customer_id -> customer_data.id, invoice_line_item_data.invoice_id -> invoice_data.invoice_id",
+    "the project's dbt tests are used as rules on the input tables (6: balance_transaction_data.id not_null, card_data.id not_null, fee_data.balance_transaction_id not_null, payment_method_card_data.payment_method_id not_null, refund_data.id not_null, account_data.id not_null); 8 inputs break one and are reviewed, not failed",
+    "the project's dbt tests are used as rules on the input tables (6: balance_transaction_data.id not_null, card_data.id not_null, fee_data.balance_transaction_id not_null, payment_method_card_data.payment_method_id not_null, refund_data.id not_null, account_data.id not_null); no generated input breaks them",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: adjustment, transfer"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [
+    {
+      "id": "585",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_line_item_data.quantity",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `quantity` is the number 0, the fix fails (fixwitness.sqlrun: query failed: DivisionByZero: division by zero) while the original runs.",
+      "impact": "fails",
+      "shrunk": true,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: DivisionByZero: division by zero"
+      ]
+    }
+  ],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-11-29T10:22:43Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_stripe",
+    "base": "e2677a51f24d",
+    "base_commit": "e2677a51f24d37e698a4f9694e1f3426ddb39cff",
+    "path": "/home/runner/work/_temp/clones/dbt_stripe/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stripe__line_item_enhanced {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 600,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

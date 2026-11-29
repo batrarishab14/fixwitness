@@ -1,0 +1,46 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/__main__.py", line 3, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/cli.py", line 497, in main
+    return args.func(args)
+           ^^^^^^^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/cli.py", line 158, in cmd_check
+    multi = _whole_change(cfg, args)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/cli.py", line 114, in _whole_change
+    result = run_items(cfg, items, out)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/changes.py", line 147, in run_items
+    proof = run_check(sub)
+            ^^^^^^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/core.py", line 713, in run_check
+    return _run(plan, cfg)
+           ^^^^^^^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/core.py", line 809, in _run
+    found = _exercise(plan, cases)
+            ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/core.py", line 578, in _exercise
+    contents = [base] + [c.content for c in cases if c.kind in ("valid", "review")]
+                         ^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/cases.py", line 145, in __get__
+    return value() if callable(value) else value
+           ^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/sql.py", line 79, in <lambda>
+    return lambda: make_bundle({**tables, table: data}, types)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/fixwitness/fixwitness/src/fixwitness/sql.py", line 73, in make_bundle
+    return json.dumps(body, ensure_ascii=False, sort_keys=True).encode("utf-8")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/json/__init__.py", line 238, in dumps
+    **kw).encode(obj)
+          ^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/json/encoder.py", line 200, in encode
+    chunks = self.iterencode(o, _one_shot=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/json/encoder.py", line 258, in iterencode
+    return _iterencode(o, 0)
+           ^^^^^^^^^^^^^^^^^
+MemoryError

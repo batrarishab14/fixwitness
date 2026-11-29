@@ -1,0 +1,6259 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "8e44e200b08d49fc8c8b429f2bcb26978aeb4d5ea140b1388b421cdf7155a1ee",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "1faa6dfccc7ae626067f4f4dba021f2fe0eabbbe",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": ".github/PULL_REQUEST_TEMPLATE/maintainer_pull_request_template.md",
+        "status": "M",
+        "sha256": "5b8e5b0fb61492f79d08cfe81ef286f363d2694fa70e4d55789c161252eec812"
+      },
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "30bbab6071c6ffb77fbd73ccaef5254aed671b15e18e6f9f135c46bccc839d9e"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "93e67bf2a82da26b55125ddd6a3603bb2fd2b7abe59dc83cfb82aaa52a3f6f2c"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "fa61055d179f5fa3b8c9df67c061a1575fece6df9eeb597d42258e7eb90062ec"
+      },
+      {
+        "path": "docs/index.html",
+        "status": "M",
+        "sha256": "ab03fba0fde7d978ff4a948f8aeeb7ad9fe206c2c98155a1f36517bae6308e8a"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "b5fe7b20b817df0fa1a516eff3fe1747a217792d4c1c2bdfea7b13968c28bb5c"
+      },
+      {
+        "path": "docs/run_results.json",
+        "status": "M",
+        "sha256": "77361906d759df79dd1cc7a4c50138a566c7f6e351e86ace28c27c0d8f217b24"
+      },
+      {
+        "path": "integration_tests/.gitignore",
+        "status": "M",
+        "sha256": "b7f1b69d5a8cf3bd3312a2dd03fec314e866c1e116fbd2c1c4a5b690a605919a"
+      },
+      {
+        "path": "integration_tests/ci/sample.profiles.yml",
+        "status": "M",
+        "sha256": "49f0ae817036671b6d5fd4125edf66b398e85cdc8be4389cd7c943461b728266"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "5852533357b05a7612a004485ff4ba1da3908827127c5907f1ef7d6bcd865658"
+      },
+      {
+        "path": "integration_tests/requirements.txt",
+        "status": "M",
+        "sha256": "313a0f333c32a0b27ee189902e9df65ff3bea05cbaebdc6e9bdca46f8581bd2c"
+      },
+      {
+        "path": "integration_tests/seeds/event.csv",
+        "status": "M",
+        "sha256": "abe3feada84f63367042037882fca0a44989926ec2f837c4a8171e3f4817a0f9"
+      },
+      {
+        "path": "macros/remove_string_from_numeric.sql",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "models/stg_klaviyo__event.sql",
+        "status": "M",
+        "sha256": "53ee8db2163058832ef66e038d8795de46a9ac5deb65e32ae404848231130600"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "stg_klaviyo__event"
+      ],
+      "compared": [
+        "stg_klaviyo__event"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "event"
+      ]
+    },
+    "tables": {
+      "event": {
+        "name": "event.csv",
+        "sha256": "dc4a9250b3e23a0135e443e18c9c92b19f4ac84a446ffe78e3af155b8beba5a9"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stg_klaviyo__event {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "outputs": [
+        "stg_klaviyo__event"
+      ]
+    },
+    "frame": null,
+    "max_cases": 600,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true
+  },
+  "verdict": "PASS",
+  "reasons": [],
+  "confidence": {
+    "score": 99,
+    "level": "HIGH",
+    "components": {
+      "valid_inputs_identical": 391,
+      "evidence_strength": 0.992,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 600,
+    "identical": 583,
+    "changed": 0,
+    "not_comparable": 17,
+    "review_inputs": 0,
+    "review_differences": 0,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 0,
+    "columns_checked": 1
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "schema",
+      "kind": "valid",
+      "column": "event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.FLOW_MESSAGE_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.FLOW_MESSAGE_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event._FIVETRAN_DELETED",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event._FIVETRAN_DELETED",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "same-data",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SOURCE_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SOURCE_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_EXTRA",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPPING_RATE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPPING_RATE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ITEMS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_TAGS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_TAGS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ITEM_COUNT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_ITEM_COUNT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_COLLECTIONS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_COLLECTIONS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event._FIVETRAN_SYNCED",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event._FIVETRAN_SYNCED",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CURRENCY_CODE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_PRODUCT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_PRODUCT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_QUANTITY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_QUANTITY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_TITLE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SKU",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SKU",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "308",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_VENDOR",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "309",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_VENDOR",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "310",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "311",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "312",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "313",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "314",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "315",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "316",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "317",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "318",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "319",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_TOTAL_DISCOUNTS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "320",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "321",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "322",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_DISCOUNT_CODES",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "323",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_FULFILLMENT_HOURS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "324",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_FULFILLMENT_HOURS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "325",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_FULFILLMENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "326",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_FULFILLMENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "327",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "328",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "329",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "330",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "331",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "332",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "333",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "334",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_TITLE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "335",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_INTERACTION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "336",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_INTERACTION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "337",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_URL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "338",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_URL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "339",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "340",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "341",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_COURIER_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "342",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_COURIER_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "343",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CURRENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "344",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CURRENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "345",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_TRACKING_SHIP_DATE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "346",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_TRACKING_SHIP_DATE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "347",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_TRACKING_POSTAL_CODE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "348",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_TRACKING_POSTAL_CODE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "349",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_PACKAGE_COUNT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "350",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "351",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "352",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "353",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "354",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "355",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "356",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "357",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_MESSAGE_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "358",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_MESSAGE_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "359",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_MESSAGE_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "360",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_MESSAGE_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "361",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_EMAIL_DOMAIN",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "362",
+      "category": "long",
+      "kind": "valid",
+      "column": "event.PROPERTY_EMAIL_DOMAIN",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "363",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_EMAIL_DOMAIN",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "364",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PROPERTY_EMAIL_DOMAIN",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "365",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_BOUNCE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "366",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_BOUNCE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "367",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "368",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "369",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_OS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "370",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_OS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "371",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "372",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "373",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_OS_FAMILY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "374",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_PAGE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "375",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_IS_SESSION_ACTIVITY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "376",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_IS_SESSION_ACTIVITY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "377",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_OS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "378",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_OS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "379",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SESSION_END",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "380",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SESSION_END",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "381",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_BROWSER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "382",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_LIST",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "383",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_LIST",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "384",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_COMPARE_AT_PRICE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "385",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_COMPARE_AT_PRICE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "386",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_PRICE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "387",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_PRICE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "388",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_IMAGE_URL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "389",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_IMAGE_URL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "390",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_BRAND",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "391",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_BRAND",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "392",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CATEGORIES",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "393",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_SIZE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "394",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_SIZE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "395",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_WORKOUT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "396",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_AGE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "397",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_AGE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "398",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_FITNESS_GOAL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "399",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_FITNESS_GOAL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "400",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_BREAKFAST",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "401",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "402",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "403",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_VARIATION_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "404",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_VARIATION_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "405",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_VARIATION_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "406",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_METHOD",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "407",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_METHOD",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "408",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_TO_NUMBER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "409",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_TO_NUMBER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "410",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "411",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "412",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_FROM_NUMBER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "413",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_FROM_NUMBER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "414",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_FORMAT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "415",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "416",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "417",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CARRIER_DELIVERY_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "418",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CARRIER_DELIVERY_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "419",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_FAILURE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "420",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_FAILURE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "421",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_BODY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "422",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_BODY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "423",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_EMAIL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "424",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_KIT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "425",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_KIT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "426",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_VENDOR_ERROR_CODE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "427",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ORDR_DETAILS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "428",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_ORDR_DETAILS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "429",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_DATE_TO_SEND_GIFT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "430",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_DATE_TO_SEND_GIFT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "431",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_RECIPIENT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "432",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_RECIPIENT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "433",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_FACEBOOK_ORDER_RETAILER_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "434",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SENDER_S_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "435",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_KITID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "436",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_KITID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "437",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "438",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "439",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_LINK",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "440",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_LINK",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "441",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_CHANNEL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "442",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_CHANNEL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "443",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_RATING",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "444",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_RATING",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "445",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SCORE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "446",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SCORE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "447",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_FROM_PHONE_REGION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "448",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_FROM_PHONE_REGION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "449",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_CARRIER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "450",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_CARRIER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "451",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "452",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "453",
+      "category": "empty",
+      "kind": "valid",
+      "column": "event.PROPERTY_TO_PHONE_REGION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "454",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "event.PROPERTY_TO_PHONE_REGION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "455",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "456",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "457",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "458",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.FLOW_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "459",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.FLOW_MESSAGE_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "460",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "461",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "462",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "463",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event._FIVETRAN_DELETED",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "464",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "465",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "466",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "467",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "468",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SOURCE_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "469",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_EXTRA",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "470",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPPING_RATE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "471",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ITEMS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "472",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_TAGS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "473",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ITEM_COUNT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "474",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_COLLECTIONS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "475",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event._FIVETRAN_SYNCED",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "476",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CURRENCY_CODE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "477",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_PRODUCT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "478",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_QUANTITY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "479",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "480",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_TITLE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "481",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SKU",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "482",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "483",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_VENDOR",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "484",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "485",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_TOTAL_DISCOUNTS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "486",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "487",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_DISCOUNT_CODES",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "488",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_FULFILLMENT_HOURS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "489",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_FULFILLMENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "490",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "491",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_TITLE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "492",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_INTERACTION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "493",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_URL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "494",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "495",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_COURIER_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "496",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CURRENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "497",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_TRACKING_SHIP_DATE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "498",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_TRACKING_POSTAL_CODE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "499",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_PACKAGE_COUNT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "500",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "501",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_MESSAGE_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "502",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_EMAIL_DOMAIN",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "503",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_BOUNCE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "504",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "505",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_OS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "506",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "507",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_OS_FAMILY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "508",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CLIENT_CANONICAL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "509",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_PAGE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "510",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_IS_SESSION_ACTIVITY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "511",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_OS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "512",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SESSION_END",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "513",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_BROWSER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "514",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_LIST",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "515",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_COMPARE_AT_PRICE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "516",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_PRICE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "517",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_IMAGE_URL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "518",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_BRAND",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "519",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CATEGORIES",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "520",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_SIZE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "521",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_WORKOUT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "522",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_AGE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "523",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_FITNESS_GOAL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "524",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_BREAKFAST",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "525",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_VARIANT_OPTION_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "526",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_COHORT_VARIATION_SEND_COHORT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "527",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_METHOD",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "528",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_TO_NUMBER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "529",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "530",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_FROM_NUMBER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "531",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_FORMAT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "532",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "533",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CARRIER_DELIVERY_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "534",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_FAILURE_TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "535",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_FAILURE_SOURCE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "536",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_MESSAGE_BODY",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "537",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_EMAIL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "538",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_KIT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "539",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_VENDOR_ERROR_CODE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "540",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ORDR_DETAILS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "541",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_DATE_TO_SEND_GIFT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "542",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_RECIPIENT_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "543",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_FACEBOOK_ORDER_RETAILER_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "544",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SENDER_S_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "545",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_ATTRIBUTE_KITID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "546",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "547",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_LINK",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "548",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_CONVERSATION_CHANNEL",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "549",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_RATING",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "550",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SCORE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "551",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_FROM_PHONE_REGION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "552",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_CARRIER",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "553",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_SHIPMENT_STATUS",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "554",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "event.PROPERTY_TO_PHONE_REGION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "555",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "556",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "557",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "558",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "559",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "560",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "561",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "562",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "563",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "564",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "565",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PERSON_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "566",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "567",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "568",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "569",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "570",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.CAMPAIGN_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "571",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "572",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "573",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "574",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.UUID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "575",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "576",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.DATETIME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "577",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "578",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.TIMESTAMP",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "579",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "580",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "581",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "582",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "583",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.METRIC_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "584",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "585",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "586",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "587",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.TYPE",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "588",
+      "category": "case",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "589",
+      "category": "case",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "590",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "591",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event._VARIATION",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "592",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "same-data",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "593",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PROPERTY_VALUE",
+      "family": null,
+      "status": "same-data",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "594",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "595",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PROPERTY_EVENT_ID",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "596",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "597",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "event.PROPERTY_SUBJECT",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "598",
+      "category": "case",
+      "kind": "valid",
+      "column": "event.PROPERTY_CAMPAIGN_NAME",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "599",
+      "category": "flip",
+      "kind": "valid",
+      "column": "event._FIVETRAN_DELETED",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: 1faa6dfccc7a (1faa6dfccc7a); fix: your working tree (14 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 10 models; compiled SQL changed in stg_klaviyo__event; comparing stg_klaviyo__event (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (1 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "these columns are empty in every row of the sample but the change uses them, so the cases give their first rows ordinary values (the tables as given are case 000): event.FLOW_ID, event.PROPERTY_VALUE"
+  ],
+  "warnings": [
+    "17 valid inputs could not be compared because the original failed on them"
+  ],
+  "incident_details": null,
+  "differences": [],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "duplicate-row": "a whole row repeated",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "schema": "an extra column (including each column that is new in the incident file) and reordered columns",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-11-29T11:18:35Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_klaviyo_source",
+    "base": "1faa6dfccc7a",
+    "base_commit": "1faa6dfccc7ae626067f4f4dba021f2fe0eabbbe",
+    "path": "/home/runner/work/_temp/clones/dbt_klaviyo_source/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --dialect postgres --outputs stg_klaviyo__event {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 600,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}
