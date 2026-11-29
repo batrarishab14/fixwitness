@@ -140,3 +140,18 @@ Whether to start with step 4 (find still-open bugs in popular non-dbt products) 
 - New (PR #7): weekly real-package regression check, `.github/workflows/regression.yml` + benchmark/realrepo/regression.csv (13 packages, outcomes verified) + check_regression.py.
   Against study run 6 it flags exactly the lost stripe catch. Add to it only outcomes you verified by hand.
 - Still unmerged: exercise-synthesis, mutation-bench. User-only: release v0.6.0 + PyPI, Pages, Zendesk #284 PR.
+
+## 15. UPDATE 28 Nov 6:30 PM EST (latest; read this first)
+- MERGED into main today, each with CI green on its final commit: PR #2 (memory fix + rolling windows), #3 (exercise-check), #4 (`--profile migration`, `--same-numbers`, robustness findings, migration benchmark),
+  #5 (honest confidence score), #6 (stripe@v0.14.1 catch restored), #7 (weekly real-package regression check; 13 of 13 as expected). main = 7e0add9.
+- OPEN: PR #8 (README matches the product), branch claude/fixwitness-memory-leak-8ej3fi, head 8a29134 plus this handoff note; docs only. Merge when tests + data are green on 8a29134.
+- Verified numbers (do not round up): study run 6 (116 candidates, main 64ff597): 21 of 22 hand-confirmed catches kept, stripe@v0.14.1 lost then restored by PR #6 and confirmed (run 46191429535),
+  no new refactor FAIL, 13 silent PASSes became "not exercisable". Migration benchmark (8 correct + 9 wrong pandas->Polars rewrites, author-written): `--profile migration` 9/9 caught, 0/8 correct flagged;
+  default settings 9/9 caught, 8/8 correct flagged; plain sample test 8/9 caught. NOT measured: a full study re-run on the final main code; a catch rate beyond the 22-of-63 hand-confirmed.
+- STILL UNMERGED: `exercise-synthesis` (the main accuracy lever: synthesises rows a bug needs), `mutation-bench`. A scheduled check (8:10 PM EST) assesses exercise-synthesis against main; merge only if the full suite,
+  CI, a full study re-run (no confirmed catch lost, no new refactor FAIL, new FAILs hand-read) and the regression check all hold.
+- CORRECTION: the PR-comment GitHub Action already exists (action.yml); adoption is gated on the v0.6.0 release.
+- USER-ONLY: create release v0.6.0 + PyPI trusted publisher (project fixwitness, workflow publish.yml, environment pypi), enable GitHub Pages (main, /docs), submit the Zendesk #284 PR
+  (fork batrarishab14/dbt_zendesk branch fix-unreplied-ticket-count, text in benchmark/realrepo/open_issues/zendesk-284/PR.md), send open-issue links for a second upstream fix.
+- Operating notes: the sandbox restarts every ~30-60 min and wipes /tmp (recreate /tmp/fw: python3 -m venv /tmp/fw && pip install -e . pandas polars pytest dbt-core dbt-duckdb sqlglot);
+  run heavy jobs on GitHub (study, migration-bench, regression workflows); full test suite (about 9 min) before every code push; never skip tests; times in EST for the user.
