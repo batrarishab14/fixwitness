@@ -434,18 +434,82 @@ def _precondition_cases(plan: Plan, cases: list[Case], found: dict, renames: dic
                         header, data = parse_sample(tables[t])
                     except Exception:
                         continue
-                    for row in dict.fromkeys((min(1, len(data) - 1), 0)):
-                        if row < 0 or len(extra) >= MAX_PRECONDITION_CASES:
+                    # One row with the value, then two rows with it: a join or filter on that value fans out
+                    # (duplicates) only when two rows have it, e.g. two accounts of the type the change tests.
+                    variants = [(row,) for row in dict.fromkeys((min(1, len(data) - 1), 0)) if row >= 0]
+                    if len(data) >= 2:
+                        variants.append((0, 1))
+                    for which in variants:
+                        if len(extra) >= MAX_PRECONDITION_CASES:
                             continue
                         rows = [list(r) for r in data]
-                        rows[row][header.index(c)] = f["value"]
+                        for row in which:
+                            rows[row][header.index(c)] = f["value"]
                         buf = io.StringIO()
                         w = csv.writer(buf, lineterminator="\n")
                         w.writerow(header)
                         w.writerows(rows)
-                        extra.append(Case(id=f"{len(cases) + len(extra):03d}", category="precondition",
+                        extra.append(Case(id=f"{len(cases) + len(extra):03d}",
+                                          category="precondition-pair" if len(which) > 1 else "precondition",
                                           kind="valid", column=f"{t}.{c}", value=f["value"],
                                           content=make_bundle({**tables, t: buf.getvalue().encode("utf-8")}, types)))
+    if extra and plan.sql.get("contracts"):
+        _apply_contracts(plan, extra, list(plan.sql["contracts"]), tables)
+    return extra
+
+
+MAX_FANOUT_CASES = 8   # cases where two rows share a value the SQL compares a column with
+
+
+def _fanout_cases(plan: Plan, cases: list[Case]) -> list[Case]:
+    """For each value the SQL compares a text column with (`a.account_type = 'Accounts Payable'`), a case where
+    two rows of each table with that column have it. A join or filter on that value fans out (duplicates rows)
+    only when two rows match, and the sample usually has one at most: the commonest real miss in the study."""
+    from fixwitness import exercise
+    from fixwitness.cases import parse_sample
+    from fixwitness.sql import make_bundle, seed_column_key
+    _, _, whole = _changed_code(plan)
+    if not whole:
+        return []
+    types = plan.sql["types"]
+    tables, _ = link_tables(plan.sql["tables"], types, 3, set(), _exact_types(plan))
+    renames = _renames(plan)
+    originals = exercise._originals(whole)
+    done = {(c.column, c.value) for c in cases if c.category == "precondition-pair"}
+    extra: list[Case] = []
+    for lit, cols in sorted(exercise.predicate_columns(whole).items()):
+        value = originals.get(lit, lit).strip("%_ ")
+        if not value:
+            continue
+        for col in sorted(cols):
+            names = {seed_column_key(n) for n in exercise._expand(col, renames)}
+            for t in sorted(tables):
+                for c, kind in types.get(t, {}).items():
+                    if kind != "text" or seed_column_key(c) not in names or (f"{t}.{c}", value) in done:
+                        continue
+                    if len(extra) >= MAX_FANOUT_CASES:
+                        return _with_contracts(plan, extra, tables)
+                    try:
+                        header, data = parse_sample(tables[t])
+                    except Exception:
+                        continue
+                    if len(data) < 2:
+                        continue
+                    rows = [list(r) for r in data]
+                    i = header.index(c)
+                    rows[0][i] = rows[1][i] = value
+                    buf = io.StringIO()
+                    w = csv.writer(buf, lineterminator="\n")
+                    w.writerow(header)
+                    w.writerows(rows)
+                    done.add((f"{t}.{c}", value))
+                    extra.append(Case(id=f"{len(cases) + len(extra):03d}", category="precondition-pair", kind="valid",
+                                      column=f"{t}.{c}", value=value,
+                                      content=make_bundle({**tables, t: buf.getvalue().encode("utf-8")}, types)))
+    return _with_contracts(plan, extra, tables)
+
+
+def _with_contracts(plan: Plan, extra: list[Case], tables: dict) -> list[Case]:
     if extra and plan.sql.get("contracts"):
         _apply_contracts(plan, extra, list(plan.sql["contracts"]), tables)
     return extra
@@ -667,6 +731,11 @@ def _run(plan: Plan, cfg: Config) -> dict:
             cases = cases + extra
             plan.notes.append(f"no input had the value(s) the change tests, so {len(extra)} cases give it to the "
                               "column it is compared with: " + ", ".join(sorted({c.value for c in extra})[:5]))
+        fan = _fanout_cases(plan, cases)
+        if fan:
+            cases = cases + fan
+            plan.notes.append(f"{len(fan)} cases give two rows a value the SQL compares a column with, so a join or "
+                              "filter on it can fan out: " + ", ".join(sorted({c.value for c in fan})[:5]))
 
     inv_b, inv_a, server = plan.invocation, plan.fix_invocation, _frame_server(plan, cfg, warnings)
     if server is not None:
