@@ -48,7 +48,7 @@ class Config:
     columns: list[str] | None = None
     review: list[str] = field(default_factory=list)
     max_cases: int = 300
-    rows: int = 3
+    rows: int = 5
     seed: int = 1337
     # Comparison
     output: str | None = None
