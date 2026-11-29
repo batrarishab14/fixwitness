@@ -104,6 +104,9 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     lines.append("")
     if proof["reasons"]:
         lines += ["**Why:** " + "; ".join(proof["reasons"]) + ".", ""]
+    for n in proof.get("notes", []):
+        if "migration profile is applied" in n:  # the one note that changes how the result is read
+            lines.append(f"- Note: {n}")
     for w in proof.get("warnings", []):
         lines.append(f"- Note: {w}")
     if proof.get("warnings"):

@@ -2442,11 +2442,21 @@ class AutoMigrationProfileTests(TempDirTest):
         proof = self.run_pair("pandas", "polars")
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])  # "6" and "6.0" are the same number
         self.assertTrue(any("migration profile is applied" in n for n in proof["notes"]), proof["notes"])
+        from fixwitness.report import markdown
+        self.assertIn("migration profile is applied", markdown(proof))  # also in the terminal report, not only the HTML
 
     def test_the_same_library_on_both_sides_is_not_a_migration(self):
         proof = self.run_pair("pandas", "pandas")
         self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])  # an int turning into a float is a change
         self.assertFalse(any("migration profile" in n for n in proof["notes"]))
+
+    def test_a_migration_proof_replays(self):
+        """The proof records the profile's settings (numbers by value, the review categories) and the user's `none`,
+        so a replay compares the same way the original run did. It used to say NOT REPRODUCED."""
+        from fixwitness.core import replay
+        for settings in ({}, {"profile": "none"}, {"same_numbers": True}):
+            proof = self.run_pair("pandas", "polars", **settings)
+            self.assertTrue(replay(proof)["reproduced"], (settings, proof["verdict"], replay(proof)))
 
     def test_profile_none_turns_it_off(self):
         proof = self.run_pair("pandas", "polars", profile="none")

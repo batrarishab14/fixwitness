@@ -977,6 +977,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
             "rows": cfg.rows,
             "seed": cfg.seed,
             "exercise_check": cfg.exercise_check,
+            "profile": cfg.profile, "same_numbers": cfg.same_numbers, "strict_robustness": cfg.strict_robustness,
         },
         "verdict": verdict,
         "reasons": reasons,
@@ -1048,6 +1049,9 @@ def _run(plan: Plan, cfg: Config) -> dict:
                 "expect_change": cfg.expect_change,
                 "ignore_patterns": cfg.ignore_patterns, "tolerance": cfg.tolerance, "unordered": cfg.unordered,
                 "auto_ignore_unstable": cfg.auto_ignore_unstable, "exercise_check": cfg.exercise_check,
+                # what the migration profile (chosen or applied by itself) and its options decided: a replay must
+                # compare the same way, and "none" must stay none
+                "profile": cfg.profile, "same_numbers": cfg.same_numbers, "strict_robustness": cfg.strict_robustness,
                 "timeout": cfg.timeout,
                 "pass_env": cfg.pass_env, "allow_any_command": cfg.allow_any_command,
                 "no_network": cfg.no_network,
