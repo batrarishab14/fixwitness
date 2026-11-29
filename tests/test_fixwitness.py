@@ -254,6 +254,11 @@ class ExampleTests(ExampleBase):
         # the score counts kinds of change checked, not raw inputs: a 3-column sample gives a modest score
         self.assertGreaterEqual(safe["confidence"]["score"], 60)
         self.assertIn("Not a proof", safe["confidence"]["limitation"])
+        from fixwitness.report import markdown
+        text = markdown(safe)
+        self.assertIn("Why the score is", text)  # a PASS that is not HIGH says why
+        self.assertIn("different kinds of change", text)
+        self.assertGreater(safe["confidence"]["components"]["kinds_of_change_checked"], 0)
 
     def test_shell_naive_fails_safe_passes(self):
         self.assertEqual(self.example("shell_eval", "normalize_regions_fix_naive.sh")["verdict"], "FAIL")
@@ -1121,7 +1126,7 @@ class ExerciseCheckTests(TempDirTest):
         self.assertEqual(proof["confidence"]["score"], 0)
         self.assertEqual([f["kind"] for f in proof["exercise"]["findings"]], ["literal-absent"])
         from fixwitness.report import markdown
-        self.assertIn("not exercisable with this data", markdown(proof))
+        self.assertIn("not exercisable with this data", markdown(proof).lower())  # the answer sentence starts with a capital
 
     def test_same_change_with_a_row_that_has_the_value_is_caught(self):
         proof = self.run_sql(self.ACCOUNTS + "4,Accounts Payable,Bank,40\n")
@@ -2416,6 +2421,43 @@ class RegressionCheckTests(unittest.TestCase):
         self.assertGreaterEqual(len(rows), 10)
         self.assertTrue(all(r["expected"] in ("PASS", "FAIL") and r["id"] and r["why"] for r in rows))
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
+
+
+class ReportAnswerTests(TempDirTest):
+    """The first lines of a result are the answer: what is wrong, one example, how to reproduce it."""
+
+    def result(self):
+        write(self.tmp / "sample.csv", "id,amount\n1,10\n2,\n3,30\n")
+        body = """
+            import csv, sys
+            rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+            n = %s
+            w = csv.writer(open(sys.argv[2], "w", newline=""))
+            w.writerow(["n"])
+            w.writerow([n])
+        """
+        write(self.tmp / "before.py", body % "len(rows)")
+        write(self.tmp / "after.py", body % "len([r for r in rows if r['amount']])")
+        os.chdir(self.tmp)
+        return self.check(before="before.py", after="after.py", sample="sample.csv", attacks=False)
+
+    def test_a_changed_value_is_said_as_a_changed_value(self):
+        proof = self.result()
+        self.assertEqual(proof["verdict"], "FAIL")
+        text = " ".join(d.get("explanation") or "" for d in proof["differences"])
+        self.assertIn("`n` changes from 3 to 2", text)        # not "1 row instead of 1; a new row appears"
+        self.assertNotIn("a new row", text)
+
+    def test_the_report_starts_with_the_answer(self):
+        from fixwitness.report import markdown
+        text = markdown(self.result(), "out/proof.json")
+        head = text.split("\n\n")[:4]
+        self.assertTrue(head[0].startswith("## fixwitness: FAIL"))
+        self.assertIn("The fix changes output on", head[1])
+        self.assertTrue(head[2].startswith("For example:"), head)
+        self.assertIn("fixwitness replay out/proof.json", text)
+        self.assertNotIn("Security | not checked", text)       # no row for a check nobody asked for
+        self.assertNotIn("**Why:**", text)                      # the first reason is the answer; it is not repeated
 
 
 class AutoMigrationProfileTests(TempDirTest):
