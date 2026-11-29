@@ -1184,6 +1184,17 @@ class ExerciseCheckTests(TempDirTest):
         off = self.check(**kw, exercise_check=False)
         self.assertNotEqual(off["verdict"], "FAIL", off["reasons"])  # nothing reached the change without the fill
 
+    def test_a_column_the_change_touches_is_filled_even_when_its_use_count_is_the_same(self):
+        """quickbooks@v0.14.1 in miniature: the fix wraps a column (`amount * 3` for `amount * 2`); the column is used
+        once before and once after, so counting uses finds nothing, but the line changed and the column is empty."""
+        write(self.tmp / "t.csv", "id,amount\n1,\n2,\n3,\n")
+        write(self.tmp / "before.sql", "select id, amount * 2 as v from t\n")
+        write(self.tmp / "after.sql", "select id, amount * 3 as v from t\n")
+        proof = self.check(before=str(self.tmp / "before.sql"), after=str(self.tmp / "after.sql"), engine="sqlite",
+                           tables={"t": str(self.tmp / "t.csv")}, max_cases=80)
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+        self.assertTrue(any("empty in every row" in n for n in proof["notes"]), proof["notes"])
+
     def test_the_check_can_be_turned_off(self):
         proof = self.run_sql(self.ACCOUNTS, exercise_check=False)
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
