@@ -40,6 +40,11 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
              else f"## fixwitness: {v}", ""]
     if v == "PASS" and conf.get("limitation"):
         lines += [f"_{conf['limitation']}_", ""]
+        k = conf.get("components", {}).get("kinds_of_change_checked")
+        if conf.get("level") != "HIGH" and k:
+            lines += [f"_Why the score is {conf['level']}: the {conf['components'].get('valid_inputs_identical')} inputs cover only "
+                      f"{k} different kinds of change (a column x a kind of edit case); a sample with more columns and rows "
+                      "raises it._", ""]
     run_after = proof["config"].get("run_after")
     inp = proof["inputs"]
     if "tables" in inp:
