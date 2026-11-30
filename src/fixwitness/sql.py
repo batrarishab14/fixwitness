@@ -581,11 +581,15 @@ SQL_SKIP_VALUES = ("<CRLF line endings>",)
 _KEY = re.compile(r"(?:^|_)id$", re.I)
 
 
-def _names_for(table: str) -> set[str]:
-    """What a key column may call a table's rows: orders -> order; shopify_order_data -> order."""
+def _names_for(table: str, strong: bool = False) -> set[str]:
+    """What a key column may call a table's rows: orders -> order; shopify_order_data -> order.
+
+    `strong`: only the forms that are the table's whole name (with or without a package prefix), not
+    the last word alone: `marketo_lead_data` is the table of `lead_id`; `marketo_activity_merge_leads_data`
+    only ends in the same word."""
     t = re.sub(r"(_(data|history|tmp|raw|table))+$", "", table.lower())  # conversation_history_data -> conversation
     words = t.split("_")
-    forms = {t, words[-1]}
+    forms = {t} if strong else {t, words[-1]}
     if len(words) > 1:
         forms.add("_".join(words[1:]))  # without a prefix such as the package name
     for f in list(forms):
@@ -669,6 +673,11 @@ def link_tables(tables: dict[str, bytes], types: dict[str, dict[str, str]],
                 key = col if col in ha else ("id" if "id" in ha else None)
                 if key is not None:
                     found.append((a, key))
+            if len(found) > 1:
+                # several tables end in this word (marketo_lead_data, marketo_activity_merge_leads_data
+                # for lead_id): the one whose whole name it is, if there is exactly one
+                whole = [f for f in found if ref in _names_for(f[0], strong=True)]
+                found = whole if len(whole) == 1 else found
             if len(found) != 1:
                 continue
             a, key = found[0]

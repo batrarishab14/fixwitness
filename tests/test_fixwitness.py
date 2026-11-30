@@ -715,6 +715,21 @@ class LinkedKeysTests(TempDirTest):
         links = link_tables(tables, types)[1]
         self.assertIn("conversation_contact_history_data.conversation_id -> conversation_history_data.id", links)
 
+    def test_table_named_whole_beats_table_ending_in_the_word(self):
+        # marketo: `lead_id` is the key of marketo_lead_data; marketo_activity_merge_leads_data only ends in "leads"
+        from fixwitness.sql import link_tables, table_types
+        tables = {"marketo_lead_data": b"id,website\n10,a\n11,b\n",
+                  "marketo_activity_merge_leads_data": b"id,lead_id\n1,900\n2,901\n",
+                  "marketo_activity_delete_lead_data": b"id,lead_id\n3,900\n4,901\n"}
+        types = {t: table_types(v) for t, v in tables.items()}
+        links = link_tables(tables, types)[1]
+        self.assertIn("marketo_activity_delete_lead_data.lead_id -> marketo_lead_data.id", links)
+        self.assertIn("marketo_activity_merge_leads_data.lead_id -> marketo_lead_data.id", links)
+        # two tables each named whole by the word stay ambiguous
+        both = dict(tables, lead=b"id\n7\n")
+        self.assertNotIn("marketo_activity_delete_lead_data.lead_id -> marketo_lead_data.id",
+                         link_tables(both, {t: table_types(v) for t, v in both.items()})[1])
+
     def test_exact_types_respected(self):
         from fixwitness.sql import fits_exact, link_tables, table_types
         self.assertTrue(fits_exact("2147483647", "integer"))
@@ -1514,6 +1529,22 @@ class ReportTests(TempDirTest):
 
 
 class PairsAndFocusTests(unittest.TestCase):
+    def test_pairs_make_a_later_and_an_earlier_version_of_the_fullest_row(self):
+        # linkedin: a filter `click_uri is not null` drops a twin of the sparse row, and a "latest version"
+        # filter needs the twin to have a different last_modified_time
+        sample = (b"id,last_modified_time,click_uri\n1,2020-07-01 00:32:56,https://a\n"
+                  b"2,2020-07-02 00:32:56,\n3,2020-07-03 00:32:56,\n")
+        cases = [c for c in generate_cases(sample, rows=3, attacks=False)
+                 if c.category == "pairs" and c.column == "last_modified_time"]
+        twins = set()
+        for c in cases:
+            rows = [r.split(",") for r in c.content.decode().strip().splitlines()[1:]]
+            for x, y in zip(rows, rows[1:]):
+                if x[0] == y[0] and x[1] != y[1] and y[2]:
+                    twins.add((x[1], y[1]))
+        self.assertEqual(twins, {("2020-07-01 00:32:56", "2020-07-02 00:32:56"),
+                                 ("2020-07-01 00:32:56", "2020-06-30 00:32:56")})
+
     def test_pairs_put_two_rows_of_one_group_together(self):
         cases = generate_cases(ORDERS.encode(), attacks=False)
         pairs = [c for c in cases if c.category == "pairs" and c.column == "amount"]
