@@ -80,3 +80,15 @@ Launch post drafts are in `docs/launch/POSTS.md`. Update their numbers to the cu
 - PR #17 (W1, linkedin and marketo): run 34 (`study-results-run34`) adds linkedin@v0.6.1, read against its release note as the bug
   (would be 26 of 63). But marketo@v0.9.1 now times out (1500 s; it ran in 624 s before): a reliability regression. Not merged.
   The W1 session was asked to bound marketo's run time without losing linkedin.
+
+## 7. Fast check set and rules for parallel accuracy work (30 Nov 2026)
+A full study run uses all 20 GitHub runner slots for about 35-40 minutes, so parallel full runs queue behind each other.
+Use the **fast set** first: the 13 regression packages plus the 17 tune-half misses (30 candidates, about 10-15 minutes):
+```
+asana@v1.4.0,fivetran_log@v1.4.1,fivetran_log@v2.4.0-a1,google_ads@v0.9.1,google_ads@v1.3.1,google_ads_source@v0.9.3,hubspot@v1.9.3,iterable@v1.5.0,jira@v1.10.3,klaviyo@v1.1.1,linkedin@v0.6.1,marketo@v0.9.1,marketo_source@v0.7.2,pendo@v1.4.0,quickbooks@v0.12.2,quickbooks@v0.14.1,quickbooks@v0.15.0,quickbooks@v0.18.1,quickbooks@v0.5.3,quickbooks@v0.9.1,quickbooks@v1.6.2,quickbooks@v1.9.2,sage_intacct@v0.5.0,salesforce@v1.0.2,salesforce@v1.1.1,shopify_source@v0.8.1,shopify_source@v0.8.3,stripe@v0.14.1,workday@v0.1.1,zendesk_source@v0.18.1
+```
+Run it with workflow `study.yml`, input `only` = that list (results go to branch `study-results-only`; each run overwrites the
+last, so read yours right after it finishes and copy it to your own branch `study-results-<topic>`). Full run only once the fast set is clean.
+- Held-out misses must NOT be read or tuned on. Diagnose and tune on the `tune` half only (`benchmark/realrepo/holdout.csv`, commit b65408b).
+- A change that loses a confirmed catch, adds a refactor difference, or makes any package slower than 2x its run-33 time does not merge.
+- Time of each candidate is the `seconds` column of results.csv (baseline: branch `study-results-run33`).
