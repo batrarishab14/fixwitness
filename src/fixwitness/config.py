@@ -49,6 +49,11 @@ class Config:
     columns: list[str] | None = None
     review: list[str] = field(default_factory=list)
     max_cases: int = 300
+    # Seconds a check may take (0 = no limit). When the cases would take longer, only the most varied ones run
+    # (one per column/category pair first) and the report says how many; case_limit is that count, recorded so a
+    # replay runs the same cases.
+    time_budget: float = 600.0
+    case_limit: int | None = None
     rows: int = 3
     seed: int = 1337
     # Comparison
@@ -116,6 +121,10 @@ class Config:
             raise ConfigError("output must be 'csv', 'json' or 'text'")
         if not 10 <= self.max_cases <= 5000:
             raise ConfigError("max_cases must be between 10 and 5000")
+        if self.time_budget < 0:
+            raise ConfigError("time_budget must be 0 (no limit) or a number of seconds")
+        if self.case_limit is not None and self.case_limit < 1:
+            raise ConfigError("case_limit must be at least 1")
         if self.tolerance < 0:
             raise ConfigError("tolerance must be 0 or positive")
         if self.timeout <= 0:
@@ -206,6 +215,7 @@ def load_config(path: Path | None, overrides: dict) -> Config:
             setattr(cfg, name, [v.strip() for v in value.split(",") if v.strip()])
     cfg.max_cases, cfg.rows, cfg.seed, cfg.workers = int(cfg.max_cases), int(cfg.rows), int(cfg.seed), int(cfg.workers)
     cfg.timeout, cfg.tolerance = float(cfg.timeout), float(cfg.tolerance)
+    cfg.time_budget = float(cfg.time_budget)
     _apply_profile(cfg)
     cfg.validate()
     return cfg

@@ -67,6 +67,7 @@ class Plan:
     notes: list[str] = field(default_factory=list)
     inputs: dict = field(default_factory=dict)      # what the proof hashes
     replay: dict = field(default_factory=dict)      # what replay needs
+    baseline_seconds: float = 0.0                   # one run of the original on the sample (set by core)
     _tmp: tempfile.TemporaryDirectory | None = None
 
     @property
