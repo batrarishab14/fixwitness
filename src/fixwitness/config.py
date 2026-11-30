@@ -45,7 +45,7 @@ class Config:
     function: str | None = None
     library: str = "auto"                   # auto (from the script's imports), pandas, polars, pyspark
     # Cases
-    attacks: bool = True                    # run attack payloads (turn off for pure repairs/refactors)
+    attacks: bool = False                   # run attack payloads (for security fixes: --attacks)
     columns: list[str] | None = None
     review: list[str] = field(default_factory=list)
     max_cases: int = 300

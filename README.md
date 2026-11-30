@@ -32,7 +32,7 @@ Each changed file is checked the way that fits it. The sample data is found by n
 | Docs, data, config, tests | Listed as not checked, with the reason |
 
 ```
-$ fixwitness check --no-attacks
+$ fixwitness check
 ## fixwitness: FAIL (3 checks)
 
 | Changed | Checked as | Result | Why |
@@ -271,11 +271,11 @@ Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects wit
 | Situation | Command |
 |---|---|
 | You fixed one script (git) | `fixwitness check etl/clean.py` |
-| A self-healing repair | `fixwitness check etl/load.py --incident failed_extract.csv --no-attacks` |
+| A self-healing repair | `fixwitness check etl/load.py --incident failed_extract.csv` |
 | Compare against a branch | `fixwitness check etl/clean.py --base main` |
 | The fix is in an imported module or several files | `fixwitness check --command "python3 etl/run.py {input} {output}" --sample data/sample.csv` |
 | No git: two files | `fixwitness check --before old.py --after new.py --sample sample.csv` |
-| A rewrite in another language | `fixwitness check --before legacy.sh --after new.py --no-attacks` (each side's run command is detected) |
+| A rewrite in another language | `fixwitness check --before legacy.sh --after new.py` (each side's run command is detected) |
 | A SQL query or dbt model (git) | `fixwitness check models/revenue.sql --table orders=seeds/orders.csv --table customers=seeds/customers.csv` |
 | Two SQL files | `fixwitness check --before old.sql --after new.sql --table orders=orders.csv` |
 | A dbt project (git) | `fixwitness check` (compiled by dbt on its seeds; a package through its `integration_tests/` project) |
@@ -283,7 +283,7 @@ Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects wit
 | A bug fix that should change one number | `fixwitness check --expect-change zendesk__ticket_summary.unreplied_ticket_count` |
 | Snowflake or BigQuery SQL | add `--dialect snowflake` (needs `pip install sqlglot`) |
 | A pandas / polars / PySpark function | `fixwitness check etl/revenue.py --function revenue --table orders=data/orders.csv` |
-| A job that reads JSON Lines or Parquet | `fixwitness check etl/events.py --sample data/events.jsonl --no-attacks` |
+| A job that reads JSON Lines or Parquet | `fixwitness check etl/events.py --sample data/events.jsonl` |
 | The local web app (run, read, mark as intended) | `fixwitness ui` |
 | Mark a difference as intended | `fixwitness accept --category case --column orders.status --target models/revenue.sql` |
 | Connect it to your tools | `fixwitness setup claude` (or `cursor`, `vscode`, `github`, `pre-commit`); `--instructions` also tells coding agents to use it |
@@ -307,7 +307,7 @@ Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects wit
 |---|---|
 | `--incident file.csv` | The input that broke the job. PASS requires the fix to process it with the same output columns, and one row per input row when the original always writes one |
 | `--incident-expected out.csv` | The correct output for the incident input, when you know it |
-| `--no-attacks` | Skip attack payloads (repairs and refactors) |
+| `--attacks` | Also run attack payloads, for a security fix (off by default) |
 | `--columns amount` | Probe only the columns the problem is about |
 | `--review shell-metachar,quotes` | Report differences in these categories without failing |
 | `--ignore-columns run_id` | Leave these output columns out of the comparison |
@@ -354,7 +354,7 @@ claude mcp add fixwitness -- fixwitness mcp      # Claude Code
 **Tools:**
 - `prove_fix`. Simplest calls:
   - `{"path": "etl/clean.py"}` for a security fix;
-  - `{"path": "etl/load.py", "incident_path": "failed.csv", "attacks": false}` for a repair.
+  - `{"path": "etl/load.py", "incident_path": "failed.csv", }` for a repair.
 - `replay_proof`.
 
 **What the server tells the agent:**
@@ -378,7 +378,6 @@ jobs:
       - uses: batrarishab14/fixwitness@v0.6.0
         with:
           install: duckdb,dbt,pandas    # only what your code needs
-          args: --no-attacks            # data changes, not security fixes
 ```
 
 With no `path`, the Action checks every file the pull request changed, against its base commit. The report is posted as one comment on the pull request and updated on every push; add `permissions: {contents: read, pull-requests: write}` to the job. It also appears in the job summary, and the proofs and reproductions are uploaded as an artifact. To make proofs tamper-evident, add GitHub artifact attestations (`actions/attest-build-provenance`, `subject-path: fixwitness-report/proof.json`).

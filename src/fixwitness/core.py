@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -268,9 +269,87 @@ def _frame_server(plan: Plan, cfg: Config, warnings: list[str]):
     return server, rewrite
 
 
+_SCRIPT_LIBS = re.compile(r"^\s*(?:import|from)\s+(pandas|numpy)\b", re.M)
+
+
+def _script_server(plan: Plan, cfg: Config, warnings: list[str]):
+    """For Python scripts that use pandas or numpy: import them once and fork each run.
+
+    Used only when the run is `python {script} ...` on both sides and, on the sample, the fast run
+    gives exactly what a normal run gives (exit code, output, stdout); otherwise every case is its own
+    process, as before. Returns (server, invocation rewriter), or None."""
+    if plan.sql is not None or cfg.no_network or os.name != "posix" or os.environ.get("FIXWITNESS_NO_SERVER"):
+        return None
+    import shlex
+    import shutil as _sh
+    from fixwitness.runner import _PYTHON_VERSIONED
+    invs = [plan.invocation, plan.fix_invocation]
+    libs: set[str] = set()
+    pythons = set()
+    for inv, side in zip(invs, (plan.before, plan.after)):
+        try:
+            tokens = shlex.split(inv.template)
+        except ValueError:
+            return None
+        if len(tokens) < 2 or tokens[1] != "{script}" or inv.no_network or side.script is None:
+            return None
+        prog = os.path.basename(tokens[0])
+        if prog not in ("python", "python3") and not _PYTHON_VERSIONED.fullmatch(prog):
+            return None
+        path = Path(side.script) if side.root is None else Path(side.root) / side.script
+        try:
+            libs |= set(_SCRIPT_LIBS.findall(path.read_text(errors="replace")))
+        except OSError:
+            return None
+        found = _sh.which(tokens[0], path=os.environ.get("PATH"))
+        if not found:
+            return None
+        pythons.add(found)
+    if not libs or len(pythons) != 1:
+        return None
+    python = pythons.pop()
+    from fixwitness.pyserve import Server
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONHASHSEED": "0", "LANG": "C.UTF-8",
+           "LC_ALL": "C.UTF-8", "TZ": "UTC", "HOME": str(plan.work), "TMPDIR": str(plan.work),
+           "PYTHONDONTWRITEBYTECODE": "1"}
+    for inv in invs:
+        env.update({k: v for k, v in inv.env.items() if k == "PYTHONPATH"})
+        for name in inv.pass_env:
+            if name in os.environ:
+                env[name] = os.environ[name]
+    try:
+        server = Server(plan.work, sorted(libs) + ["--scripts"], env, python=python, name="scripts.sock")
+    except (OSError, RuntimeError):
+        return None
+    serve_file = os.path.abspath(sys.modules["fixwitness.pyserve"].__file__)
+
+    def rewrite(inv):
+        tokens = shlex.split(inv.template)
+        template = " ".join(shlex.quote(t) for t in [tokens[0], serve_file, server.path, "--script", "--"]) \
+            + " " + " ".join(shlex.quote(t) if "{" not in t else t for t in tokens[1:])
+        return dataclasses.replace(inv, template=template, env={**inv.env, "FIXWITNESS_RUN_TIMEOUT": str(inv.timeout)})
+
+    # The fast run must give exactly what a normal run gives, on the sample, for both sides.
+    d = plan.work / "fastcheck"
+    try:
+        for inv, side in zip(invs, (plan.before, plan.after)):
+            slow = run_side(inv, side, d, plan.sample)
+            fast = run_side(rewrite(inv), side, d, plan.sample)
+            if (slow.exit_code, slow.timed_out, slow.output, slow.stdout) != \
+                    (fast.exit_code, fast.timed_out, fast.output, fast.stdout):
+                server.stop()
+                warnings.append("ran each case as its own process (a fast run did not match a normal run on the sample)")
+                return None
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    plan.notes.append(f"fast runs: {', '.join(sorted(libs))} imported once and each run forked from it (it matched a "
+                      "normal run on the sample; FIXWITNESS_NO_SERVER=1 turns this off)")
+    return server, rewrite
+
+
 def _explain(plan: Plan, opts: CompareOptions, kept: dict, entries: list[dict], details: dict) -> dict:
     """Plain-English sentence, impact and evidence tables for each difference."""
-    from fixwitness.explain import explain_case, input_phrase
+    from fixwitness.explain import _lead, explain_case, input_phrase
     out = {}
     for e in entries:
         if e["status"] not in ("changed", "after-failed", "still-exploitable"):
@@ -289,7 +368,7 @@ def _explain(plan: Plan, opts: CompareOptions, kept: dict, entries: list[dict], 
             phrase = input_phrase(e["category"], e["column"], e["value"], plan.sql is not None)
             first = (details.get(e["id"]) or ["the output changes"])[0]
             out[e["id"]] = {"impact": "fails" if e["status"] == "after-failed" else "values",
-                            "sentence": f"If {phrase}, {'the fix fails' if e['status'] == 'after-failed' else 'the output changes'} ({first[:120]})."}
+                            "sentence": f"{_lead(phrase)}, {'the fix fails' if e['status'] == 'after-failed' else 'the output changes'} ({first[:120]})."}
     return out
 
 
@@ -819,6 +898,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
                               "filter on it can fan out: " + ", ".join(sorted({c.value for c in fan})[:5]))
 
     inv_b, inv_a, server = plan.invocation, plan.fix_invocation, _frame_server(plan, cfg, warnings)
+    if server is None:
+        server = _script_server(plan, cfg, warnings)
     if server is not None:
         inv_b, inv_a = server[1](inv_b), server[1](inv_a)
 
