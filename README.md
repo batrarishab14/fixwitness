@@ -566,10 +566,10 @@ second run needs no install; only the install needs the network). The project is
 environment's `dbt` (`seed`, `run`, `compile`), and each side's published models are then run on the generated inputs by that
 environment's own Python, so the DuckDB version of each environment is the one that computes the numbers. The report names
 the versions pip actually installed for both sides. Pin `duckdb==...` in a set to compare engine versions with dbt held fixed.
-Only DuckDB (`dbt-duckdb`) is supported; it can't be combined with `--warehouse`, `--manifest` or `--before/--after`.
+The environment running fixwitness also needs `duckdb` installed (`pip install duckdb`; it loads the generated inputs). Only DuckDB (`dbt-duckdb`) is supported; it can't be combined with `--warehouse`, `--manifest` or `--before/--after`.
 
 Tried for real on [`examples/dbt_upgrade`](examples/dbt_upgrade) (seeds with ints, dates, timestamps, flags and nulls; models
-using integer division, `date_trunc`, `string_agg`, window functions, casts, `typeof`), 30 November 2026, Python 3.12 venvs:
+using integer division, `date_trunc`, `string_agg`, window functions, casts, `typeof`), 30 November 2026 (dbt environments on Python 3.12; the same results from a clean Python 3.13 venv with `pip install` of this branch plus `duckdb` and `sqlglot`):
 
 | Compared | Result |
 |---|---|

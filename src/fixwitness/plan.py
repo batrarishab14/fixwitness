@@ -897,6 +897,12 @@ def _build_upgrade(cfg: Config, work: Path, canary_dir: Path) -> Plan:
     root = found
     if cfg.warehouse:
         raise PlanError("--dbt-upgrade builds on DuckDB; it can't be combined with --warehouse")
+    from fixwitness.sql import have_duckdb
+    if not have_duckdb():
+        raise PlanError("--dbt-upgrade needs DuckDB in the environment that runs fixwitness (it loads the generated "
+                        "inputs): pip install duckdb")
+    if cfg.engine in ("auto", None, ""):
+        cfg = dataclasses.replace(cfg, engine="duckdb")  # never the SQLite fallback: both sides are DuckDB builds
     try:
         reqs = [parse_requirements(s) for s in cfg.dbt_upgrade]
         base = cache_dir()
@@ -925,6 +931,18 @@ def _build_upgrade(cfg: Config, work: Path, canary_dir: Path) -> Plan:
     plan = _build_dbt(cfg, work, canary_dir, "files", (manifests[0], manifests[1]), (projects[0], projects[1]),
                       inputs, replay, notes, [projects[0], *(projects[0] / s for s in ("seeds", "data")), root],
                       upgrade=(envs[0], envs[1]))
+    # Each side imports its own environment's DuckDB. The default PYTHONPATH is the folder that holds the
+    # fixwitness package, which for an installed copy is the host's site-packages: its duckdb would then
+    # shadow both environments' and hide the difference. A private folder holds fixwitness and nothing else.
+    only = work / "fwpath"
+    only.mkdir(exist_ok=True)
+    link = only / "fixwitness"
+    pkg = Path(__file__).resolve().parent
+    try:
+        link.symlink_to(pkg, target_is_directory=True)
+    except OSError:
+        shutil.copytree(pkg, link, ignore=shutil.ignore_patterns("__pycache__"))
+    plan.invocation = dataclasses.replace(plan.invocation, env={**plan.invocation.env, "PYTHONPATH": str(only)})
     quoted = shlex.quote(sys.executable)
     plan.invocation = dataclasses.replace(
         plan.invocation, template=plan.invocation.template.replace(quoted, shlex.quote(str(envs[0].python)), 1))
