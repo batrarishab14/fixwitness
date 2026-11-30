@@ -632,7 +632,7 @@ def dbt_project_for(cfg: Config, target: Path | None, root: Path) -> Path | None
 
 def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: tuple[Path, Path],
                projects: tuple[Path | None, Path | None], inputs: dict, replay: dict, notes: list[str],
-               search_roots: list[Path]) -> Plan:
+               search_roots: list[Path], upgrade: tuple | None = None) -> Plan:
     from fixwitness.dbtmode import (DbtError, changed_models, compared_models, read_manifest,
                                     write_models)
     try:
@@ -640,15 +640,28 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
     except (DbtError, OSError, ValueError, KeyError) as exc:
         raise PlanError(f"could not read the dbt manifest: {exc}") from exc
     changed = changed_models(g0, g1)
-    if not changed:
+    if upgrade is not None:
+        # The code is the same: what can differ is how each version builds and computes it, so every model
+        # present in both is a candidate, whether or not the compiled SQL changed.
+        compiled_differently = changed
+        changed = sorted(set(g0.models) & set(g1.models))
+        if not changed:
+            raise PlanError("the two builds have no model in common")
+    elif not changed:
         raise PlanError("no dbt model's compiled SQL changed between the two versions")
     outputs = list(cfg.sql_outputs) if cfg.sql_outputs and cfg.sql_outputs != ["all"] else (
         sorted(g0.models) if cfg.sql_outputs == ["all"] else compared_models(g0, changed))
     if not outputs:
         raise PlanError(f"the changed models ({', '.join(changed)}) are new: there is no original to compare")
-    notes.append(f"dbt: {len(g0.models)} models; compiled SQL changed in {', '.join(changed)}; comparing "
-                 f"{', '.join(outputs)} (the published models downstream of the change: not staging or "
-                 f"intermediate; --sql-outputs all compares every model)")
+    if upgrade is not None:
+        notes.append(f"dbt upgrade: {len(g0.models)} models; compiled SQL differs between the two dbt versions in "
+                     + (", ".join(compiled_differently) if compiled_differently else "no model")
+                     + f"; comparing {', '.join(outputs)} (the published models: not staging or intermediate; "
+                     f"--sql-outputs all compares every model)")
+    else:
+        notes.append(f"dbt: {len(g0.models)} models; compiled SQL changed in {', '.join(changed)}; comparing "
+                     f"{', '.join(outputs)} (the published models downstream of the change: not staging or "
+                     f"intermediate; --sql-outputs all compares every model)")
     for skipped in sorted(set(g0.skipped) | set(g1.skipped)):
         notes.append(f"dbt: not run: {skipped}")
     # Tables: the seeds (cut to their first rows) and a sample for each source, of those the compared
@@ -870,7 +883,80 @@ def _finish(cfg: Config, inv: Invocation, plan_notes: list[str], fmt: str = "csv
     return "text"
 
 
+def _build_upgrade(cfg: Config, work: Path, canary_dir: Path) -> Plan:
+    """The same dbt project built and run with two sets of package versions (--dbt-upgrade OLD NEW)."""
+    from fixwitness.dbtmode import DbtError, cache_dir, compile_project, find_project, runnable_project
+    from fixwitness.upgrade import UpgradeError, describe, parse_requirements, prepare
+    target = cfg.resolve(cfg.path or ".").resolve()
+    if not target.exists():
+        raise PlanError(f"not found: {target}")
+    found = find_project(target, target if target.is_dir() else target.parent) or find_project(target, Path(target.anchor))
+    if found is None:
+        raise PlanError(f"{target} is not in a dbt project (no dbt_project.yml)")
+    shown = found
+    root = found
+    if cfg.warehouse:
+        raise PlanError("--dbt-upgrade builds on DuckDB; it can't be combined with --warehouse")
+    from fixwitness.sql import have_duckdb
+    if not have_duckdb():
+        raise PlanError("--dbt-upgrade needs DuckDB in the environment that runs fixwitness (it loads the generated "
+                        "inputs): pip install duckdb")
+    if cfg.engine in ("auto", None, ""):
+        cfg = dataclasses.replace(cfg, engine="duckdb")  # never the SQLite fallback: both sides are DuckDB builds
+    try:
+        reqs = [parse_requirements(s) for s in cfg.dbt_upgrade]
+        base = cache_dir()
+        envs = [prepare(r, base.parent / "venvs" if base is not None else None, work / "venvs") for r in reqs]
+    except UpgradeError as exc:
+        raise PlanError(str(exc)) from exc
+    notes: list[str] = []
+    manifests, projects = [], []
+    for i, env in enumerate(envs):
+        tree = work / "trees" / f"u{i}"
+        shutil.copytree(root, tree, ignore=shutil.ignore_patterns(".git", "target", "dbt_packages", "logs", "*.duckdb",
+                                                                  "node_modules", "__pycache__", ".venv", "venv"))
+        project = runnable_project(tree)
+        projects.append(project)
+        try:
+            manifests.append(compile_project(project, work / "dbt" / f"build{i}", notes=notes, dbt_bin=env.bin))
+        except DbtError as exc:
+            side = ("original", "new")[i]
+            raise PlanError(f"the {side} dbt versions ({env.label()}) could not build {shown.name}: {exc}") from exc
+    d = [describe(e) for e in envs]
+    notes.append(f"dbt upgrade: the same project, {shown.name}, built twice. Original: {envs[0].label()}. "
+                 f"New: {envs[1].label()}. Each side's models are run by its own environment's DuckDB; "
+                 "only the published models' outputs are compared.")
+    inputs = {"mode": "files", "dbt_upgrade": {"project": shown.name, "original": d[0], "new": d[1]}}
+    replay = {"mode": "files", "dbt_upgrade": list(cfg.dbt_upgrade), "path": str(target)}
+    plan = _build_dbt(cfg, work, canary_dir, "files", (manifests[0], manifests[1]), (projects[0], projects[1]),
+                      inputs, replay, notes, [projects[0], *(projects[0] / s for s in ("seeds", "data")), root],
+                      upgrade=(envs[0], envs[1]))
+    # Each side imports its own environment's DuckDB. The default PYTHONPATH is the folder that holds the
+    # fixwitness package, which for an installed copy is the host's site-packages: its duckdb would then
+    # shadow both environments' and hide the difference. A private folder holds fixwitness and nothing else.
+    only = work / "fwpath"
+    only.mkdir(exist_ok=True)
+    link = only / "fixwitness"
+    pkg = Path(__file__).resolve().parent
+    try:
+        link.symlink_to(pkg, target_is_directory=True)
+    except OSError:
+        shutil.copytree(pkg, link, ignore=shutil.ignore_patterns("__pycache__"))
+    plan.invocation = dataclasses.replace(plan.invocation, env={**plan.invocation.env, "PYTHONPATH": str(only)})
+    quoted = shlex.quote(sys.executable)
+    plan.invocation = dataclasses.replace(
+        plan.invocation, template=plan.invocation.template.replace(quoted, shlex.quote(str(envs[0].python)), 1))
+    plan.after_invocation = dataclasses.replace(
+        plan.invocation, template=plan.invocation.template.replace(shlex.quote(str(envs[0].python)),
+                                                                   shlex.quote(str(envs[1].python)), 1))
+    plan.replay["run"] = plan.invocation.template
+    plan.replay["run_after"] = plan.after_invocation.template
+    return plan
+
+
 def _build_files(cfg: Config, work: Path, canary_dir: Path) -> Plan:
+    if cfg.dbt_upgrade:
+        return _build_upgrade(cfg, work, canary_dir)
     if cfg.manifest and cfg.base_manifest and not (cfg.before or cfg.after):
         m0, m1 = cfg.resolve(cfg.base_manifest), cfg.resolve(cfg.manifest)
         for p in (m0, m1):
