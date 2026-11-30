@@ -79,7 +79,7 @@ def _yaml(path: Path) -> dict | None:
             top = m.group(1)
             data[top] = {"outputs": {}}
             continue
-        m = re.match(r"^\s+type\s*:\s*['\"]?([\w-]+)", line)
+        m = re.match(r"^\s+.*?\btype\s*:\s*['\"]?([\w-]+)", line)  # `type: x` or `dev: {type: x, ...}`
         if m and top:
             data[top]["outputs"][f"output{len(data[top]['outputs'])}"] = {"type": m.group(1)}
     return data
