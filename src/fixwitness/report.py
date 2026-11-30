@@ -140,17 +140,28 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     if diffs:
         from fixwitness.explain import IMPACTS
         lines += ["**What could go wrong:**", ""]
+        # The same effect on several inputs is one finding: show it once, then name the other inputs.
+        groups: dict[str, list[dict]] = {}
+        for d in diffs:
+            groups.setdefault(_effect_key(d), []).append(d)
+        diffs = [g[0] for g in groups.values()]
         for d in diffs:
             label = f"still exploitable ({d['family']})" if d["status"] == "still-exploitable" else d["status"]
             impact = IMPACTS.get(d.get("impact") or "", "Security" if d.get("impact") == "security" else None)
             if d.get("explanation"):
                 lines.append(f"- {'**' + impact + '.** ' if impact else ''}{d['explanation']}")
-                lines.append(f"  - case {d['id']}: `{d['category']}` input {d['value']!r} in `{d['column']}` ({label})"
+                lines.append(f"  - case {d['id']}: `{d['category']}` input {d['value']!r}"
+                             + (f" in `{d['column']}`" if d.get("column") else "") + f" ({label})"
                              + ("; input shrunk to the rows that show it" if d.get("shrunk") else ""))
             else:
                 lines.append(f"- `{d['category']}` input {d['value']!r} in `{d['column']}`: {label}")
             for detail in d["details"][:2]:
                 lines.append(f"  - {_clip(detail, 200)}")
+            more = groups[_effect_key(d)][1:]
+            if more:
+                lines.append(f"  - the same change on {len(more)} more input(s): "
+                             + ", ".join(f"case {m['id']} ({_clip(str(m['value']).strip('<>'), 40)})" for m in more[:5])
+                             + (", ..." if len(more) > 5 else ""))
         lines.append("")
     shown = proof.get("expected_changes") or []
     if shown:
@@ -167,6 +178,12 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     lines.append(f"Proof ID `{proof['proof_id'][:16]}`"
                  + (f" · re-check with `fixwitness replay {proof_file}`" if proof_file else ""))
     return "\n".join(lines) + "\n"
+
+
+def _effect_key(d: dict) -> str:
+    """What a difference does, without the input that shows it ('..., `orders` for 'west' changes from 1 to 0.')."""
+    text = d.get("explanation") or ""
+    return (d.get("impact") or "") + "|" + (text.split(", ", 1)[1] if ", " in text else text or d["id"])
 
 
 def plan_text(summary: dict) -> str:

@@ -10,6 +10,10 @@ imports), it imports the user's script itself, and it exits when the run ends. T
 code is the child's. A run that outlives its timeout is killed by an alarm in the child, and a
 child whose client has gone away is killed too.
 
+Scripts (`python3 script.py ...`) are served the same way (`--script`): the child runs the script as
+`__main__` with the arguments, working directory, environment and standard streams it would have had,
+so pandas is imported once per check instead of once per run.
+
 Not used for PySpark (a JVM can't be forked) or with --no-network (the child would not be in the
 client's network namespace).
 """
@@ -41,10 +45,82 @@ def _recv_all(conn: socket.socket) -> tuple[bytes, list[int]]:
     return data, fds
 
 
+def _std_streams() -> None:
+    """Fresh sys.stdin/stdout/stderr on fds 0-2, as a new interpreter would have them."""
+    import io
+    enc = "utf-8"
+    sys.stdin = sys.__stdin__ = io.TextIOWrapper(io.BufferedReader(io.FileIO(0, "r", closefd=False)), encoding=enc)
+    sys.stdout = sys.__stdout__ = io.TextIOWrapper(io.BufferedWriter(io.FileIO(1, "w", closefd=False)), encoding=enc)
+    sys.stderr = sys.__stderr__ = io.TextIOWrapper(io.BufferedWriter(io.FileIO(2, "w", closefd=False)), encoding=enc,
+                                                   errors="backslashreplace", line_buffering=True)
+
+
+def _run_script(argv: list[str]) -> int:
+    """Run `argv[0]` as `__main__`, like `python argv[0] argv[1:]`; returns its exit code."""
+    import runpy
+    import traceback
+    script = argv[0]
+    sys.argv = list(argv)
+    sys.path[0] = os.path.dirname(os.path.abspath(script))
+    if "tempfile" in sys.modules:
+        sys.modules["tempfile"].tempdir = None  # the run's TMPDIR, not the server's
+    if "random" in sys.modules:
+        sys.modules["random"].seed()  # each run gets its own random state, as a new process would
+    if "numpy" in sys.modules:
+        try:
+            sys.modules["numpy"].random.seed()
+        except Exception:
+            pass
+    code = 0
+    try:
+        runpy.run_path(script, run_name="__main__")
+    except SystemExit as exc:
+        if exc.code is None:
+            code = 0
+        elif isinstance(exc.code, int):
+            code = exc.code
+        else:
+            print(exc.code, file=sys.stderr)
+            code = 1
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    try:
+        import atexit
+        atexit._run_exitfuncs()
+    except Exception:
+        pass
+    try:
+        sys.stdout.flush()
+    except Exception:
+        code = code or 120
+    try:
+        sys.stderr.flush()
+    except Exception:
+        pass
+    return code
+
+
 def _child(req: dict, fds: list[int]) -> None:
     """The forked child: becomes the run, then exits with its exit code."""
     try:
         os.setsid()
+        if req.get("script"):
+            for target, fd in zip((0, 1, 2), fds):
+                os.dup2(fd, target)
+            os.chdir(req["cwd"])
+            env = dict(req["env"])
+            env.pop("FIXWITNESS_RUN_TIMEOUT", None)
+            os.environ.clear()
+            os.environ.update(env)
+            import time
+            time.tzset()
+            _std_streams()
+            if req.get("timeout"):
+                import signal
+                signal.signal(signal.SIGALRM, signal.SIG_DFL)
+                signal.alarm(int(float(req["timeout"])) + 1)
+            os._exit(_run_script(req["argv"]))
         if len(fds) == 2:
             os.dup2(fds[0], 1)
             os.dup2(fds[1], 2)
@@ -95,11 +171,14 @@ def serve(path: str, preload: list[str]) -> None:
     import warnings
     warnings.simplefilter("ignore", DeprecationWarning)  # fork() while reply threads wait in syscalls
     for lib in preload:
+        if lib.startswith("--"):
+            continue
         try:
             __import__(lib)
         except ImportError:
             pass
-    from fixwitness import pyrun  # noqa: F401  (imported once, shared by every child)
+    if "--scripts" not in preload:
+        from fixwitness import pyrun  # noqa: F401  (imported once, shared by every child)
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(path)
     srv.listen(64)
@@ -121,13 +200,13 @@ def serve(path: str, preload: list[str]) -> None:
         threading.Thread(target=_reply, args=(conn, pid), daemon=True).start()
 
 
-def client(path: str, argv: list[str]) -> int:
+def client(path: str, argv: list[str], script: bool = False) -> int:
     timeout = os.environ.get("FIXWITNESS_RUN_TIMEOUT")
-    req = json.dumps({"argv": argv, "cwd": os.getcwd(), "env": dict(os.environ),
+    req = json.dumps({"argv": argv, "cwd": os.getcwd(), "env": dict(os.environ), "script": script,
                       "timeout": float(timeout) if timeout else None}).encode() + b"\n"
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.connect(path)
-    s.sendmsg([req], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [1, 2]))])
+    s.sendmsg([req], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [0, 1, 2] if script else [1, 2]))])
     reply = b""
     while not reply.endswith(b"\n"):
         chunk = s.recv(64)
@@ -140,10 +219,14 @@ def client(path: str, argv: list[str]) -> int:
 class Server:
     """A running server for one check; `prefix` is the command that replaces `-m fixwitness.pyrun`."""
 
-    def __init__(self, work, preload: list[str], env: dict):
+    def __init__(self, work, preload: list[str], env: dict, python: str | None = None, name: str = "pyserve.sock"):
         import subprocess
-        self.path = str(work / "pyserve.sock")
-        self.proc = subprocess.Popen([sys.executable, "-m", "fixwitness.pyserve", "--serve", self.path, *preload],
+        self.path = str(work / name)
+        # Scripts: the server is the interpreter the script would run with, started from this file
+        # (standard library only), so it needs no fixwitness install of its own.
+        cmd = [python, os.path.abspath(__file__)] if python else [sys.executable, "-m", "fixwitness.pyserve"]
+        self.proc = subprocess.Popen([*cmd, "--serve", self.path, *preload],
+                                     stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
                                      start_new_session=True)
         line = self.proc.stdout.readline()
@@ -165,6 +248,8 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--serve"]:
         serve(argv[1], argv[2:])
         return 0
+    if len(argv) >= 3 and argv[1:3] == ["--script", "--"]:
+        return client(argv[0], argv[3:], script=True)
     if len(argv) < 2 or argv[1] != "--":
         print("usage: python -m fixwitness.pyserve SOCKET -- <fixwitness.pyrun arguments>", file=sys.stderr)
         return 2
@@ -172,4 +257,6 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    if sys.path and os.path.abspath(sys.path[0]) == os.path.dirname(os.path.abspath(__file__)):
+        sys.path.pop(0)  # started as a file: fixwitness's own modules must not shadow the script's imports
     sys.exit(main(sys.argv[1:]))
