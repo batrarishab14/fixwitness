@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 import dataclasses
 import hashlib
+import io
 import json
 import os
 import re
@@ -24,6 +26,7 @@ from fixwitness.compare import CompareOptions, compare, output_headers, parse_ro
 from fixwitness.config import Config, ConfigError
 from fixwitness.plan import Plan, PlanError, build_plan, sha256_file
 from fixwitness.runner import RunResult, run_side
+from fixwitness.exercise import summary as exercise_summary
 from fixwitness.score import confidence
 
 LIMITATIONS = [
@@ -39,6 +42,7 @@ LIMITATIONS = [
 # of their own) so that write_outputs can save a runnable reproduction of each one.
 REPRO: dict[str, dict] = {}
 MAX_REPROS = 25
+MAX_PRECONDITION_CASES = 12   # cases added to give a tested value to the column it is compared with
 
 
 def _canonical(obj) -> bytes:
@@ -65,8 +69,42 @@ def _compile_patterns(patterns: list[str]) -> list[re.Pattern]:
     return compiled
 
 
+# Malformed-text inputs: a data change that only crashes on these (the original ran them) is a robustness finding.
+# File-structure categories (delimiter-mix, csv-structure, file-structure, schema, header-names) are NOT here: a change
+# that crashes on those fails, and a self-healing repair is judged on exactly that.
+ROBUSTNESS_CRASH_CATEGORIES = frozenset({"numeric-format", "whitespace", "pairs", "shell-metachar", "unicode", "long",
+                                         "punctuation", "quotes", "date-format"})
+
+
+_WHOLE = re.compile(r"-?[0-9]+")
+_DECIMAL = re.compile(r"-?[0-9]+(?:[.][0-9]+)?")
+
+
+def _fits_column(kind: str | None, value: str | None) -> bool:
+    """Is `value` an ordinary value of a numeric column (a whole number, or a decimal)? A crash on such a value
+    is a real failure, never a robustness finding (a divide-by-zero on quantity 0)."""
+    if kind not in ("integer", "number") or value is None:
+        return False
+    pattern = _WHOLE if kind == "integer" else _DECIMAL
+    return all(pattern.fullmatch(part.strip()) is not None and part == part.strip() for part in value.split(" | "))
+
+
+def _column_kinds(plan: Plan) -> dict[str, str]:
+    """Column kinds of the sample, keyed the way a case names its column (table.column for SQL)."""
+    try:
+        if plan.sql is not None:
+            return {f"{t}.{c}": k for t, cols in plan.sql["types"].items() for c, k in cols.items()}
+        if plan.sample_format == "csv":
+            from fixwitness.sql import table_types
+            return dict(table_types(plan.sample))
+    except Exception:
+        pass
+    return {}
+
+
 def _evaluate(case: Case, before: RunResult, after: RunResult, opts: CompareOptions,
-              expected: CompareOptions | None = None) -> tuple[dict, list[str]]:
+              expected: CompareOptions | None = None, robustness_as_review: bool = False,
+              kinds: dict[str, str] | None = None) -> tuple[dict, list[str]]:
     entry = {
         "id": case.id, "category": case.category, "kind": case.kind, "column": case.column,
         "family": case.family, "value": _short(case.value),
@@ -84,6 +122,9 @@ def _evaluate(case: Case, before: RunResult, after: RunResult, opts: CompareOpti
         status = "after-failed"
         details.append("the fix failed where the original worked: "
                        + (after.error or ("timed out" if after.timed_out else _tail(after.stderr)) or "no output"))
+        if robustness_as_review and case.kind == "valid" and case.category in ROBUSTNESS_CRASH_CATEGORIES \
+                and not _fits_column((kinds or {}).get(case.column or ""), case.value):
+            entry["kind"] = "review"  # reported as a robustness finding; --strict-robustness makes it a failure
     else:
         status, details = compare(before.output, after.output, opts)
         if status == "changed" and expected is not None \
@@ -433,6 +474,192 @@ def focus(plan: Plan, columns: list[str]) -> list[str]:
 
 
 
+def _changed_code(plan: Plan) -> tuple[str | None, str | None, str]:
+    """The code the change touched in each version (the changed models of a dbt project, else the file
+    or folder), and all the code of both versions."""
+    whole = "\n".join(t for t in (_source(plan.before), _source(plan.after)) if t)
+    changed = (plan.inputs.get("dbt") or {}).get("changed_models") or []
+    if not changed:
+        return _source(plan.before), _source(plan.after), whole
+    texts: list[list[str]] = [[], []]
+    for name in changed:
+        for i, side in enumerate((plan.before, plan.after)):
+            root = side.script if side.script is not None and Path(side.script).is_dir() else None
+            f = Path(root) / f"{name}.sql" if root is not None else None
+            texts[i].append(f.read_text(encoding="utf-8", errors="replace") if f is not None and f.is_file() else "")
+    return "\n".join(texts[0]), "\n".join(texts[1]), whole
+
+
+def _precondition_cases(plan: Plan, cases: list[Case], found: dict, renames: dict) -> list[Case]:
+    """For a value the change tests that no input has: cases that give it to the column it is compared
+    with, in a row of each table that has that column, so the changed code has a row to run on."""
+    from fixwitness import exercise
+    from fixwitness.cases import parse_sample
+    from fixwitness.sql import make_bundle, seed_column_key
+    types = plan.sql["types"]
+    read = set((plan.inputs.get("dbt") or {}).get("changed_tables") or []) or set(types)
+    tables, _, _ = _working_tables(plan, 3, set(), _exact_types(plan))
+    extra: list[Case] = []
+    for f in found["findings"]:
+        if f["kind"] not in ("literal-absent", "guard-absent") or not f.get("value"):
+            continue
+        for col in f.get("columns") or []:
+            names = {seed_column_key(n) for n in exercise._expand(col, renames)}
+            for t in sorted(read & set(tables)):
+                for c, kind in types.get(t, {}).items():
+                    if kind != "text" or seed_column_key(c) not in names:
+                        continue
+                    try:
+                        header, data = parse_sample(tables[t])
+                    except Exception:
+                        continue
+                    # One row with the value, then two rows with it: a join or filter on that value fans out
+                    # (duplicates) only when two rows have it, e.g. two accounts of the type the change tests.
+                    variants = [(row,) for row in dict.fromkeys((min(1, len(data) - 1), 0)) if row >= 0]
+                    if len(data) >= 2:
+                        variants.append((0, 1))
+                    for which in variants:
+                        if len(extra) >= MAX_PRECONDITION_CASES:
+                            continue
+                        rows = [list(r) for r in data]
+                        for row in which:
+                            rows[row][header.index(c)] = f["value"]
+                        buf = io.StringIO()
+                        w = csv.writer(buf, lineterminator="\n")
+                        w.writerow(header)
+                        w.writerows(rows)
+                        extra.append(Case(id=f"{len(cases) + len(extra):03d}",
+                                          category="precondition-pair" if len(which) > 1 else "precondition",
+                                          kind="valid", column=f"{t}.{c}", value=f["value"],
+                                          content=make_bundle({**tables, t: buf.getvalue().encode("utf-8")}, types)))
+    if extra and plan.sql.get("contracts"):
+        _apply_contracts(plan, extra, list(plan.sql["contracts"]), tables)
+    return extra
+
+
+def _fill_empty_used_columns(plan: Plan, tables: dict[str, bytes], types: dict) -> tuple[dict[str, bytes], list[str]]:
+    """Columns the change uses that are empty in every row of the sample (quickbooks@v0.9.1: `total_amount` is NULL
+    everywhere, so a sign flip on it never shows, because no row has an amount when `credit` is flipped): give the
+    first rows ordinary values, so every other kind of case (flipped booleans, tested values, fan-out) runs on rows
+    that have them. The tables as given still run as case 000."""
+    from fixwitness import exercise
+    from fixwitness.cases import parse_sample
+    from fixwitness.sql import seed_column_key
+    before, after, whole = _changed_code(plan)
+    if not whole:
+        return tables, []
+    nb, na = exercise._names(before or "", False), exercise._names(after or "", False)
+    renames = _renames(plan)
+    wanted = {seed_column_key(n) for k in set(nb) | set(na) if nb[k] != na[k] for n in exercise._expand(k, renames)}
+    read = set((plan.inputs.get("dbt") or {}).get("changed_tables") or []) or set(tables)
+    out, filled = dict(tables), []
+    for t in sorted(read & set(tables)):
+        try:
+            header, data = parse_sample(tables[t])
+        except Exception:
+            continue
+        if not data:
+            continue
+        rows = [list(r) for r in data]
+        changed = False
+        for i, c in enumerate(header):
+            if seed_column_key(c) not in wanted or any(r[i].strip() for r in data):
+                continue
+            kind = types.get(t, {}).get(c, "text")
+            if kind not in ("integer", "number", "text"):
+                continue  # booleans, dates and timestamps: no ordinary value to give
+            for row, v in zip(rows, ("7", "12", "5")):
+                row[i] = v
+            filled.append(f"{t}.{c}")
+            changed = True
+        if changed:
+            buf = io.StringIO()
+            w = csv.writer(buf, lineterminator="\n")
+            w.writerow(header)
+            w.writerows(rows)
+            out[t] = buf.getvalue().encode("utf-8")
+    return out, filled
+
+
+def _working_tables(plan: Plan, rows: int, unique: set, exact: dict, fill: bool = True):
+    """The tables the cases are built from: linked keys, and (exercise check on) empty columns the change uses filled."""
+    tables, links = link_tables(plan.sql["tables"], plan.sql["types"], rows, unique, exact)
+    filled: list[str] = []
+    if fill:
+        tables, filled = _fill_empty_used_columns(plan, tables, plan.sql["types"])
+    return tables, links, filled
+
+
+MAX_FANOUT_CASES = 8   # cases where two rows share a value the SQL compares a column with
+
+
+def _fanout_cases(plan: Plan, cases: list[Case]) -> list[Case]:
+    """For each value the SQL compares a text column with (`a.account_type = 'Accounts Payable'`), a case where
+    two rows of each table with that column have it. A join or filter on that value fans out (duplicates rows)
+    only when two rows match, and the sample usually has one at most: the commonest real miss in the study."""
+    from fixwitness import exercise
+    from fixwitness.cases import parse_sample
+    from fixwitness.sql import make_bundle, seed_column_key
+    _, _, whole = _changed_code(plan)
+    if not whole:
+        return []
+    types = plan.sql["types"]
+    tables, _, _ = _working_tables(plan, 3, set(), _exact_types(plan))
+    renames = _renames(plan)
+    originals = exercise._originals(whole)
+    done = {(c.column, c.value) for c in cases if c.category == "precondition-pair"}
+    extra: list[Case] = []
+    for lit, cols in sorted(exercise.predicate_columns(whole).items()):
+        value = originals.get(lit, lit).strip("%_ ")
+        if not value:
+            continue
+        for col in sorted(cols):
+            names = {seed_column_key(n) for n in exercise._expand(col, renames)}
+            for t in sorted(tables):
+                for c, kind in types.get(t, {}).items():
+                    if kind != "text" or seed_column_key(c) not in names or (f"{t}.{c}", value) in done:
+                        continue
+                    if len(extra) >= MAX_FANOUT_CASES:
+                        return _with_contracts(plan, extra, tables)
+                    try:
+                        header, data = parse_sample(tables[t])
+                    except Exception:
+                        continue
+                    if len(data) < 2:
+                        continue
+                    rows = [list(r) for r in data]
+                    i = header.index(c)
+                    rows[0][i] = rows[1][i] = value
+                    buf = io.StringIO()
+                    w = csv.writer(buf, lineterminator="\n")
+                    w.writerow(header)
+                    w.writerows(rows)
+                    done.add((f"{t}.{c}", value))
+                    extra.append(Case(id=f"{len(cases) + len(extra):03d}", category="precondition-pair", kind="valid",
+                                      column=f"{t}.{c}", value=value,
+                                      content=make_bundle({**tables, t: buf.getvalue().encode("utf-8")}, types)))
+    return _with_contracts(plan, extra, tables)
+
+
+def _with_contracts(plan: Plan, extra: list[Case], tables: dict) -> list[Case]:
+    if extra and plan.sql.get("contracts"):
+        _apply_contracts(plan, extra, list(plan.sql["contracts"]), tables)
+    return extra
+
+
+def _exercise(plan: Plan, cases: list[Case]) -> dict:
+    """Did any input reach the code the change touched? (see exercise.py)"""
+    from fixwitness import exercise
+    from fixwitness.sql import make_bundle
+    if plan.sql is None and plan.sample_format != "csv":
+        return exercise.assess(None, None, "", None)  # JSON and Parquet inputs are not read
+    base = make_bundle(plan.sql["tables"], plan.sql["types"]) if plan.sql is not None else plan.sample
+    contents = [base] + [c.content for c in cases if c.kind in ("valid", "review")]
+    before, after, whole = _changed_code(plan)
+    read = set((plan.inputs.get("dbt") or {}).get("changed_tables") or []) or None
+    return exercise.assess(before, after, whole, exercise.profile_inputs(contents), _renames(plan), read)
+
+
 _RENAME = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)"?\s+as\s+"?([A-Za-z_][A-Za-z0-9_]*)', re.I)
 
 
@@ -507,7 +734,10 @@ def _cases(plan: Plan, cfg: Config) -> list[Case]:
         contracts = list(plan.sql.get("contracts") or [])
         unique = {(c["table"], c["columns"][0].lower()) for c in contracts if c["test"] == "unique" and len(c["columns"]) == 1}
         exact = _exact_types(plan)
-        tables, links = link_tables(plan.sql["tables"], plan.sql["types"], cfg.rows, unique, exact)
+        tables, links, filled = _working_tables(plan, cfg.rows, unique, exact, fill=cfg.exercise_check)
+        if filled:
+            plan.notes.append("these columns are empty in every row of the sample but the change uses them, so the cases "
+                              "give their first rows ordinary values (the tables as given are case 000): " + ", ".join(filled))
         if links and not any(n.startswith("the sample's tables did not join") for n in plan.notes):
             plan.notes.append("the sample's tables did not join on these keys, so the cases use matching keys "
                               "(the tables as given are case 000): " + ", ".join(links))
@@ -516,7 +746,7 @@ def _cases(plan: Plan, cfg: Config) -> list[Case]:
                                        cfg.seed, cfg.review, plan.sql["incident_tables"], focus(plan, cols), exact)
         except ValueError as exc:
             raise PlanError(str(exc)) from exc
-        if links:  # the tables exactly as given still run, first
+        if links or filled:  # the tables exactly as given still run, first
             from fixwitness.sql import make_bundle
             given = Case(id="000", category="file-structure", kind="valid", column=None,
                          value="<tables as given>", content=make_bundle(plan.sql["tables"], plan.sql["types"]))
@@ -546,7 +776,8 @@ def dry_run(cfg: Config) -> dict:
     """Resolve everything and run only the probes; no full comparison."""
     with build_plan(cfg) as plan:
         opts = CompareOptions(mode=plan.output, ignore_patterns=_compile_patterns(cfg.ignore_patterns))
-        unstable, warnings, _ = _baseline(plan, opts, cfg.auto_ignore_unstable)
+        unstable, warnings, baseline = _baseline(plan, opts, cfg.auto_ignore_unstable)
+        cfg = _widen(plan, cfg, baseline, warnings)
         cases = _cases(plan, cfg)
         summary = _plan_summary(plan, cfg, cases, unstable, cfg.ignore_columns)
         summary["incident"] = plan.incident_path.name if plan.incident_path else None
@@ -561,7 +792,75 @@ def run_check(cfg: Config) -> dict:
         return _run(plan, cfg)
 
 
+def _enough_rows(plan: Plan, cfg: Config, baseline: bytes | None) -> int | None:
+    """More rows per case, when the first `cfg.rows` give the original nothing to write.
+
+    A rolling window (or any step that needs N rows) writes no output for fewer than N rows, so every
+    case would compare empty with empty and pass. If the whole sample gives output but its first
+    `cfg.rows` rows do not, return the smallest of a few larger row counts that does (None: no change).
+    """
+    if plan.sql is not None or plan.sample_format != "csv" or plan.output != "csv" or cfg.function:
+        return None
+    if baseline is None or not _data_rows(baseline):
+        return None
+    from fixwitness.cases import _write_csv, parse_sample
+    try:
+        header, data = parse_sample(plan.sample)
+    except Exception:
+        return None
+    probe = plan.work / "rows_probe"
+
+    def writes_rows(k: int) -> bool:
+        try:
+            r = run_side(plan.invocation, plan.before, probe / str(k), _write_csv(header, data[:k]))
+        except Exception:
+            return False
+        shutil.rmtree(probe / str(k), ignore_errors=True)
+        return r.ok and bool(_data_rows(r.output))
+
+    if writes_rows(cfg.rows):
+        return None
+    for k in (5, 10, 20, 40, 80, 160):
+        if cfg.rows < k <= len(data) and writes_rows(k):
+            return k
+    return None
+
+
+def _widen(plan: Plan, cfg: Config, baseline: bytes | None, warnings: list[str]) -> Config:
+    k = _enough_rows(plan, cfg, baseline)
+    if k is None:
+        return cfg
+    warnings.append(f"the original writes no output for the first {cfg.rows} rows of the sample (a rolling window "
+                    f"or a step that needs more rows), so the inputs use the first {k} rows instead")
+    return dataclasses.replace(cfg, rows=k)
+
+
+_LIB_IMPORT = re.compile(r"^\s*(?:import|from)\s+(pandas|polars|pyspark)\b", re.M)
+
+
+def _auto_profile(plan: Plan, cfg: Config) -> Config:
+    """A rewrite between DataFrame libraries (pandas -> Polars ...) is a migration: apply the migration profile, unless
+    the user chose a profile, review categories or number comparison themselves (`--profile none` turns this off)."""
+    from fixwitness.config import _apply_profile
+    if cfg.profile or cfg.review or cfg.same_numbers:
+        return cfg
+    try:
+        before, after, _ = _changed_code(plan)
+    except Exception:
+        return cfg
+    lb, la = set(_LIB_IMPORT.findall(before or "")), set(_LIB_IMPORT.findall(after or ""))
+    if lb == la or not (lb or la):
+        return cfg
+    new = dataclasses.replace(cfg, profile="migration")
+    _apply_profile(new)
+    plan.notes.append(f"the two sides import different DataFrame libraries ({', '.join(sorted(lb)) or 'none'} -> "
+                      f"{', '.join(sorted(la)) or 'none'}), so the migration profile is applied: numbers compared by value, "
+                      "malformed-text crashes reported as review findings (--profile none turns this off)")
+    return new
+
+
 def _run(plan: Plan, cfg: Config) -> dict:
+    cfg = _auto_profile(plan, cfg)
     if plan.sql is not None:
         # A SQL query has no injectable input, so attacks don't apply. Sums may be added in another
         # order by an equivalent query, so numbers are compared with a small relative tolerance.
@@ -569,7 +868,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
     opts = CompareOptions(mode=plan.output, ignore_columns=set(cfg.ignore_columns),
                           ignore_patterns=_compile_patterns(cfg.ignore_patterns),
                           tolerance=cfg.tolerance, unordered=cfg.unordered,
-                          columns_by_name=plan.sql is not None and not cfg.function and not cfg.sql_ordered)
+                          columns_by_name=plan.sql is not None and not cfg.function and not cfg.sql_ordered,
+                          numeric_forms=cfg.same_numbers)
     unstable, warnings, baseline = _baseline(plan, opts, cfg.auto_ignore_unstable)
     if unstable:
         opts.ignore_columns |= unstable
@@ -577,17 +877,35 @@ def _run(plan: Plan, cfg: Config) -> dict:
                         "original on the same input")
     expected_opts = dataclasses.replace(opts, ignore_columns=opts.ignore_columns | set(cfg.expect_change)) \
         if cfg.expect_change else None
+    cfg = _widen(plan, cfg, baseline, warnings)
     cases = _cases(plan, cfg)
     accepted = _accepted(cfg)
     if accepted:
         cases = [dataclasses.replace(c, kind="review") if c.kind == "valid" and _is_accepted(c, accepted) else c
                  for c in cases]
 
+    if cfg.exercise_check and plan.sql is not None and not cfg.function:
+        found = _exercise(plan, cases)
+        extra = _precondition_cases(plan, cases, found, _renames(plan)) if found["findings"] else []
+        if extra:
+            cases = cases + extra
+            plan.notes.append(f"no input had the value(s) the change tests, so {len(extra)} cases give it to the "
+                              "column it is compared with: " + ", ".join(sorted({c.value for c in extra})[:5]))
+        fan = _fanout_cases(plan, cases)
+        if fan:
+            cases = cases + fan
+            plan.notes.append(f"{len(fan)} cases give two rows a value the SQL compares a column with, so a join or "
+                              "filter on it can fan out: " + ", ".join(sorted({c.value for c in fan})[:5]))
+
     inv_b, inv_a, server = plan.invocation, plan.fix_invocation, _frame_server(plan, cfg, warnings)
     if server is None:
         server = _script_server(plan, cfg, warnings)
     if server is not None:
         inv_b, inv_a = server[1](inv_b), server[1](inv_a)
+
+    # Not for a repair (an incident input): there the fix is judged on whether it handles odd input.
+    kinds = _column_kinds(plan)
+    robustness = not cfg.attacks and not cfg.strict_robustness and plan.output == "csv" and plan.incident is None
 
     def one(case: Case):
         case_dir = plan.work / "cases" / case.id
@@ -608,7 +926,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
             n_in, n_out = _data_rows(case.content), _data_rows(b.output)
             if n_in is not None and n_out is not None:
                 rows = (n_in, n_out)
-        entry, details = _evaluate(case, b, a, opts, expected_opts)
+        entry, details = _evaluate(case, b, a, opts, expected_opts, robustness, kinds)
         if again is not None and entry["status"] == "changed" and again.ok and again.output is not None:
             st, det = compare(b.output, again.output, opts)
             if st == "changed":
@@ -689,6 +1007,13 @@ def _run(plan: Plan, cfg: Config) -> dict:
             notes_extra = []
     else:
         notes_extra = []
+    exercise = _exercise(plan, cases) if cfg.exercise_check else {"assessed": False, "exercisable": None,
+                                                                   "findings": []}
+    proven = bool(expected) or bool(incident and incident["status"] == "resolved") \
+        or (cfg.attacks and reproduced and not still_open)  # a difference that was shown was reached
+    if exercise["findings"] and verdict == "PASS" and not proven:
+        verdict = "INCONCLUSIVE"
+        reasons.append(exercise_summary(exercise))
     if cfg.attacks and not reproduced:
         warnings.append("no built-in payload exploited the original, so 'hole closed' could not be demonstrated")
     if incident and incident["status"] == "not-reproduced":
@@ -702,7 +1027,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
                         f"run to run (for example ties in ORDER BY or row_number()), so a difference there is not "
                         f"the change's (cases {', '.join(e['id'] for e in unstable_cases[:8])})")
 
-    score = confidence(verdict, len(identical), all(claims))
+    score = confidence(verdict, len(identical), all(claims),
+                       kinds=len({(e.get("column"), e.get("category")) for e in identical}))
     families = sorted({e["family"] for e in attacks if e["before"]["exploited"]})
     core = {
         "tool": {"name": "fixwitness", "version": __version__},
@@ -731,6 +1057,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
             "max_cases": cfg.max_cases,
             "rows": cfg.rows,
             "seed": cfg.seed,
+            "exercise_check": cfg.exercise_check,
+            "profile": cfg.profile, "same_numbers": cfg.same_numbers, "strict_robustness": cfg.strict_robustness,
         },
         "verdict": verdict,
         "reasons": reasons,
@@ -752,6 +1080,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
             "expected_change": len(expected),
             "unstable": len(unstable_cases),
         },
+        "exercise": exercise,
         "cases": [
             {k: e[k] for k in ("id", "category", "kind", "column", "family", "status")}
             | {"before_exploited": e["before"]["exploited"], "after_exploited": e["after"]["exploited"]}
@@ -800,7 +1129,11 @@ def _run(plan: Plan, cfg: Config) -> dict:
                 "rows": cfg.rows, "seed": cfg.seed, "ignore_columns": cfg.ignore_columns,
                 "expect_change": cfg.expect_change,
                 "ignore_patterns": cfg.ignore_patterns, "tolerance": cfg.tolerance, "unordered": cfg.unordered,
-                "auto_ignore_unstable": cfg.auto_ignore_unstable, "timeout": cfg.timeout,
+                "auto_ignore_unstable": cfg.auto_ignore_unstable, "exercise_check": cfg.exercise_check,
+                # what the migration profile (chosen or applied by itself) and its options decided: a replay must
+                # compare the same way, and "none" must stay none
+                "profile": cfg.profile, "same_numbers": cfg.same_numbers, "strict_robustness": cfg.strict_robustness,
+                "timeout": cfg.timeout,
                 "pass_env": cfg.pass_env, "allow_any_command": cfg.allow_any_command,
                 "no_network": cfg.no_network,
                 "engine": cfg.engine, "dbt": cfg.dbt, "sql_ordered": cfg.sql_ordered, "warehouse": cfg.warehouse,

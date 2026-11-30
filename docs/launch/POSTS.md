@@ -1,68 +1,68 @@
 # Launch posts (drafts, not posted)
 
-Numbers in {braces} are filled in from `benchmark/realrepo/RESULTS.md` once the study run is final.
-Post only after `pip install fixwitness` works (PyPI) and the v0.6.0 release exists.
+Post only after `pip install fixwitness` works (PyPI) and the v0.6.0 release exists. Every number below is verified in this repo
+(study/RUN8_COMPARISON.md, benchmark/realrepo/runs/run5/RESULTS.md, benchmark/migration/RESULTS.md). Re-check them on the day.
+Do not add a claim that is not in those files. If the Zendesk #284 PR is merged by then, add one line with its link; until then, say nothing about it.
 
 ---
 
 ## Show HN
 
-**Title:** Show HN: fixwitness – check that a data-code change only changes what it should
+**Title:** Show HN: fixwitness – see what a SQL/dbt/pandas change does to data you don't have yet
 
-AI agents and people both change dbt models, SQL and pandas code every day. Code review reads the
-diff; tests check the cases someone thought of. Neither tells you what the change does to the
-data you haven't seen yet.
+We took 116 real releases of Fivetran's public dbt packages (bug fixes and refactors, chosen from their changelogs and frozen before
+anything ran) and asked: would a differential checker that needs no expected outputs have caught the bugs the maintainers later fixed?
 
-fixwitness runs the original and the changed version on generated edge cases built from the sample
-data your repository already has (NULLs, repeated keys, case and whitespace variants, boundary
-numbers and times, rows linked across tables), compares the outputs cell by cell, and gives a
-verdict, a plain-English finding, the smallest input that shows it, and a proof anyone can replay.
-No production data, no tests to write. For a bug fix, `--expect-change revenue.total` passes only
-if nothing but that column changes.
+fixwitness runs the original and the changed version on about 300 edge-case inputs built from the sample data the repository already
+has (NULLs, repeated keys, case and whitespace variants, boundary numbers and times, two rows sharing a value a join depends on), compares
+the outputs cell by cell, and reports the smallest input that shows each difference.
 
-On real code: we froze a list of {N} real bug fixes and {M} refactors from Fivetran's public dbt
-packages (from their changelogs) before running anything, and ran fixwitness with defaults on
-Postgres. It caught {X} of {Y} checkable bugs, with {Z} false alarms on {W} refactors. Two open bug
-reports in those packages are fixed with a fixwitness proof attached. Method, results and every
-proof: {link to RESULTS.md}.
+Results with default settings on Postgres:
+- Real bug fixes: 23 of 63 checkable ones caught, each read against its release note (37%).
+- Real refactors: 2 differences in 22 checkable releases, both real; no false alarm.
 
-`pip install fixwitness`, then `fixwitness check` in a git repo. It also runs as an MCP server, so
-a coding agent can check its own change before it opens a pull request.
+The more interesting result is why the other bugs were missed. In every miss we diagnosed (10 of them), the package's own test data
+did not contain the rows the bug needs: a second account of a type, two policies on one ticket, a foreign key that points at a real row.
+No test, and no tool that only mutates the existing rows, can find a bug like that. So fixwitness now generates some of those rows from the
+SQL itself, and says "not exercisable with this data" instead of a silent PASS when it cannot reach the change.
 
-What it is not: a formal proof (it's differential testing), or a replacement for dbt tests (it
-uses them: inputs that break your unique / not_null / accepted_values tests are reviewed, not
-failed).
+`pip install fixwitness`, then `fixwitness check` in a git repo (or the GitHub Action for a PR comment). Method, every result and the
+corpus: https://github.com/batrarishab14/fixwitness
+
+What it is not: a proof (it's differential testing; a PASS means no difference on these inputs), or a replacement for dbt tests (it uses
+them: inputs that break your tests are reviewed, not failed). Feedback on misses is the most useful thing you can send.
 
 ---
 
 ## r/dataengineering
 
-**Title:** I built an open-source tool that tells you what your dbt/SQL change does to data you haven't seen yet (tested on {N}+{M} real Fivetran package commits)
+**Title:** Your dbt test seeds probably can't catch your next bug. We checked 116 real releases of Fivetran's packages.
 
-{same body, shorter; lead with the dbt example and the study table}
+(Same body as Show HN, shortened: lead with the fixture finding, then the 23 of 63 and no false alarms, then the one-line install. Link to
+study/RUN8_COMPARISON.md for the numbers. Ask: "how do you test dbt upgrades and migrations today?")
 
 ---
 
-## dbt Community Slack (#tools-and-integrations)
+## dbt Community Slack (the channel where sharing tools is allowed; read its rules first)
 
-fixwitness checks a dbt change before you merge it: it builds both versions with dbt itself (DuckDB,
-or your warehouse's adapter), generates edge-case inputs from your seeds, and compares the final
-models downstream of the change. Your own dbt tests are used as data rules, so it doesn't flag
-inputs your project says can't happen. For a bug fix, `--expect-change model.column` proves that
-only that column changes. Tested on {N}+{M} real commits from Fivetran's packages: {results}.
-{link}
+> We ran a differential checker on 116 real releases of Fivetran's dbt packages: it caught 23 of 63 real bug fixes with no false alarm on
+> refactors, and every miss we diagnosed came down to the integration-test seeds lacking the rows the bug needs. Open source:
+> github.com/batrarishab14/fixwitness. Curious how others test upgrades (dbt v2 is now the default for new installs).
 
 ---
 
 ## LinkedIn
 
-Data teams now let AI agents edit dbt models and SQL. The question that matters before merge is
-not "does it compile" but "what does this change do to the numbers?"
+> Most data bugs aren't missed because tests are bad. They're missed because the test data never contains the situation the bug needs.
+> We checked 116 real releases of widely used dbt packages: in every miss we diagnosed, the fixture lacked the rows. I built fixwitness
+> to find what a change does to data you don't have yet: 23 of 63 real bug fixes caught, no false alarms on refactors.
+> Method and data: github.com/batrarishab14/fixwitness
 
-I've been building fixwitness, an open-source tool that answers that with evidence: it runs the old
-and new code on generated edge cases from the sample data a repo already has, and shows exactly
-what changes, on which inputs, in plain English, with a proof anyone can re-run.
+---
 
-To test it honestly, I froze a list of {N} real bug fixes and {M} refactors from Fivetran's public
-dbt packages before running anything. Results: {X}/{Y} bugs caught, {Z} false alarms on {W}
-refactors. {link}
+## Demo script (60 seconds, for a GIF or video)
+
+1. A dbt model changes `count(*)` to `count(o.amount)`. The project's tests pass.
+2. `fixwitness check` -> FAIL: "If an `orders` row has an empty `amount`, `orders` for 'east' changes from 1 to 0", with the 2-row input.
+3. `fixwitness check --profile migration` on a pandas -> Polars rewrite that keeps the NULL group -> FAIL with the one row that shows it.
+4. End on the GitHub Action comment on a pull request.

@@ -198,6 +198,11 @@ On Fivetran's public dbt packages (candidates frozen before any run, Postgres + 
   upper bound. No false alarms among the 22.
 - **Real refactors** (25 of 39 could be checked): 2 reported differences, both real (a release described as a
   speed-up, and a changed `source_relation`), so no false alarms among those 25.
+- **Re-run on the current code (28 Nov 2026, run 6, 116 candidates):** the same 22 catches are kept, no new false alarm on
+  refactors, and 13 silent PASSes became `not exercisable with this data` (see below). The run also found that one
+  of my own changes had briefly lost a catch (`stripe@v0.14.1`); it is fixed and confirmed. Details:
+  [study/RUN6_COMPARISON.md](study/RUN6_COMPARISON.md). A weekly CI job re-checks 13 of these packages against their
+  hand-verified outcomes ([benchmark/realrepo/regression.csv](benchmark/realrepo/regression.csv)).
 - Earlier runs, and what each fix to fixwitness changed, are in
   [benchmark/realrepo/RESULTS.md](benchmark/realrepo/RESULTS.md). Run 1 (the first, counted run) was 22 of 48;
   its refactor check had 2 false alarms, since fixed.
@@ -423,11 +428,15 @@ The score is a transparent heuristic, not the probability that the fix is correc
 score = 100 × (1 − 3/n) × r
 ```
 
-- **n** is the number of valid inputs that gave the same output. With zero differences in *n* inputs, the "rule of three" puts the 95% upper bound on the share of such inputs the fix would change at about 3/*n*.
+- **n** is the number of valid inputs that gave the same output, or the number of distinct (column, category) kinds of change they cover if that is smaller (a hundred variations of one cell are not a hundred independent pieces of evidence). With zero differences in *n* inputs, the "rule of three" puts the 95% upper bound on the share of such inputs the fix would change at about 3/*n*.
 - **r** is 1.0 when every claim was demonstrated on the original (the exploit worked on it, the incident input broke it). Otherwise it is 0.7.
 - The score is **0** unless the verdict is PASS.
 
 Bands: **HIGH** ≥ 90, **MEDIUM** ≥ 75, **LOW** below that.
+
+**A PASS is not a proof**, and the report says so under every PASS. The inputs are variations of the first rows of your sample. In the
+real-package study fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed), and most misses were bugs whose rows the sample
+did not contain. When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
 
 ## The proof record
 
@@ -463,6 +472,45 @@ The format is published as a JSON Schema in [`docs/proof.schema.json`](docs/proo
 | `python_eval` | `eval()` on a CSV amount (CWE-95) | `float()` | Whole numbers become `1200.0` |
 | `shell_eval` | `eval echo $region` (CWE-78) | Remove `eval` | Spaces are no longer trimmed |
 
+### A PASS on code no input reaches (`not exercisable with this data`)
+
+When the change tests a value no input has (`= 'Accounts Payable'`, or a filter above the change that keeps only
+such rows) or uses a column that is empty in every input, identical output proves nothing, so the verdict is
+`INCONCLUSIVE` ("not exercisable with this data") instead of a PASS. Checked against the real
+`dbt_quickbooks` v0.5.3 fix and seeds (no Accounts Payable, Accounts Receivable or UndepositedFunds row):
+flagged for exactly that. On the same package's other 5 silent-PASS bug fixes it flagged 1 (v0.9.1, on
+a column that the full run may not confirm) and missed 4 (two of them diagnosed earlier as a broken foreign key in the seeds, two not
+diagnosed); it did not flag the one refactor. Measured on the seeds only; the CI run on the full study is pending. It only reports what it can state with certainty, so
+silence is not a claim that the change was exercised. `--no-exercise-check` turns it off.
+
+## Migrating between libraries or dialects (`--profile migration`)
+
+Rewriting pandas as Polars (or one SQL dialect as another) should not change a single number. Two prints of the same value
+(`1` and `1.0`, `1e+30` and `1e30`) and crashes on malformed text (a number written `2_500` or padded with spaces) are real
+differences but rarely what a migration is about, and they bury the ones that are. `--profile migration` compares numbers by
+value (exact decimal equality: a lost digit still differs; `007` stays text) and reports crashes on malformed text as
+review findings instead of failures. A changed value in any category still fails, and so does a crash on an ordinary value of a
+numeric column (a division by zero on quantity 0).
+
+```bash
+fixwitness check --before report_pandas.py --after report_polars.py --sample orders.csv --no-attacks --profile migration
+```
+
+Measured on a small benchmark of 17 pandas to Polars migrations (8 correct, 9 with typical mistakes such as a kept NULL group,
+Polars' different default quantile, NULLs sorted first, a population standard deviation); the ground truth was measured on a
+3000-row dataset, not asserted ([benchmark/migration/RESULTS.md](benchmark/migration/RESULTS.md)):
+
+| | Wrong migrations caught | Correct migrations wrongly flagged |
+|---|---|---|
+| Running the sample only | 8 of 9 | 0 of 8 |
+| fixwitness, default settings | 9 of 9 | 8 of 8 |
+| fixwitness, `--profile migration` | 9 of 9 | 0 of 8 |
+
+Read the limits: the migrations are written by the author, there are 8 tasks and one library pair, and the profile was
+tuned after seeing these runs. On this benchmark fixwitness beats the plain sample test by one migration (the one that needs a
+NULL key the sample does not contain). It shows the approach can separate good from bad rewrites; it does not show it
+generalises. Without the profile, fixwitness flags correct migrations on their parsing and printing differences.
+
 ## Limits
 
 - **Not a formal proof.** It is differential testing: evidence on the input categories it generates.
@@ -473,14 +521,19 @@ The format is published as a JSON Schema in [`docs/proof.schema.json`](docs/proo
 - **SQL runs on DuckDB or SQLite** unless you pass `--warehouse`. Warehouse SQL is translated with sqlglot; a function it can't translate fails to run, and warehouse-specific behaviour (collation, NULL ordering, time zones) is only checked in warehouse mode. Warehouse mode is tested on Postgres; the Snowflake and BigQuery connections follow their documented APIs and are untested.
 - **dbt** projects are compiled by dbt with `dbt-duckdb`, or with your warehouse's adapter when you pass `--warehouse` (or read from your manifests). Without dbt installed, only `ref()`, `source()` and `config()` are rendered. Incremental models are run as full builds. A compile is reused when the same files are compiled again (`FIXWITNESS_CACHE_DIR=off` turns this off).
 - **PySpark is slow:** pandas and polars runs fork from a process that has the library loaded (a pandas check of about 300 cases takes about 13 s in CI), but PySpark starts a local session for every run. Keep `--max-cases` modest for PySpark.
+- **Cases are variations of the first rows of your sample** (3 by default; more, up to 160, when the original writes no output for 3 rows, as
+  with a rolling window, in CSV script mode only). A bug whose rows the sample lacks is not found; `not exercisable with this data` says so when it can tell.
+- **A PASS is not a proof** and its score is a heuristic: 22 of 63 known real bug fixes were caught (35%, hand-confirmed).
+- **No outside users yet** and no PyPI release: install from GitHub for now.
 - **Four attack families** only. SQL injection, deserialization and SSRF are not tested yet.
 
 ## Roadmap
 
+- Generate the rows a bug needs from the SQL itself (the largest known cause of misses: the sample has no such rows).
+- A PyPI release, so `pip install fixwitness` works.
 - Signed proofs and SQL-injection payloads.
 - Reading the finding from SARIF.
 - A container runner.
-- Signed proofs.
 
 ## Sources
 

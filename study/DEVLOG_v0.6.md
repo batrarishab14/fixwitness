@@ -139,3 +139,33 @@ Run 5, hand-read against the release notes: 22 of the 31 flagged bug fixes are t
 the model the note names, 4 are unclear, 2 are not the bug. Confirmed 22 of 63 checked (35%), upper bound 49%.
 The 32 misses were not yet analysed. Run 1's counted 22 were not read against the notes. "Flagged" means fixwitness
 found a difference; a bug fix always changes behaviour, so a flag is not by itself proof it found the bug.
+
+## 27 Nov: memory runaway on dbt_jira (study shard 5) fixed
+
+Study shard 5 killed its runner on every run; jira@v1.10.3 alone reproduced it. Cause, found with
+py-spy on a local reproduction (Postgres, same command as study.yml): every SQL case held its own
+JSON bundle of *every* table, built before the 300-case cap. dbt_jira's `comment.csv` seed is 16.8 MB,
+so each of thousands of candidate cases carried ~17 MB, and fixwitness passed 2.5 GB within 10 s of
+starting case generation (5 GB cap reached in CI). Any user project with one large seed hits this.
+
+Fix: a case's input may be a function that builds it when read (`cases._Content`); SQL cases share
+one `tables` dict and keep only the small table they changed (`sql.lazy_bundle`). Verified locally:
+jira@v1.10.3 now completes, peak fixwitness RSS ~783 MB (sampled every 5 s), PASS, 288 valid inputs,
+0 changed (66 identical, 234 unstable: the original's own output varied between runs; not looked into).
+Regression test `test_cases_do_not_each_hold_every_table`: old code 176 MB for 90 cases over a 2 MB
+table (fails), new code under 40 MB (passes).
+
+Guard: `run_study.py --memory-gb` (default 8) caps each candidate's address space, so a candidate that
+runs out of memory is recorded "not checked: could not run: out of memory" instead of ending the shard.
+Verified against the old code with `--memory-gb 3`: recorded in 13 s, shard continued.
+
+## 27 Nov 2026: self-diagnosing check ("not exercisable with this data")
+- New `src/fixwitness/exercise.py`; a PASS becomes INCONCLUSIVE when the change tests a value no input has, sits under
+  an OR-free WHERE that keeps only such rows, or uses a column empty in every input (scoped to the tables the changed
+  models read). `--no-exercise-check` / `exercise_check = false` turns it off. Proof field `exercise`; replayable.
+- Local: 155 passed, 16 skipped (DuckDB not installed here). Existing tests exposed 3 false alarms (dbt config(), pandas
+  kwarg, shell-to-Python rewrite); fixed, with regression tests.
+- Real-data check (seeds only, raw model SQL, not the full generated cases) on dbt_quickbooks: v0.5.3 flagged for
+  Accounts Payable/Receivable/UndepositedFunds (verified: no such seed rows); v0.9.1 flagged on `credit` (probably
+  a seeds-only artifact); v0.12.2, v0.14.1, v1.6.2, v1.9.2 not flagged; refactor v1.8.1 not flagged. Other packages
+  and the full-case run are NOT yet measured: CI `data` run and a study re-run are the next verification.

@@ -213,6 +213,10 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(confidence("FAIL", 100, True)["score"], 0)
         self.assertEqual(confidence("PASS", 30, True)["score"], 90)
         self.assertEqual(confidence("PASS", 30, False)["score"], 63)
+        # a hundred variations of three kinds of change count as three pieces of evidence
+        self.assertEqual(confidence("PASS", 100, True, kinds=3)["score"], 0)
+        self.assertEqual(confidence("PASS", 100, True, kinds=30)["score"], 90)
+        self.assertIn("Not a proof", confidence("PASS", 100, True)["limitation"])
 
 
 class ConfigTests(unittest.TestCase):
@@ -247,7 +251,14 @@ class ExampleTests(ExampleBase):
         safe = self.example("python_eval", "clean_amounts_fix_safe.py")
         self.assertEqual(safe["verdict"], "PASS")
         self.assertIn("code-injection", safe["security"]["families_reproduced"])
-        self.assertGreaterEqual(safe["confidence"]["score"], 90)
+        # the score counts kinds of change checked, not raw inputs: a 3-column sample gives a modest score
+        self.assertGreaterEqual(safe["confidence"]["score"], 60)
+        self.assertIn("Not a proof", safe["confidence"]["limitation"])
+        from fixwitness.report import markdown
+        text = markdown(safe)
+        self.assertIn("Why the score is", text)  # a PASS that is not HIGH says why
+        self.assertIn("different kinds of change", text)
+        self.assertGreater(safe["confidence"]["components"]["kinds_of_change_checked"], 0)
 
     def test_shell_naive_fails_safe_passes(self):
         self.assertEqual(self.example("shell_eval", "normalize_regions_fix_naive.sh")["verdict"], "FAIL")
@@ -285,7 +296,7 @@ class RepairModeTests(ExampleBase):
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
         self.assertEqual(proof["incident"]["status"], "resolved")
         self.assertEqual(proof["confidence"]["components"]["reproduction_factor"], 1.0)
-        self.assertGreaterEqual(proof["confidence"]["score"], 90)
+        self.assertGreaterEqual(proof["confidence"]["score"], 60)
         self.assertEqual(proof["security"]["payloads"], 0)
 
     def test_unrepaired_job_still_fails(self):
@@ -653,6 +664,29 @@ class SqlUnitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             generate_sql_cases(tables, types, columns=["customer_id"])  # in both tables: ambiguous
 
+    def test_cases_do_not_each_hold_every_table(self):
+        """dbt_jira's 17 MB comment seed: every case held a copy of every table and fixwitness grew
+        past 5 GB before the cap. The cases now share the tables and build their input when read."""
+        import tracemalloc
+        from fixwitness.sql import generate_sql_cases, make_bundle, read_bundle, table_types
+        big = "id,body\n" + "".join(f"{i},{'x' * 20_000}\n" for i in range(100))  # 2 MB, unchanged
+        tables = {"orders": ORDERS.encode(), "customers": CUSTOMERS.encode(), "comments": big.encode()}
+        types = {k: table_types(v) for k, v in tables.items()}
+        tracemalloc.start()
+        try:
+            cases = generate_sql_cases(tables, types, columns=["orders.amount", "customers.customer_id"],
+                                       rows=3, max_cases=300)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertGreater(len(cases), 20)
+        self.assertLess(peak, 40 * 2**20, f"{len(cases)} cases took {peak / 2**20:.0f} MB")  # a copy each: 40+ MB
+        got, _ = read_bundle(cases[0].content)
+        self.assertEqual(got["comments"], big)  # the whole table still reaches the run
+        self.assertEqual(cases[0].content, cases[0].content)
+        self.assertIn("comments", read_bundle(make_bundle(tables, types))[0])
+        self.assertNotIn("x" * 100, repr(cases[0]))
+
 
 class LinkedKeysTests(TempDirTest):
     """Samples taken table by table rarely join; their keys are linked so join logic is exercised."""
@@ -947,6 +981,230 @@ class ExpectChangeTests(TempDirTest):
         proof = self._check(REVENUE.replace("count(*)", "count(1)"), ["orders"])
         self.assertEqual(proof["verdict"], "INCONCLUSIVE")
         self.assertTrue(any("did not show" in r for r in proof["reasons"]), proof["reasons"])
+
+
+class ExerciseUnitTests(unittest.TestCase):
+    """Was the changed code reached by any input? Findings only when the fact is certain."""
+
+    def assess(self, before, after, tables, whole=None, renames=None):
+        from fixwitness.exercise import assess, profile_inputs
+        contents = [t.encode() for t in tables]
+        return assess(before, after, whole if whole is not None else before + "\n" + after,
+                      profile_inputs(contents), renames)
+
+    ACCOUNTS = "id,account_type,note\n1,Bank,\n2,Expense,\n"
+
+    def test_value_the_change_tests_that_no_input_has(self):
+        r = self.assess("select id from a where t = 'x'", "select id from a where t = 'x' and k <> 'Accounts Payable'",
+                        [self.ACCOUNTS])
+        self.assertFalse(r["exercisable"])
+        self.assertEqual([(f["kind"], f["name"]) for f in r["findings"]], [("literal-absent", "accounts payable")])
+
+    def test_value_that_some_input_has_is_exercised(self):
+        r = self.assess("select 1 from a", "select 1 from a where t = 'bank'", [self.ACCOUNTS])
+        self.assertTrue(r["exercisable"], r)
+        self.assertEqual(r["literals_checked"], 1)
+
+    def test_any_input_counts_not_only_the_sample(self):
+        r = self.assess("select 1 from a", "select 1 from a where t = 'Gold'", [self.ACCOUNTS, "id,t\n1,Gold\n"])
+        self.assertTrue(r["exercisable"], r)
+
+    def test_ranges_and_dates_are_not_values_to_find(self):
+        r = self.assess("select 1 from a where d >= '2020-01-01'", "select 1 from a where d >= '2021-06-30'",
+                        [self.ACCOUNTS])
+        self.assertTrue(r["exercisable"], r)
+        self.assertEqual(r["literals_checked"], 0)
+
+    def test_value_the_code_produces_itself_is_not_expected_in_the_data(self):
+        whole = "select 'bill' as kind, id from a union all select 'payment', id from p"
+        r = self.assess("select id from x", "select id from x where kind = 'bill'", [self.ACCOUNTS], whole=whole)
+        self.assertTrue(r["exercisable"], r)
+
+    def test_a_line_that_only_moved_is_not_a_change(self):
+        before = "select id from a\nwhere t = 'Accounts Payable'\n  and k = 1"
+        after = "select id from a\nwhere k = 1\n  and t = 'Accounts Payable'"
+        self.assertEqual(self.assess(before, after, [self.ACCOUNTS])["findings"], [])
+
+    def test_in_lists_like_and_case_are_values(self):
+        r = self.assess("select 1 from a", "select 1 from a where t in ('Bank', 'Vault') or t like '%Safe%'",
+                        [self.ACCOUNTS])
+        self.assertEqual({f["name"] for f in r["findings"]}, {"vault", "%safe%"})
+
+    def test_comments_are_not_code(self):
+        r = self.assess("select 1 from a", "select 1 from a -- where t = 'nobody'\n/* and t = 'ghost' */",
+                        [self.ACCOUNTS])
+        self.assertEqual(r["findings"], [])
+
+    def test_column_that_is_empty_everywhere(self):
+        r = self.assess("select id from a", "select id, coalesce(note, 0) from a", [self.ACCOUNTS])
+        self.assertEqual([(f["kind"], f["name"]) for f in r["findings"]], [("column-empty", "note")])
+
+    def test_column_empty_in_one_table_but_not_another_is_exercised(self):
+        r = self.assess("select id from a", "select id, note from a", [self.ACCOUNTS, "id,note\n1,hello\n"])
+        self.assertEqual(r["findings"], [])
+
+    def test_renamed_column_leads_back_to_the_data_column(self):
+        r = self.assess("select id from a", "select id, memo from a", [self.ACCOUNTS], renames={"memo": {"note"}})
+        self.assertEqual([f["name"] for f in r["findings"]], ["memo"])
+
+    def test_a_name_that_is_not_a_data_column_is_ignored(self):
+        r = self.assess("select id from a", "select id, upper(id) as shout from a", [self.ACCOUNTS])
+        self.assertEqual(r["findings"], [])
+
+    def test_python_comparisons(self):
+        before = "import pandas as pd\ndef f(df):\n    return df\n"
+        after = before.replace("return df", "return df[df.kind.isin(['refund', 'bank'])]  # keep")
+        r = self.assess(before, after, ["id,kind\n1,Bank\n"])
+        self.assertEqual([f["name"] for f in r["findings"]], ["refund"])
+
+    def test_not_data_comparisons_are_not_values(self):
+        # a keyword argument, a dbt config() and a rewrite into another language are not predicates on data
+        py = "import pandas as pd\ndef f(a, b):\n    return a.merge(b, on='id'%s)\n"
+        self.assertEqual(self.assess(py % "", py % ", how='inner'", [self.ACCOUNTS])["findings"], [])
+        model = "select id from a%s"
+        self.assertEqual(self.assess(model % "", "{{ config(materialized='table') }}\n" + model % "",
+                                     [self.ACCOUNTS])["findings"], [])
+        shell = "#!/bin/sh\nawk -F, '$2 == \"x\"' \"$1\"\n"
+        r = self.assess(shell, "import sys\ndef main():\n    return [l for l in sys.stdin if l == 'x']\n",
+                        [self.ACCOUNTS])
+        self.assertFalse(r["assessed"])
+
+    def test_filter_above_the_change_that_no_row_satisfies(self):
+        before = "with ap as (\n  select * from a\n\n  where t = 'Accounts Payable'\n    and active\n)\nselect * from ap"
+        after = before.replace("and active", "and active\n    and not is_sub")
+        r = self.assess(before, after, [self.ACCOUNTS])
+        self.assertEqual([(f["kind"], f["name"]) for f in r["findings"]], [("guard-absent", "accounts payable")])
+
+    def test_filter_with_or_or_not_equal_proves_nothing(self):
+        base = "with ap as (\n  select * from a\n  where %s\n    and active\n)\nselect * from ap"
+        for cond in ("t = 'Ghost' or t = 'Bank'", "t <> 'Ghost'", "t not in ('Ghost')"):
+            r = self.assess(base % cond, (base % cond).replace("and active", "and active and k"), [self.ACCOUNTS])
+            self.assertEqual(r["findings"], [], cond)
+
+    def test_filter_in_another_block_is_not_a_guard(self):
+        before = "with x as (select * from a where t = 'Ghost'),\ny as (select * from a where k = 1)\nselect * from y"
+        r = self.assess(before, before.replace("k = 1", "k = 2"), [self.ACCOUNTS])
+        self.assertEqual(r["findings"], [])
+
+    def test_column_empty_only_counts_in_the_tables_the_code_reads(self):
+        other = "id,note\n1,hello\n"
+        from fixwitness.exercise import assess, profile_inputs
+        from fixwitness.sql import make_bundle
+        b = make_bundle({"accts": self.ACCOUNTS.encode(), "other": other.encode()}, {})
+        prof = profile_inputs([b])
+        args = ("select id from accts", "select id, note from accts", "select id from accts", prof)
+        self.assertEqual(assess(*args)["findings"], [])                      # `other` has note
+        self.assertEqual(len(assess(*args, tables={"accts"})["findings"]), 1)  # accts alone: empty
+
+    def test_formats_it_cannot_read_make_no_claim(self):
+        from fixwitness.exercise import assess, profile_inputs
+        self.assertIsNone(profile_inputs([b"\xff\xfe\x00bad"]))
+        r = assess("select 1", "select 1 where t = 'x'", "", None)
+        self.assertFalse(r["assessed"])
+        self.assertIsNone(r["exercisable"])
+
+
+class ExerciseCheckTests(TempDirTest):
+    """A PASS on code no input reaches is INCONCLUSIVE: 'not exercisable with this data'."""
+    ACCOUNTS = "id,name,account_type,balance\n1,Cash,Bank,10\n2,Rent,Expense,20\n3,Fees,Expense,30\n"
+    BEFORE = "select id, balance from accounts where account_type = 'Bank'\n"
+    AFTER = ("select id, balance from accounts where account_type = 'Bank' "
+             "and coalesce(name, '') <> 'Accounts Payable'\n")
+
+    def run_sql(self, accounts, after=None, **extra):
+        write(self.tmp / "accounts.csv", accounts)
+        write(self.tmp / "before.sql", self.BEFORE)
+        write(self.tmp / "after.sql", after or self.AFTER)
+        return self.check(before=str(self.tmp / "before.sql"), after=str(self.tmp / "after.sql"), engine="sqlite",
+                          tables={"accounts": str(self.tmp / "accounts.csv")}, max_cases=80, **extra)
+
+    def test_filter_on_a_value_no_row_has_is_not_exercisable(self):
+        proof = self.run_sql(self.ACCOUNTS)
+        self.assertEqual(proof["behavior"]["changed"], 0)
+        self.assertEqual(proof["verdict"], "INCONCLUSIVE", proof["reasons"])
+        self.assertTrue(any("not exercisable with this data" in r for r in proof["reasons"]), proof["reasons"])
+        self.assertEqual(proof["confidence"]["score"], 0)
+        self.assertEqual([f["kind"] for f in proof["exercise"]["findings"]], ["literal-absent"])
+        from fixwitness.report import markdown
+        self.assertIn("not exercisable with this data", markdown(proof).lower())  # the answer sentence starts with a capital
+
+    def test_same_change_with_a_row_that_has_the_value_is_caught(self):
+        proof = self.run_sql(self.ACCOUNTS + "4,Accounts Payable,Bank,40\n")
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+        self.assertTrue(proof["exercise"]["exercisable"])
+
+    def test_a_change_that_touches_no_value_is_still_a_pass(self):
+        proof = self.run_sql(self.ACCOUNTS, after=self.BEFORE.replace("select id,", "select\n  id,"))
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+        self.assertEqual(proof["exercise"]["findings"], [])
+
+    def test_a_value_no_row_has_is_given_to_the_column_so_the_change_is_reached(self):
+        after = "select id, balance from accounts where account_type = 'Bank' or account_type = 'Voided'\n"
+        proof = self.run_sql(self.ACCOUNTS, after=after)
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+        hit = [d for d in proof["differences"] if d["category"] == "precondition"]
+        self.assertTrue(hit, proof["differences"])
+        self.assertEqual(hit[0]["value"], "Voided")
+        self.assertEqual(hit[0]["column"], "accounts.account_type")
+        self.assertTrue(any("give it to the column" in n for n in proof["notes"]), proof["notes"])
+        self.assertTrue(proof["exercise"]["exercisable"])
+        off = self.run_sql(self.ACCOUNTS, after=after, exercise_check=False)
+        self.assertEqual(off["verdict"], "PASS")  # what the check was for: nothing reached the change
+
+    def test_two_rows_with_the_tested_value_expose_a_fan_out(self):
+        """quickbooks@v0.5.3 in miniature: the buggy query joins every account of a type, so two such accounts
+        duplicate each payment; the fix keeps one. One synthesised row shows nothing; two rows do."""
+        write(self.tmp / "payments.csv", "id,amount\n1,10\n2,20\n3,30\n")
+        write(self.tmp / "accounts.csv", self.ACCOUNTS)
+        buggy = ("select p.id, p.amount from payments p join accounts a on a.account_type = 'Accounts Payable'\n")
+        fixed = ("select distinct p.id, p.amount from payments p join accounts a on a.account_type = 'Accounts Payable'\n")
+        write(self.tmp / "before.sql", fixed)   # a bug arrives: the fixed version is the original
+        write(self.tmp / "after.sql", buggy)
+        proof = self.check(before=str(self.tmp / "before.sql"), after=str(self.tmp / "after.sql"), engine="sqlite",
+                           tables={"payments": str(self.tmp / "payments.csv"), "accounts": str(self.tmp / "accounts.csv")},
+                           max_cases=80)
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+        pair = [d for d in proof["differences"] if d["category"] == "precondition-pair"]
+        self.assertTrue(pair, [d["category"] for d in proof["differences"]])
+        self.assertEqual(pair[0]["column"], "accounts.account_type")
+
+    def test_a_column_empty_in_every_row_is_filled_so_a_flipped_flag_shows(self):
+        """quickbooks@v0.9.1 in miniature: `amount` is NULL in every row, so negating it when `flag = 'y'` changes
+        nothing on any input built from the sample (no row has an amount AND flag 'y'); with the column filled,
+        the flag case reaches the change. The tables as given still run as case 000."""
+        write(self.tmp / "t.csv", "id,amount,flag\n1,,n\n2,,n\n3,,n\n")
+        write(self.tmp / "before.sql", "select id, amount from t\n")
+        write(self.tmp / "after.sql", "select id, case when flag = 'y' then -amount else amount end as amount from t\n")
+        kw = dict(before=str(self.tmp / "before.sql"), after=str(self.tmp / "after.sql"), engine="sqlite",
+                  tables={"t": str(self.tmp / "t.csv")}, max_cases=120)
+        proof = self.check(**kw)
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+        self.assertTrue(any("empty in every row" in n for n in proof["notes"]), proof["notes"])
+        self.assertEqual(proof["cases"][0]["status"], "identical")  # case 000: the tables as given
+        off = self.check(**kw, exercise_check=False)
+        self.assertNotEqual(off["verdict"], "FAIL", off["reasons"])  # nothing reached the change without the fill
+
+    def test_the_check_can_be_turned_off(self):
+        proof = self.run_sql(self.ACCOUNTS, exercise_check=False)
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+        self.assertFalse(proof["config"]["exercise_check"])
+
+    def test_replay_reproduces_it(self):
+        proof = self.run_sql(self.ACCOUNTS)
+        self.assertEqual(replay(proof)["verdict"], "INCONCLUSIVE")
+        self.assertTrue(replay(proof)["reproduced"])
+
+    def test_script_on_a_csv_sample(self):
+        script = ("import csv, sys\nrows = list(csv.reader(open(sys.argv[1], newline='')))\n"
+                  "w = csv.writer(open(sys.argv[2], 'w', newline=''))\nw.writerow(rows[0])\n"
+                  "for r in rows[1:]:\n    if r[1] %s:\n        w.writerow(r)\n")
+        write(self.tmp / "before.py", script % "!= 'void'")
+        write(self.tmp / "after.py", script % "not in ('void', 'voided')")
+        write(self.tmp / "sample.csv", "id,status\n1,paid\n2,open\n")
+        proof = self.check(before=str(self.tmp / "before.py"), after=str(self.tmp / "after.py"),
+                           sample=str(self.tmp / "sample.csv"), attacks=False, max_cases=60)
+        self.assertEqual(proof["verdict"], "INCONCLUSIVE", proof["reasons"])
+        self.assertEqual({f["name"] for f in proof["exercise"]["findings"]}, {"voided"})
 
 
 class UnstableOriginalTests(TempDirTest):
@@ -2052,6 +2310,230 @@ class DbtProjectTests(TempDirTest):
         with psycopg.connect(host=i["host"], port=i["port"], user=i["user"], dbname=i["path"]) as con:
             left = con.execute("select count(*) from information_schema.schemata where schema_name like 'fw_%'").fetchone()[0]
         self.assertEqual(left, 0)
+
+
+class RobustnessFindingsTests(TempDirTest):
+    """A data change that only crashes on malformed text (" 42 ", 2_500) is a robustness finding, not a failure."""
+    HEAD = """
+        import csv, re, sys
+        rows = list(csv.reader(open(sys.argv[1], newline="")))
+        w = csv.writer(open(sys.argv[2], "w", newline=""))
+        w.writerow(["total"])
+        vals = []
+        for r in rows[1:]:
+            v = r[0]
+    """
+    def run_pair(self, after_parse, **settings):
+        tail = """
+            vals.append(%s)
+        w.writerow([sum(vals)])
+        """
+        write(self.tmp / "before.py", self.HEAD + tail % "float(v)")
+        write(self.tmp / "after.py", self.HEAD + tail % after_parse)
+        write(self.tmp / "sample.csv", "amount\n1\n2\n3\n4\n")
+        os.chdir(self.tmp)
+        return self.check(before="before.py", after="after.py", sample="sample.csv", attacks=False, **settings)
+
+    STRICT_PARSE = "float(v) if re.fullmatch(r'-?[0-9]+([.][0-9]+)?', v) else int('x')"
+
+    def test_a_crash_on_malformed_text_is_reported_but_does_not_fail(self):
+        result = self.run_pair(self.STRICT_PARSE)
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertGreater(result["behavior"]["review_differences"], 0)
+
+    def test_a_crash_on_an_ordinary_value_of_a_numeric_column_still_fails(self):
+        """stripe@v0.14.1: quantity = 0 made the fixed query divide by zero. Zero is a number, not malformed text."""
+        result = self.run_pair("float(v) if float(v) != 0 else 1 / 0")  # crashes on the number 0 only
+        self.assertEqual(result["verdict"], "FAIL")
+        failing = [d for d in result["differences"] if d["kind"] == "valid"]
+        self.assertTrue(any(d["value"] == "0" for d in failing), failing)
+
+    def test_fits_column(self):
+        from fixwitness.core import _fits_column
+        self.assertTrue(_fits_column("integer", "0"))
+        self.assertTrue(_fits_column("number", "0.005 | 0.005"))
+        self.assertTrue(_fits_column("number", "-3"))
+        self.assertFalse(_fits_column("integer", "1.0"))      # a decimal in an integer column
+        self.assertFalse(_fits_column("number", " 42 "))      # padded
+        self.assertFalse(_fits_column("number", "2_500"))
+        self.assertFalse(_fits_column("number", "+7"))
+        self.assertFalse(_fits_column("text", "0"))
+        self.assertFalse(_fits_column(None, "0"))
+
+    def test_strict_robustness_makes_it_a_failure(self):
+        result = self.run_pair(self.STRICT_PARSE, strict_robustness=True)
+        self.assertEqual(result["verdict"], "FAIL")
+
+    def test_a_changed_value_still_fails(self):
+        result = self.run_pair("float(v) * 1.5")
+        self.assertEqual(result["verdict"], "FAIL")
+
+    def test_the_same_number_written_differently_is_not_a_difference(self):
+        from fixwitness.compare import CompareOptions, compare
+        o = CompareOptions(mode="csv", numeric_forms=True)
+        same = lambda x, y: compare(f"x\n{x}\n".encode(), f"x\n{y}\n".encode(), o)[0] != "changed"
+        self.assertTrue(same("1", "1.0"))
+        self.assertTrue(same("1e+30", "1e30"))
+        self.assertTrue(same("-0.0", "0.0"))
+        # but a lost digit, a different value and a code with leading zeros are still differences
+        self.assertFalse(same("12345678901234567890", "12345678901234567891"))
+        self.assertFalse(same("999999999999999999999999999999", "1e30"))
+        self.assertFalse(same("1", "1.5"))
+        self.assertFalse(same("007", "7"))
+        self.assertEqual(compare(b"x\n1\n", b"x\n1.0\n", CompareOptions(mode="csv"))[0], "changed")  # the default
+
+    def test_the_migration_profile_sets_its_options_and_yields_to_the_user(self):
+        cfg = load_config(None, {"profile": "migration", "before": "a.py", "after": "b.py"})
+        self.assertTrue(cfg.same_numbers)
+        self.assertIn("whitespace", cfg.review)
+        own = load_config(None, {"profile": "migration", "review": "case", "before": "a.py", "after": "b.py"})
+        self.assertEqual(own.review, ["case"])
+        with self.assertRaises(ConfigError):
+            load_config(None, {"profile": "nope", "before": "a.py", "after": "b.py"})
+
+    def test_the_sign_of_a_zero_is_not_a_difference(self):
+        from fixwitness.compare import CompareOptions, compare
+        self.assertEqual(compare(b"x\n0.0\n", b"x\n-0.0\n", CompareOptions(mode="csv"))[0], "same-data")
+        self.assertEqual(compare(b"x\n0.0\n", b"x\n0.5\n", CompareOptions(mode="csv"))[0], "changed")
+
+
+class RegressionCheckTests(unittest.TestCase):
+    """benchmark/realrepo/check_regression.py: the weekly real-package check reports a changed outcome."""
+
+    def test_reports_a_changed_outcome_and_a_missing_candidate(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_regression", ROOT / "benchmark" / "realrepo" / "check_regression.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        expected = [{"id": "a", "expected": "FAIL", "why": "catch"}, {"id": "b", "expected": "PASS", "why": "guard"},
+                    {"id": "c", "expected": "PASS", "why": "guard"}]
+        results = [{"id": "a", "outcome": "PASS", "detail": ""}, {"id": "b", "outcome": "PASS", "detail": ""}]
+        problems = mod.check(results, expected)
+        self.assertEqual(len(problems), 2)
+        self.assertIn("a: PASS instead of FAIL", problems[0])
+        self.assertIn("c: did not run", problems[1])
+        self.assertEqual(mod.check([{"id": "a", "outcome": "FAIL"}, {"id": "b", "outcome": "PASS"},
+                                    {"id": "c", "outcome": "PASS"}], expected), [])
+
+    def test_the_expected_file_is_well_formed(self):
+        import csv
+        rows = list(csv.DictReader((ROOT / "benchmark" / "realrepo" / "regression.csv").open(encoding="utf-8")))
+        self.assertGreaterEqual(len(rows), 10)
+        self.assertTrue(all(r["expected"] in ("PASS", "FAIL") and r["id"] and r["why"] for r in rows))
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+
+
+class ReportAnswerTests(TempDirTest):
+    """The first lines of a result are the answer: what is wrong, one example, how to reproduce it."""
+
+    def result(self):
+        write(self.tmp / "sample.csv", "id,amount\n1,10\n2,\n3,30\n")
+        body = """
+            import csv, sys
+            rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+            n = %s
+            w = csv.writer(open(sys.argv[2], "w", newline=""))
+            w.writerow(["n"])
+            w.writerow([n])
+        """
+        write(self.tmp / "before.py", body % "len(rows)")
+        write(self.tmp / "after.py", body % "len([r for r in rows if r['amount']])")
+        os.chdir(self.tmp)
+        return self.check(before="before.py", after="after.py", sample="sample.csv", attacks=False)
+
+    def test_a_changed_value_is_said_as_a_changed_value(self):
+        proof = self.result()
+        self.assertEqual(proof["verdict"], "FAIL")
+        text = " ".join(d.get("explanation") or "" for d in proof["differences"])
+        self.assertIn("`n` changes from 3 to 2", text)        # not "1 row instead of 1; a new row appears"
+        self.assertNotIn("a new row", text)
+
+    def test_the_report_starts_with_the_answer(self):
+        from fixwitness.report import markdown
+        text = markdown(self.result(), "out/proof.json")
+        head = text.split("\n\n")[:4]
+        self.assertTrue(head[0].startswith("## fixwitness: FAIL"))
+        self.assertIn("The fix changes output on", head[1])
+        self.assertTrue(head[2].startswith("For example:"), head)
+        self.assertIn("fixwitness replay out/proof.json", text)
+        self.assertNotIn("Security | not checked", text)       # no row for a check nobody asked for
+        self.assertNotIn("**Why:**", text)                      # the first reason is the answer; it is not repeated
+
+
+class AutoMigrationProfileTests(TempDirTest):
+    """Two sides that import different DataFrame libraries are a migration: the profile applies by itself."""
+    BODY = """
+        import csv, sys
+        rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+        total = sum(float(r["amount"]) for r in rows if r["amount"])
+        w = csv.writer(open(sys.argv[2], "w", newline=""))
+        w.writerow(["total"])
+        w.writerow([%s])
+    """
+
+    def run_pair(self, before_lib, after_lib, **settings):
+        # the library import sits in a branch that never runs, so neither library has to be installed
+        body = textwrap.dedent(self.BODY).lstrip()
+        write(self.tmp / "before.py", f"if False:\n    import {before_lib}\n" + body % "int(total)")
+        write(self.tmp / "after.py", f"if False:\n    import {after_lib}\n" + body % "float(total)")
+        write(self.tmp / "sample.csv", "amount\n1\n2\n3\n")
+        os.chdir(self.tmp)
+        return self.check(before="before.py", after="after.py", sample="sample.csv", attacks=False, **settings)
+
+    def test_pandas_to_polars_applies_the_migration_profile(self):
+        proof = self.run_pair("pandas", "polars")
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])  # "6" and "6.0" are the same number
+        self.assertTrue(any("migration profile is applied" in n for n in proof["notes"]), proof["notes"])
+        from fixwitness.report import markdown
+        self.assertIn("migration profile is applied", markdown(proof))  # also in the terminal report, not only the HTML
+
+    def test_the_same_library_on_both_sides_is_not_a_migration(self):
+        proof = self.run_pair("pandas", "pandas")
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])  # an int turning into a float is a change
+        self.assertFalse(any("migration profile" in n for n in proof["notes"]))
+
+    def test_a_migration_proof_replays(self):
+        """The proof records the profile's settings (numbers by value, the review categories) and the user's `none`,
+        so a replay compares the same way the original run did. It used to say NOT REPRODUCED."""
+        from fixwitness.core import replay
+        for settings in ({}, {"profile": "none"}, {"same_numbers": True}):
+            proof = self.run_pair("pandas", "polars", **settings)
+            self.assertTrue(replay(proof)["reproduced"], (settings, proof["verdict"], replay(proof)))
+
+    def test_profile_none_turns_it_off(self):
+        proof = self.run_pair("pandas", "polars", profile="none")
+        self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
+
+
+class RollingWindowRowsTests(TempDirTest):
+    """Code that needs N rows writes nothing for fewer, so a 3-row case compared empty with empty."""
+    SCRIPT = """
+        import csv, sys
+        rows = list(csv.reader(open(sys.argv[1], newline="")))
+        head, data = rows[0], [float(r[0]) for r in rows[1:]]
+        w = csv.writer(open(sys.argv[2], "w", newline=""))
+        w.writerow(["rolling"])
+        for i in range(4, len(data)):          # a rolling sum over 5 rows: nothing for fewer
+            w.writerow([sum(data[i - 4:i + 1]) * %s])
+    """
+
+    def run_pair(self, factor):
+        write(self.tmp / "before.py", self.SCRIPT % "1")
+        write(self.tmp / "after.py", self.SCRIPT % factor)
+        write(self.tmp / "sample.csv", "price\n" + "".join(f"{100 + i}\n" for i in range(20)))
+        os.chdir(self.tmp)
+        return self.check(before="before.py", after="after.py", sample="sample.csv", attacks=False)
+
+    def test_a_change_is_seen_when_the_window_needs_more_than_three_rows(self):
+        result = self.run_pair("1.01")
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertGreater(result["behavior"]["changed"], 10)
+        self.assertTrue(any("first 5 rows" in w for w in result["warnings"]), result["warnings"])
+
+    def test_an_unchanged_rolling_function_still_passes(self):
+        result = self.run_pair("1")
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertEqual(result["behavior"]["changed"], 0)
 
 
 @unittest.skipUnless(os.environ.get("FIXWITNESS_TEST_POSTGRES"),
