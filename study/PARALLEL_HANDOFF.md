@@ -92,3 +92,12 @@ last, so read yours right after it finishes and copy it to your own branch `stud
 - Held-out misses must NOT be read or tuned on. Diagnose and tune on the `tune` half only (`benchmark/realrepo/holdout.csv`, commit b65408b).
 - A change that loses a confirmed catch, adds a refactor difference, or makes any package slower than 2x its run-33 time does not merge.
 - Time of each candidate is the `seconds` column of results.csv (baseline: branch `study-results-run33`).
+
+## 8. Change of direction (30 Nov 2026, 1:00 AM EST, decided by the owner)
+Chasing a higher catch rate on the packages' own tiny test seeds (25 of 63) is stopped (tracks A1 and A2 archived).
+The product is judged on "I changed or migrated this code: did my numbers change?":
+- C1: a mistake-injection benchmark on realistic-size data (real models, correct rewrites, injected realistic mistakes; catch rate and false-alarm rate).
+- C2: dbt upgrade checking (the same project built under two dbt versions; compare the published models).
+- D1: a SQL dialect migration pack (more real pitfalls, a corpus of correct and wrong rewrites, measured catch and false-alarm rates).
+- B1: usability and adaptiveness (time budget, zero-config first run, dialect auto-detect).
+Rules in section 2 still apply. A number is reported only when computed from files in the repository by a command anyone can rerun.
