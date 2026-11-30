@@ -137,11 +137,12 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     rest = proof["reasons"][1:] if v != "PASS" else proof["reasons"]
     if rest:
         lines += ["**Also:** " + "; ".join(rest) + ".", ""] if v != "PASS" else ["**Why:** " + "; ".join(rest) + ".", ""]
-    for n in visible_notes(proof):
+    shown = visible_notes(proof)
+    for n in shown:
         lines.append(f"- Note: {n}")
     for w in proof.get("warnings", []):
         lines.append(f"- Note: {w}")
-    if proof.get("warnings"):
+    if shown or proof.get("warnings"):
         lines.append("")
 
     diffs = [d for d in proof["differences"] if d["kind"] != "review"][:8]

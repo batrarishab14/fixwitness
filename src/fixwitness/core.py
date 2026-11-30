@@ -60,6 +60,14 @@ def _tail(data: bytes, limit: int = 300) -> str:
     return data.decode("utf-8", errors="replace").strip()[-limit:]
 
 
+def _error_line(stderr: bytes) -> str:
+    """The line of a traceback or SQL error that says what went wrong (not the caret under the code)."""
+    lines = [ln.strip() for ln in stderr.decode("utf-8", "replace").splitlines() if ln.strip("^ ~\t")]
+    pick = next((ln for ln in reversed(lines) if re.search(r"error|exception|not found|no such|failed", ln, re.I)),
+                lines[-1] if lines else "")
+    return pick[:200]
+
+
 def _compile_patterns(patterns: list[str]) -> list[re.Pattern]:
     compiled = []
     for p in patterns:
@@ -941,6 +949,8 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
             again = run_side(inv_b, plan.before, case_dir / "again", case.content, case.canary, case.oracle,
                              plan.canary_dir)
         shutil.rmtree(case_dir, ignore_errors=True)
+        if not b.ok and case.kind == "valid" and len(orig_errors) < 3:
+            orig_errors.append(b.error or ("timed out" if b.timed_out else _error_line(b.stderr)))
         rows = None
         if case.kind == "valid" and b.ok and b.output is not None and plan.output == "csv" and plan.sql is None \
                 and plan.sample_format == "csv":
@@ -968,6 +978,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
         return (entry, details), rows
 
     kept: dict[str, dict] = {}
+    orig_errors: list[str] = []
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             done = list(pool.map(one, enumerate(ordered)))
@@ -1020,7 +1031,11 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                        f"{len(changed)} valid inputs" if cfg.expect_change else
                        f"the fix changes output on {len(changed)} valid inputs")
     if not identical and not changed:
-        reasons.append("no valid input could be compared (the original failed on all of them)")
+        why = next((e for e in orig_errors if e), None)
+        reasons.append("no valid input could be compared (the original failed on all of them"
+                       + (f": {why}" if why else "") + ")"
+                       + ("; SQL written for a warehouse needs --dialect NAME (snowflake, bigquery, ...) and sqlglot"
+                          if plan.sql is not None and not cfg.function and why else ""))
     incident_failed = bool(incident and incident["status"] in ("still-failing", "resolved-incorrectly"))
     verdict = "FAIL" if (still_open or changed or incident_failed) else ("INCONCLUSIVE" if not identical else "PASS")
     if cfg.expect_change:
@@ -1079,7 +1094,8 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
             "tolerance": cfg.tolerance,
             "unordered": cfg.unordered,
             "sql": {"engine": plan.sql["engine"], "dbt": cfg.dbt, "ordered": cfg.sql_ordered,
-                    "dialect": cfg.dialect, "after_dialect": cfg.after_dialect, "outputs": plan.sql["outputs"]}
+                    "dialect": plan.sql.get("dialect") or cfg.dialect, "after_dialect": cfg.after_dialect,
+                    "outputs": plan.sql["outputs"]}
                    if plan.sql is not None and not cfg.function else None,
             "frame": {"function": cfg.function, "libraries": plan.sql["libraries"], "ordered": cfg.sql_ordered}
                      if plan.sql is not None and cfg.function else None,
@@ -1169,7 +1185,8 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                 "pass_env": cfg.pass_env, "allow_any_command": cfg.allow_any_command,
                 "no_network": cfg.no_network,
                 "engine": cfg.engine, "dbt": cfg.dbt, "sql_ordered": cfg.sql_ordered, "warehouse": cfg.warehouse,
-                "dialect": cfg.dialect, "after_dialect": cfg.after_dialect, "sql_outputs": cfg.sql_outputs,
+                "dialect": (plan.sql or {}).get("dialect") or cfg.dialect, "after_dialect": cfg.after_dialect,
+                "sql_outputs": cfg.sql_outputs,
                 "function": cfg.function, "library": cfg.library,
             },
         },

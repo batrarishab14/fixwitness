@@ -160,6 +160,30 @@ The new `--time-budget` reports `ran 120 of 300 cases to stay within 10 minutes`
 `proof.json` and `report.html`. The terminal report now shows the notes that change how a result is read or name a one-line fix
 (the budget, SQLite instead of DuckDB, dbt not installed, and the auto-detected dialect), for a PASS as well as a FAIL.
 
+### 9. SQL written for a warehouse failed on every input, with no reason (step 3: dialect)
+
+A model using a Snowflake-only function (`zeroifnull`) fails on DuckDB, and the dead end said nothing about why or what to do.
+Two projects, both with `zeroifnull(sum(amount))` and the same `count(*)` to `count(amount)` change:
+`p5` (a plain `revenue.sql` and `orders.csv`) and `p4` (a dbt project whose `profiles.yml` says `type: snowflake`).
+
+Before (both `p4` and `p5`):
+```
+| `revenue.sql` | sql | INCONCLUSIVE | no valid input could be compared (the original failed on all of them) |
+```
+After. The dialect is found, used and said (`p5`, from the SQL's own words; `p4`, from the profile):
+```
+| `revenue.sql` | sql | **FAIL** | On the sample as given, `n` for 11 changes from 1 to 0. |
+...
+- Note: SQL dialect auto-detected: snowflake (the SQL uses ZEROIFNULL, which only snowflake has); translated to duckdb with sqlglot. Pass --dialect NAME to choose another
+- Note: SQL dialect auto-detected: snowflake (dbt profile 'shop' in profiles.yml: type snowflake); translated to duckdb with sqlglot. Pass --dialect NAME to choose another
+```
+Where the dialect is not found or is ambiguous, the report says that too (`SQL dialect not detected: ...`): a profile whose targets use
+different adapters, or SQL with words of two dialects. When `--dialect` is given it wins and nothing is detected.
+And when the original still fails on every input, the reason now carries the first error and the fix:
+```
+no valid input could be compared (the original failed on all of them: fixwitness.sqlrun: query failed: CatalogException: Catalog Error: Scalar Function with name zeroifnull does not exist!); SQL written for a warehouse needs --dialect NAME (snowflake, bigquery, ...) and sqlglot
+```
+
 ## Not fixed, seen
 
 - `p2` with dbt installed took 52 s the first time (dbt builds both versions; later runs reuse the compile in `~/.cache/fixwitness/dbt`).
