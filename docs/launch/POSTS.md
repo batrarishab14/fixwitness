@@ -14,7 +14,7 @@ Owner posts these; nothing here has been posted. Post only after the install lin
 | Snowflake to Databricks demo: 3 vs 3 rows and 7 vs 7 total match; fixwitness FAIL, 107 of 110 inputs differ; correct rewrite PASS 110 of 110 | ran in a clean venv, 30 Nov 2026; examples/migration_dialect |
 | pandas to Polars: 9 of 9 wrong caught, 0 of 8 correct flagged with `--profile migration` (17 migrations, author-written) | benchmark/migration/RESULTS.md |
 
-Not allowed: dbt upgrade checking (not built), real Snowflake or Databricks runs (not done), any outside user count (none), the Zendesk #284
+Not allowed: claims of dbt upgrade checking on real production projects (only DuckDB, one reproduced engine difference), real Snowflake or Databricks runs (not done), any outside user count (none), the Zendesk #284
 PR unless it has merged. Speed: a first-use pandas check went from 4 min 37 s to 14 s (commit 6f3b646); "about 20 s" is not in a file, do not use it.
 
 ---
@@ -40,7 +40,7 @@ How well does it work beyond a demo I wrote? I ran it on 116 real releases of Fi
 in 26 real refactors. The misses I diagnosed were all cases where the package's sample data lacked the rows the bug needs.
 
 What it is not: a proof (a PASS means no difference on generated inputs); a comparison of your existing tables (use a data-diff tool for
-that); a run on real warehouses (SQL is translated to DuckDB with sqlglot, so some functions are emulated). dbt upgrade checking is not built.
+that); a run on real warehouses (SQL is translated to DuckDB with sqlglot, so some functions are emulated). dbt upgrade checking exists (DuckDB only, tested on one engine-version difference).
 No outside users yet; reports of misses are the most useful feedback. https://github.com/batrarishab14/fixwitness
 
 ---
@@ -51,7 +51,7 @@ No outside users yet; reports of misses are the most useful feedback. https://gi
 
 Same demo as above (Snowflake `datediff` order vs Databricks), the command, the FAIL output, and then: 26 of 63 real bug fixes caught, 0 false
 alarms in 26 refactors, 60% of the real bugs not caught, and why (no rows in the sample for the bug). State the limits (DuckDB translation, not real
-warehouses; no dbt-upgrade support yet). Link to study/RUN13_COMPARISON.md. Ask: "What do you check today when you migrate a model between
+warehouses; dbt-upgrade checking only on DuckDB). Link to study/RUN13_COMPARISON.md. Ask: "What do you check today when you migrate a model between
 warehouses, besides counts and sums?"
 
 ---
@@ -61,7 +61,7 @@ warehouses, besides counts and sums?"
 > Open-source tool for the "did my rewrite change my numbers" question: runs the old and new SQL on edge-case inputs built from your sample and shows
 > the smallest input that differs. Demo: a Snowflake to Databricks `datediff` argument-order mistake passes row-count and total checks (3 vs 3, 7 vs 7)
 > and fails here (107 of 110 inputs differ). On 116 real Fivetran package releases it caught 26 of 63 real bug fixes with 0 false alarms in 26 refactors.
-> Not a proof, runs on DuckDB not real warehouses, dbt upgrade checks not built yet. github.com/batrarishab14/fixwitness. How do you check dbt upgrades today?
+> Not a proof, runs on DuckDB not real warehouses, dbt upgrade checks only on DuckDB. github.com/batrarishab14/fixwitness. How do you check dbt upgrades today?
 
 ---
 
@@ -103,3 +103,10 @@ Start in an empty directory with a venv active and the install line already run 
    ```
    Expected: `## fixwitness: PASS, confidence 90/100 (HIGH)` and `PASS: 110 of 110 comparable valid inputs give the same output`. Exit code 0.
 4. (0:55) End on the "What it is not" box in the README. Do not show or claim a dbt upgrade check.
+
+---
+
+## Say this plainly in every post (from the benchmarks, benchmark/mutation/RESULTS.md and benchmark/dialects/RESULTS.md)
+- It caught 63 of 68 injected mistakes (plain sample test: 50; row-count-and-sums: 47), and it flagged 10 of 22 correct rewrites because they
+  differ on edge cases (NULL or repeated keys) that the full data does not contain. Expect noise on those; a review level is planned.
+- When your sample already contains the rows that trigger the bug, running the sample once is as good (dialect benchmark: 16 of 19 vs 15 of 19).
