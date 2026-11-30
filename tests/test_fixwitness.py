@@ -1514,6 +1514,22 @@ class ReportTests(TempDirTest):
 
 
 class PairsAndFocusTests(unittest.TestCase):
+    def test_pairs_make_a_later_and_an_earlier_version_of_the_fullest_row(self):
+        # linkedin: a filter `click_uri is not null` drops a twin of the sparse row, and a "latest version"
+        # filter needs the twin to have a different last_modified_time
+        sample = (b"id,last_modified_time,click_uri\n1,2020-07-01 00:32:56,https://a\n"
+                  b"2,2020-07-02 00:32:56,\n3,2020-07-03 00:32:56,\n")
+        cases = [c for c in generate_cases(sample, rows=3, attacks=False)
+                 if c.category == "pairs" and c.column == "last_modified_time"]
+        twins = set()
+        for c in cases:
+            rows = [r.split(",") for r in c.content.decode().strip().splitlines()[1:]]
+            for x, y in zip(rows, rows[1:]):
+                if x[0] == y[0] and x[1].strip() != y[1].strip() and y[2]:
+                    twins.add((x[1], y[1]))
+        self.assertEqual(twins, {("2020-07-01 00:32:56", "2020-07-02 00:32:56"),
+                                 ("2020-07-01 00:32:56", "2020-06-30 00:32:56")})
+
     def test_pairs_put_two_rows_of_one_group_together(self):
         cases = generate_cases(ORDERS.encode(), attacks=False)
         pairs = [c for c in cases if c.category == "pairs" and c.column == "amount"]
