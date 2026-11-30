@@ -1,0 +1,19 @@
+{
+  "id": "listagg_order_bq",
+  "pitfall": "LISTAGG ordering",
+  "after_dialect": "bigquery",
+  "status": "citation_pending",
+  "ordered": false,
+  "before_sql": "select listagg(name, ',') within group (order by name) as names from t",
+  "correct_sql": "select string_agg(name, ',' order by name) as names from t",
+  "wrong_sql": "select string_agg(name, ',') as names from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/listagg",
+      "documented_behaviour": "LISTAGG with WITHIN GROUP (ORDER BY ...) orders the values (ordering rules not confirmed by search)",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": "No search-result citation for 'order undefined without ORDER BY' on either side."
+}
