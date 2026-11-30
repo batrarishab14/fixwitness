@@ -5,6 +5,9 @@
 **Checks the whole change, honestly.**
 
 ### New
+- **SQL dialect auto-detection**, always said in the report: from the dbt manifest's adapter, from the dbt profile's adapter (profiles.yml; only when every target uses the same one), or from words only one dialect has (`zeroifnull`, `safe_cast`, `select top`...). Checked first by translating the original with sqlglot; dropped, with a note, if that fails. `--dialect` wins. A failed original now names its first error and the `--dialect` fix.
+- First-run help: a script's named data file is its sample, hints show in the terminal report, and bare `fixwitness` prints usage. See docs/FIRST_RUN_NOTES.md.
+- `--time-budget SECONDS` (default 600, 0 = no limit): a check always finishes. When the cases would take longer than the budget (estimated from the original's measured run on the sample), the most varied run first (one per column and category) and the report says `ran N of M cases to stay within 10 minutes`; a case still unstarted when the time is up is left out. A replay runs the same cases.
 - `--profile migration` for rewrites between libraries or dialects (pandas -> Polars, one SQL dialect to another): numbers are compared by value
   and crashes on malformed text are review findings; a changed value still fails. On a small author-written benchmark of 17 pandas -> Polars
   migrations it caught 9 of 9 wrong ones and flagged 0 of 8 correct ones (default settings flag 8 of 8). See benchmark/migration/RESULTS.md.

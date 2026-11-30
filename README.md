@@ -13,6 +13,23 @@ AI agents now patch vulnerabilities and repair broken pipelines on their own. Ea
 
 You get a **verdict** (PASS / FAIL), a **confidence score** (0–100), a **proof record** anyone can replay, and a **runnable reproduction** of every difference. It needs no tests, only the sample data your repository already has. It runs from the command line, in CI (with a comment on the pull request), or **inside a coding agent over MCP**, so the agent checks its own change before it ships.
 
+## Quick start
+
+Copy and paste, in any folder (Python 3.11+ and git; about 10 seconds):
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install "git+https://github.com/batrarishab14/fixwitness"   # `pip install fixwitness` once the PyPI release is out
+fixwitness demo                                                   # six checks on built-in examples
+mkdir try && cd try && git init -q                                # a throwaway project: a query and its sample data
+printf 'id,amount\n1,5\n2,\n3,7\n' > orders.csv && echo 'select count(*) as n from orders' > count.sql
+git add . && git -c user.name=me -c user.email=me@example.com commit -qm original
+echo 'select count(amount) as n from orders' > count.sql           # the "fix": count only rows that have an amount
+fixwitness check                                                  # FAIL: n changes from 3 to 2 on the sample itself
+```
+
+In your own repository, edit a file and run `fixwitness check`; `fixwitness doctor` says what to install for what you use.
+
 **Try it in your browser:** the [playground](https://batrarishab14.github.io/fixwitness/playground/standalone.html) runs fixwitness's SQL cases on SQLite in your browser: paste a query and its changed version, or pick one of the eight classic silent bugs in the [bug zoo](docs/BUG_ZOO.md).
 
 ## One command for the whole change
