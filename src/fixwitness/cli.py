@@ -46,7 +46,7 @@ def _overrides(args: argparse.Namespace) -> dict:
         "engine": args.engine, "sql_ordered": True if args.sql_ordered else None,
         "dialect": args.dialect, "after_dialect": args.after_dialect, "sql_outputs": _csv_list(args.sql_outputs),
         "function": args.function, "library": args.library,
-        "manifest": args.manifest, "base_manifest": args.base_manifest, "warehouse": args.warehouse,
+        "manifest": args.manifest, "base_manifest": args.base_manifest, "dbt_upgrade": args.dbt_upgrade, "warehouse": args.warehouse,
         "path": args.path, "base": args.base, "command": args.command, "incident": args.incident,
         "incident_expected": args.incident_expected,
         "attacks": True if args.attacks else (False if args.no_attacks else None),
@@ -88,6 +88,8 @@ def _whole_change(cfg, args: argparse.Namespace) -> int | None:
     """Several checks for one change (the whole working tree, or a file with several changed
     functions); None when the change is a single ordinary check."""
     from fixwitness.changes import plan_items, run_items, summary_markdown
+    if cfg.dbt_upgrade:
+        return None
     whole = not (cfg.path or cfg.command or cfg.before or cfg.after or cfg.manifest)
     if not whole and not (cfg.path and not cfg.command and not cfg.function
                           and cfg.resolve(cfg.path).suffix == ".py"):
@@ -395,6 +397,10 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
                         "own setting, never the URL")
     p.add_argument("--manifest", metavar="FILE", help="dbt: the fix's target/manifest.json (from dbt compile)")
     p.add_argument("--base-manifest", metavar="FILE", help="dbt: the original's manifest.json")
+    p.add_argument("--dbt-upgrade", nargs=2, metavar=("OLD", "NEW"),
+                   help="dbt: build the same project with two sets of package versions (comma-separated pins, e.g. "
+                        "'dbt-core==1.8.9,dbt-duckdb==1.8.4' 'dbt-core==1.11.17,dbt-duckdb==1.11.1'), each installed "
+                        "into its own virtual environment, and compare the published models (the path is the dbt project)")
     p.add_argument("--function", metavar="NAME",
                    help="Python DataFrame code: the function to call with the tables (pandas, polars or PySpark)")
     p.add_argument("--library", choices=["auto", "pandas", "polars", "pyspark"],

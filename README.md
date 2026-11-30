@@ -322,6 +322,7 @@ Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects wit
 | `--engine duckdb` | SQL/dbt: the engine (default: DuckDB if installed, else SQLite) |
 | `--sql-ordered` | SQL/dbt and DataFrames: compare result rows in order |
 | `--sql-outputs revenue,churn` | A folder of models: the models to compare (default: the final ones; `all` for every model) |
+| `--dbt-upgrade OLD NEW` | dbt: build the same project with two pinned package sets (e.g. `'dbt-core==1.8.9,dbt-duckdb==1.8.4'`), each in its own virtual environment, and compare the published models |
 | `--dialect snowflake` | SQL/dbt: the warehouse the SQL is written for; translated with sqlglot |
 | `--warehouse postgres://USER@HOST/DB` | SQL/dbt: run both versions in your warehouse, each run in a private schema that is dropped afterwards. A dbt project is also compiled there, with your warehouse's own dbt adapter. No password in the URL: the driver's own settings (`PGPASSWORD`, ...) are used |
 | `--function NAME` | Python: the DataFrame function to call; name the tables after its parameters |
@@ -532,6 +533,39 @@ fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table t
 Each side is translated with sqlglot to DuckDB and run there, so this checks the logic of the rewrite, **not the warehouses themselves**.
 Where a warehouse function is emulated imperfectly, a correct rewrite can be flagged. One known case: Databricks `count_if` over
 values that are all NULL gives NULL on DuckDB, where Databricks gives 0. Not yet run against real Snowflake or Databricks accounts.
+
+## Upgrading dbt or an adapter (`--dbt-upgrade`)
+
+Everything above compares two versions of *your code*. `--dbt-upgrade` compares the *same* project built with two sets of
+package versions, to answer "did upgrading dbt (or the adapter, or DuckDB) change my numbers?":
+
+```
+fixwitness check path/to/dbt_project --dbt-upgrade \
+    'dbt-core==1.8.9,dbt-duckdb==1.8.4' 'dbt-core==1.11.17,dbt-duckdb==1.11.1'
+```
+
+Each requirement set is installed with `pip` into its own virtual environment (kept under `~/.cache/fixwitness/venvs`, so a
+second run needs no install; only the install needs the network). The project is copied once per side, built with that
+environment's `dbt` (`seed`, `run`, `compile`), and each side's published models are then run on the generated inputs by that
+environment's own Python, so the DuckDB version of each environment is the one that computes the numbers. The report names
+the versions pip actually installed for both sides. Pin `duckdb==...` in a set to compare engine versions with dbt held fixed.
+Only DuckDB (`dbt-duckdb`) is supported; it can't be combined with `--warehouse`, `--manifest` or `--before/--after`.
+
+Tried for real on [`examples/dbt_upgrade`](examples/dbt_upgrade) (seeds with ints, dates, timestamps, flags and nulls; models
+using integer division, `date_trunc`, `string_agg`, window functions, casts, `typeof`), 30 November 2026, Python 3.12 venvs:
+
+| Compared | Result |
+|---|---|
+| `dbt-core 1.8.9` + `dbt-duckdb 1.8.4` vs `dbt-core 1.11.17` + `dbt-duckdb 1.11.1` (both resolved `duckdb 2.0.1`) | **PASS**, 300 of 300 inputs identical |
+| `duckdb 1.1.3` vs `duckdb 2.0.1` (dbt-core 1.8.9, dbt-duckdb 1.8.4 held fixed) | **FAIL**: `date_trunc('week' / 'month', <date>)` returns a `DATE` in 1.1.3 and a `TIMESTAMP` in 2.0.1 (`orders_flags.wk`, `orders_summary.first_month`) |
+
+What this does and does not show: the only difference reproduced is a *DuckDB engine* change (confirmed directly:
+`select typeof(date_trunc('month', date '2024-01-05'))` is `DATE` on 1.1.3 and 1.4.4 and `TIMESTAMP` on 2.0.1). No behaviour
+change between dbt-core 1.8.9 and 1.11.17 / dbt-duckdb 1.8.4 and 1.11.1 reproduced on that project; that says nothing about
+other features, and I did not search the changelogs beyond what the project exercises. The mechanism's own unit tests
+(`DbtUpgradeTest`) replace the installs and builds with fakes and use a harmless injected difference; **a dbt-core upgrade that
+changes numbers has not been caught on a real project yet.** The same `PASS` caveats as everywhere apply: it means no
+difference was found on the generated inputs.
 
 ## Limits
 
