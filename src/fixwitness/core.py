@@ -1050,7 +1050,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
             "tolerance": cfg.tolerance,
             "unordered": cfg.unordered,
             "sql": {"engine": plan.sql["engine"], "dbt": cfg.dbt, "ordered": cfg.sql_ordered,
-                    "dialect": cfg.dialect, "outputs": plan.sql["outputs"]}
+                    "dialect": cfg.dialect, "after_dialect": cfg.after_dialect, "outputs": plan.sql["outputs"]}
                    if plan.sql is not None and not cfg.function else None,
             "frame": {"function": cfg.function, "libraries": plan.sql["libraries"], "ordered": cfg.sql_ordered}
                      if plan.sql is not None and cfg.function else None,
@@ -1137,7 +1137,7 @@ def _run(plan: Plan, cfg: Config) -> dict:
                 "pass_env": cfg.pass_env, "allow_any_command": cfg.allow_any_command,
                 "no_network": cfg.no_network,
                 "engine": cfg.engine, "dbt": cfg.dbt, "sql_ordered": cfg.sql_ordered, "warehouse": cfg.warehouse,
-                "dialect": cfg.dialect, "sql_outputs": cfg.sql_outputs,
+                "dialect": cfg.dialect, "after_dialect": cfg.after_dialect, "sql_outputs": cfg.sql_outputs,
                 "function": cfg.function, "library": cfg.library,
             },
         },
