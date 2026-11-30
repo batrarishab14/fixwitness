@@ -1,68 +1,106 @@
 # Launch posts (drafts, not posted)
 
-Post only after `pip install fixwitness` works (PyPI) and the v0.6.0 release exists. Every number below is verified in this repo
-(study/RUN8_COMPARISON.md, benchmark/realrepo/runs/run5/RESULTS.md, benchmark/migration/RESULTS.md). Re-check them on the day.
-Do not add a claim that is not in those files. If the Zendesk #284 PR is merged by then, add one line with its link; until then, say nothing about it.
+Owner posts these; nothing here has been posted. Post only after the install line you quote works (today: install from GitHub;
+`pip install fixwitness` only after the PyPI release exists and is checked in a clean venv). Re-check every number on the day.
+
+## Verified numbers (the only ones allowed in the posts)
+
+| Number | Source (computed 30 Nov 2026) |
+|---|---|
+| 25 of 63 real bug fixes caught (40%), hand-read against release notes | study/RUN12_COMPARISON.md; benchmark/realrepo/runs/run5/bug_inspections.csv (22 matches) + 3 later catches named in RUN8/RUN9/RUN12_COMPARISON.md; all 25 are FAIL in results.csv on branch `study-results-run33` |
+| 11 of 32 on the half never tuned on | study/RUN12_COMPARISON.md; benchmark/realrepo/holdout.csv |
+| 0 false alarms in 26 real refactors (2 FAIL, both read as real) | results.csv on `study-results-run33` (24 PASS + 2 FAIL of 43 refactor releases); benchmark/realrepo/inspections.csv |
+| 116 releases processed (28 "not checked") | results.csv on `study-results-run33` |
+| Snowflake to Databricks demo: 3 vs 3 rows and 7 vs 7 total match; fixwitness FAIL, 107 of 110 inputs differ; correct rewrite PASS 110 of 110 | ran in a clean venv, 30 Nov 2026; examples/migration_dialect |
+| pandas to Polars: 9 of 9 wrong caught, 0 of 8 correct flagged with `--profile migration` (17 migrations, author-written) | benchmark/migration/RESULTS.md |
+
+Not allowed: dbt upgrade checking (not built), real Snowflake or Databricks runs (not done), any outside user count (none), the Zendesk #284
+PR unless it has merged. Speed: a first-use pandas check went from 4 min 37 s to 14 s (commit 6f3b646); "about 20 s" is not in a file, do not use it.
+Note: the line printed under every PASS report in the current code still says "24 of 63 (38%)" (a string in src/); the correct current number is 25 of 63.
 
 ---
 
 ## Show HN
 
-**Title:** Show HN: fixwitness – see what a SQL/dbt/pandas change does to data you don't have yet
+**Title:** Show HN: fixwitness – did my SQL migration change my numbers? (row counts matched, the logic didn't)
 
-We took 116 real releases of Fivetran's public dbt packages (bug fixes and refactors, chosen from their changelogs and frozen before
-anything ran) and asked: would a differential checker that needs no expected outputs have caught the bugs the maintainers later fixed?
+When you move a query from Snowflake to Databricks, the usual check is row counts and totals. Those can match while the logic is wrong.
+Example in the repo: an SLA report keeps Snowflake's `datediff('day', start, end)` argument order; Databricks' two-argument `datediff` is
+`datediff(end, start)`. Rows: 3 vs 3. Total tickets: 7 vs 7. Every duration has flipped sign.
 
-fixwitness runs the original and the changed version on about 300 edge-case inputs built from the sample data the repository already
-has (NULLs, repeated keys, case and whitespace variants, boundary numbers and times, two rows sharing a value a join depends on), compares
-the outputs cell by cell, and reports the smallest input that shows each difference.
+fixwitness runs the old and the new query on about a hundred edge-case inputs built from your sample data, compares outputs cell by cell, and
+shows the smallest input that differs: FAIL, 107 of 110 inputs differ, `avg_days_to_resolve` 1.7 -> -1.7. The correct rewrite passes, 110 of 110.
 
-Results with default settings on Postgres:
-- Real bug fixes: 23 of 63 checkable ones caught, each read against its release note (37%).
-- Real refactors: 2 differences in 22 checkable releases, both real; no false alarm.
+```
+pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"
+fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table tickets=tickets.csv --dialect snowflake --after-dialect databricks
+```
 
-The more interesting result is why the other bugs were missed. In every miss we diagnosed (10 of them), the package's own test data
-did not contain the rows the bug needs: a second account of a type, two policies on one ticket, a foreign key that points at a real row.
-No test, and no tool that only mutates the existing rows, can find a bug like that. So fixwitness now generates some of those rows from the
-SQL itself, and says "not exercisable with this data" instead of a silent PASS when it cannot reach the change.
+How well does it work beyond a demo I wrote? I ran it on 116 real releases of Fivetran's public dbt packages (candidates frozen before any run):
+25 of 63 real bug fixes caught (40%, each read by hand against its release note), 11 of 32 on the half I never tuned on, and 0 false alarms
+in 26 real refactors. The misses I diagnosed were all cases where the package's sample data lacked the rows the bug needs.
 
-`pip install fixwitness`, then `fixwitness check` in a git repo (or the GitHub Action for a PR comment). Method, every result and the
-corpus: https://github.com/batrarishab14/fixwitness
-
-What it is not: a proof (it's differential testing; a PASS means no difference on these inputs), or a replacement for dbt tests (it uses
-them: inputs that break your tests are reviewed, not failed). Feedback on misses is the most useful thing you can send.
+What it is not: a proof (a PASS means no difference on generated inputs); a comparison of your existing tables (use a data-diff tool for
+that); a run on real warehouses (SQL is translated to DuckDB with sqlglot, so some functions are emulated). dbt upgrade checking is not built.
+No outside users yet; reports of misses are the most useful feedback. https://github.com/batrarishab14/fixwitness
 
 ---
 
 ## r/dataengineering
 
-**Title:** Your dbt test seeds probably can't catch your next bug. We checked 116 real releases of Fivetran's packages.
+**Title:** Row counts and totals matched after our "migration", the numbers didn't: a checker for rewrites, tested on 116 real dbt releases
 
-(Same body as Show HN, shortened: lead with the fixture finding, then the 23 of 63 and no false alarms, then the one-line install. Link to
-study/RUN8_COMPARISON.md for the numbers. Ask: "how do you test dbt upgrades and migrations today?")
+Same demo as above (Snowflake `datediff` order vs Databricks), the command, the FAIL output, and then: 25 of 63 real bug fixes caught, 0 false
+alarms in 26 refactors, 60% of the real bugs not caught, and why (no rows in the sample for the bug). State the limits (DuckDB translation, not real
+warehouses; no dbt-upgrade support yet). Link to study/RUN12_COMPARISON.md. Ask: "What do you check today when you migrate a model between
+warehouses, besides counts and sums?"
 
 ---
 
-## dbt Community Slack (the channel where sharing tools is allowed; read its rules first)
+## dbt Community Slack (only in the channel where sharing tools is allowed; read its rules first)
 
-> We ran a differential checker on 116 real releases of Fivetran's dbt packages: it caught 23 of 63 real bug fixes with no false alarm on
-> refactors, and every miss we diagnosed came down to the integration-test seeds lacking the rows the bug needs. Open source:
-> github.com/batrarishab14/fixwitness. Curious how others test upgrades (dbt v2 is now the default for new installs).
+> Open-source tool for the "did my rewrite change my numbers" question: runs the old and new SQL on edge-case inputs built from your sample and shows
+> the smallest input that differs. Demo: a Snowflake to Databricks `datediff` argument-order mistake passes row-count and total checks (3 vs 3, 7 vs 7)
+> and fails here (107 of 110 inputs differ). On 116 real Fivetran package releases it caught 25 of 63 real bug fixes with 0 false alarms in 26 refactors.
+> Not a proof, runs on DuckDB not real warehouses, dbt upgrade checks not built yet. github.com/batrarishab14/fixwitness. How do you check dbt upgrades today?
 
 ---
 
 ## LinkedIn
 
-> Most data bugs aren't missed because tests are bad. They're missed because the test data never contains the situation the bug needs.
-> We checked 116 real releases of widely used dbt packages: in every miss we diagnosed, the fixture lacked the rows. I built fixwitness
-> to find what a change does to data you don't have yet: 23 of 63 real bug fixes caught, no false alarms on refactors.
-> Method and data: github.com/batrarishab14/fixwitness
+> In the demo in the repo, a report moves from Snowflake SQL to Databricks SQL. Row count: 3 vs 3. Total tickets: 7 vs 7. Every duration had flipped sign, because
+> `datediff` takes its arguments in a different order. I built fixwitness to answer "did my migration change my numbers?" by running the old and new
+> code on edge-case inputs and showing the smallest input that differs. On 116 real releases of public dbt packages it caught 25 of 63 real bug fixes
+> (40%) and raised no false alarm on 26 refactors. It misses bugs whose rows your sample lacks, and it runs on DuckDB, not on your warehouse.
+> Open source: github.com/batrarishab14/fixwitness
 
 ---
 
-## Demo script (60 seconds, for a GIF or video)
+## Demo script (60 seconds, for a screen recording)
 
-1. A dbt model changes `count(*)` to `count(o.amount)`. The project's tests pass.
-2. `fixwitness check` -> FAIL: "If an `orders` row has an empty `amount`, `orders` for 'east' changes from 1 to 0", with the 2-row input.
-3. `fixwitness check --profile migration` on a pandas -> Polars rewrite that keeps the NULL group -> FAIL with the one row that shows it.
-4. End on the GitHub Action comment on a pull request.
+Start in an empty directory with a venv active and the install line already run (it takes a few seconds; do it off camera).
+
+1. (0:00) Say: "Snowflake to Databricks. The usual check is row counts and totals."
+   ```
+   B=https://raw.githubusercontent.com/batrarishab14/fixwitness/main/examples/migration_dialect
+   for f in tickets.csv sla_snowflake.sql sla_databricks.sql sla_databricks_correct.sql reconcile.py; do curl -sSfO $B/$f; done
+   python reconcile.py
+   ```
+   Expected:
+   ```
+   rows:           3 vs 3 -> match
+   total tickets:  7 vs 7 -> match
+   old: [('high', 3, 2, 1.7), ('low', 2, 1, 3.5), ('medium', 2, 1, 2.5)]
+   new: [('high', 3, 3, -1.7), ('low', 2, 2, -3.5), ('medium', 2, 2, -2.5)]
+   ```
+2. (0:20) "Same data, the new query has the wrong `datediff` order." Run (about 26 s on the test machine; cut or speed up the wait):
+   ```
+   fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table tickets=tickets.csv --dialect snowflake --after-dialect databricks
+   ```
+   Expected first lines: `## fixwitness: FAIL`, `The fix changes output on 107 valid inputs.`, `For example: On the sample as given, within_sla for 'high' changes from 2 to 3 (and 5 more cells).`; then `row 1, avg_days_to_resolve: '1.7' -> '-1.7'`. Exit code 1 (`echo $?`).
+3. (0:45) The fixed rewrite:
+   ```
+   fixwitness check --before sla_snowflake.sql --after sla_databricks_correct.sql --table tickets=tickets.csv --dialect snowflake --after-dialect databricks
+   ```
+   Expected: `## fixwitness: PASS, confidence 90/100 (HIGH)` and `PASS: 110 of 110 comparable valid inputs give the same output`. Exit code 0.
+4. (0:55) End on the "What it is not" box in the README. Do not show or claim a dbt upgrade check.

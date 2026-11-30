@@ -2,16 +2,56 @@
 
 <!-- mcp-name: io.github.batrarishab14/fixwitness -->
 
-**Evidence that an automated fix did what it claims, and nothing else.**
+**Did my migration or upgrade change my numbers?** fixwitness runs your old query or script and the new one on about a hundred
+edge-case inputs built from your own sample data, compares the outputs cell by cell, and shows the smallest input where they differ.
+No expected outputs and no tests needed.
 
-AI agents now patch vulnerabilities and repair broken pipelines on their own. Each of those changes needs a witness before it ships. fixwitness answers two questions about every fix:
+Checks that only compare counts and totals can match while the logic is wrong. Example, from [examples/migration_dialect](examples/migration_dialect):
+an SLA report is moved from Snowflake to Databricks and keeps Snowflake's `datediff` argument order. Databricks' two-argument
+`datediff` is `datediff(end, start)`, so every duration flips its sign.
 
-1. **Did it fix the problem?**
-   - For a security fix: does the exploit work on the original and fail on the fix?
-   - For a self-healing repair: does the input that broke the job now go through?
-2. **Did it change anything else?** fixwitness runs both versions on generated edge-case inputs and compares the output cell by cell.
+```text
+$ python reconcile.py                      # what a row-count-and-totals reconciliation sees
+rows:           3 vs 3 -> match
+total tickets:  7 vs 7 -> match
 
-You get a **verdict** (PASS / FAIL), a **confidence score** (0–100), a **proof record** anyone can replay, and a **runnable reproduction** of every difference. It needs no tests, only the sample data your repository already has. It runs from the command line, in CI (with a comment on the pull request), or **inside a coding agent over MCP**, so the agent checks its own change before it ships.
+$ fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table tickets=tickets.csv \
+      --dialect snowflake --after-dialect databricks
+## fixwitness: FAIL
+**The fix changes output on 107 valid inputs.**
+For example: On the sample as given, `within_sla` for 'high' changes from 2 to 3 (and 5 more cells).
+  row 1, avg_days_to_resolve: '1.7' -> '-1.7'
+$ echo $?
+1
+```
+
+The correct rewrite (`sla_databricks_correct.sql`) gives `PASS: 110 of 110 comparable valid inputs give the same output`.
+Both outputs above were produced by running the commands in a clean virtual environment on 30 Nov 2026.
+
+```bash
+pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
+```
+
+| Use case | Status |
+|---|---|
+| SQL moved between warehouses (Snowflake to Databricks tested in the example) | works; runs on DuckDB via sqlglot, not on real warehouses |
+| pandas to Polars rewrite (`--profile migration`) | works; small author-written benchmark, see below |
+| dbt version upgrade (same project under two dbt versions) | **not built yet** |
+| A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works; measured on real packages, numbers below |
+
+**Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN12_COMPARISON.md](study/RUN12_COMPARISON.md)):
+**25 of 63 real bug fixes caught (40%)**, each read by hand against its release note; **11 of 32 on the half never tuned on**
+([benchmark/realrepo/holdout.csv](benchmark/realrepo/holdout.csv)); **0 false alarms in 26 real refactors** (2 flagged, both real).
+All 116 releases were processed; 28 are reported "not checked" rather than guessed.
+
+> **What it is not.** Not a proof: it is differential testing, and a PASS means no difference on the inputs it generated.
+> It misses bugs whose rows your sample does not contain (60% of the real bug fixes above were not caught).
+> It does not compare your existing production tables (use a data-diff tool for that); it checks code on generated inputs.
+> It does not run on real Snowflake or Databricks (SQL is translated to DuckDB, so a few warehouse functions are emulated imperfectly).
+> No outside users yet.
+
+Also: it checks any automated fix (a security patch, a self-healing pipeline repair, an AI agent's edit), can run in CI with a comment
+on the pull request, and runs inside a coding agent over MCP. Details below.
 
 **Try it in your browser:** the [playground](https://batrarishab14.github.io/fixwitness/playground/standalone.html) runs fixwitness's SQL cases on SQLite in your browser: paste a query and its changed version, or pick one of the eight classic silent bugs in the [bug zoo](docs/BUG_ZOO.md).
 
@@ -192,10 +232,11 @@ How the answers were captured, the labels and the evidence: [`study/`](study/REA
 
 On Fivetran's public dbt packages (candidates frozen before any run, Postgres + dbt-postgres, defaults only; run 5):
 
-- **Real bug fixes** (63 of 71 could be checked): fixwitness reported a difference between the buggy and the fixed
-  version on 31 (49%). I read each against its release note: 22 are the bug the note describes, 3 are in the
-  model the note names, 4 are unclear and 2 are not the bug. So **22 of 63 (35%) are confirmed catches**; 49% is the
-  upper bound. No false alarms among the 22.
+- **Real bug fixes** (63 of 71 could be checked at the protocol run): at run 5 fixwitness reported a difference on 31 (49%). I read each
+  against its release note: 22 are the bug the note describes, 3 are in the model the note names, 4 are unclear and 2 are not the bug
+  ([bug_inspections.csv](benchmark/realrepo/runs/run5/bug_inspections.csv)). Three later catches (zendesk_source@v0.18.2, fivetran_log@v0.5.4,
+  intercom@v0.9.1) bring it to **25 of 63 (40%) confirmed catches on the current code** (30 Nov 2026, run 12,
+  [study/RUN12_COMPARISON.md](study/RUN12_COMPARISON.md)); 11 of the 25 are in the held-out half (11 of 32).
 - **Real refactors** (25 of 39 could be checked): 2 reported differences, both real (a release described as a
   speed-up, and a changed `source_relation`), so no false alarms among those 25.
 - **Re-run on the current code (28 Nov 2026, run 6, 116 candidates):** the same 22 catches are kept, no new false alarm on
@@ -207,9 +248,9 @@ On Fivetran's public dbt packages (candidates frozen before any run, Postgres + 
   [benchmark/realrepo/RESULTS.md](benchmark/realrepo/RESULTS.md). Run 1 (the first, counted run) was 22 of 48;
   its refactor check had 2 false alarms, since fixed.
 
-### Why 32 of 63 were missed
+### Why most real bug fixes were missed
 
-Hand-diagnosed 10 of the 32 misses, across 4 different Fivetran packages (`dbt_zendesk`, `dbt_quickbooks`,
+Hand-diagnosed 10 of the misses (at the 22-of-63 run), across 4 different Fivetran packages (`dbt_zendesk`, `dbt_quickbooks`,
 `dbt_lever`, `dbt_fivetran_log`, `dbt_netsuite`) and 5 different bug shapes (a duplicated join row, a
 coalesce/fallback reordering, a boolean-sign flip, a window-function correlation, a null exchange rate). All
 10 fail for the identical reason: the package's own official integration-test seed data does not contain the
@@ -435,7 +476,7 @@ score = 100 × (1 − 3/n) × r
 Bands: **HIGH** ≥ 90, **MEDIUM** ≥ 75, **LOW** below that.
 
 **A PASS is not a proof**, and the report says so under every PASS. The inputs are variations of the first rows of your sample. In the
-real-package study fixwitness caught 24 of 63 known real bug fixes (38%, hand-confirmed), and most misses were bugs whose rows the sample
+real-package study fixwitness caught 25 of 63 known real bug fixes (40%, hand-confirmed), and most misses were bugs whose rows the sample
 did not contain. When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
 
 ## The proof record
@@ -545,7 +586,7 @@ values that are all NULL gives NULL on DuckDB, where Databricks gives 0. Not yet
 - **PySpark is slow:** pandas and polars runs fork from a process that has the library loaded (a pandas check of about 300 cases takes about 13 s in CI), but PySpark starts a local session for every run. Keep `--max-cases` modest for PySpark.
 - **Cases are variations of the first rows of your sample** (3 by default; more, up to 160, when the original writes no output for 3 rows, as
   with a rolling window, in CSV script mode only). A bug whose rows the sample lacks is not found; `not exercisable with this data` says so when it can tell.
-- **A PASS is not a proof** and its score is a heuristic: 24 of 63 known real bug fixes were caught (38%, hand-confirmed, current code).
+- **A PASS is not a proof** and its score is a heuristic: 25 of 63 known real bug fixes were caught (40%, hand-confirmed, current code).
 - **No outside users yet** and no PyPI release: install from GitHub for now.
 - **Four attack families** only. SQL injection, deserialization and SSRF are not tested yet.
 
