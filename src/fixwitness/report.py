@@ -53,6 +53,15 @@ def _answer(proof: dict, proof_file: str | None) -> list[str]:
     return out
 
 
+# The notes a reader must see in the terminal, not only in report.html: the ones that change how the result
+# is read, or that name a one-line fix (an install, a flag) for a first-time user.
+_VISIBLE_NOTES = ("ran ", "SQL engine: sqlite", "dbt: dbt-core", "SQL dialect auto-detected")
+
+
+def visible_notes(proof: dict) -> list[str]:
+    return [n for n in proof.get("notes", []) if ("migration profile is applied" in n or n.startswith(_VISIBLE_NOTES))]
+
+
 def markdown(proof: dict, proof_file: str | None = None) -> str:
     v = proof["verdict"]
     conf = proof["confidence"]
@@ -137,12 +146,12 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     rest = proof["reasons"][1:] if v != "PASS" else proof["reasons"]
     if rest:
         lines += ["**Also:** " + "; ".join(rest) + ".", ""] if v != "PASS" else ["**Why:** " + "; ".join(rest) + ".", ""]
-    for n in proof.get("notes", []):
-        if "migration profile is applied" in n:  # the one note that changes how the result is read
-            lines.append(f"- Note: {n}")
+    shown = visible_notes(proof)
+    for n in shown:
+        lines.append(f"- Note: {n}")
     for w in proof.get("warnings", []):
         lines.append(f"- Note: {w}")
-    if proof.get("warnings"):
+    if shown or proof.get("warnings"):
         lines.append("")
 
     diffs = [d for d in proof["differences"] if d["kind"] != "review"][:8]
