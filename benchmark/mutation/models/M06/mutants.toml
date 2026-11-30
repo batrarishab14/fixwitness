@@ -1,0 +1,35 @@
+[[mutant]]
+name = "m1_frame_off_by_one"
+mistake = "off-by-one window frame: 6 days preceding became 7 (an 8-day window)"
+old = "interval 6 day preceding"
+new = "interval 7 day preceding"
+
+[[mutant]]
+name = "m2_rows_vs_range"
+mistake = "rows frame instead of a calendar range: 6 preceding ROWS spans more than 7 days when days are missing"
+old = "range between interval 6 day preceding and current row"
+new = "rows between 6 preceding and current row"
+
+[[mutant]]
+name = "m3_sum_not_avg"
+mistake = "wrong aggregate: sum over the window instead of avg"
+old = "round(avg(daily_total) over ("
+new = "round(sum(daily_total) over ("
+
+[[mutant]]
+name = "m4_unbounded_frame"
+mistake = "frame start dropped: running average since the first day"
+old = "range between interval 6 day preceding and current row"
+new = "range between unbounded preceding and current row"
+
+[[mutant]]
+name = "m5_wrong_rounding"
+mistake = "wrong rounding: avg rounded to whole units"
+old = "), 2) as avg_7d"
+new = "), 0) as avg_7d"
+
+[[mutant]]
+name = "m6_partition_dropped"
+mistake = "partition dropped: the moving average mixes stores"
+old = "        partition by store_id\n        order by sale_date"
+new = "        order by sale_date"
