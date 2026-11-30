@@ -90,7 +90,7 @@ TOOLS = [
                 "sql_outputs": {"type": "array", "items": {"type": "string"},
                                 "description": "SQL/dbt folder of models: the models to compare "
                                                "(default: the final ones; [\"all\"] for every model)."},
-                "attacks": {"type": "boolean", "description": "Run attack payloads (default true). Set false for "
+                "attacks": {"type": "boolean", "description": "Run attack payloads (default false; true for a security fix). Set false for "
                             "pipeline repairs and refactors that are not security fixes."},
                 "run_command": {"type": "string", "description": "How to run one script, e.g. "
                                 "'python3 {script} {input} {output}'. Detected when omitted."},
@@ -137,7 +137,7 @@ TOOLS = [
                 "expect_change": {"type": "array", "items": {"type": "string"},
                                   "description": "For a bug fix: the output columns (model.column or column) it "
                                                  "should change. PASS means nothing else changed."},
-                "attacks": {"type": "boolean", "description": "Run attack payloads on scripts (default true)."},
+                "attacks": {"type": "boolean", "description": "Run attack payloads on scripts (default false; true for a security fix)."},
                 "engine": {"type": "string", "enum": ["auto", "duckdb", "sqlite"]},
                 "dialect": {"type": "string", "description": "SQL written for this warehouse (needs sqlglot)."},
                 "max_cases": {"type": "integer", "minimum": 10, "maximum": 5000},
