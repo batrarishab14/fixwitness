@@ -394,9 +394,58 @@ def _discover_tables(cfg: Config, side: Side, roots: list[Path], notes: list[str
     return {n: str(p) for n, p in found.items()}
 
 
+def _sql_texts(side: Side) -> list[str]:
+    path = side.script
+    try:
+        if path is None:
+            return []
+        if path.is_dir():
+            return [p.read_text(encoding="utf-8", errors="replace") for p in sorted(path.rglob("*.sql"))[:200]]
+        return [path.read_text(encoding="utf-8", errors="replace")]
+    except OSError:
+        return []
+
+
+def _auto_dialect(cfg: Config, side_b: Side, side_a: Side, hint: tuple[str | None, str | None] | None, engine: str,
+                  tables: set[str], notes: list[str]) -> Config:
+    """Set cfg.dialect from what the project says it is written for, and say so in the notes.
+
+    hint: (dialect, where it came from) from the dbt manifest or profile; (None, why not) when those were
+    ambiguous. With no hint the SQL's own words decide, when they belong to exactly one dialect."""
+    from fixwitness.dialect import detect_from_sql, probe
+    if cfg.dialect or cfg.after_dialect or engine == "warehouse" or cfg.warehouse:
+        return cfg
+    before = _sql_texts(side_b)
+    if hint and hint[0]:
+        dialect, why = hint
+    elif hint and hint[1]:
+        notes.append("SQL dialect not detected: " + hint[1])
+        return cfg
+    else:
+        dialect, why = detect_from_sql(before + _sql_texts(side_a))
+        if not dialect:
+            if why:
+                notes.append("SQL dialect not detected: " + why)
+            return cfg
+    try:
+        import sqlglot  # noqa: F401
+    except ImportError:
+        notes.append(f"SQL dialect auto-detected: {dialect} ({why}), but sqlglot is not installed, so the SQL ran as "
+                     f"written on {engine}; pip install sqlglot (or: pip install 'fixwitness[dialects]') to translate it")
+        return cfg
+    problem = probe(before, dialect, engine, tables)
+    if problem:
+        notes.append(f"SQL dialect auto-detected: {dialect} ({why}), but sqlglot could not translate the original "
+                     f"({problem}), so the SQL ran as written on {engine}; pass --dialect {dialect} to insist")
+        return cfg
+    notes.append(f"SQL dialect auto-detected: {dialect} ({why}); translated to {engine} with sqlglot. "
+                 f"Pass --dialect NAME to choose another")
+    return dataclasses.replace(cfg, dialect=dialect)
+
+
 def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: Side, side_a: Side,
                inputs: dict, replay: dict, notes: list[str], folder: Path | None = None,
-               search_roots: list[Path] | None = None) -> Plan:
+               search_roots: list[Path] | None = None, dialect_hint: tuple[str | None, str | None] | None = None) -> Plan:
     if cfg.tables:
         spec = dict(cfg.tables)
     elif cfg.sample:
@@ -438,6 +487,8 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
             raise PlanError(str(exc)) from exc
         notes.append(f"SQL engine: {engine}" + ("" if engine == "duckdb" or cfg.dialect else
                                                  " (pip install duckdb to check with DuckDB's SQL, which is closer to a warehouse's)"))
+    if not cfg.function:
+        cfg = _auto_dialect(cfg, side_b, side_a, dialect_hint, engine, set(spec), notes)
     if cfg.dialect and engine != "warehouse":
         try:
             import sqlglot  # noqa: F401
@@ -482,7 +533,8 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
                 inputs=inputs | {"tables": {n: {"name": p.name, "sha256": sha256_file(p)}
                                             for n, p in paths.items()}, "engine": engine},
                 replay=replay | {"tables": {n: str(p) for n, p in paths.items()}, "run": template})
-    plan.sql = {"tables": tables, "types": types, "engine": engine, "incident_tables": {}, "outputs": outputs}
+    plan.sql = {"tables": tables, "types": types, "engine": engine, "incident_tables": {}, "outputs": outputs,
+                "dialect": cfg.dialect}
     if cfg.after_dialect:
         t_after = (f"{shlex.quote(sys.executable)} -m fixwitness.sqlrun --engine {engine} --dbt {cfg.dbt}"
                    + f" --dialect {cfg.after_dialect}"
@@ -649,14 +701,28 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
         for d in (d0, d1):
             (d / TYPES_FILE).write_text(body, encoding="utf-8")
         notes.append(f"dbt: seeds loaded with the column types dbt gave them ({len(exact)} tables)")
-    engine, dialect = cfg.engine, cfg.dialect
-    if g0.adapter != "duckdb" and not dialect:
-        dialect = g0.adapter  # compiled for the warehouse: translated with sqlglot
+    engine, dialect, hint = cfg.engine, cfg.dialect, None
+    if not dialect and not cfg.warehouse:
+        from fixwitness.dialect import profile_adapter, sqlglot_dialect
+        if g0.adapter != "duckdb":  # compiled for a warehouse: its SQL is translated with sqlglot
+            hint = (sqlglot_dialect(g0.adapter), f"the manifest's adapter_type is {g0.adapter}")
+        else:  # compiled here with dbt-duckdb: the project's own profile says what the SQL was written for
+            proj = next((p for p in projects if p is not None), None)
+            real = Path(replay["path"]) if replay.get("path") else None
+            if proj is not None:
+                from fixwitness.dbtmode import project_settings
+                found, how = profile_adapter(project_settings(proj).get("profile"),
+                                             [d for d in (real, proj) if d is not None and d.is_dir()])
+                adapter = found
+                if adapter and sqlglot_dialect(adapter):
+                    hint = (sqlglot_dialect(adapter), f"dbt {how}: type {adapter}")
+                elif how and not adapter:
+                    hint = (None, how)
     sub = dataclasses.replace(cfg, tables=spec, sql_outputs=outputs, dbt="off", engine=engine, dialect=dialect)
     plan = _build_tables(sub, work, canary_dir, mode, Side("original", None, d0), Side("fix", None, d1),
                          inputs | {"dbt": {"changed_models": changed, "compared": outputs, "adapter": g0.adapter,
                                            "changed_tables": sorted(t for t in spec if reads_changed(t))}},
-                         replay, notes, d0, search_roots)
+                         replay, notes, d0, search_roots, hint)
     plan.sql["contracts"] = g0.contracts  # the original project's tests, as rules on the inputs
     plan.replay.pop("tables", None)  # the tables are rebuilt from the project on replay
     plan.replay.pop("incident_tables", None) if not cfg.incident_tables else None
