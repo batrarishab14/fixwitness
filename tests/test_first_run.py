@@ -114,6 +114,21 @@ class FirstRunTests(unittest.TestCase):
         self.assertIn("fixwitness doctor", out)
         self.assertNotIn("required", out)
 
+    def test_readme_quick_start_runs_as_written(self):
+        """The commands of the README's Quick start (after the install) in a throwaway folder."""
+        import re
+        head = "\n".join((ROOT / "README.md").read_text(encoding="utf-8").splitlines()[:40])
+        block = re.search(r"## Quick start.*?```bash\n(.*?)```", head, re.S)
+        self.assertIsNotNone(block, "the quick start must be in the first 40 lines of the README")
+        steps = [ln.split("  #")[0] for ln in block.group(1).splitlines()
+                 if ln.strip() and not ln.startswith(("python3 -m venv", "pip install", "fixwitness demo"))]
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        script = "set -e\nfixwitness() { python -m fixwitness \"$@\"; }\n" + "\n".join(steps) + "\n"
+        done = subprocess.run(["bash", "-c", script], cwd=self.tmp, env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)  # check exits 1: the change fails
+        self.assertIn("**FAIL**", done.stdout)
+        self.assertIn("`n` changes from 3 to 2", done.stdout)
+
     def test_visible_notes(self):
         proof = {"notes": ["SQL engine: sqlite (pip install duckdb to check with DuckDB's SQL)", "ran 10 of 99 cases",
                            "dbt: dbt-core and dbt-duckdb are not installed", "SQL dialect auto-detected: snowflake",
