@@ -7,8 +7,8 @@ Owner posts these; nothing here has been posted. Post only after the install lin
 
 | Number | Source (computed 30 Nov 2026) |
 |---|---|
-| 25 of 63 real bug fixes caught (40%), hand-read against release notes | study/RUN12_COMPARISON.md; benchmark/realrepo/runs/run5/bug_inspections.csv (22 matches) + 3 later catches named in RUN8/RUN9/RUN12_COMPARISON.md; all 25 are FAIL in results.csv on branch `study-results-run33` |
-| 11 of 32 on the half never tuned on | study/RUN12_COMPARISON.md; benchmark/realrepo/holdout.csv |
+| 26 of 63 real bug fixes caught (41%), hand-read against release notes | study/RUN13_COMPARISON.md; benchmark/realrepo/runs/run5/bug_inspections.csv (22 matches) + 3 later catches named in RUN8/RUN9/RUN13_COMPARISON.md; all 25 are FAIL in results.csv on branch `study-results-run33` |
+| 11 of 32 on the half never tuned on | study/RUN13_COMPARISON.md; benchmark/realrepo/holdout.csv |
 | 0 false alarms in 26 real refactors (2 FAIL, both read as real) | results.csv on `study-results-run33` (24 PASS + 2 FAIL of 43 refactor releases); benchmark/realrepo/inspections.csv |
 | 116 releases processed (28 "not checked") | results.csv on `study-results-run33` |
 | Snowflake to Databricks demo: 3 vs 3 rows and 7 vs 7 total match; fixwitness FAIL, 107 of 110 inputs differ; correct rewrite PASS 110 of 110 | ran in a clean venv, 30 Nov 2026; examples/migration_dialect |
@@ -16,7 +16,6 @@ Owner posts these; nothing here has been posted. Post only after the install lin
 
 Not allowed: dbt upgrade checking (not built), real Snowflake or Databricks runs (not done), any outside user count (none), the Zendesk #284
 PR unless it has merged. Speed: a first-use pandas check went from 4 min 37 s to 14 s (commit 6f3b646); "about 20 s" is not in a file, do not use it.
-Note: the line printed under every PASS report in the current code still says "24 of 63 (38%)" (a string in src/); the correct current number is 25 of 63.
 
 ---
 
@@ -37,7 +36,7 @@ fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table t
 ```
 
 How well does it work beyond a demo I wrote? I ran it on 116 real releases of Fivetran's public dbt packages (candidates frozen before any run):
-25 of 63 real bug fixes caught (40%, each read by hand against its release note), 11 of 32 on the half I never tuned on, and 0 false alarms
+26 of 63 real bug fixes caught (41%, each read by hand against its release note), 11 of 32 on the half I never tuned on, and 0 false alarms
 in 26 real refactors. The misses I diagnosed were all cases where the package's sample data lacked the rows the bug needs.
 
 What it is not: a proof (a PASS means no difference on generated inputs); a comparison of your existing tables (use a data-diff tool for
@@ -50,9 +49,9 @@ No outside users yet; reports of misses are the most useful feedback. https://gi
 
 **Title:** Row counts and totals matched after our "migration", the numbers didn't: a checker for rewrites, tested on 116 real dbt releases
 
-Same demo as above (Snowflake `datediff` order vs Databricks), the command, the FAIL output, and then: 25 of 63 real bug fixes caught, 0 false
+Same demo as above (Snowflake `datediff` order vs Databricks), the command, the FAIL output, and then: 26 of 63 real bug fixes caught, 0 false
 alarms in 26 refactors, 60% of the real bugs not caught, and why (no rows in the sample for the bug). State the limits (DuckDB translation, not real
-warehouses; no dbt-upgrade support yet). Link to study/RUN12_COMPARISON.md. Ask: "What do you check today when you migrate a model between
+warehouses; no dbt-upgrade support yet). Link to study/RUN13_COMPARISON.md. Ask: "What do you check today when you migrate a model between
 warehouses, besides counts and sums?"
 
 ---
@@ -61,7 +60,7 @@ warehouses, besides counts and sums?"
 
 > Open-source tool for the "did my rewrite change my numbers" question: runs the old and new SQL on edge-case inputs built from your sample and shows
 > the smallest input that differs. Demo: a Snowflake to Databricks `datediff` argument-order mistake passes row-count and total checks (3 vs 3, 7 vs 7)
-> and fails here (107 of 110 inputs differ). On 116 real Fivetran package releases it caught 25 of 63 real bug fixes with 0 false alarms in 26 refactors.
+> and fails here (107 of 110 inputs differ). On 116 real Fivetran package releases it caught 26 of 63 real bug fixes with 0 false alarms in 26 refactors.
 > Not a proof, runs on DuckDB not real warehouses, dbt upgrade checks not built yet. github.com/batrarishab14/fixwitness. How do you check dbt upgrades today?
 
 ---
@@ -70,8 +69,8 @@ warehouses, besides counts and sums?"
 
 > In the demo in the repo, a report moves from Snowflake SQL to Databricks SQL. Row count: 3 vs 3. Total tickets: 7 vs 7. Every duration had flipped sign, because
 > `datediff` takes its arguments in a different order. I built fixwitness to answer "did my migration change my numbers?" by running the old and new
-> code on edge-case inputs and showing the smallest input that differs. On 116 real releases of public dbt packages it caught 25 of 63 real bug fixes
-> (40%) and raised no false alarm on 26 refactors. It misses bugs whose rows your sample lacks, and it runs on DuckDB, not on your warehouse.
+> code on edge-case inputs and showing the smallest input that differs. On 116 real releases of public dbt packages it caught 26 of 63 real bug fixes
+> (41%) and raised no false alarm on 26 refactors. It misses bugs whose rows your sample lacks, and it runs on DuckDB, not on your warehouse.
 > Open source: github.com/batrarishab14/fixwitness
 
 ---

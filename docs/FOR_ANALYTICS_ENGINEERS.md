@@ -30,8 +30,8 @@ statement that existing tools cannot do this is **not verified** and is not made
 
 ## What the evidence is
 - Demo: FAIL on the wrong rewrite (107 of 110 inputs differ), PASS on the correct one (110 of 110). Ran in a clean venv, 30 Nov 2026.
-- Real packages (116 Fivetran dbt releases): 25 of 63 real bug fixes caught (40%), 11 of 32 on the held-out half, 0 false alarms in 26 refactors
-  (study/RUN12_COMPARISON.md, benchmark/realrepo/holdout.csv, results.csv on branch `study-results-run33`).
+- Real packages (116 Fivetran dbt releases): 26 of 63 real bug fixes caught (41%), 11 of 32 on the held-out half, 0 false alarms in 26 refactors
+  (study/RUN13_COMPARISON.md, benchmark/realrepo/holdout.csv, results.csv on branch `study-results-run33`).
 - Not measured: how it compares with the tools above on the same task; any user's time saved; dbt upgrade checks (not built).
 
 ## Limits

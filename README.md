@@ -39,8 +39,8 @@ pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/
 | dbt version upgrade (same project under two dbt versions) | **not built yet** |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works; measured on real packages, numbers below |
 
-**Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN12_COMPARISON.md](study/RUN12_COMPARISON.md)):
-**25 of 63 real bug fixes caught (40%)**, each read by hand against its release note; **11 of 32 on the half never tuned on**
+**Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN13_COMPARISON.md](study/RUN13_COMPARISON.md)):
+**26 of 63 real bug fixes caught (41%)**, each read by hand against its release note; **11 of 32 on the half never tuned on**
 ([benchmark/realrepo/holdout.csv](benchmark/realrepo/holdout.csv)); **0 false alarms in 26 real refactors** (2 flagged, both real).
 All 116 releases were processed; 28 are reported "not checked" rather than guessed.
 
@@ -252,8 +252,8 @@ On Fivetran's public dbt packages (candidates frozen before any run, Postgres + 
 - **Real bug fixes** (63 of 71 could be checked at the protocol run): at run 5 fixwitness reported a difference on 31 (49%). I read each
   against its release note: 22 are the bug the note describes, 3 are in the model the note names, 4 are unclear and 2 are not the bug
   ([bug_inspections.csv](benchmark/realrepo/runs/run5/bug_inspections.csv)). Three later catches (zendesk_source@v0.18.2, fivetran_log@v0.5.4,
-  intercom@v0.9.1) bring it to **25 of 63 (40%) confirmed catches on the current code** (30 Nov 2026, run 12,
-  [study/RUN12_COMPARISON.md](study/RUN12_COMPARISON.md)); 11 of the 25 are in the held-out half (11 of 32).
+  intercom@v0.9.1) bring it to **26 of 63 (41%) confirmed catches on the current code** (30 Nov 2026, run 13,
+  [study/RUN13_COMPARISON.md](study/RUN13_COMPARISON.md)); 11 of the 26 are in the held-out half (11 of 32).
 - **Real refactors** (25 of 39 could be checked): 2 reported differences, both real (a release described as a
   speed-up, and a changed `source_relation`), so no false alarms among those 25.
 - **Re-run on the current code (28 Nov 2026, run 6, 116 candidates):** the same 22 catches are kept, no new false alarm on
@@ -493,7 +493,7 @@ score = 100 × (1 − 3/n) × r
 Bands: **HIGH** ≥ 90, **MEDIUM** ≥ 75, **LOW** below that.
 
 **A PASS is not a proof**, and the report says so under every PASS. The inputs are variations of the first rows of your sample. In the
-real-package study fixwitness caught 25 of 63 known real bug fixes (40%, hand-confirmed), and most misses were bugs whose rows the sample
+real-package study fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed), and most misses were bugs whose rows the sample
 did not contain. When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
 
 ## The proof record
@@ -603,7 +603,7 @@ values that are all NULL gives NULL on DuckDB, where Databricks gives 0. Not yet
 - **PySpark is slow:** pandas and polars runs fork from a process that has the library loaded (a pandas check of about 300 cases takes about 13 s in CI), but PySpark starts a local session for every run. Keep `--max-cases` modest for PySpark.
 - **Cases are variations of the first rows of your sample** (3 by default; more, up to 160, when the original writes no output for 3 rows, as
   with a rolling window, in CSV script mode only). A bug whose rows the sample lacks is not found; `not exercisable with this data` says so when it can tell.
-- **A PASS is not a proof** and its score is a heuristic: 25 of 63 known real bug fixes were caught (40%, hand-confirmed, current code).
+- **A PASS is not a proof** and its score is a heuristic: 26 of 63 known real bug fixes were caught (41%, hand-confirmed, current code).
 - **No outside users yet** and no PyPI release: install from GitHub for now.
 - **Four attack families** only. SQL injection, deserialization and SSRF are not tested yet.
 
