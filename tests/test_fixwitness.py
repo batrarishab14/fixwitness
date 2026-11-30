@@ -535,7 +535,7 @@ class RobustnessTests(TempDirTest):
                 out.write(r["id"] + "," + r["region"].replace(",", " ").replace("\\n", " ") + "\\n")
         """)
         proof = self.check(before=str(self.tmp / "b.py"), after=str(self.tmp / "a.py"),
-                           sample=str(self.tmp / "s.csv"), columns=["region"])
+                           sample=str(self.tmp / "s.csv"), columns=["region"], attacks=True)
         fams = set(proof["security"]["families_reproduced"])
         self.assertIn("template-injection", fams)
         self.assertIn("path-traversal", fams)
@@ -2182,6 +2182,85 @@ class CliAndMcpTests(TempDirTest):
         self.assertIn("mode", replies[4]["result"]["structuredContent"])
         self.assertEqual(replies[5]["error"]["code"], -32601)
 
+
+
+class ScriptServerTest(TempDirTest):
+    """Python scripts that import pandas run forked from one warm interpreter; the results must not change."""
+
+    SAMPLE = "id,region,amount\n1,east,10\n2,west,\n3,east,7\n4,west,3\n"
+
+    def setUp(self):
+        super().setUp()
+        try:
+            import pandas  # noqa: F401
+        except ImportError:
+            self.skipTest("pandas not installed")
+
+    def _both(self, before: str, after: str, run: str, **extra):
+        write(self.tmp / "s.csv", self.SAMPLE)
+        write(self.tmp / "b.py", before)
+        write(self.tmp / "a.py", after)
+        args = dict(before=str(self.tmp / "b.py"), after=str(self.tmp / "a.py"), sample=str(self.tmp / "s.csv"),
+                    run=run, attacks=False, max_cases=30, output="csv", **extra)
+        fast = self.check(**args)
+        os.environ["FIXWITNESS_NO_SERVER"] = "1"
+        try:
+            slow = self.check(**args)
+        finally:
+            del os.environ["FIXWITNESS_NO_SERVER"]
+        self.assertEqual([(c["id"], c["status"]) for c in fast["cases"]], [(c["id"], c["status"]) for c in slow["cases"]])
+        self.assertEqual(fast["verdict"], slow["verdict"])
+        return fast
+
+    def _fast_used(self, proof):
+        return any(n.startswith("fast runs:") for n in proof["notes"])
+
+    def test_stdin_crash_and_exit_codes_match(self):
+        before = """
+            import sys
+            import pandas as pd
+            df = pd.read_csv(sys.stdin)
+            print(df.groupby("region")["amount"].sum().to_csv())
+        """
+        after = """
+            import sys
+            import pandas as pd
+            df = pd.read_csv(sys.stdin)
+            if df["amount"].isna().all():
+                sys.exit(3)
+            if (df["amount"] < 0).any():
+                raise ValueError("negative")
+            print(df.groupby("region")["amount"].count().to_csv())
+        """
+        proof = self._both(before, after, "python3 {script} < {input}")
+        self.assertTrue(self._fast_used(proof), proof["notes"])
+        self.assertEqual(proof["verdict"], "FAIL")
+
+    def test_output_file_and_sibling_module(self):
+        write(self.tmp / "helper.py", "def total(df):\n    return df.groupby('region', as_index=False)['amount'].sum()\n")
+        script = """
+            import sys
+            import pandas as pd
+            from helper import total
+            if __name__ == "__main__":
+                total(pd.read_csv(sys.argv[1])).to_csv(sys.argv[2], index=False)
+        """
+        proof = self._both(script, script.replace("from helper import total", "from helper import total  # same"),
+                           "python3 {script} {input} {output}")
+        self.assertTrue(self._fast_used(proof), proof["notes"])
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+
+    def test_timeout_is_enforced(self):
+        before = "import sys\nimport pandas as pd\nprint(pd.read_csv(sys.argv[1]).shape[0])\n"
+        after = before.replace("print(", "import time\nif len(open(sys.argv[1]).read()) > 0: time.sleep(60)\nprint(")
+        t0 = time.time()
+        write(self.tmp / "s.csv", self.SAMPLE)
+        write(self.tmp / "b.py", before)
+        write(self.tmp / "a.py", after)
+        proof = self.check(before=str(self.tmp / "b.py"), after=str(self.tmp / "a.py"), sample=str(self.tmp / "s.csv"),
+                           attacks=False, max_cases=10, timeout=2, output="csv")
+        self.assertLess(time.time() - t0, 60)
+        self.assertNotEqual(proof["verdict"], "PASS")
 
 if __name__ == "__main__":
     unittest.main()
