@@ -2896,3 +2896,34 @@ class DbtUpgradeTest(TempDirTest):
             with self.assertRaises(PlanError) as cm:
                 self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"])
         self.assertIn("pip could not install", str(cm.exception))
+
+    def test_a_date_that_becomes_a_timestamp_is_a_difference(self):
+        """DuckDB 2.0 date_trunc on a DATE gives a TIMESTAMP: '2024-01-01' vs '2024-01-01 00:00:00' must count."""
+        proof, _ = self._run('select count(*) as n, sum(amount) as total, '
+                             "timestamp '2024-01-01 00:00:00' as d from \"orders\"")
+        self.assertEqual(proof["verdict"], "FAIL")
+
+    def test_each_side_gets_its_own_python_path_with_only_fixwitness(self):
+        """An installed fixwitness lives in the host's site-packages; as PYTHONPATH that would put the host's
+        duckdb ahead of each environment's own and make every upgrade look identical."""
+        from unittest import mock
+        from fixwitness.plan import build_plan
+        _, envs = self._run('select count(*) as n, sum(amount) as total from "orders"')
+        with mock.patch("fixwitness.upgrade.prepare", side_effect=envs), \
+                mock.patch("fixwitness.dbtmode.compile_project",
+                           side_effect=lambda project, out, **kw: self._manifest(
+                               out, 'select count(*) as n, sum(amount) as total from "orders"')):
+            plan = build_plan(load_config(None, {"path": str(self.proj), "max_cases": 40,
+                                                 "dbt_upgrade": ["dbt-core==1.8.9", "dbt-core==1.11.17"]}))
+            for inv in (plan.invocation, plan.after_invocation):
+                folder = Path(inv.env["PYTHONPATH"])
+                self.assertEqual([p.name for p in folder.iterdir()], ["fixwitness"])
+            self.assertEqual(plan.sql["engine"], "duckdb")
+
+    def test_no_host_duckdb_is_a_clear_message(self):
+        from unittest import mock
+        os.chdir(self.tmp)
+        with mock.patch("fixwitness.sql.have_duckdb", return_value=False):
+            with self.assertRaises(PlanError) as cm:
+                self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"])
+        self.assertIn("pip install duckdb", str(cm.exception))
