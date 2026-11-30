@@ -102,7 +102,9 @@ def _whole_change(cfg, args: argparse.Namespace) -> int | None:
         return None
     if not items:
         print("fixwitness: nothing to check in this change" + (
-            ": " + "; ".join(f"{p} ({why})" for p, why in skipped) if skipped else ""))
+            ": " + "; ".join(f"{p} ({why})" for p, why in skipped) if skipped else
+            f": no file differs from {cfg.base or 'HEAD'}. Edit a SQL, dbt, pandas or script file and run it again, "
+            "or compare with another branch: fixwitness check --base main"))
         return 0 if whole else 1
     if args.dry_run:
         for it in items:
@@ -448,7 +450,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fixwitness",
                                      description="See what a change to SQL, dbt or DataFrame code does to the data: the original and the changed version run on hundreds of edge-case inputs built from your sample, and every difference comes with the smallest input that shows it.")
     parser.add_argument("--version", action="version", version=f"fixwitness {__version__}")
-    sub = parser.add_subparsers(dest="command_name", required=True)
+    sub = parser.add_subparsers(dest="command_name")
+    parser.set_defaults(func=_no_command)
 
     check = sub.add_parser("check", help="compare the original with the fix")
     _selection_args(check)
@@ -496,6 +499,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("categories", help="list the input categories fixwitness generates").set_defaults(func=cmd_categories)
     sub.add_parser("mcp", help="start the MCP server on stdio").set_defaults(func=cmd_mcp)
     return parser
+
+
+def _no_command(args: argparse.Namespace) -> int:
+    print("fixwitness checks that a change to your data code does what it should and nothing else.\n\n"
+          "  fixwitness check            check every file you changed in this git repository (against HEAD)\n"
+          "  fixwitness check --base main   ... against the branch main\n"
+          "  fixwitness doctor           what is installed and what is missing, with the command to fix it\n"
+          "  fixwitness --help           every command and option")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
