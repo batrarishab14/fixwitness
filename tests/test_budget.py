@@ -89,14 +89,14 @@ class BudgetRunTests(unittest.TestCase):
 
     def test_no_limit_runs_all_and_adds_no_note(self):
         proof = run_check(self.cfg(time_budget=0, max_cases=20, workers=4))
-        self.assertIsNone(proof["config"]["case_limit"])
+        self.assertNotIn("case_limit", proof["config"])
         self.assertFalse(any(n.startswith("ran ") for n in proof["notes"]))
 
     def test_fast_check_inside_budget_is_untouched(self):
         self.write("before.py", sleep=0)
         self.write("after.py", sleep=0)
         proof = run_check(self.cfg(time_budget=600, max_cases=30))
-        self.assertIsNone(proof["config"]["case_limit"])
+        self.assertNotIn("case_limit", proof["config"])
         self.assertFalse(any(n.startswith("ran ") for n in proof["notes"]))
 
     def test_difference_is_still_found_with_fewer_cases(self):

@@ -40,7 +40,14 @@ CONVENTIONS = [
     "{prog} {script} {input}",
     "{prog} {script} < {input}",
 ]
-SAMPLE_DIRS = ["", "data", "sample", "samples", "fixtures", "testdata", "test_data", "tests/data", "tests/fixtures"]
+SAMPLE_DIRS = ["", "data", "input", "inputs", "sample", "samples", "fixtures", "testdata", "test_data", "tests/data",
+               "tests/fixtures"]
+_DATA_LITERAL = re.compile(r"""['"]([^'"\n]{1,200}\.(?:csv|jsonl|ndjson|parquet|json))['"]""", re.I)
+
+
+def data_files_named(source: str) -> list[str]:
+    """The data file names a script spells out as string literals ('input/sales.csv'), in order."""
+    return list(dict.fromkeys(m.group(1) for m in _DATA_LITERAL.finditer(source)))
 
 
 class PlanError(ConfigError):
@@ -122,7 +129,8 @@ def repo_root(start: Path) -> Path:
     try:
         return Path(_git(["rev-parse", "--show-toplevel"], start).strip())
     except PlanError as exc:
-        raise PlanError(f"{start} is not inside a git repository; use --before and --after instead") from exc
+        raise PlanError(f"{start} is not inside a git repository; compare two files instead, e.g. "
+                        f"fixwitness check --before old.sql --after new.sql (add --sample data.csv for a script)") from exc
 
 
 def changed_files(root: Path, commit: str) -> list[tuple[str, str]]:
@@ -206,6 +214,18 @@ def discover_sample(near: Path, extra_roots: list[Path], script: Path | None = N
     (events.py -> events.jsonl), or the only file of the format it reads.
     """
     found: list[Path] = []
+    if script is not None and script.is_file():  # a file the script names, relative to it or to the repository
+        named = []
+        for lit in data_files_named(script.read_text(encoding="utf-8", errors="replace")):
+            for root in [script.parent, near, *extra_roots, Path.cwd()]:
+                p = (root / lit)
+                if p.is_file() and p.suffix.lower() in (".csv", ".jsonl", ".ndjson", ".parquet", ".json") \
+                        and not (p.name in ("package.json", "tsconfig.json")):
+                    named.append(p.resolve())
+                    break
+        named = list(dict.fromkeys(named))
+        if len(named) == 1:
+            return named[0]
     for root in [near, *extra_roots]:
         for sub in SAMPLE_DIRS:
             d = root / sub if sub else root
@@ -246,11 +266,22 @@ def detect_run(work: Path, side: Side, prog: str, sample: bytes, base_inv: Invoc
         if result.ok and result.output:
             shutil.rmtree(probe_dir, ignore_errors=True)
             return template, attempts
-        why = "timed out" if result.timed_out else (result.error or (result.stderr.decode(errors="replace").strip()[-200:]
-                                                                      or "no output"))
+        lines = [ln.strip() for ln in result.stderr.decode(errors="replace").splitlines() if ln.strip()]
+        why = "timed out" if result.timed_out else (result.error or (lines[-1][:200] if lines else "no output"))
         attempts.append(f"{template}: {why}")
     shutil.rmtree(probe_dir, ignore_errors=True)
-    raise PlanError("could not work out how to run the original. Tried:\n  " + "\n  ".join(attempts)
+    first = attempts[0].split(": ", 1)[1] if attempts and ": " in attempts[0] else "it gave no output"
+    hint = ""
+    try:
+        named = data_files_named(side.script.read_text(encoding="utf-8", errors="replace")) if side.script else []
+    except OSError:
+        named = []
+    if named:
+        hint = (f"\nThe script names fixed files ({', '.join(repr(n) for n in named[:3])}). fixwitness gives a script the "
+                "sample as its first argument and expects the result at its second: read sys.argv[1] and write "
+                "sys.argv[2], or wrap the script in a small file that does and pass it with --run.")
+    raise PlanError(f"the original did not run on the sample: {first}\nfixwitness tried these ways of calling it:\n  "
+                    + "\n  ".join(attempts) + hint
                     + "\nPass the command with --run, e.g. --run 'python3 {script} {input} {output}'")
 
 
@@ -406,7 +437,7 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
         except SqlError as exc:
             raise PlanError(str(exc)) from exc
         notes.append(f"SQL engine: {engine}" + ("" if engine == "duckdb" or cfg.dialect else
-                                                 " (install duckdb to check with DuckDB's SQL dialect)"))
+                                                 " (pip install duckdb to check with DuckDB's SQL, which is closer to a warehouse's)"))
     if cfg.dialect and engine != "warehouse":
         try:
             import sqlglot  # noqa: F401
@@ -885,7 +916,7 @@ def _build_git(cfg: Config, work: Path, canary_dir: Path) -> Plan:
             from fixwitness.dbtmode import ADAPTER_PIP
             pip = ADAPTER_PIP[_dbt_adapter(cfg)]
             notes.append(f"dbt: dbt-core and {pip} are not installed, so models are rendered by fixwitness "
-                         f"(ref, source and config only); pip install dbt-core {pip} to check projects that use macros")
+                         f"(ref, source and config only); pip install dbt-core {pip} (or: pip install 'fixwitness[dbt]') to check projects that use macros")
         if m0 is not None:
             changed = [{"path": p, "status": st, "sha256": sha256_file(root / p) if (root / p).is_file() else None}
                        for st, p in changes]

@@ -1084,7 +1084,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
             "frame": {"function": cfg.function, "libraries": plan.sql["libraries"], "ordered": cfg.sql_ordered}
                      if plan.sql is not None and cfg.function else None,
             "max_cases": cfg.max_cases,
-            "case_limit": case_limit,
+            **({"case_limit": case_limit} if case_limit is not None else {}),  # absent = every case ran
             "rows": cfg.rows,
             "seed": cfg.seed,
             "exercise_check": cfg.exercise_check,

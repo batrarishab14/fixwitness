@@ -126,7 +126,7 @@ def plan_items(cfg: Config) -> tuple[list[Item], list[tuple[str, str]]]:
         if not (dbt_available() or cfg.manifest):  # rendered by fixwitness: only the models folder
             paths = project_settings(project).get("model-paths") or ["models"]
             target = project / paths[0]
-        items.insert(0, Item(f"{prel} (dbt project)", "dbt", {"path": str(target)}))
+        items.insert(0, Item(f"{prel if prel != '.' else (root.name or '.')} (dbt project)", "dbt", {"path": str(target)}))
     return items, skipped
 
 
@@ -185,6 +185,13 @@ def summary_markdown(result: dict, skipped: list[tuple[str, str]]) -> str:
         lines.append(f"| `{r['target']}` | {r['kind']} | {res} | {r['reason']} |")
     if skipped:
         lines += ["", "Not checked: " + "; ".join(f"`{p}` ({why})" for p, why in skipped)]
+    from fixwitness.report import visible_notes
+    for r in result["checks"]:  # a check that is shown in full below carries its notes there
+        if r.get("_proof") is not None and r["verdict"] == "PASS":
+            lines += ["", *(f"Note on `{r['target']}`: {n}" for n in visible_notes(r["_proof"]))]
+    for r in result["checks"]:
+        if r["verdict"] == "NOT CHECKED" and r.get("detail"):
+            lines += ["", f"`{r['target']}`:", "", "```", *r["detail"].splitlines()[:14], "```"]
     if any(r["verdict"] == "NOT CHECKED" for r in result["checks"]):
         lines += ["", "To see what is missing and the command that fixes it: `fixwitness doctor`."]
     for r in result["checks"]:
