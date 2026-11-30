@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fixwitness: did my migration change my numbers?</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#555;--code:#f3f3f3;--line:#ddd;--acc:#0b5fff}
+@media (prefers-color-scheme:dark){:root{--bg:#141414;--fg:#eee;--mut:#aaa;--code:#222;--line:#333;--acc:#7aa7ff}}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px}
+pre{background:var(--code);padding:12px;overflow-x:auto;border-radius:6px;font-size:14px}
+code{background:var(--code);padding:1px 4px;border-radius:4px}pre code{padding:0}
+a{color:var(--acc)}table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.box{border:1px solid var(--line);border-left:4px solid var(--acc);padding:4px 14px;border-radius:4px}
+</style></head><body>
+<h1>fixwitness</h1>
+<p><strong>Did my migration or upgrade change my numbers?</strong> fixwitness runs your old and new SQL or script on edge-case inputs built from your own sample data, compares the outputs cell by cell, and shows the smallest input where they differ. It needs no expected outputs.</p>
+
+<h2>Install</h2>
+<pre><code>python3 -m venv .venv &amp;&amp; . .venv/bin/activate
+pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"</code></pre>
+<p>Python 3.11 or newer. The PyPI release is not published yet, so install from GitHub.</p>
+
+<h2>Quick start (about 2 minutes)</h2>
+<p>A Snowflake SQL report moved to Databricks with the wrong <code>datediff</code> argument order. Row counts and totals match; the numbers do not.</p>
+<pre><code>mkdir demo &amp;&amp; cd demo
+B=https://raw.githubusercontent.com/batrarishab14/fixwitness/main/examples/migration_dialect
+for f in tickets.csv sla_snowflake.sql sla_databricks.sql sla_databricks_correct.sql reconcile.py; do curl -sSfO $B/$f; done
+pip install duckdb sqlglot        # already present if you installed the extras above
+python reconcile.py               # rows 3 vs 3 -> match; total tickets 7 vs 7 -> match
+fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table tickets=tickets.csv \
+    --dialect snowflake --after-dialect databricks
+# prints "fixwitness: FAIL ... changes output on 107 valid inputs", exit code 1
+fixwitness check --before sla_snowflake.sql --after sla_databricks_correct.sql --table tickets=tickets.csv \
+    --dialect snowflake --after-dialect databricks
+# prints "PASS: 110 of 110 comparable valid inputs give the same output", exit code 0</code></pre>
+<p>Each run also writes <code>.fixwitness/proof.json</code> (replay with <code>fixwitness replay .fixwitness/proof.json</code>) and <code>.fixwitness/report.html</code>.</p>
+
+<h2>Three use cases</h2>
+<table>
+<tr><th>Use case</th><th>Command</th><th>Status</th></tr>
+<tr><td>SQL moved between warehouses</td><td><code>fixwitness check --before old.sql --after new.sql --table t=t.csv --dialect snowflake --after-dialect databricks</code></td><td>Works. Runs on DuckDB through sqlglot, not on real warehouses.</td></tr>
+<tr><td>pandas to Polars</td><td><code>fixwitness check --before a.py --after b.py --sample data.csv --no-attacks --profile migration</code></td><td>Works. Small author-written benchmark: 17 migrations, 9 of 9 wrong caught, 0 of 8 correct flagged (<a href="https://github.com/batrarishab14/fixwitness/blob/main/benchmark/migration/RESULTS.md">source</a>).</td></tr>
+<tr><td>dbt upgrade (same project under two dbt versions)</td><td>none</td><td><strong>Not built yet.</strong></td></tr>
+</table>
+<p>It also checks any change to a dbt model, SQL file or script (<code>fixwitness check</code> in a git repo), in CI, or inside a coding agent over MCP.</p>
+
+<h2>The numbers</h2>
+<p>Fivetran's public dbt packages, 116 releases, frozen before anything ran, default settings, Postgres.</p>
+<table>
+<tr><th>Result</th><th>Source file</th></tr>
+<tr><td>26 of 63 real bug fixes caught (41%), each read by hand against its release note</td><td><a href="https://github.com/batrarishab14/fixwitness/blob/main/study/RUN13_COMPARISON.md">study/RUN13_COMPARISON.md</a>, <a href="https://github.com/batrarishab14/fixwitness/blob/main/benchmark/realrepo/runs/run5/bug_inspections.csv">bug_inspections.csv</a></td></tr>
+<tr><td>11 of 32 on the half never tuned on</td><td><a href="https://github.com/batrarishab14/fixwitness/blob/main/benchmark/realrepo/holdout.csv">holdout.csv</a>, RUN13_COMPARISON.md</td></tr>
+<tr><td>0 false alarms in 26 real refactors (2 flagged, both real)</td><td>RUN13_COMPARISON.md, <a href="https://github.com/batrarishab14/fixwitness/blob/main/benchmark/realrepo/inspections.csv">inspections.csv</a></td></tr>
+<tr><td>All 116 releases processed (28 reported "not checked")</td><td>results.csv on branch <code>study-results-run33</code></td></tr>
+<tr><td>Snowflake to Databricks demo: 107 of 110 inputs differ; correct rewrite 110 of 110 same</td><td><a href="https://github.com/batrarishab14/fixwitness/tree/main/examples/migration_dialect">examples/migration_dialect</a></td></tr>
+</table>
+
+<h2>Limits</h2>
+<div class="box"><ul>
+<li>Not a proof. A PASS means no difference on the generated inputs.</li>
+<li>60% of the real bug fixes in the study were not caught; every one diagnosed (10) lacked the needed rows in the sample data.</li>
+<li>Does not compare your existing production tables. It checks code on generated inputs.</li>
+<li>SQL is translated to DuckDB, so warehouse functions are emulated; a correct rewrite can be flagged where the emulation differs. Not run against real Snowflake or Databricks.</li>
+<li>No outside users yet.</li>
+</ul></div>
+
+<p><a href="https://github.com/batrarishab14/fixwitness">Source and full README</a> · <a href="playground/standalone.html">Playground</a> · <a href="https://github.com/batrarishab14/fixwitness/blob/main/docs/FOR_ANALYTICS_ENGINEERS.md">For analytics engineers</a></p>
+</body></html>
