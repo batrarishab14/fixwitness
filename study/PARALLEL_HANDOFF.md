@@ -101,3 +101,14 @@ The product is judged on "I changed or migrated this code: did my numbers change
 - D1: a SQL dialect migration pack (more real pitfalls, a corpus of correct and wrong rewrites, measured catch and false-alarm rates).
 - B1: usability and adaptiveness (time budget, zero-config first run, dialect auto-detect).
 Rules in section 2 still apply. A number is reported only when computed from files in the repository by a command anyone can rerun.
+
+## 9. Status, 30 Nov 2026, 6:30 AM EST (verified)
+Merged to `main` since section 6: #19 `--dbt-upgrade` (DuckDB; clean-venv rerun reproduced FAIL on duckdb 1.1.3 vs 2.0.1, proof replays; a PYTHONPATH bug that
+hid every difference was found and fixed), #20 launch assets, #21 time budget + zero-config + dialect auto-detect (study run 14: no outcome changed),
+#22 linkedin pairs (26 of 63, 41%), #23 mistake-injection benchmark, #24 dialect pack, #25 docs. Checks on the merged `main` (aee9974): 6 of 6 green, including the full test suite on 3 Python versions. (A local full run of the merged tree was lost to a container restart; the CI run covers it.)
+- Real bug fixes caught: 26 of 63 (41%); held-out half 11 of 32; 0 false alarms in 26 refactors.
+- Benchmarks (committed results files): 63 of 68 injected mistakes caught vs 50 for the plain sample test, but 10 of 22 correct rewrites flagged (benchmark/mutation);
+  15 of 19 wrong dialect rewrites caught, 4 of 19 correct flagged, running the sample once 16 and 2 (benchmark/dialects).
+- Not done: PyPI release (needs the owner's trusted-publisher setup), real Snowflake/Databricks runs, outside users, Gemini/Jules (not available in the owner's region),
+  packages E1 (PR gate), E2 (library migration pack), E4 (safer runs), A1, A2, F1 (study/GEMINI_TASKS.md).
+- Next product idea, supported by the benchmark: a 'review' level for differences that appear only on inputs the real data does not contain (the 45% false-alarm rate).
