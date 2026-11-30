@@ -34,12 +34,15 @@ class Config:
     dbt: str = "auto"                       # render ref()/source()/config(): auto (when {{ appears), on, off
     sql_ordered: bool = False               # compare result rows in order (default: as a set of rows)
     dialect: str | None = None              # the SQL is written for this warehouse (snowflake, bigquery, ...);
+    after_dialect: str | None = None        # the changed SQL is written for another warehouse (a migration)
                                             # translated with sqlglot to the engine's dialect
     sql_outputs: list[str] | None = None    # a folder of models: the models to compare (default: the final
                                             # ones, which no other model reads); ["all"] for every model
     # dbt projects: manifests your CI already compiled (otherwise fixwitness compiles with dbt-duckdb)
     manifest: str | None = None             # the fix's target/manifest.json
     base_manifest: str | None = None        # the original's
+    # dbt upgrade: the same project built with two requirement sets, ["dbt-core==1.8.9,dbt-duckdb==1.8.4", "..."]
+    dbt_upgrade: list[str] | None = None
     # Python DataFrame code: the function to call with the tables (pandas, polars or PySpark)
     function: str | None = None
     library: str = "auto"                   # auto (from the script's imports), pandas, polars, pyspark
@@ -48,6 +51,11 @@ class Config:
     columns: list[str] | None = None
     review: list[str] = field(default_factory=list)
     max_cases: int = 300
+    # Seconds a check may take (0 = no limit). When the cases would take longer, only the most varied ones run
+    # (one per column/category pair first) and the report says how many; case_limit is that count, recorded so a
+    # replay runs the same cases.
+    time_budget: float = 600.0
+    case_limit: int | None = None
     rows: int = 3
     seed: int = 1337
     # Comparison
@@ -94,6 +102,13 @@ class Config:
         return p if p.is_absolute() else (self.base_dir / p)
 
     def mode(self) -> str:
+        if self.dbt_upgrade:
+            if len(self.dbt_upgrade) != 2:
+                raise ConfigError("--dbt-upgrade takes two requirement sets: the original's and the new one")
+            if self.manifest or self.base_manifest or self.before or self.after or self.command or self.function:
+                raise ConfigError("--dbt-upgrade builds one dbt project twice; it can't be combined with "
+                                  "manifests, --before/--after, --command or --function")
+            return "files"
         if self.manifest or self.base_manifest:
             if not (self.manifest and self.base_manifest):
                 raise ConfigError("give both --manifest (the fix's) and --base-manifest (the original's)")
@@ -115,6 +130,10 @@ class Config:
             raise ConfigError("output must be 'csv', 'json' or 'text'")
         if not 10 <= self.max_cases <= 5000:
             raise ConfigError("max_cases must be between 10 and 5000")
+        if self.time_budget < 0:
+            raise ConfigError("time_budget must be 0 (no limit) or a number of seconds")
+        if self.case_limit is not None and self.case_limit < 1:
+            raise ConfigError("case_limit must be at least 1")
         if self.tolerance < 0:
             raise ConfigError("tolerance must be 0 or positive")
         if self.timeout <= 0:
@@ -131,6 +150,9 @@ class Config:
             raise ConfigError("dbt must be auto, on or off")
         if self.dialect is not None and (not isinstance(self.dialect, str) or not _DIALECT.fullmatch(self.dialect)):
             raise ConfigError("dialect must be a SQL dialect name such as snowflake, bigquery, postgres or tsql")
+        if self.after_dialect is not None and (not isinstance(self.after_dialect, str)
+                                               or not _DIALECT.fullmatch(self.after_dialect)):
+            raise ConfigError("after_dialect must be a SQL dialect name such as databricks, bigquery or snowflake")
         if self.function is not None and not (isinstance(self.function, str) and _IDENT.fullmatch(self.function)):
             raise ConfigError("function must be the name of a Python function")
         if self.library not in ("auto", "pandas", "polars", "pyspark"):
@@ -202,6 +224,7 @@ def load_config(path: Path | None, overrides: dict) -> Config:
             setattr(cfg, name, [v.strip() for v in value.split(",") if v.strip()])
     cfg.max_cases, cfg.rows, cfg.seed, cfg.workers = int(cfg.max_cases), int(cfg.rows), int(cfg.seed), int(cfg.workers)
     cfg.timeout, cfg.tolerance = float(cfg.timeout), float(cfg.tolerance)
+    cfg.time_budget = float(cfg.time_budget)
     _apply_profile(cfg)
     cfg.validate()
     return cfg

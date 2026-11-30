@@ -27,6 +27,7 @@ from fixwitness.config import Config, ConfigError
 from fixwitness.plan import Plan, PlanError, build_plan, sha256_file
 from fixwitness.runner import RunResult, run_side
 from fixwitness.exercise import summary as exercise_summary
+from fixwitness.budget import MIN_CASES, cases_that_fit, estimate_seconds, note as budget_note, priority_order
 from fixwitness.score import confidence
 
 LIMITATIONS = [
@@ -57,6 +58,14 @@ def _short(value: str | None, limit: int = 80) -> str | None:
 
 def _tail(data: bytes, limit: int = 300) -> str:
     return data.decode("utf-8", errors="replace").strip()[-limit:]
+
+
+def _error_line(stderr: bytes) -> str:
+    """The line of a traceback or SQL error that says what went wrong (not the caret under the code)."""
+    lines = [ln.strip() for ln in stderr.decode("utf-8", "replace").splitlines() if ln.strip("^ ~\t")]
+    pick = next((ln for ln in reversed(lines) if re.search(r"error|exception|not found|no such|failed", ln, re.I)),
+                lines[-1] if lines else "")
+    return pick[:200]
 
 
 def _compile_patterns(patterns: list[str]) -> list[re.Pattern]:
@@ -137,7 +146,9 @@ def _evaluate(case: Case, before: RunResult, after: RunResult, opts: CompareOpti
 def _baseline(plan: Plan, opts: CompareOptions, detect: bool) -> tuple[set[str], list[str], bytes | None]:
     """Run the original on the sample (twice when detecting non-deterministic columns)."""
     d = plan.work / "stability"
+    t0 = time.time()
     first = run_side(plan.invocation, plan.before, d, plan.sample)
+    plan.baseline_seconds = time.time() - t0
     second = run_side(plan.invocation, plan.before, d, plan.sample) if detect else first
     shutil.rmtree(d, ignore_errors=True)
     warnings: list[str] = []
@@ -788,8 +799,9 @@ def dry_run(cfg: Config) -> dict:
 
 
 def run_check(cfg: Config) -> dict:
+    started = time.time()
     with build_plan(cfg) as plan:
-        return _run(plan, cfg)
+        return _run(plan, cfg, started)
 
 
 def _enough_rows(plan: Plan, cfg: Config, baseline: bytes | None) -> int | None:
@@ -859,7 +871,8 @@ def _auto_profile(plan: Plan, cfg: Config) -> Config:
     return new
 
 
-def _run(plan: Plan, cfg: Config) -> dict:
+def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
+    started = time.time() if started is None else started
     cfg = _auto_profile(plan, cfg)
     if plan.sql is not None:
         # A SQL query has no injectable input, so attacks don't apply. Sums may be added in another
@@ -897,6 +910,19 @@ def _run(plan: Plan, cfg: Config) -> dict:
             plan.notes.append(f"{len(fan)} cases give two rows a value the SQL compares a column with, so a join or "
                               "filter on it can fan out: " + ", ".join(sorted({c.value for c in fan})[:5]))
 
+    # The time budget: the most varied cases first, and only as many as fit (see budget.py)
+    all_cases = len(cases)
+    order = priority_order(cases)
+    workers = cfg.workers or min(8, os.cpu_count() or 2)
+    deadline = started + cfg.time_budget if cfg.time_budget > 0 and cfg.case_limit is None else None
+    limit, estimate = len(cases), None
+    if cfg.case_limit is not None:  # a replay: the cases the proof ran
+        limit = min(len(cases), cfg.case_limit)
+    elif deadline is not None:
+        estimate = estimate_seconds(len(cases), plan.baseline_seconds, workers)
+        limit = cases_that_fit(len(cases), plan.baseline_seconds, workers, deadline - time.time())
+    ordered = [cases[i] for i in order[:limit]]
+
     inv_b, inv_a, server = plan.invocation, plan.fix_invocation, _frame_server(plan, cfg, warnings)
     if server is None:
         server = _script_server(plan, cfg, warnings)
@@ -907,7 +933,10 @@ def _run(plan: Plan, cfg: Config) -> dict:
     kinds = _column_kinds(plan)
     robustness = not cfg.attacks and not cfg.strict_robustness and plan.output == "csv" and plan.incident is None
 
-    def one(case: Case):
+    def one(ranked: tuple[int, Case]):
+        rank, case = ranked
+        if deadline is not None and rank >= MIN_CASES and time.time() > deadline:
+            return None  # the time is up and this case has not started: leave it out
         case_dir = plan.work / "cases" / case.id
         b = run_side(inv_b, plan.before, case_dir, case.content, case.canary, case.oracle, plan.canary_dir)
         a = run_side(inv_a, plan.after, case_dir, case.content, case.canary, case.oracle, plan.canary_dir)
@@ -920,6 +949,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
             again = run_side(inv_b, plan.before, case_dir / "again", case.content, case.canary, case.oracle,
                              plan.canary_dir)
         shutil.rmtree(case_dir, ignore_errors=True)
+        if not b.ok and case.kind == "valid" and len(orig_errors) < 3:
+            orig_errors.append(b.error or ("timed out" if b.timed_out else _error_line(b.stderr)))
         rows = None
         if case.kind == "valid" and b.ok and b.output is not None and plan.output == "csv" and plan.sql is None \
                 and plan.sample_format == "csv":
@@ -947,15 +978,24 @@ def _run(plan: Plan, cfg: Config) -> dict:
         return (entry, details), rows
 
     kept: dict[str, dict] = {}
-    workers = cfg.workers or min(8, os.cpu_count() or 2)
+    orig_errors: list[str] = []
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            results = list(pool.map(one, cases))
+            done = list(pool.map(one, enumerate(ordered)))
+        # the cases that ran, in their own order (the ones left out are a suffix of the priority order)
+        by_index = {order[k]: r for k, r in enumerate(done) if r is not None}
+        results = [by_index[i] for i in sorted(by_index)]
+        ran_cases = [cases[i] for i in sorted(by_index)]
         if kept and cfg.shrink:
             _shrink_kept(plan, inv_b, inv_a, opts, kept, {e["id"]: e["status"] for (e, _), _ in results})
     finally:
         if server is not None:
             server[0].stop()
+    cases = ran_cases
+    stopped = len(cases) < limit
+    case_limit = len(cases) if len(cases) < all_cases else None
+    if case_limit is not None and cfg.case_limit is None:
+        plan.notes.append(budget_note(len(cases), all_cases, cfg.time_budget, estimate, stopped))
     evaluated = [r for r, _ in results]
     row_pairs = [rows for _, rows in results if rows is not None]
     preserves_rows = len(row_pairs) >= 5 and all(i == o for i, o in row_pairs)
@@ -991,7 +1031,11 @@ def _run(plan: Plan, cfg: Config) -> dict:
                        f"{len(changed)} valid inputs" if cfg.expect_change else
                        f"the fix changes output on {len(changed)} valid inputs")
     if not identical and not changed:
-        reasons.append("no valid input could be compared (the original failed on all of them)")
+        why = next((e for e in orig_errors if e), None)
+        reasons.append("no valid input could be compared (the original failed on all of them"
+                       + (f": {why}" if why else "") + ")"
+                       + ("; SQL written for a warehouse needs --dialect NAME (snowflake, bigquery, ...) and sqlglot"
+                          if plan.sql is not None and not cfg.function and why else ""))
     incident_failed = bool(incident and incident["status"] in ("still-failing", "resolved-incorrectly"))
     verdict = "FAIL" if (still_open or changed or incident_failed) else ("INCONCLUSIVE" if not identical else "PASS")
     if cfg.expect_change:
@@ -1050,11 +1094,13 @@ def _run(plan: Plan, cfg: Config) -> dict:
             "tolerance": cfg.tolerance,
             "unordered": cfg.unordered,
             "sql": {"engine": plan.sql["engine"], "dbt": cfg.dbt, "ordered": cfg.sql_ordered,
-                    "dialect": cfg.dialect, "outputs": plan.sql["outputs"]}
+                    "dialect": plan.sql.get("dialect") or cfg.dialect, "after_dialect": cfg.after_dialect,
+                    "outputs": plan.sql["outputs"]}
                    if plan.sql is not None and not cfg.function else None,
             "frame": {"function": cfg.function, "libraries": plan.sql["libraries"], "ordered": cfg.sql_ordered}
                      if plan.sql is not None and cfg.function else None,
             "max_cases": cfg.max_cases,
+            **({"case_limit": case_limit} if case_limit is not None else {}),  # absent = every case ran
             "rows": cfg.rows,
             "seed": cfg.seed,
             "exercise_check": cfg.exercise_check,
@@ -1124,6 +1170,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
         "replay": plan.replay | {
             "settings": {
                 "columns": cfg.columns, "review": cfg.review, "output": cfg.output, "max_cases": cfg.max_cases,
+                # replay runs the cases this run ran, not whatever the clock allows
+                "case_limit": case_limit, "time_budget": 0,
                 "accept": cfg.accept,
                 "attacks": cfg.attacks,
                 "rows": cfg.rows, "seed": cfg.seed, "ignore_columns": cfg.ignore_columns,
@@ -1137,7 +1185,8 @@ def _run(plan: Plan, cfg: Config) -> dict:
                 "pass_env": cfg.pass_env, "allow_any_command": cfg.allow_any_command,
                 "no_network": cfg.no_network,
                 "engine": cfg.engine, "dbt": cfg.dbt, "sql_ordered": cfg.sql_ordered, "warehouse": cfg.warehouse,
-                "dialect": cfg.dialect, "sql_outputs": cfg.sql_outputs,
+                "dialect": (plan.sql or {}).get("dialect") or cfg.dialect, "after_dialect": cfg.after_dialect,
+                "sql_outputs": cfg.sql_outputs,
                 "function": cfg.function, "library": cfg.library,
             },
         },
@@ -1162,7 +1211,9 @@ def replay(proof: dict, allow_any_command: bool | None = None) -> dict:
         if settings.get("engine") == "auto" and inputs.get("engine") in ("duckdb", "sqlite"):
             settings["engine"] = inputs["engine"]  # replay with the engine the proof used
     dbt_project = bool(rp.get("dbt_project"))
-    if rp.get("mode") == "files" and dbt_project:
+    if rp.get("dbt_upgrade"):
+        cfg_args = {"dbt_upgrade": rp["dbt_upgrade"], "path": rp.get("path")}
+    elif rp.get("mode") == "files" and dbt_project:
         for label in ("base_manifest", "manifest"):
             p = Path(rp.get(label, ""))
             if not p.is_file() or sha256_file(p) != inputs[label]["sha256"]:

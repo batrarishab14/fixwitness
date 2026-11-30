@@ -26,6 +26,11 @@ def _what(proof: dict) -> str:
         more = f" and {len(inp['changed']) - 5} more" if len(inp["changed"]) > 5 else ""
         return (f"{target}: commit `{inp['base_commit'][:12]}` (original) vs working tree (fix); "
                 f"changed: {files}{more}")
+    if "dbt_upgrade" in inp:
+        up = inp["dbt_upgrade"]
+        side = lambda s: ", ".join(f"{k} {v}" for k, v in s["installed"].items())  # noqa: E731
+        return (f"dbt project `{up['project']}` built with two sets of package versions: "
+                f"original ({side(up['original'])}) vs new ({side(up['new'])})")
     if "base_manifest" in inp:
         return f"dbt manifest `{inp['base_manifest']['name']}` (original) vs `{inp['manifest']['name']}` (fix)"
     return f"`{inp['before']['name']}` (original) vs `{inp['after']['name']}` (fix)"
@@ -46,6 +51,15 @@ def _answer(proof: dict, proof_file: str | None) -> list[str]:
         if proof_file:
             out += [f"Reproduce it: `fixwitness replay {proof_file}`", ""]
     return out
+
+
+# The notes a reader must see in the terminal, not only in report.html: the ones that change how the result
+# is read, or that name a one-line fix (an install, a flag) for a first-time user.
+_VISIBLE_NOTES = ("ran ", "SQL engine: sqlite", "dbt: dbt-core", "SQL dialect auto-detected")
+
+
+def visible_notes(proof: dict) -> list[str]:
+    return [n for n in proof.get("notes", []) if ("migration profile is applied" in n or n.startswith(_VISIBLE_NOTES))]
 
 
 def markdown(proof: dict, proof_file: str | None = None) -> str:
@@ -75,6 +89,10 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
             libs = frame["libraries"]
             lib = libs[0] if libs[0] == libs[1] else f"{libs[0]} (original) and {libs[1]} (fix)"
             lines.append(f"{_what(proof)}, Python function `{frame['function']}()` on {lib} DataFrames, tables {tables}")
+        elif inp.get("dbt_upgrade"):
+            dbt = inp["dbt"]
+            lines.append(f"{_what(proof)}. Compared {', '.join(f'`{m}`' for m in dbt['compared'])}; SQL on "
+                         f"{inp.get('engine', 'sqlite')}; tables {tables}")
         elif inp.get("dbt"):
             dbt = inp["dbt"]
             lines.append(f"{_what(proof)}. dbt project: changed {', '.join(f'`{m}`' for m in dbt['changed_models'])}; "
@@ -128,12 +146,12 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     rest = proof["reasons"][1:] if v != "PASS" else proof["reasons"]
     if rest:
         lines += ["**Also:** " + "; ".join(rest) + ".", ""] if v != "PASS" else ["**Why:** " + "; ".join(rest) + ".", ""]
-    for n in proof.get("notes", []):
-        if "migration profile is applied" in n:  # the one note that changes how the result is read
-            lines.append(f"- Note: {n}")
+    shown = visible_notes(proof)
+    for n in shown:
+        lines.append(f"- Note: {n}")
     for w in proof.get("warnings", []):
         lines.append(f"- Note: {w}")
-    if proof.get("warnings"):
+    if shown or proof.get("warnings"):
         lines.append("")
 
     diffs = [d for d in proof["differences"] if d["kind"] != "review"][:8]

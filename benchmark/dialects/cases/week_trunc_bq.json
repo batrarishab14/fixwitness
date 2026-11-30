@@ -1,0 +1,25 @@
+{
+  "id": "week_trunc_bq",
+  "pitfall": "date_trunc week start",
+  "after_dialect": "bigquery",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, date_trunc('week', d1) as wk from t",
+  "correct_sql": "select id, date_trunc(d1, week(monday)) as wk from t",
+  "wrong_sql": "select id, date_trunc(d1, week) as wk from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/date_trunc",
+      "documented_behaviour": "with the default WEEK_START = 0, DATE_TRUNC('week') truncates to Monday",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "bigquery",
+      "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions",
+      "documented_behaviour": "DATE_TRUNC with WEEK starts on Sunday; WEEK(MONDAY) or ISOWEEK start on Monday",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

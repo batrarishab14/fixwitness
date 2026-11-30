@@ -1,0 +1,41 @@
+[[mutant]]
+name = "m1_oldest_record"
+mistake = "flipped sort: keeps the oldest change record per customer instead of the latest"
+old = "order by updated_at desc, change_id desc"
+new = "order by updated_at asc, change_id desc"
+
+[[mutant]]
+name = "m2_tie_break_flipped"
+mistake = "tie-break flipped: on the same updated_at the lowest change_id wins instead of the highest"
+old = "order by updated_at desc, change_id desc"
+new = "order by updated_at desc, change_id asc"
+
+[[mutant]]
+name = "m3_test_filter_dropped"
+mistake = "dropped filter: internal @test.com accounts are no longer excluded"
+old = "      and lower(trim(email)) not like '%@test.com'\n"
+new = ""
+
+[[mutant]]
+name = "m4_trim_dropped"
+mistake = "padding: trim() dropped, 'x@test.com ' with trailing padding slips past the test-account filter"
+old = "lower(trim(email)) not like '%@test.com'"
+new = "lower(email) not like '%@test.com'"
+
+[[mutant]]
+name = "m5_case_sensitive_plan_join"
+mistake = "mixed case: lower(plan) dropped, 'Pro'/'TEAM' no longer match the plans table and are priced at 0"
+old = "select customer_id, lower(plan) as plan, seats from latest where rn = 1"
+new = "select customer_id, plan, seats from latest where rn = 1"
+
+[[mutant]]
+name = "m6_integer_division"
+mistake = "integer division: cents // 100 truncates MRR"
+old = "/ 100.0 as mrr"
+new = "// 100 as mrr"
+
+[[mutant]]
+name = "m7_inner_join_plans"
+mistake = "inner vs left join: customers on a plan missing from the plans table (e.g. 'legacy') disappear"
+old = "left join plans p on p.plan = c.plan"
+new = "join plans p on p.plan = c.plan"

@@ -1,0 +1,11 @@
+model,rewrite,label,why
+M01,a_cte_rename,real-edge-difference,"Groups per customer_id only; the original groups by (customer_id, lower(first_name)). Two customers rows with the same id and first names 'grace'/'GRACE' give 1 row instead of 2."
+M02,a_cte_rename,real-edge-difference,"count(d) instead of count(*): a resolved ticket with an empty created_at is counted by the original and not by the rewrite."
+M02,b_single_select,real-edge-difference,"'case when (resolved-created) > 2 then 0 else 1' counts a NULL day difference as within SLA; the original does not."
+M03,b_subquery_form,real-edge-difference,"count(order_id) instead of count(*): an order row with a NULL order_id is counted by the original only."
+M04,a_cte_rename,real-edge-difference,"A user with a NULL signup_date forms a NULL cohort: the window-count form keeps its row, the original's join on cohort_month drops it."
+M05,a_cte_rename,real-edge-difference,"Groups by the raw category before lower(): 'TOYS' and 'toys' products are summed separately, the original sums them together."
+M06,b_self_join,real-edge-difference,"Self-join on store_id and a date range drops rows with a NULL store_id or sale_date; the original's window keeps them."
+M07,b_qualify,real-edge-difference,"Scalar subquery on plans.plan fails when the plans table has a repeated plan; the original (join) does not."
+M09,b_not_in_safe,real-edge-difference,"NOT IN gives NULL for an order whose order_id is NULL, so the row is dropped; NOT EXISTS keeps it."
+M10,b_map_lookup,real-edge-difference,"dict lookup keeps the LAST duplicate customer row; drop_duplicates keeps the first. They differ when a customer is loaded twice with different region text; it also fails when customer_id is all NULL."

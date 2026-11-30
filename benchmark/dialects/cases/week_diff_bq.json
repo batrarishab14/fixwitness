@@ -1,0 +1,25 @@
+{
+  "id": "week_diff_bq",
+  "pitfall": "week boundaries in date differences",
+  "after_dialect": "bigquery",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, datediff('week', d1, d2) as weeks from t",
+  "correct_sql": "select id, date_diff(d2, d1, isoweek) as weeks from t",
+  "wrong_sql": "select id, date_diff(d2, d1, week) as weeks from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/datediff",
+      "documented_behaviour": "week output is controlled by WEEK_START (default 0 = Monday-based)",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "bigquery",
+      "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions",
+      "documented_behaviour": "DATE_DIFF counts week boundaries; WEEK begins on Sunday, ISOWEEK on Monday",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

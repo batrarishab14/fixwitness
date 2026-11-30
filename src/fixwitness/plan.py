@@ -40,7 +40,14 @@ CONVENTIONS = [
     "{prog} {script} {input}",
     "{prog} {script} < {input}",
 ]
-SAMPLE_DIRS = ["", "data", "sample", "samples", "fixtures", "testdata", "test_data", "tests/data", "tests/fixtures"]
+SAMPLE_DIRS = ["", "data", "input", "inputs", "sample", "samples", "fixtures", "testdata", "test_data", "tests/data",
+               "tests/fixtures"]
+_DATA_LITERAL = re.compile(r"""['"]([^'"\n]{1,200}\.(?:csv|jsonl|ndjson|parquet|json))['"]""", re.I)
+
+
+def data_files_named(source: str) -> list[str]:
+    """The data file names a script spells out as string literals ('input/sales.csv'), in order."""
+    return list(dict.fromkeys(m.group(1) for m in _DATA_LITERAL.finditer(source)))
 
 
 class PlanError(ConfigError):
@@ -67,6 +74,7 @@ class Plan:
     notes: list[str] = field(default_factory=list)
     inputs: dict = field(default_factory=dict)      # what the proof hashes
     replay: dict = field(default_factory=dict)      # what replay needs
+    baseline_seconds: float = 0.0                   # one run of the original on the sample (set by core)
     _tmp: tempfile.TemporaryDirectory | None = None
 
     @property
@@ -121,7 +129,8 @@ def repo_root(start: Path) -> Path:
     try:
         return Path(_git(["rev-parse", "--show-toplevel"], start).strip())
     except PlanError as exc:
-        raise PlanError(f"{start} is not inside a git repository; use --before and --after instead") from exc
+        raise PlanError(f"{start} is not inside a git repository; compare two files instead, e.g. "
+                        f"fixwitness check --before old.sql --after new.sql (add --sample data.csv for a script)") from exc
 
 
 def changed_files(root: Path, commit: str) -> list[tuple[str, str]]:
@@ -205,6 +214,18 @@ def discover_sample(near: Path, extra_roots: list[Path], script: Path | None = N
     (events.py -> events.jsonl), or the only file of the format it reads.
     """
     found: list[Path] = []
+    if script is not None and script.is_file():  # a file the script names, relative to it or to the repository
+        named = []
+        for lit in data_files_named(script.read_text(encoding="utf-8", errors="replace")):
+            for root in [script.parent, near, *extra_roots, Path.cwd()]:
+                p = (root / lit)
+                if p.is_file() and p.suffix.lower() in (".csv", ".jsonl", ".ndjson", ".parquet", ".json") \
+                        and not (p.name in ("package.json", "tsconfig.json")):
+                    named.append(p.resolve())
+                    break
+        named = list(dict.fromkeys(named))
+        if len(named) == 1:
+            return named[0]
     for root in [near, *extra_roots]:
         for sub in SAMPLE_DIRS:
             d = root / sub if sub else root
@@ -245,11 +266,22 @@ def detect_run(work: Path, side: Side, prog: str, sample: bytes, base_inv: Invoc
         if result.ok and result.output:
             shutil.rmtree(probe_dir, ignore_errors=True)
             return template, attempts
-        why = "timed out" if result.timed_out else (result.error or (result.stderr.decode(errors="replace").strip()[-200:]
-                                                                      or "no output"))
+        lines = [ln.strip() for ln in result.stderr.decode(errors="replace").splitlines() if ln.strip()]
+        why = "timed out" if result.timed_out else (result.error or (lines[-1][:200] if lines else "no output"))
         attempts.append(f"{template}: {why}")
     shutil.rmtree(probe_dir, ignore_errors=True)
-    raise PlanError("could not work out how to run the original. Tried:\n  " + "\n  ".join(attempts)
+    first = attempts[0].split(": ", 1)[1] if attempts and ": " in attempts[0] else "it gave no output"
+    hint = ""
+    try:
+        named = data_files_named(side.script.read_text(encoding="utf-8", errors="replace")) if side.script else []
+    except OSError:
+        named = []
+    if named:
+        hint = (f"\nThe script names fixed files ({', '.join(repr(n) for n in named[:3])}). fixwitness gives a script the "
+                "sample as its first argument and expects the result at its second: read sys.argv[1] and write "
+                "sys.argv[2], or wrap the script in a small file that does and pass it with --run.")
+    raise PlanError(f"the original did not run on the sample: {first}\nfixwitness tried these ways of calling it:\n  "
+                    + "\n  ".join(attempts) + hint
                     + "\nPass the command with --run, e.g. --run 'python3 {script} {input} {output}'")
 
 
@@ -362,9 +394,58 @@ def _discover_tables(cfg: Config, side: Side, roots: list[Path], notes: list[str
     return {n: str(p) for n, p in found.items()}
 
 
+def _sql_texts(side: Side) -> list[str]:
+    path = side.script
+    try:
+        if path is None:
+            return []
+        if path.is_dir():
+            return [p.read_text(encoding="utf-8", errors="replace") for p in sorted(path.rglob("*.sql"))[:200]]
+        return [path.read_text(encoding="utf-8", errors="replace")]
+    except OSError:
+        return []
+
+
+def _auto_dialect(cfg: Config, side_b: Side, side_a: Side, hint: tuple[str | None, str | None] | None, engine: str,
+                  tables: set[str], notes: list[str]) -> Config:
+    """Set cfg.dialect from what the project says it is written for, and say so in the notes.
+
+    hint: (dialect, where it came from) from the dbt manifest or profile; (None, why not) when those were
+    ambiguous. With no hint the SQL's own words decide, when they belong to exactly one dialect."""
+    from fixwitness.dialect import detect_from_sql, probe
+    if cfg.dialect or cfg.after_dialect or engine == "warehouse" or cfg.warehouse:
+        return cfg
+    before = _sql_texts(side_b)
+    if hint and hint[0]:
+        dialect, why = hint
+    elif hint and hint[1]:
+        notes.append("SQL dialect not detected: " + hint[1])
+        return cfg
+    else:
+        dialect, why = detect_from_sql(before + _sql_texts(side_a))
+        if not dialect:
+            if why:
+                notes.append("SQL dialect not detected: " + why)
+            return cfg
+    try:
+        import sqlglot  # noqa: F401
+    except ImportError:
+        notes.append(f"SQL dialect auto-detected: {dialect} ({why}), but sqlglot is not installed, so the SQL ran as "
+                     f"written on {engine}; pip install sqlglot (or: pip install 'fixwitness[dialects]') to translate it")
+        return cfg
+    problem = probe(before, dialect, engine, tables)
+    if problem:
+        notes.append(f"SQL dialect auto-detected: {dialect} ({why}), but sqlglot could not translate the original "
+                     f"({problem}), so the SQL ran as written on {engine}; pass --dialect {dialect} to insist")
+        return cfg
+    notes.append(f"SQL dialect auto-detected: {dialect} ({why}); translated to {engine} with sqlglot. "
+                 f"Pass --dialect NAME to choose another")
+    return dataclasses.replace(cfg, dialect=dialect)
+
+
 def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: Side, side_a: Side,
                inputs: dict, replay: dict, notes: list[str], folder: Path | None = None,
-               search_roots: list[Path] | None = None) -> Plan:
+               search_roots: list[Path] | None = None, dialect_hint: tuple[str | None, str | None] | None = None) -> Plan:
     if cfg.tables:
         spec = dict(cfg.tables)
     elif cfg.sample:
@@ -405,7 +486,9 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
         except SqlError as exc:
             raise PlanError(str(exc)) from exc
         notes.append(f"SQL engine: {engine}" + ("" if engine == "duckdb" or cfg.dialect else
-                                                 " (install duckdb to check with DuckDB's SQL dialect)"))
+                                                 " (pip install duckdb to check with DuckDB's SQL, which is closer to a warehouse's)"))
+    if not cfg.function:
+        cfg = _auto_dialect(cfg, side_b, side_a, dialect_hint, engine, set(spec), notes)
     if cfg.dialect and engine != "warehouse":
         try:
             import sqlglot  # noqa: F401
@@ -417,6 +500,21 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
         except ValueError as exc:
             raise PlanError(f"unknown SQL dialect {cfg.dialect!r}: {exc}") from None
         notes.append(f"SQL written for {cfg.dialect}, translated to {engine} with sqlglot")
+    if cfg.after_dialect and engine == "warehouse":
+        raise PlanError("after_dialect translates the changed SQL locally; it cannot be used with a warehouse")
+    if cfg.after_dialect:
+        try:
+            import sqlglot  # noqa: F401
+        except ImportError:
+            raise PlanError(f"after_dialect = {cfg.after_dialect} needs sqlglot: pip install sqlglot") from None
+        from sqlglot.dialects.dialect import Dialect
+        try:
+            Dialect.get_or_raise(cfg.after_dialect)
+        except ValueError as exc:
+            raise PlanError(f"unknown SQL dialect {cfg.after_dialect!r}: {exc}") from None
+        notes.append(f"the changed SQL is written for {cfg.after_dialect} and the original for "
+                     f"{cfg.dialect or engine}; each is translated to {engine} with sqlglot, so the comparison shows "
+                     f"what the migration changes, including differences between the two warehouses' functions")
     outputs = None
     if folder is not None:
         outputs = _pipeline_outputs(cfg, folder, set(spec), notes)
@@ -435,7 +533,15 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
                 inputs=inputs | {"tables": {n: {"name": p.name, "sha256": sha256_file(p)}
                                             for n, p in paths.items()}, "engine": engine},
                 replay=replay | {"tables": {n: str(p) for n, p in paths.items()}, "run": template})
-    plan.sql = {"tables": tables, "types": types, "engine": engine, "incident_tables": {}, "outputs": outputs}
+    plan.sql = {"tables": tables, "types": types, "engine": engine, "incident_tables": {}, "outputs": outputs,
+                "dialect": cfg.dialect}
+    if cfg.after_dialect:
+        t_after = (f"{shlex.quote(sys.executable)} -m fixwitness.sqlrun --engine {engine} --dbt {cfg.dbt}"
+                   + f" --dialect {cfg.after_dialect}"
+                   + (f" --outputs {','.join(outputs)}" if outputs else "")
+                   + (" --ordered" if cfg.sql_ordered else "") + " {script} {input} {output}")
+        plan.after_invocation = dataclasses.replace(inv, template=t_after)
+        plan.replay["run_after"] = t_after
     return _with_tables_incident(cfg, plan, tables, types, outputs)
 
 
@@ -526,7 +632,7 @@ def dbt_project_for(cfg: Config, target: Path | None, root: Path) -> Path | None
 
 def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: tuple[Path, Path],
                projects: tuple[Path | None, Path | None], inputs: dict, replay: dict, notes: list[str],
-               search_roots: list[Path]) -> Plan:
+               search_roots: list[Path], upgrade: tuple | None = None) -> Plan:
     from fixwitness.dbtmode import (DbtError, changed_models, compared_models, read_manifest,
                                     write_models)
     try:
@@ -534,15 +640,28 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
     except (DbtError, OSError, ValueError, KeyError) as exc:
         raise PlanError(f"could not read the dbt manifest: {exc}") from exc
     changed = changed_models(g0, g1)
-    if not changed:
+    if upgrade is not None:
+        # The code is the same: what can differ is how each version builds and computes it, so every model
+        # present in both is a candidate, whether or not the compiled SQL changed.
+        compiled_differently = changed
+        changed = sorted(set(g0.models) & set(g1.models))
+        if not changed:
+            raise PlanError("the two builds have no model in common")
+    elif not changed:
         raise PlanError("no dbt model's compiled SQL changed between the two versions")
     outputs = list(cfg.sql_outputs) if cfg.sql_outputs and cfg.sql_outputs != ["all"] else (
         sorted(g0.models) if cfg.sql_outputs == ["all"] else compared_models(g0, changed))
     if not outputs:
         raise PlanError(f"the changed models ({', '.join(changed)}) are new: there is no original to compare")
-    notes.append(f"dbt: {len(g0.models)} models; compiled SQL changed in {', '.join(changed)}; comparing "
-                 f"{', '.join(outputs)} (the published models downstream of the change: not staging or "
-                 f"intermediate; --sql-outputs all compares every model)")
+    if upgrade is not None:
+        notes.append(f"dbt upgrade: {len(g0.models)} models; compiled SQL differs between the two dbt versions in "
+                     + (", ".join(compiled_differently) if compiled_differently else "no model")
+                     + f"; comparing {', '.join(outputs)} (the published models: not staging or intermediate; "
+                     f"--sql-outputs all compares every model)")
+    else:
+        notes.append(f"dbt: {len(g0.models)} models; compiled SQL changed in {', '.join(changed)}; comparing "
+                     f"{', '.join(outputs)} (the published models downstream of the change: not staging or "
+                     f"intermediate; --sql-outputs all compares every model)")
     for skipped in sorted(set(g0.skipped) | set(g1.skipped)):
         notes.append(f"dbt: not run: {skipped}")
     # Tables: the seeds (cut to their first rows) and a sample for each source, of those the compared
@@ -595,14 +714,28 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
         for d in (d0, d1):
             (d / TYPES_FILE).write_text(body, encoding="utf-8")
         notes.append(f"dbt: seeds loaded with the column types dbt gave them ({len(exact)} tables)")
-    engine, dialect = cfg.engine, cfg.dialect
-    if g0.adapter != "duckdb" and not dialect:
-        dialect = g0.adapter  # compiled for the warehouse: translated with sqlglot
+    engine, dialect, hint = cfg.engine, cfg.dialect, None
+    if not dialect and not cfg.warehouse:
+        from fixwitness.dialect import profile_adapter, sqlglot_dialect
+        if g0.adapter != "duckdb":  # compiled for a warehouse: its SQL is translated with sqlglot
+            hint = (sqlglot_dialect(g0.adapter), f"the manifest's adapter_type is {g0.adapter}")
+        else:  # compiled here with dbt-duckdb: the project's own profile says what the SQL was written for
+            proj = next((p for p in projects if p is not None), None)
+            real = Path(replay["path"]) if replay.get("path") else None
+            if proj is not None:
+                from fixwitness.dbtmode import project_settings
+                found, how = profile_adapter(project_settings(proj).get("profile"),
+                                             [d for d in (real, proj) if d is not None and d.is_dir()])
+                adapter = found
+                if adapter and sqlglot_dialect(adapter):
+                    hint = (sqlglot_dialect(adapter), f"dbt {how}: type {adapter}")
+                elif how and not adapter:
+                    hint = (None, how)
     sub = dataclasses.replace(cfg, tables=spec, sql_outputs=outputs, dbt="off", engine=engine, dialect=dialect)
     plan = _build_tables(sub, work, canary_dir, mode, Side("original", None, d0), Side("fix", None, d1),
                          inputs | {"dbt": {"changed_models": changed, "compared": outputs, "adapter": g0.adapter,
                                            "changed_tables": sorted(t for t in spec if reads_changed(t))}},
-                         replay, notes, d0, search_roots)
+                         replay, notes, d0, search_roots, hint)
     plan.sql["contracts"] = g0.contracts  # the original project's tests, as rules on the inputs
     plan.replay.pop("tables", None)  # the tables are rebuilt from the project on replay
     plan.replay.pop("incident_tables", None) if not cfg.incident_tables else None
@@ -750,7 +883,80 @@ def _finish(cfg: Config, inv: Invocation, plan_notes: list[str], fmt: str = "csv
     return "text"
 
 
+def _build_upgrade(cfg: Config, work: Path, canary_dir: Path) -> Plan:
+    """The same dbt project built and run with two sets of package versions (--dbt-upgrade OLD NEW)."""
+    from fixwitness.dbtmode import DbtError, cache_dir, compile_project, find_project, runnable_project
+    from fixwitness.upgrade import UpgradeError, describe, parse_requirements, prepare
+    target = cfg.resolve(cfg.path or ".").resolve()
+    if not target.exists():
+        raise PlanError(f"not found: {target}")
+    found = find_project(target, target if target.is_dir() else target.parent) or find_project(target, Path(target.anchor))
+    if found is None:
+        raise PlanError(f"{target} is not in a dbt project (no dbt_project.yml)")
+    shown = found
+    root = found
+    if cfg.warehouse:
+        raise PlanError("--dbt-upgrade builds on DuckDB; it can't be combined with --warehouse")
+    from fixwitness.sql import have_duckdb
+    if not have_duckdb():
+        raise PlanError("--dbt-upgrade needs DuckDB in the environment that runs fixwitness (it loads the generated "
+                        "inputs): pip install duckdb")
+    if cfg.engine in ("auto", None, ""):
+        cfg = dataclasses.replace(cfg, engine="duckdb")  # never the SQLite fallback: both sides are DuckDB builds
+    try:
+        reqs = [parse_requirements(s) for s in cfg.dbt_upgrade]
+        base = cache_dir()
+        envs = [prepare(r, base.parent / "venvs" if base is not None else None, work / "venvs") for r in reqs]
+    except UpgradeError as exc:
+        raise PlanError(str(exc)) from exc
+    notes: list[str] = []
+    manifests, projects = [], []
+    for i, env in enumerate(envs):
+        tree = work / "trees" / f"u{i}"
+        shutil.copytree(root, tree, ignore=shutil.ignore_patterns(".git", "target", "dbt_packages", "logs", "*.duckdb",
+                                                                  "node_modules", "__pycache__", ".venv", "venv"))
+        project = runnable_project(tree)
+        projects.append(project)
+        try:
+            manifests.append(compile_project(project, work / "dbt" / f"build{i}", notes=notes, dbt_bin=env.bin))
+        except DbtError as exc:
+            side = ("original", "new")[i]
+            raise PlanError(f"the {side} dbt versions ({env.label()}) could not build {shown.name}: {exc}") from exc
+    d = [describe(e) for e in envs]
+    notes.append(f"dbt upgrade: the same project, {shown.name}, built twice. Original: {envs[0].label()}. "
+                 f"New: {envs[1].label()}. Each side's models are run by its own environment's DuckDB; "
+                 "only the published models' outputs are compared.")
+    inputs = {"mode": "files", "dbt_upgrade": {"project": shown.name, "original": d[0], "new": d[1]}}
+    replay = {"mode": "files", "dbt_upgrade": list(cfg.dbt_upgrade), "path": str(target)}
+    plan = _build_dbt(cfg, work, canary_dir, "files", (manifests[0], manifests[1]), (projects[0], projects[1]),
+                      inputs, replay, notes, [projects[0], *(projects[0] / s for s in ("seeds", "data")), root],
+                      upgrade=(envs[0], envs[1]))
+    # Each side imports its own environment's DuckDB. The default PYTHONPATH is the folder that holds the
+    # fixwitness package, which for an installed copy is the host's site-packages: its duckdb would then
+    # shadow both environments' and hide the difference. A private folder holds fixwitness and nothing else.
+    only = work / "fwpath"
+    only.mkdir(exist_ok=True)
+    link = only / "fixwitness"
+    pkg = Path(__file__).resolve().parent
+    try:
+        link.symlink_to(pkg, target_is_directory=True)
+    except OSError:
+        shutil.copytree(pkg, link, ignore=shutil.ignore_patterns("__pycache__"))
+    plan.invocation = dataclasses.replace(plan.invocation, env={**plan.invocation.env, "PYTHONPATH": str(only)})
+    quoted = shlex.quote(sys.executable)
+    plan.invocation = dataclasses.replace(
+        plan.invocation, template=plan.invocation.template.replace(quoted, shlex.quote(str(envs[0].python)), 1))
+    plan.after_invocation = dataclasses.replace(
+        plan.invocation, template=plan.invocation.template.replace(shlex.quote(str(envs[0].python)),
+                                                                   shlex.quote(str(envs[1].python)), 1))
+    plan.replay["run"] = plan.invocation.template
+    plan.replay["run_after"] = plan.after_invocation.template
+    return plan
+
+
 def _build_files(cfg: Config, work: Path, canary_dir: Path) -> Plan:
+    if cfg.dbt_upgrade:
+        return _build_upgrade(cfg, work, canary_dir)
     if cfg.manifest and cfg.base_manifest and not (cfg.before or cfg.after):
         m0, m1 = cfg.resolve(cfg.base_manifest), cfg.resolve(cfg.manifest)
         for p in (m0, m1):
@@ -862,7 +1068,7 @@ def _build_git(cfg: Config, work: Path, canary_dir: Path) -> Plan:
             from fixwitness.dbtmode import ADAPTER_PIP
             pip = ADAPTER_PIP[_dbt_adapter(cfg)]
             notes.append(f"dbt: dbt-core and {pip} are not installed, so models are rendered by fixwitness "
-                         f"(ref, source and config only); pip install dbt-core {pip} to check projects that use macros")
+                         f"(ref, source and config only); pip install dbt-core {pip} (or: pip install 'fixwitness[dbt]') to check projects that use macros")
         if m0 is not None:
             changed = [{"path": p, "status": st, "sha256": sha256_file(root / p) if (root / p).is_file() else None}
                        for st, p in changes]

@@ -1514,6 +1514,22 @@ class ReportTests(TempDirTest):
 
 
 class PairsAndFocusTests(unittest.TestCase):
+    def test_pairs_make_a_later_and_an_earlier_version_of_the_fullest_row(self):
+        # linkedin: a filter `click_uri is not null` drops a twin of the sparse row, and a "latest version"
+        # filter needs the twin to have a different last_modified_time
+        sample = (b"id,last_modified_time,click_uri\n1,2020-07-01 00:32:56,https://a\n"
+                  b"2,2020-07-02 00:32:56,\n3,2020-07-03 00:32:56,\n")
+        cases = [c for c in generate_cases(sample, rows=3, attacks=False)
+                 if c.category == "pairs" and c.column == "last_modified_time"]
+        twins = set()
+        for c in cases:
+            rows = [r.split(",") for r in c.content.decode().strip().splitlines()[1:]]
+            for x, y in zip(rows, rows[1:]):
+                if x[0] == y[0] and x[1].strip() != y[1].strip() and y[2]:
+                    twins.add((x[1], y[1]))
+        self.assertEqual(twins, {("2020-07-01 00:32:56", "2020-07-02 00:32:56"),
+                                 ("2020-07-01 00:32:56", "2020-06-30 00:32:56")})
+
     def test_pairs_put_two_rows_of_one_group_together(self):
         cases = generate_cases(ORDERS.encode(), attacks=False)
         pairs = [c for c in cases if c.category == "pairs" and c.column == "amount"]
@@ -2756,3 +2772,158 @@ class ScriptServerTest(TempDirTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AfterDialectTest(TempDirTest):
+    """--after-dialect: the original and the rewrite are read in their own warehouse's SQL (a migration)."""
+
+    def setUp(self):
+        super().setUp()
+        try:
+            import duckdb  # noqa: F401
+            import sqlglot  # noqa: F401
+        except ImportError:
+            self.skipTest("duckdb and sqlglot needed")
+
+    def _check(self, after_file: str):
+        ex = Path(__file__).resolve().parent.parent / "examples" / "migration_dialect"
+        for f in ("tickets.csv", "sla_snowflake.sql", after_file):
+            shutil.copy(ex / f, self.tmp / f)
+        os.chdir(self.tmp)
+        return self.check(before="sla_snowflake.sql", after=after_file, tables={"tickets": "tickets.csv"},
+                          dialect="snowflake", after_dialect="databricks", max_cases=60)
+
+    def test_kept_argument_order_is_caught(self):
+        proof = self._check("sla_databricks.sql")
+        self.assertEqual(proof["verdict"], "FAIL")
+        self.assertEqual(proof["config"]["sql"]["after_dialect"], "databricks")
+
+    def test_correct_rewrite_passes(self):
+        proof = self._check("sla_databricks_correct.sql")
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+
+
+class DbtUpgradeTest(TempDirTest):
+    """--dbt-upgrade: one project, two package sets. The installs and dbt builds are replaced by fakes here
+    (no network, no dbt); a real upgrade is exercised by hand (see the README), not by this test."""
+
+    def setUp(self):
+        super().setUp()
+        try:
+            import duckdb  # noqa: F401
+        except ImportError:
+            self.skipTest("duckdb needed")
+        self.proj = self.tmp / "proj"
+        write(self.proj / "dbt_project.yml", "name: demo\nprofile: demo\n")
+        write(self.proj / "seeds/orders.csv", "order_id,amount\n1,10\n2,25\n3,7\n")
+
+    def _manifest(self, out: Path, sql: str) -> Path:
+        node = {"resource_type": "model", "name": "totals", "compiled_code": sql, "original_file_path": "models/totals.sql",
+                "depends_on": {"nodes": ["seed.demo.orders"]}, "config": {"materialized": "view"},
+                "relation_name": '"x"."main"."totals"'}
+        seed = {"resource_type": "seed", "name": "orders", "original_file_path": "seeds/orders.csv",
+                "package_name": "demo", "relation_name": '"x"."main"."orders"'}
+        path = out / "target" / "manifest.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"metadata": {"adapter_type": "duckdb", "project_name": "demo"},
+                                    "nodes": {"model.demo.totals": node, "seed.demo.orders": seed}}))
+        return path
+
+    def _run(self, new_sql: str):
+        from unittest import mock
+        from fixwitness.upgrade import UpgradeEnv
+        envs = []
+        for name, ver in (("old", "1.8.9"), ("new", "1.11.17")):
+            root = self.tmp / name
+            (root / "bin").mkdir(parents=True)
+            (root / "bin" / "python").symlink_to(sys.executable)
+            envs.append(UpgradeEnv([f"dbt-core=={ver}"], root, {"dbt-core": ver, "duckdb": "9.9.9"}))
+        sql = {0: 'select count(*) as n, sum(amount) as total from "orders"', 1: new_sql}
+        calls = []
+
+        def fake_compile(project, out, **kw):
+            i = len(calls)
+            calls.append((project, kw.get("dbt_bin")))
+            return self._manifest(out, sql[i])
+
+        with mock.patch("fixwitness.upgrade.prepare", side_effect=envs), \
+                mock.patch("fixwitness.dbtmode.compile_project", side_effect=fake_compile):
+            os.chdir(self.tmp)
+            proof = self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"], max_cases=40)
+        self.assertEqual([c[1] for c in calls], [envs[0].bin, envs[1].bin])  # each side built by its own dbt
+        return proof, envs
+
+    def test_same_numbers_pass_and_report_names_both_versions(self):
+        from fixwitness.report import markdown
+        proof, envs = self._run('select count(*) as n, sum(amount) as total from "orders"')
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+        up = proof["inputs"]["dbt_upgrade"]
+        self.assertEqual(up["original"]["installed"]["dbt-core"], "1.8.9")
+        self.assertEqual(up["new"]["installed"]["dbt-core"], "1.11.17")
+        text = markdown(proof)
+        self.assertIn("dbt-core 1.8.9", text)
+        self.assertIn("dbt-core 1.11.17", text)
+        # each side runs with its own environment's Python
+        self.assertIn(str(envs[0].python), proof["config"]["run"])
+        self.assertIn(str(envs[1].python), proof["config"]["run_after"])
+
+    def test_a_fake_difference_between_versions_fails(self):
+        """A harmless injected difference (the 'new version' rounds the sum up): the mechanism must catch it.
+        This is not a real dbt change."""
+        proof, _ = self._run('select count(*) as n, sum(amount) + 1 as total from "orders"')
+        self.assertEqual(proof["verdict"], "FAIL")
+        self.assertTrue(any(d.get("column") == "total" or "total" in json.dumps(d) for d in proof["differences"]))
+
+    def test_requirements_are_validated(self):
+        from fixwitness.upgrade import UpgradeError, parse_requirements
+        self.assertEqual(parse_requirements("dbt-core==1.8.9, dbt-duckdb==1.8.4"), ["dbt-core==1.8.9", "dbt-duckdb==1.8.4"])
+        self.assertEqual(parse_requirements("dbt_core==1.8.9 duckdb==1.1.3"), ["dbt_core==1.8.9", "duckdb==1.1.3"])
+        for bad in ("dbt-duckdb==1.8.4", "dbt-core==1.8.9,-e /tmp/x", "dbt-core @ https://example.com/x.whl"):
+            with self.assertRaises(UpgradeError):
+                parse_requirements(bad)
+
+    def test_config_needs_two_sets_and_no_other_target(self):
+        with self.assertRaises(ConfigError):
+            load_config(None, {"dbt_upgrade": ["dbt-core==1.8.9"]}).validate()
+        with self.assertRaises(ConfigError):
+            load_config(None, {"dbt_upgrade": ["a", "b"], "manifest": "m.json", "base_manifest": "b.json"}).validate()
+
+    def test_a_missing_install_is_a_plain_error(self):
+        from unittest import mock
+        from fixwitness.upgrade import UpgradeError
+        os.chdir(self.tmp)
+        with mock.patch("fixwitness.upgrade.prepare", side_effect=UpgradeError("pip could not install x")):
+            with self.assertRaises(PlanError) as cm:
+                self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"])
+        self.assertIn("pip could not install", str(cm.exception))
+
+    def test_a_date_that_becomes_a_timestamp_is_a_difference(self):
+        """DuckDB 2.0 date_trunc on a DATE gives a TIMESTAMP: '2024-01-01' vs '2024-01-01 00:00:00' must count."""
+        proof, _ = self._run('select count(*) as n, sum(amount) as total, '
+                             "timestamp '2024-01-01 00:00:00' as d from \"orders\"")
+        self.assertEqual(proof["verdict"], "FAIL")
+
+    def test_each_side_gets_its_own_python_path_with_only_fixwitness(self):
+        """An installed fixwitness lives in the host's site-packages; as PYTHONPATH that would put the host's
+        duckdb ahead of each environment's own and make every upgrade look identical."""
+        from unittest import mock
+        from fixwitness.plan import build_plan
+        _, envs = self._run('select count(*) as n, sum(amount) as total from "orders"')
+        with mock.patch("fixwitness.upgrade.prepare", side_effect=envs), \
+                mock.patch("fixwitness.dbtmode.compile_project",
+                           side_effect=lambda project, out, **kw: self._manifest(
+                               out, 'select count(*) as n, sum(amount) as total from "orders"')):
+            plan = build_plan(load_config(None, {"path": str(self.proj), "max_cases": 40,
+                                                 "dbt_upgrade": ["dbt-core==1.8.9", "dbt-core==1.11.17"]}))
+            for inv in (plan.invocation, plan.after_invocation):
+                folder = Path(inv.env["PYTHONPATH"])
+                self.assertEqual([p.name for p in folder.iterdir()], ["fixwitness"])
+            self.assertEqual(plan.sql["engine"], "duckdb")
+
+    def test_no_host_duckdb_is_a_clear_message(self):
+        from unittest import mock
+        os.chdir(self.tmp)
+        with mock.patch("fixwitness.sql.have_duckdb", return_value=False):
+            with self.assertRaises(PlanError) as cm:
+                self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"])
+        self.assertIn("pip install duckdb", str(cm.exception))

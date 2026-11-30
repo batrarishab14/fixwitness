@@ -1,0 +1,29 @@
+[[mutant]]
+name = "m1_not_in_null_trap"
+mistake = "NOT EXISTS became NOT IN without a NULL filter: one manual return with a NULL order_id makes the result empty"
+old = "not exists (select 1 from returns r where r.order_id = o.order_id)"
+new = "o.order_id not in (select r.order_id from returns r)"
+
+[[mutant]]
+name = "m2_exists_flipped"
+mistake = "NOT EXISTS became EXISTS: reports the returned orders instead of the kept ones"
+old = "and not exists"
+new = "and exists"
+
+[[mutant]]
+name = "m3_dropped_status_filter"
+mistake = "dropped filter: open and void orders are counted as kept revenue"
+old = "where lower(o.status) = 'paid'\n  and not exists"
+new = "where not exists"
+
+[[mutant]]
+name = "m4_case_sensitive_status"
+mistake = "mixed case: lower() dropped, 'Paid' and 'PAID' orders are lost"
+old = "lower(o.status) = 'paid'"
+new = "o.status = 'paid'"
+
+[[mutant]]
+name = "m5_partial_exclusion"
+mistake = "wrong filter inside the anti-join: only returns with reason 'late' are excluded, other returned orders stay in"
+old = "  and not exists (select 1 from returns r where r.order_id = o.order_id)\n"
+new = "  and o.order_id not in (select order_id from returns where reason = 'late')\n"

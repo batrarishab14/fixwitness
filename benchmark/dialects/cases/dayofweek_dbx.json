@@ -1,0 +1,25 @@
+{
+  "id": "dayofweek_dbx",
+  "pitfall": "day-of-week numbering",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, dayofweek(d1) as dow from t",
+  "correct_sql": "select id, dayofweek(d1) - 1 as dow from t",
+  "wrong_sql": "select id, dayofweek(d1) as dow from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/year",
+      "documented_behaviour": "DAYOFWEEK returns 0 (Sunday) to 6 (Saturday) at the default WEEK_START = 0",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/dayofweek",
+      "documented_behaviour": "dayofweek returns 1 = Sunday to 7 = Saturday",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": "Expected to expose an emulation gap: sqlglot maps Databricks dayofweek to DuckDB DAYOFWEEK (0 = Sunday)."
+}

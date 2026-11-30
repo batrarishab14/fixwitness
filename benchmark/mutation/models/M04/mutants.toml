@@ -1,0 +1,35 @@
+[[mutant]]
+name = "m1_count_not_distinct"
+mistake = "count(distinct user_id) became count(user_id): repeat events inflate active users (retention > 100%)"
+old = "count(distinct e.user_id)"
+new = "count(e.user_id)"
+
+[[mutant]]
+name = "m2_datediff_order"
+mistake = "datediff argument order reversed: month numbers go negative"
+old = "datediff('month', c.cohort_month, date_trunc('month', e.event_date))"
+new = "datediff('month', date_trunc('month', e.event_date), c.cohort_month)"
+
+[[mutant]]
+name = "m3_integer_division"
+mistake = "integer division: retention computed as 100 * active // size"
+old = "round(100.0 * a.active_users / s.cohort_size, 1)"
+new = "100 * a.active_users // s.cohort_size"
+
+[[mutant]]
+name = "m4_size_from_active_only"
+mistake = "inner join where left was needed in the cohort size: users who never had an event are dropped from the denominator"
+old = "    select cohort_month, count(*) as cohort_size\n    from cohorts\n    group by cohort_month"
+new = "    select c.cohort_month, count(distinct c.user_id) as cohort_size\n    from cohorts c join events e on e.user_id = c.user_id\n    group by c.cohort_month"
+
+[[mutant]]
+name = "m5_wrong_granularity"
+mistake = "wrong truncation: months measured as days // 30 between signup and event"
+old = "datediff('month', c.cohort_month, date_trunc('month', e.event_date))"
+new = "datediff('day', c.cohort_month, e.event_date) // 30"
+
+[[mutant]]
+name = "m6_wrong_rounding"
+mistake = "wrong rounding: retention rounded to whole percent"
+old = "round(100.0 * a.active_users / s.cohort_size, 1)"
+new = "round(100.0 * a.active_users / s.cohort_size, 0)"

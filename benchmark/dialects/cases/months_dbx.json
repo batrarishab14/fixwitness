@@ -1,0 +1,25 @@
+{
+  "id": "months_dbx",
+  "pitfall": "month difference (boundaries vs fractional)",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, datediff('month', d1, d2) as months from t",
+  "correct_sql": "select id, (year(d2) - year(d1)) * 12 + month(d2) - month(d1) as months from t",
+  "wrong_sql": "select id, months_between(d2, d1) as months from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/datediff",
+      "documented_behaviour": "differences compare the date part, not the full date (28 Nov and 5 Dec differ by one month)",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/months_between",
+      "documented_behaviour": "months_between returns a DOUBLE with a fraction computed on a 31-day month",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

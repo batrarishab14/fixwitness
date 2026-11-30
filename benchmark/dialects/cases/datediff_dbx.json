@@ -1,0 +1,25 @@
+{
+  "id": "datediff_dbx",
+  "pitfall": "datediff argument order",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select grp, sum(case when datediff('day', d1, d2) <= 2 then 1 else 0 end) as within_sla from t group by grp order by grp",
+  "correct_sql": "select grp, sum(case when datediff(d2, d1) <= 2 then 1 else 0 end) as within_sla from t group by grp order by grp",
+  "wrong_sql": "select grp, sum(case when datediff(d1, d2) <= 2 then 1 else 0 end) as within_sla from t group by grp order by grp",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/datediff",
+      "documented_behaviour": "DATEDIFF(part, expr1, expr2) returns expr2 minus expr1",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/datediff",
+      "documented_behaviour": "datediff(endDate, startDate); negative if endDate is before startDate",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

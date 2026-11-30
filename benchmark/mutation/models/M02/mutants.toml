@@ -1,0 +1,35 @@
+[[mutant]]
+name = "m1_datediff_order"
+mistake = "datediff argument order: datediff('day', resolved_at, created_at) gives negative days"
+old = "datediff('day', created_at, resolved_at)"
+new = "datediff('day', resolved_at, created_at)"
+
+[[mutant]]
+name = "m2_flipped_comparison"
+mistake = "flipped comparison: <= 2 became < 2 (a ticket resolved in exactly 2 days now misses SLA)"
+old = "days_to_resolve <= 2"
+new = "days_to_resolve < 2"
+
+[[mutant]]
+name = "m3_dropped_filter"
+mistake = "dropped filter: unresolved tickets (NULL resolved_at) are no longer excluded from the counts"
+old = "    where resolved_at is not null\n"
+new = ""
+
+[[mutant]]
+name = "m4_wrong_rounding"
+mistake = "wrong rounding: round(avg, 1) became round(avg, 0)"
+old = "round(avg(days_to_resolve), 1)"
+new = "round(avg(days_to_resolve), 0)"
+
+[[mutant]]
+name = "m5_case_sensitive_group"
+mistake = "mixed case: lower(trim()) on priority dropped, 'High', 'high' and 'HIGH ' become separate groups"
+old = "lower(trim(priority)) as priority"
+new = "priority"
+
+[[mutant]]
+name = "m6_trim_dropped"
+mistake = "padding: trim() dropped, 'HIGH ' no longer groups with 'high'"
+old = "lower(trim(priority))"
+new = "lower(priority)"
