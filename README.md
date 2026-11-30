@@ -436,7 +436,7 @@ score = 100 × (1 − 3/n) × r
 Bands: **HIGH** ≥ 90, **MEDIUM** ≥ 75, **LOW** below that.
 
 **A PASS is not a proof**, and the report says so under every PASS. The inputs are variations of the first rows of your sample. In the
-real-package study fixwitness flagged about a third of known bug fixes (22 of 63 hand-confirmed), and most misses were bugs whose rows the sample
+real-package study fixwitness caught 24 of 63 known real bug fixes (38%, hand-confirmed), and most misses were bugs whose rows the sample
 did not contain. When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
 
 ## The proof record
@@ -512,6 +512,28 @@ tuned after seeing these runs. On this benchmark fixwitness beats the plain samp
 NULL key the sample does not contain). It shows the approach can separate good from bad rewrites; it does not show it
 generalises. Without the profile, fixwitness flags correct migrations on their parsing and printing differences.
 
+### Moving SQL between warehouses (`--dialect` and `--after-dialect`)
+
+Teams moving dbt or SQL from one warehouse to another check row counts and totals, and those can match while the logic is wrong.
+Example ([examples/migration_dialect](examples/migration_dialect)): an SLA report written for Snowflake is rewritten for
+Databricks, keeping Snowflake's `datediff` argument order. Databricks' two-argument `datediff` is `datediff(end, start)`.
+
+```bash
+fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table tickets=tickets.csv \
+    --dialect snowflake --after-dialect databricks
+```
+
+| Check on the sample | Result |
+|---|---|
+| Row count (`python reconcile.py`) | 3 vs 3: match |
+| Total tickets | 7 vs 7: match |
+| fixwitness | **FAIL**: `within_sla` for 'high' changes from 2 to 3, and `avg_days_to_resolve` becomes negative (107 of 110 inputs differ) |
+| fixwitness on a correct rewrite (`sla_databricks_correct.sql`) | PASS: 110 of 110 inputs give the same output |
+
+Each side is translated with sqlglot to DuckDB and run there, so this checks the logic of the rewrite, **not the warehouses themselves**.
+Where a warehouse function is emulated imperfectly, a correct rewrite can be flagged. One known case: Databricks `count_if` over
+values that are all NULL gives NULL on DuckDB, where Databricks gives 0. Not yet run against real Snowflake or Databricks accounts.
+
 ## Limits
 
 - **Not a formal proof.** It is differential testing: evidence on the input categories it generates.
@@ -524,7 +546,7 @@ generalises. Without the profile, fixwitness flags correct migrations on their p
 - **PySpark is slow:** pandas and polars runs fork from a process that has the library loaded (a pandas check of about 300 cases takes about 13 s in CI), but PySpark starts a local session for every run. Keep `--max-cases` modest for PySpark.
 - **Cases are variations of the first rows of your sample** (3 by default; more, up to 160, when the original writes no output for 3 rows, as
   with a rolling window, in CSV script mode only). A bug whose rows the sample lacks is not found; `not exercisable with this data` says so when it can tell.
-- **A PASS is not a proof** and its score is a heuristic: 22 of 63 known real bug fixes were caught (35%, hand-confirmed).
+- **A PASS is not a proof** and its score is a heuristic: 24 of 63 known real bug fixes were caught (38%, hand-confirmed, current code).
 - **No outside users yet** and no PyPI release: install from GitHub for now.
 - **Four attack families** only. SQL injection, deserialization and SSRF are not tested yet.
 
