@@ -1211,7 +1211,9 @@ def replay(proof: dict, allow_any_command: bool | None = None) -> dict:
         if settings.get("engine") == "auto" and inputs.get("engine") in ("duckdb", "sqlite"):
             settings["engine"] = inputs["engine"]  # replay with the engine the proof used
     dbt_project = bool(rp.get("dbt_project"))
-    if rp.get("mode") == "files" and dbt_project:
+    if rp.get("dbt_upgrade"):
+        cfg_args = {"dbt_upgrade": rp["dbt_upgrade"], "path": rp.get("path")}
+    elif rp.get("mode") == "files" and dbt_project:
         for label in ("base_manifest", "manifest"):
             p = Path(rp.get(label, ""))
             if not p.is_file() or sha256_file(p) != inputs[label]["sha256"]:
