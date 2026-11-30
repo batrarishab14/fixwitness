@@ -1540,7 +1540,7 @@ class PairsAndFocusTests(unittest.TestCase):
         for c in cases:
             rows = [r.split(",") for r in c.content.decode().strip().splitlines()[1:]]
             for x, y in zip(rows, rows[1:]):
-                if x[0] == y[0] and x[1] != y[1] and y[2]:
+                if x[0] == y[0] and x[1].strip() != y[1].strip() and y[2]:
                     twins.add((x[1], y[1]))
         self.assertEqual(twins, {("2020-07-01 00:32:56", "2020-07-02 00:32:56"),
                                  ("2020-07-01 00:32:56", "2020-06-30 00:32:56")})
