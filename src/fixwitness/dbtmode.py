@@ -342,8 +342,14 @@ def compile_cached(tree: Path, project: Path, out: Path, notes: list[str] | None
     return manifest
 
 
+def _py(dbt_bin: Path | None) -> Path | None:
+    if dbt_bin is None:
+        return None
+    return dbt_bin / ("python.exe" if os.name == "nt" else "python")
+
+
 def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[str] | None = None,
-                    warehouse: str | None = None, enable: dict | None = None) -> Path:
+                    warehouse: str | None = None, enable: dict | None = None, dbt_bin: Path | None = None) -> Path:
     """dbt seed, dbt run and dbt compile, in a private DuckDB file or, with a warehouse URL, in a
     private schema of your warehouse with its own dbt adapter (dropped afterwards); return the
     manifest path."""
@@ -351,7 +357,7 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
     if warehouse:
         from fixwitness.warehouse import parse_url
         adapter = parse_url(warehouse)["kind"]
-    if not dbt_available(adapter):
+    if dbt_bin is None and not dbt_available(adapter):
         raise DbtError(f"compiling a dbt project needs dbt-core and the {ADAPTER_PIP[adapter]} adapter: "
                        f"pip install dbt-core {ADAPTER_PIP[adapter]} (or pass --manifest and --base-manifest)")
     settings = project_settings(project)
@@ -367,6 +373,12 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         _profile(profiles / "profiles.yml", profile, db, "main")
     env = dict(os.environ, DBT_PROFILES_DIR=str(profiles), DBT_SEND_ANONYMOUS_USAGE_STATS="false",
                DBT_TARGET_PATH=str(out / "target"), DBT_LOG_PATH=str(out / "logs"))
+    dbt = "dbt"
+    if dbt_bin is not None:  # a dbt upgrade check: the dbt (and DuckDB) of that virtual environment
+        env["PATH"] = str(dbt_bin) + os.pathsep + env.get("PATH", "")
+        env.pop("PYTHONPATH", None)
+        env.pop("VIRTUAL_ENV", None)
+        dbt = str(dbt_bin / "dbt")
     # --profile: a package's own dbt_project.yml may name no profile at all.
     common = ["--project-dir", str(project), "--profiles-dir", str(profiles), "--profile", profile, "--target", adapter]
     flags = dict(enable or {})  # variables that switch on the models the change edited
@@ -374,13 +386,13 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         common += ["--vars", json.dumps(flags)]
     if ((project / "packages.yml").exists() or (project / "dependencies.yml").exists()) \
             and not (project / "dbt_packages").exists():
-        _run(["dbt", "deps", *common], project, env, timeout)
+        _run([dbt, "deps", *common], project, env, timeout)
     manifest = out / "target" / "manifest.json"
     try:
         if _has_seeds(project):
             # Sources that read the seeds through a schema variable: in DuckDB the target schema is
             # set to it; in a warehouse the variable is set to the private schema instead.
-            _run(["dbt", "parse", *common], project, env, timeout)
+            _run([dbt, "parse", *common], project, env, timeout)
             src = source_schema(manifest)
             if src and src != schema:
                 if warehouse:
@@ -393,15 +405,16 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
                     common += ["--vars", json.dumps({**flags, **{n: schema for n in names}})]
                 else:
                     _profile(profiles / "profiles.yml", profile, db, src)
-            _run(["dbt", "seed", *common], project, env, timeout)
+            _run([dbt, "seed", *common], project, env, timeout)
             if warehouse:
                 write_warehouse_seed_types(warehouse, schema, manifest, out / "target" / SEED_TYPES_FILE)
             else:
-                write_seed_types(db, manifest, out / "target" / SEED_TYPES_FILE)
+                write_seed_types(db, manifest, out / "target" / SEED_TYPES_FILE,
+                                 python=_py(dbt_bin))
             # Built once on the seeds, so macros that read a model's columns or query a model while
             # compiling see the real tables. A model that fails to build here is still compiled.
             try:
-                _run(["dbt", "run", *common], project, env, timeout)
+                _run([dbt, "run", *common], project, env, timeout)
             except DbtError as exc:
                 if notes is not None:
                     first = str(exc).splitlines()[0].split(": ", 1)[-1]
@@ -411,11 +424,11 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         # --full-refresh: the models were just built, so without it is_incremental() is true and
         # incremental models would compile as an update of themselves ({{ this }}).
         try:
-            _run(["dbt", "compile", "--full-refresh", *common], project, env, timeout)
+            _run([dbt, "compile", "--full-refresh", *common], project, env, timeout)
         except DbtError as exc:
             if "full-refresh" not in str(exc) and "No such option" not in str(exc):
                 raise
-            _run(["dbt", "compile", *common], project, env, timeout)  # a dbt without the option
+            _run([dbt, "compile", *common], project, env, timeout)  # a dbt without the option
     finally:
         if warehouse:
             from fixwitness.warehouse import drop_schemas
@@ -438,12 +451,27 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
     return manifest
 
 
-def write_seed_types(db: Path, manifest: Path, dest: Path) -> None:
+_COLUMNS_QUERY = ("select table_schema, table_name, column_name, data_type from information_schema.columns "
+                  "order by table_schema, table_name, ordinal_position")
+
+
+def _columns_with(python: Path, db: Path) -> list:
+    """The column rows read by another environment's DuckDB: the file was written by that version."""
+    code = ("import duckdb, json, sys\nc = duckdb.connect(sys.argv[1], read_only=True)\n"
+            f"print(json.dumps(c.execute({_COLUMNS_QUERY!r}).fetchall()))")
+    proc = subprocess.run([str(python), "-I", "-c", code, str(db)], capture_output=True, text=True, timeout=120)
+    if proc.returncode != 0:
+        raise DbtError(f"could not read the seed column types from {db.name}: {proc.stderr.strip()[-200:]}")
+    return json.loads(proc.stdout)
+
+
+def write_seed_types(db: Path, manifest: Path, dest: Path, python: Path | None = None) -> None:
     """The column types dbt gave each seed in the DuckDB file (from column_types, or inferred by
     dbt), so the generated tables are loaded with the same types. Nothing is written if DuckDB's
     Python module is missing; the types are then inferred from the values."""
     try:
-        import duckdb
+        if python is None:
+            import duckdb
         data = json.loads(manifest.read_text(encoding="utf-8"))
     except (ImportError, OSError, ValueError):
         return
@@ -452,13 +480,17 @@ def write_seed_types(db: Path, manifest: Path, dest: Path) -> None:
         if n.get("resource_type") == "seed":
             seeds[(str(n.get("schema") or "").lower(), str(n.get("alias") or n["name"]).lower())] = n["name"]
     try:
-        con = duckdb.connect(str(db), read_only=True)
-        try:
-            rows = con.execute("select table_schema, table_name, column_name, data_type from information_schema.columns "
-                               "order by table_schema, table_name, ordinal_position").fetchall()
-        finally:
-            con.close()
+        if python is not None:
+            rows = _columns_with(python, db)
+        else:
+            con = duckdb.connect(str(db), read_only=True)
+            try:
+                rows = con.execute(_COLUMNS_QUERY).fetchall()
+            finally:
+                con.close()
     except Exception:
+        if python is not None:
+            raise
         return
     out: dict[str, dict[str, str]] = {}
     for schema, table, column, data_type in rows:

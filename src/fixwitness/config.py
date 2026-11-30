@@ -41,6 +41,8 @@ class Config:
     # dbt projects: manifests your CI already compiled (otherwise fixwitness compiles with dbt-duckdb)
     manifest: str | None = None             # the fix's target/manifest.json
     base_manifest: str | None = None        # the original's
+    # dbt upgrade: the same project built with two requirement sets, ["dbt-core==1.8.9,dbt-duckdb==1.8.4", "..."]
+    dbt_upgrade: list[str] | None = None
     # Python DataFrame code: the function to call with the tables (pandas, polars or PySpark)
     function: str | None = None
     library: str = "auto"                   # auto (from the script's imports), pandas, polars, pyspark
@@ -95,6 +97,13 @@ class Config:
         return p if p.is_absolute() else (self.base_dir / p)
 
     def mode(self) -> str:
+        if self.dbt_upgrade:
+            if len(self.dbt_upgrade) != 2:
+                raise ConfigError("--dbt-upgrade takes two requirement sets: the original's and the new one")
+            if self.manifest or self.base_manifest or self.before or self.after or self.command or self.function:
+                raise ConfigError("--dbt-upgrade builds one dbt project twice; it can't be combined with "
+                                  "manifests, --before/--after, --command or --function")
+            return "files"
         if self.manifest or self.base_manifest:
             if not (self.manifest and self.base_manifest):
                 raise ConfigError("give both --manifest (the fix's) and --base-manifest (the original's)")

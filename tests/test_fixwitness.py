@@ -2785,3 +2785,98 @@ class AfterDialectTest(TempDirTest):
     def test_correct_rewrite_passes(self):
         proof = self._check("sla_databricks_correct.sql")
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+
+
+class DbtUpgradeTest(TempDirTest):
+    """--dbt-upgrade: one project, two package sets. The installs and dbt builds are replaced by fakes here
+    (no network, no dbt); a real upgrade is exercised by hand (see the README), not by this test."""
+
+    def setUp(self):
+        super().setUp()
+        try:
+            import duckdb  # noqa: F401
+        except ImportError:
+            self.skipTest("duckdb needed")
+        self.proj = self.tmp / "proj"
+        write(self.proj / "dbt_project.yml", "name: demo\nprofile: demo\n")
+        write(self.proj / "seeds/orders.csv", "order_id,amount\n1,10\n2,25\n3,7\n")
+
+    def _manifest(self, out: Path, sql: str) -> Path:
+        node = {"resource_type": "model", "name": "totals", "compiled_code": sql, "original_file_path": "models/totals.sql",
+                "depends_on": {"nodes": ["seed.demo.orders"]}, "config": {"materialized": "view"},
+                "relation_name": '"x"."main"."totals"'}
+        seed = {"resource_type": "seed", "name": "orders", "original_file_path": "seeds/orders.csv",
+                "package_name": "demo", "relation_name": '"x"."main"."orders"'}
+        path = out / "target" / "manifest.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"metadata": {"adapter_type": "duckdb", "project_name": "demo"},
+                                    "nodes": {"model.demo.totals": node, "seed.demo.orders": seed}}))
+        return path
+
+    def _run(self, new_sql: str):
+        from unittest import mock
+        from fixwitness.upgrade import UpgradeEnv
+        envs = []
+        for name, ver in (("old", "1.8.9"), ("new", "1.11.17")):
+            root = self.tmp / name
+            (root / "bin").mkdir(parents=True)
+            (root / "bin" / "python").symlink_to(sys.executable)
+            envs.append(UpgradeEnv([f"dbt-core=={ver}"], root, {"dbt-core": ver, "duckdb": "9.9.9"}))
+        sql = {0: 'select count(*) as n, sum(amount) as total from "orders"', 1: new_sql}
+        calls = []
+
+        def fake_compile(project, out, **kw):
+            i = len(calls)
+            calls.append((project, kw.get("dbt_bin")))
+            return self._manifest(out, sql[i])
+
+        with mock.patch("fixwitness.upgrade.prepare", side_effect=envs), \
+                mock.patch("fixwitness.dbtmode.compile_project", side_effect=fake_compile):
+            os.chdir(self.tmp)
+            proof = self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"], max_cases=40)
+        self.assertEqual([c[1] for c in calls], [envs[0].bin, envs[1].bin])  # each side built by its own dbt
+        return proof, envs
+
+    def test_same_numbers_pass_and_report_names_both_versions(self):
+        from fixwitness.report import markdown
+        proof, envs = self._run('select count(*) as n, sum(amount) as total from "orders"')
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
+        up = proof["inputs"]["dbt_upgrade"]
+        self.assertEqual(up["original"]["installed"]["dbt-core"], "1.8.9")
+        self.assertEqual(up["new"]["installed"]["dbt-core"], "1.11.17")
+        text = markdown(proof)
+        self.assertIn("dbt-core 1.8.9", text)
+        self.assertIn("dbt-core 1.11.17", text)
+        # each side runs with its own environment's Python
+        self.assertIn(str(envs[0].python), proof["config"]["run"])
+        self.assertIn(str(envs[1].python), proof["config"]["run_after"])
+
+    def test_a_fake_difference_between_versions_fails(self):
+        """A harmless injected difference (the 'new version' rounds the sum up): the mechanism must catch it.
+        This is not a real dbt change."""
+        proof, _ = self._run('select count(*) as n, sum(amount) + 1 as total from "orders"')
+        self.assertEqual(proof["verdict"], "FAIL")
+        self.assertTrue(any(d.get("column") == "total" or "total" in json.dumps(d) for d in proof["differences"]))
+
+    def test_requirements_are_validated(self):
+        from fixwitness.upgrade import UpgradeError, parse_requirements
+        self.assertEqual(parse_requirements("dbt-core==1.8.9, dbt-duckdb==1.8.4"), ["dbt-core==1.8.9", "dbt-duckdb==1.8.4"])
+        self.assertEqual(parse_requirements("dbt_core==1.8.9 duckdb==1.1.3"), ["dbt_core==1.8.9", "duckdb==1.1.3"])
+        for bad in ("dbt-duckdb==1.8.4", "dbt-core==1.8.9,-e /tmp/x", "dbt-core @ https://example.com/x.whl"):
+            with self.assertRaises(UpgradeError):
+                parse_requirements(bad)
+
+    def test_config_needs_two_sets_and_no_other_target(self):
+        with self.assertRaises(ConfigError):
+            load_config(None, {"dbt_upgrade": ["dbt-core==1.8.9"]}).validate()
+        with self.assertRaises(ConfigError):
+            load_config(None, {"dbt_upgrade": ["a", "b"], "manifest": "m.json", "base_manifest": "b.json"}).validate()
+
+    def test_a_missing_install_is_a_plain_error(self):
+        from unittest import mock
+        from fixwitness.upgrade import UpgradeError
+        os.chdir(self.tmp)
+        with mock.patch("fixwitness.upgrade.prepare", side_effect=UpgradeError("pip could not install x")):
+            with self.assertRaises(PlanError) as cm:
+                self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"])
+        self.assertIn("pip could not install", str(cm.exception))
