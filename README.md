@@ -55,7 +55,7 @@ pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/
 |---|---|
 | SQL moved between warehouses (Snowflake to Databricks tested in the example) | works; runs on DuckDB via sqlglot, not on real warehouses |
 | pandas to Polars rewrite (`--profile migration`) | works; small author-written benchmark, see below |
-| dbt version upgrade (same project under two dbt versions) | **not built yet** |
+| dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works; measured on real packages, numbers below |
 
 **Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN13_COMPARISON.md](study/RUN13_COMPARISON.md)):
@@ -637,6 +637,8 @@ difference was found on the generated inputs.
 - **PySpark is slow:** pandas and polars runs fork from a process that has the library loaded (a pandas check of about 300 cases takes about 13 s in CI), but PySpark starts a local session for every run. Keep `--max-cases` modest for PySpark.
 - **Cases are variations of the first rows of your sample** (3 by default; more, up to 160, when the original writes no output for 3 rows, as
   with a rolling window, in CSV script mode only). A bug whose rows the sample lacks is not found; `not exercisable with this data` says so when it can tell.
+- **False alarms on realistic data.** In a benchmark of 70 injected mistakes on 800 to 5,000 rows ([benchmark/mutation/RESULTS.md](benchmark/mutation/RESULTS.md)) fixwitness caught 63 of 68 non-equivalent mistakes (the plain sample test caught 50, a row-count-and-sums reconciliation 47), but flagged 10 of 22 correct rewrites. Each of the 10 was read by hand and differs from the original on a real edge-case input (NULL or repeated keys, mixed-case groups) that the full data does not contain, so it is not a tool fault, but a user who only wants "same on today's data" will see it as noise. A review level for such differences is on the roadmap.
+- **On a sample that already holds the trigger rows, running the sample once is as good.** In the dialect benchmark ([benchmark/dialects/RESULTS.md](benchmark/dialects/RESULTS.md), 19 cited Snowflake to Databricks/BigQuery cases, a 20-row sample written by the author) fixwitness caught 15 wrong rewrites and flagged 4 of 19 correct ones; running the sample once caught 16 and flagged 2. Citations come from search summaries, not fetched pages, and no real warehouse was used.
 - **A PASS is not a proof** and its score is a heuristic: 26 of 63 known real bug fixes were caught (41%, hand-confirmed, current code).
 - **No outside users yet** and no PyPI release: install from GitHub for now.
 - **Four attack families** only. SQL injection, deserialization and SSRF are not tested yet.
