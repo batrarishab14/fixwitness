@@ -71,3 +71,12 @@ Owner steps (about 15 minutes):
 
 Then an AI creates the release `v0.6.0` on `main`, watches `publish.yml`, and checks `pip install fixwitness` in a clean virtual environment.
 Launch post drafts are in `docs/launch/POSTS.md`. Update their numbers to the current ones before posting. The owner posts them.
+
+## 6. Status, 30 Nov 2026, 12:20 AM EST (verified)
+- Merged to `main` tonight: #15 (pandas scripts about 19x faster, plain report, attacks opt-in), #16 (table-name linking:
+  intercom@v0.9.1 caught), #18 (`--after-dialect`, Snowflake to Databricks demo in `examples/migration_dialect`).
+- **Confirmed catches on main: 25 of 63 (40%)** (run 12, `study-results-run33`; study/RUN12_COMPARISON.md). Refactors: 2 FAIL,
+  both real. Held-out half 11 of 32 (unchanged; all of tonight's catches are in the tune half).
+- PR #17 (W1, linkedin and marketo): run 34 (`study-results-run34`) adds linkedin@v0.6.1, read against its release note as the bug
+  (would be 26 of 63). But marketo@v0.9.1 now times out (1500 s; it ran in 624 s before): a reliability regression. Not merged.
+  The W1 session was asked to bound marketo's run time without losing linkedin.
