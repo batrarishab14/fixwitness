@@ -1,0 +1,25 @@
+{
+  "id": "dayofweek_bq",
+  "pitfall": "day-of-week numbering",
+  "after_dialect": "bigquery",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, dayofweek(d1) as dow from t",
+  "correct_sql": "select id, extract(dayofweek from d1) - 1 as dow from t",
+  "wrong_sql": "select id, extract(dayofweek from d1) as dow from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/year",
+      "documented_behaviour": "DAYOFWEEK returns 0 (Sunday) to 6 (Saturday) at the default WEEK_START = 0",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "bigquery",
+      "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions",
+      "documented_behaviour": "EXTRACT(DAYOFWEEK) returns 1 to 7 with Sunday as 1",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": "Expected to expose an emulation gap in the same way as dayofweek_dbx."
+}

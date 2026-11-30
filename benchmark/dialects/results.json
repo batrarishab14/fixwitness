@@ -1,0 +1,902 @@
+{
+ "cases": [
+  {
+   "id": "array_index_bq",
+   "pitfall": "array indexing base (0 vs 1)",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.2
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 39 valid inputs",
+     "differences": 39,
+     "seconds": 15.4
+    }
+   }
+  },
+  {
+   "id": "array_index_dbx",
+   "pitfall": "array indexing base (0 vs 1)",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 6.9
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 39 valid inputs",
+     "differences": 39,
+     "seconds": 15.9
+    }
+   }
+  },
+  {
+   "id": "concat_ws_null_dbx",
+   "pitfall": "string concatenation with NULL (concat_ws)",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.1
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 40 valid inputs",
+     "differences": 40,
+     "seconds": 15.6
+    }
+   }
+  },
+  {
+   "id": "datediff_bq",
+   "pitfall": "datediff argument order",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.4
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 35 valid inputs",
+     "differences": 35,
+     "seconds": 15.9
+    }
+   }
+  },
+  {
+   "id": "datediff_dbx",
+   "pitfall": "datediff argument order",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 6.9
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 35 valid inputs",
+     "differences": 35,
+     "seconds": 16.6
+    }
+   }
+  },
+  {
+   "id": "dayofweek_bq",
+   "pitfall": "day-of-week numbering",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 39 valid inputs",
+     "differences": 39,
+     "seconds": 17.5
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.3
+    }
+   }
+  },
+  {
+   "id": "dayofweek_dbx",
+   "pitfall": "day-of-week numbering",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 39 valid inputs",
+     "differences": 39,
+     "seconds": 18.3
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.1
+    }
+   }
+  },
+  {
+   "id": "div0_bq",
+   "pitfall": "division by zero behaviour (DIV0)",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 2 valid inputs",
+     "differences": 2,
+     "seconds": 9.8
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 33 valid inputs",
+     "differences": 33,
+     "seconds": 17.0
+    }
+   }
+  },
+  {
+   "id": "div0_dbx",
+   "pitfall": "division by zero behaviour (DIV0)",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 2 valid inputs",
+     "differences": 2,
+     "seconds": 10.3
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 33 valid inputs",
+     "differences": 33,
+     "seconds": 17.7
+    }
+   }
+  },
+  {
+   "id": "ilike_bq",
+   "pitfall": "case sensitivity of string comparison (ILIKE)",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.3
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 39 valid inputs",
+     "differences": 39,
+     "seconds": 19.9
+    }
+   }
+  },
+  {
+   "id": "listagg_order_bq",
+   "pitfall": "LISTAGG ordering",
+   "target": "bigquery",
+   "status": "citation_pending",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.5
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 37 valid inputs",
+     "differences": 37,
+     "seconds": 15.8
+    }
+   }
+  },
+  {
+   "id": "months_dbx",
+   "pitfall": "month difference (boundaries vs fractional)",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 8.3
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 38 valid inputs",
+     "differences": 38,
+     "seconds": 21.9
+    }
+   }
+  },
+  {
+   "id": "nulls_asc_bq",
+   "pitfall": "NULLS FIRST/LAST default (ascending)",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 10.2
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 1 valid inputs",
+     "differences": 1,
+     "seconds": 12.2
+    }
+   }
+  },
+  {
+   "id": "nulls_asc_dbx",
+   "pitfall": "NULLS FIRST/LAST default (ascending)",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 8.8
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 1 valid inputs",
+     "differences": 1,
+     "seconds": 10.4
+    }
+   }
+  },
+  {
+   "id": "nulls_desc_bq",
+   "pitfall": "NULLS FIRST/LAST default (descending)",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 9.1
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 1 valid inputs",
+     "differences": 1,
+     "seconds": 10.7
+    }
+   }
+  },
+  {
+   "id": "nulls_desc_dbx",
+   "pitfall": "NULLS FIRST/LAST default (descending)",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 8.8
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 1 valid inputs",
+     "differences": 1,
+     "seconds": 9.9
+    }
+   }
+  },
+  {
+   "id": "regexp_anchor_bq",
+   "pitfall": "regexp matching: implicit anchoring",
+   "target": "bigquery",
+   "status": "citation_pending",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.3
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 30 valid inputs",
+     "differences": 30,
+     "seconds": 18.9
+    }
+   }
+  },
+  {
+   "id": "regexp_anchor_dbx",
+   "pitfall": "regexp matching: implicit anchoring",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 8.0
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 30 valid inputs",
+     "differences": 30,
+     "seconds": 19.0
+    }
+   }
+  },
+  {
+   "id": "round_half_dbx",
+   "pitfall": "rounding (half away from zero vs half-even)",
+   "target": "databricks",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.7
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "error",
+     "once": "error",
+     "error": "Catalog Error: Scalar Function with name bround does not exist!"
+    },
+    "fixwitness": {
+     "verdict": "CRASH",
+     "reason": "the rewrite fails to run on every input (not a semantic difference): If `id` is the number 0, the fix fails (fixwitness.sqlrun: query failed: CatalogException: Catalog Error: Scalar Function with name bround does not exist!) whil",
+     "differences": 39,
+     "seconds": 14.5
+    }
+   }
+  },
+  {
+   "id": "week_diff_bq",
+   "pitfall": "week boundaries in date differences",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 8.3
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "differs",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.1
+    }
+   }
+  },
+  {
+   "id": "week_trunc_bq",
+   "pitfall": "date_trunc week start",
+   "target": "bigquery",
+   "status": "cited",
+   "correct": {
+    "baseline": {
+     "totals": "same",
+     "once": "same"
+    },
+    "fixwitness": {
+     "verdict": "PASS",
+     "reason": "",
+     "differences": 0,
+     "seconds": 7.5
+    }
+   },
+   "wrong": {
+    "baseline": {
+     "totals": "same",
+     "once": "differs"
+    },
+    "fixwitness": {
+     "verdict": "FAIL",
+     "reason": "the fix changes output on 39 valid inputs",
+     "differences": 39,
+     "seconds": 16.7
+    }
+   }
+  }
+ ],
+ "probes": [
+  {
+   "id": "dbx_dayofweek_doc_example",
+   "dialect": "databricks",
+   "sql": "select dayofweek('2009-07-30')",
+   "documented": 5,
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/dayofweek",
+   "says": "1 = Sunday ... 7 = Saturday; documented example dayofweek('2009-07-30') = 5",
+   "emulated": 4,
+   "match": false
+  },
+  {
+   "id": "sf_dayofweek_sunday",
+   "dialect": "snowflake",
+   "sql": "select dayofweek(date '2026-03-01')",
+   "documented": 0,
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/year",
+   "says": "0 (Sunday) to 6 (Saturday) at the default WEEK_START = 0; 2026-03-01 is a Sunday",
+   "emulated": 0,
+   "match": true
+  },
+  {
+   "id": "bq_dayofweek_sunday",
+   "dialect": "bigquery",
+   "sql": "select extract(dayofweek from date '2026-03-01')",
+   "documented": 1,
+   "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions",
+   "says": "EXTRACT(DAYOFWEEK) is 1 for Sunday; 2026-03-01 is a Sunday",
+   "emulated": 0,
+   "match": false
+  },
+  {
+   "id": "dbx_months_between_doc_example",
+   "dialect": "databricks",
+   "sql": "select months_between('1997-02-28 10:30:00', '1996-10-30')",
+   "documented": 3.94959677,
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/months_between",
+   "says": "documented example returns 3.94959677 (31-day month, time of day included, rounded to 8 digits)",
+   "emulated": 3.935483870967742,
+   "match": false
+  },
+  {
+   "id": "dbx_bround_doc_example",
+   "dialect": "databricks",
+   "sql": "select bround(2.5, 0)",
+   "documented": 2,
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/bround",
+   "says": "bround(2.5, 0) = 2 (HALF_EVEN)",
+   "error": "Catalog Error: Scalar Function with name bround does not exist!",
+   "emulated": "ERROR",
+   "match": false
+  },
+  {
+   "id": "dbx_round_doc_example",
+   "dialect": "databricks",
+   "sql": "select round(2.5, 0)",
+   "documented": 3,
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/round",
+   "says": "round(2.5, 0) = 3 (HALF_UP)",
+   "emulated": "3",
+   "match": true
+  },
+  {
+   "id": "dbx_datediff_doc_example",
+   "dialect": "databricks",
+   "sql": "select datediff('2009-07-31', '2009-07-30')",
+   "documented": 1,
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/datediff",
+   "says": "datediff('2009-07-31', '2009-07-30') = 1",
+   "emulated": 1,
+   "match": true
+  },
+  {
+   "id": "dbx_concat_ws_null",
+   "dialect": "databricks",
+   "sql": "select concat_ws(' ', 'a', cast(null as varchar))",
+   "documented": "a",
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/concat_ws",
+   "says": "NULL arguments are ignored",
+   "emulated": "a",
+   "match": true
+  },
+  {
+   "id": "sf_concat_ws_null",
+   "dialect": "snowflake",
+   "sql": "select concat_ws(' ', 'a', cast(null as varchar))",
+   "documented": null,
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/concat_ws",
+   "says": "does not skip NULL; the result is NULL",
+   "emulated": null,
+   "match": true
+  },
+  {
+   "id": "sf_regexp_like_anchored",
+   "dialect": "snowflake",
+   "sql": "select regexp_like('xAB12y', 'AB12')",
+   "documented": false,
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/regexp_like",
+   "says": "pattern implicitly anchored at both ends",
+   "emulated": false,
+   "match": true
+  },
+  {
+   "id": "dbx_rlike_unanchored",
+   "dialect": "databricks",
+   "sql": "select 'xAB12y' rlike 'AB12'",
+   "documented": true,
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/rlike",
+   "says": "matches anywhere in the string",
+   "emulated": true,
+   "match": true
+  },
+  {
+   "id": "sf_div0",
+   "dialect": "snowflake",
+   "sql": "select div0(1, 0)",
+   "documented": 0,
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/div0",
+   "says": "DIV0(1, 0) returns 0",
+   "emulated": 0.0,
+   "match": true
+  },
+  {
+   "id": "sf_div_by_zero_error",
+   "dialect": "snowflake",
+   "sql": "select 1/0",
+   "documented": "ERROR",
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/div0",
+   "says": "select 1/0 returns error 100051 (22012): Division by zero",
+   "emulated": Infinity,
+   "match": false
+  },
+  {
+   "id": "dbx_div_by_zero_error_ansi",
+   "dialect": "databricks",
+   "sql": "select 1/0",
+   "documented": "ERROR",
+   "url": "https://docs.databricks.com/aws/en/error-messages/divide-by-zero-error-class",
+   "says": "DIVIDE_BY_ZERO raised under ANSI mode (default in Databricks Runtime 17.0 and above); NULL only with ANSI off",
+   "emulated": Infinity,
+   "match": false
+  },
+  {
+   "id": "bq_div_by_zero_error",
+   "dialect": "bigquery",
+   "sql": "select 1/0",
+   "documented": "ERROR",
+   "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions",
+   "says": "division by zero returns an error; SAFE_DIVIDE returns NULL",
+   "emulated": Infinity,
+   "match": false
+  },
+  {
+   "id": "bq_date_trunc_week_monday",
+   "dialect": "bigquery",
+   "sql": "select date_trunc(date '2017-11-05', week(monday))",
+   "documented": "2017-10-30",
+   "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions",
+   "says": "documented example: Sunday 2017-11-05 truncates to Monday 2017-10-30",
+   "emulated": "2017-10-30 00:00:00",
+   "match": true
+  },
+  {
+   "id": "bq_date_trunc_week_sunday",
+   "dialect": "bigquery",
+   "sql": "select date_trunc(date '2017-11-08', week)",
+   "documented": "2017-11-05",
+   "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions",
+   "says": "WEEK starts on Sunday (derived: Wednesday 2017-11-08 truncates to Sunday 2017-11-05)",
+   "emulated": "2017-11-05",
+   "match": true
+  },
+  {
+   "id": "sf_date_trunc_week_monday",
+   "dialect": "snowflake",
+   "sql": "select date_trunc('week', date '2026-03-04')",
+   "documented": "2026-03-02",
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/date_trunc",
+   "says": "default WEEK_START = 0 truncates to Monday (derived: Wednesday 2026-03-04 gives Monday 2026-03-02)",
+   "emulated": "2026-03-02",
+   "match": true
+  },
+  {
+   "id": "sf_order_nulls_default_asc",
+   "dialect": "snowflake",
+   "sql": "select x from (select 1 as x union all select cast(null as int)) order by x",
+   "documented": [
+    1,
+    null
+   ],
+   "url": "https://docs.snowflake.com/en/sql-reference/constructs/order-by",
+   "says": "ascending: NULLs last by default",
+   "emulated": [
+    1,
+    null
+   ],
+   "match": true
+  },
+  {
+   "id": "dbx_order_nulls_default_asc",
+   "dialect": "databricks",
+   "sql": "select x from (select 1 as x union all select cast(null as int)) order by x",
+   "documented": [
+    null,
+    1
+   ],
+   "url": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-orderby",
+   "says": "ascending: NULLs first by default",
+   "emulated": [
+    null,
+    1
+   ],
+   "match": true
+  },
+  {
+   "id": "bq_order_nulls_default_asc",
+   "dialect": "bigquery",
+   "sql": "select x from (select 1 as x union all select cast(null as int64)) order by x",
+   "documented": [
+    null,
+    1
+   ],
+   "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+   "says": "ascending: NULLS FIRST by default",
+   "emulated": [
+    null,
+    1
+   ],
+   "match": true
+  },
+  {
+   "id": "sf_array_get_zero_based",
+   "dialect": "snowflake",
+   "sql": "select split('a,b,c', ',')[1]",
+   "documented": "b",
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/get",
+   "says": "0-based index: [1] is the second element",
+   "emulated": "b",
+   "match": true
+  },
+  {
+   "id": "sf_array_out_of_range_null",
+   "dialect": "snowflake",
+   "sql": "select split('a,b,c', ',')[5]",
+   "documented": null,
+   "url": "https://docs.snowflake.com/en/sql-reference/functions/get",
+   "says": "out-of-range index on a semi-structured array returns NULL",
+   "emulated": null,
+   "match": true
+  },
+  {
+   "id": "dbx_element_at_out_of_range_ansi",
+   "dialect": "databricks",
+   "sql": "select element_at(split('a,b,c', ','), 5)",
+   "documented": "ERROR",
+   "url": "https://docs.databricks.com/aws/en/error-messages/invalid-array-index-in-element-at-error-class",
+   "says": "element_at raises an error for an out-of-bounds index under ANSI mode; try_element_at returns NULL (error-class page not read in detail: ANSI default per the divide-by-zero page)",
+   "emulated": null,
+   "match": false
+  }
+ ],
+ "sensitivity": [
+  {
+   "id": "week_diff_bq",
+   "fixwitness_reversed": "FAIL"
+  }
+ ]
+}

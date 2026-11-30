@@ -1,0 +1,25 @@
+{
+  "id": "array_index_dbx",
+  "pitfall": "array indexing base (0 vs 1)",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, split(tags, ',')[1] as second_tag from t",
+  "correct_sql": "select id, try_element_at(split(tags, ','), 2) as second_tag from t",
+  "wrong_sql": "select id, try_element_at(split(tags, ','), 1) as second_tag from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/get",
+      "documented_behaviour": "GET and [n] are 0-based; an out-of-range index on a semi-structured array returns NULL",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/element_at",
+      "documented_behaviour": "element_at is 1-based; try_element_at returns NULL when out of bounds; bracket indexing is 0-based",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}
