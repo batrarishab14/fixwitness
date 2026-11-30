@@ -49,7 +49,7 @@ def _overrides(args: argparse.Namespace) -> dict:
         "manifest": args.manifest, "base_manifest": args.base_manifest, "warehouse": args.warehouse,
         "path": args.path, "base": args.base, "command": args.command, "incident": args.incident,
         "incident_expected": args.incident_expected,
-        "attacks": False if args.no_attacks else None,
+        "attacks": True if args.attacks else (False if args.no_attacks else None),
         "before": args.before, "after": args.after, "sample": args.sample, "run": args.run,
         "run_after": args.run_after,
         "columns": _csv_list(args.columns), "review": _csv_list(args.review), "output": args.output,
@@ -378,7 +378,9 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--incident", help="for self-healing repairs: the input that broke the original; "
                                       "the fix must process it")
     p.add_argument("--incident-expected", help="optional: the correct output for the incident input")
-    p.add_argument("--no-attacks", action="store_true", help="skip attack payloads (repairs and refactors)")
+    p.add_argument("--attacks", action="store_true",
+                   help="also run attack payloads (for a security fix: shows the hole is closed)")
+    p.add_argument("--no-attacks", action="store_true", help="skip attack payloads (the default)")
     p.add_argument("--table", action="append", metavar="NAME=FILE",
                    help="SQL/dbt: a table the query reads and its sample CSV (repeatable)")
     p.add_argument("--incident-table", action="append", metavar="NAME=FILE",
@@ -439,7 +441,7 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fixwitness",
-                                     description="Evidence that an automated fix (security patch or self-healing repair) fixed the problem without changing your data.")
+                                     description="See what a change to SQL, dbt or DataFrame code does to the data: the original and the changed version run on hundreds of edge-case inputs built from your sample, and every difference comes with the smallest input that shows it.")
     parser.add_argument("--version", action="version", version=f"fixwitness {__version__}")
     sub = parser.add_subparsers(dest="command_name", required=True)
 
