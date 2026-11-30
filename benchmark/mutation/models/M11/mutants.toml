@@ -1,0 +1,41 @@
+[[mutant]]
+name = "m1_no_dedupe"
+mistake = "dropped step: drop_duplicates removed, events delivered twice are counted twice"
+old = 'df = events.drop_duplicates("event_id").copy()'
+new = 'df = events.copy()'
+
+[[mutant]]
+name = "m2_flipped_comparison"
+mistake = "flipped comparison: >= 50 became > 50 for 'big' purchases"
+old = "(s >= 50).sum()"
+new = "(s > 50).sum()"
+
+[[mutant]]
+name = "m3_size_vs_count"
+mistake = "size became count on value: purchases with a NULL value are no longer counted"
+old = 'purchases=("event_id", "size")'
+new = 'purchases=("value", "count")'
+
+[[mutant]]
+name = "m4_weekly_period"
+mistake = "wrong period: to_period('M') became 'W' (weeks, not months)"
+old = '.dt.to_period("M")'
+new = '.dt.to_period("W")'
+
+[[mutant]]
+name = "m5_integer_division"
+mistake = "integer division: avg_value uses // instead of /"
+old = '(out["total_value"] / out["purchases"]).round(2)'
+new = '(out["total_value"] // out["purchases"])'
+
+[[mutant]]
+name = "m6_wrong_kind"
+mistake = "wrong filter value: refunds are counted as purchases (kind != click instead of kind == buy)"
+old = 'df["kind"] == "buy"'
+new = 'df["kind"] != "click"'
+
+[[mutant]]
+name = "m7_buyers_count_not_distinct"
+mistake = "count(distinct) became count: buyers counts events not users"
+old = 'buyers=("user_id", "nunique")'
+new = 'buyers=("user_id", "count")'

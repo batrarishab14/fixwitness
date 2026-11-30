@@ -1,0 +1,41 @@
+[[mutant]]
+name = "m1_inner_join"
+mistake = "inner vs left join: orders whose customer is missing (orphans) disappear instead of landing in 'unknown'"
+old = "left join customers c on c.customer_id = o.customer_id"
+new = "join customers c on c.customer_id = o.customer_id"
+
+[[mutant]]
+name = "m2_dropped_status_filter"
+mistake = "dropped filter: cancelled, refunded and pending orders are counted as revenue"
+old = "    where lower(o.status) = 'completed'\n      and"
+new = "    where"
+
+[[mutant]]
+name = "m3_case_sensitive_status"
+mistake = "mixed case: lower() dropped from the status filter, 'Completed' and 'COMPLETED' are lost"
+old = "lower(o.status) = 'completed'"
+new = "o.status = 'completed'"
+
+[[mutant]]
+name = "m4_boundary_comparison"
+mistake = "flipped comparison at a date boundary: <= '2025-11-30' became < (the last day is dropped)"
+old = "o.order_date <= date '2025-11-30'"
+new = "o.order_date < date '2025-11-30'"
+
+[[mutant]]
+name = "m5_wrong_rounding"
+mistake = "wrong rounding: avg_order_value rounded to whole units"
+old = "round(revenue / orders, 2)"
+new = "round(revenue / orders, 0)"
+
+[[mutant]]
+name = "m6_integer_division"
+mistake = "integer division: revenue // orders replaces the exact average"
+old = "round(revenue / orders, 2)"
+new = "revenue // orders"
+
+[[mutant]]
+name = "m7_null_region_dropped"
+mistake = "NULL handling: coalesce(region,'unknown') dropped, customers with a NULL region get a NULL group"
+old = "lower(coalesce(c.region, 'unknown'))"
+new = "lower(c.region)"

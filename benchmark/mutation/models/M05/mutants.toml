@@ -1,0 +1,41 @@
+[[mutant]]
+name = "m1_dense_rank_ties"
+mistake = "row_number() became dense_rank() with the id tie-break removed: tied products all get through, more than 3 rows per category"
+old = "row_number() over (partition by category order by revenue desc, product_id)"
+new = "dense_rank() over (partition by category order by revenue desc)"
+
+[[mutant]]
+name = "m2_off_by_one_limit"
+mistake = "off by one: rn <= 3 became rn < 3 (top 2)"
+old = "where rn <= 3"
+new = "where rn < 3"
+
+[[mutant]]
+name = "m3_order_flipped"
+mistake = "flipped sort: ranks the lowest-revenue products"
+old = "order by revenue desc, product_id"
+new = "order by revenue asc, product_id"
+
+[[mutant]]
+name = "m4_partition_dropped"
+mistake = "window partition dropped: global top 3 instead of per category"
+old = "partition by category order by"
+new = "order by"
+
+[[mutant]]
+name = "m5_qty_ignored"
+mistake = "wrong measure: revenue = sum(unit_price) ignoring quantity"
+old = "sum(s.qty * s.unit_price)"
+new = "sum(s.unit_price)"
+
+[[mutant]]
+name = "m6_case_sensitive_category"
+mistake = "mixed case: lower() dropped, 'Home' and 'home' are ranked as different categories"
+old = "lower(coalesce(p.category, 'uncategorised')) as category"
+new = "coalesce(p.category, 'uncategorised') as category"
+
+[[mutant]]
+name = "m7_tie_break_reversed"
+mistake = "tie-break direction flipped (product_id desc): which tied product makes the top 3 changes"
+old = "order by revenue desc, product_id)"
+new = "order by revenue desc, product_id desc)"

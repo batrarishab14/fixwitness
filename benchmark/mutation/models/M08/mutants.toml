@@ -1,0 +1,35 @@
+[[mutant]]
+name = "m1_null_unsafe_equality"
+mistake = "NULL-unsafe equality: IS NOT DISTINCT FROM became =, shipments with no carrier fall out of the inner join"
+old = "r.carrier is not distinct from s.carrier"
+new = "r.carrier = s.carrier"
+
+[[mutant]]
+name = "m2_left_join_unsafe"
+mistake = "left join with = : unassigned shipments are kept but priced NULL (cost silently low)"
+old = "join carrier_rates r on r.carrier is not distinct from s.carrier"
+new = "left join carrier_rates r on r.carrier = s.carrier"
+
+[[mutant]]
+name = "m3_flipped_comparison"
+mistake = "flipped comparison: qty > 0 became qty >= 0 (zero-quantity shipments now counted)"
+old = "where s.qty > 0"
+new = "where s.qty >= 0"
+
+[[mutant]]
+name = "m4_dropped_filter"
+mistake = "dropped filter: zero-quantity shipments are no longer excluded"
+old = "where s.qty > 0\n"
+new = ""
+
+[[mutant]]
+name = "m5_wrong_rounding"
+mistake = "wrong rounding: cost rounded to whole currency units"
+old = "round(sum(s.qty * r.rate_per_unit), 2)"
+new = "round(sum(s.qty * r.rate_per_unit), 0)"
+
+[[mutant]]
+name = "m6_count_distinct_sku"
+mistake = "count(*) became count(distinct sku): shipments undercounted when a warehouse ships the same SKU twice"
+old = "count(*) as shipments"
+new = "count(distinct s.sku) as shipments"
