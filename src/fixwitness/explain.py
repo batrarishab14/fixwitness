@@ -172,6 +172,11 @@ def _where(column: str | None) -> tuple[str | None, str | None]:
     return None, column
 
 
+def _lead(phrase: str) -> str:
+    """'If a row has ...' for a varied input; 'On the sample as given' for the sample itself."""
+    return "On the sample as given" if phrase == "the sample as given" else f"If {phrase}"
+
+
 def input_phrase(category: str, column: str | None, value, tables: bool) -> str:
     table, col = _where(column)
     if tables and col and table is None:  # a table-level case (column is the table)
@@ -220,6 +225,8 @@ def input_phrase(category: str, column: str | None, value, tables: bool) -> str:
     if category == "header-names":
         return f"a column name holds unusual characters ({v})"
     if category == "file-structure":
+        if value == "<sample as given>":
+            return "the sample as given"
         return f"the file is {str(value).strip('<>')}" if value else "the file has another structure"
     if category in ("unicode", "long", "punctuation", "quotes", "shell-metachar", "csv-structure", "delimiter-mix"):
         return f"{c} is {v}"
@@ -321,7 +328,7 @@ def explain_case(case, before, after, output_mode: str, input_fmt: str, tables: 
                                else after.stderr))
         result["error"] = _first_line(err)
         result["impact"] = "fails"
-        result["sentence"] = f"If {phrase}, the fix fails ({result['error']}) while the original runs."
+        result["sentence"] = f"{_lead(phrase)}, the fix fails ({result['error']}) while the original runs."
         ob = table_of(before.output, output_mode)
         if ob is not None:
             result["original_output"] = {"header": ob[0], "rows": ob[1][:MAX_ROWS], "marks": [],
@@ -335,23 +342,23 @@ def explain_case(case, before, after, output_mode: str, input_fmt: str, tables: 
                 result["model"] = name
                 if name not in named_a:
                     result["impact"] = "rows"
-                    result["sentence"] = f"If {phrase}, the fix no longer produces `{name}`."
+                    result["sentence"] = f"{_lead(phrase)}, the fix no longer produces `{name}`."
                     return result
                 if name not in named_b:
                     result["impact"] = "values"
-                    result["sentence"] = f"If {phrase}, the fix produces a new output `{name}`."
+                    result["sentence"] = f"{_lead(phrase)}, the fix produces a new output `{name}`."
                     return result
                 b_out, a_out = named_b[name], named_a[name]
                 break
     tb, ta = table_of(b_out, output_mode), table_of(a_out, output_mode)
     if tb is None or ta is None:
         result["impact"] = "values"
-        result["sentence"] = f"If {phrase}, the output changes."
+        result["sentence"] = f"{_lead(phrase)}, the output changes."
         return result
     view = align(tb, ta, tol)
     impact, effect = _effect(view, result["model"])
     result["impact"], result["outputs"] = impact, view
-    result["sentence"] = f"If {phrase}, {effect}."
+    result["sentence"] = f"{_lead(phrase)}, {effect}."
     return result
 
 
