@@ -367,13 +367,31 @@ PAIR_NUMBERS = [("0.005", "0.005"), ("2.675", "1.005"), ("0.1", "0.2"), ("-0.5",
                 ("9007199254740993", "1")]
 
 
+def _shifted_day(value: str, days: int) -> str | None:
+    """A timestamp or date written the same way, `days` later (or earlier); None if it is neither."""
+    import datetime as dt
+    v = value.strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return (dt.datetime.strptime(v, fmt) + dt.timedelta(days=days)).strftime(fmt)
+        except (ValueError, OverflowError):
+            continue
+    return None
+
+
 def pair_values(kind: str, current: str) -> list[tuple[str, str]]:
     if kind == "numeric":
         return PAIR_NUMBERS
+    out: list[tuple[str, str]] = []
     if kind == "text" and current.strip():
-        return [(current, current.upper() if current.upper() != current else current.lower()),
-                (current, current + " ")]
-    return []
+        out = [(current, current.upper() if current.upper() != current else current.lower()),
+               (current, current + " ")]
+    if kind in ("text", "date") and current.strip():
+        # Two versions of one record: the same row a day later and a day earlier. A "latest version"
+        # filter (row_number() over (partition by id order by last_modified desc) = 1) keeps one of
+        # them; without it both rows reach the output.
+        out += [(current, t) for t in (_shifted_day(current, 1), _shifted_day(current, -1)) if t]
+    return out
 
 
 def paired_rows(base: list[list[str]], target: int, idx: int, a: str, b: str) -> list[list[str]]:
@@ -424,6 +442,10 @@ def generate_cases(
 
     base = [list(r) for r in data[: max(1, rows)]]
     target_row = min(1, len(base) - 1)
+    filled = [sum(1 for v in r if v.strip()) for r in base]
+    full_row = max(range(len(base)), key=lambda i: (filled[i], -i))
+    if filled[full_row] <= filled[target_row]:
+        full_row = target_row
 
     def with_value(col: str, value: str) -> bytes:
         idx = header.index(col)
@@ -462,6 +484,11 @@ def generate_cases(
         idx = header.index(col)
         for a, b in pair_values(kind, base[target_row][idx]):
             raw.append(("pairs", col, f"{a} | {b}", _write_csv(header, paired_rows(base, target_row, idx, a, b)), None))
+        if full_row != target_row:
+            # The same pairs on the row with most cells filled: a filter such as `click_uri is not null`
+            # drops a twin of a sparse row, so a duplicate key with two versions never reaches the output.
+            for a, b in pair_values(kind, base[full_row][idx]):
+                raw.append(("pairs", col, f"{a} | {b}", _write_csv(header, paired_rows(base, full_row, idx, a, b)), None))
         if attacks:
             for spec in ATTACKS:
                 raw.append(("attack", col, None, b"", spec))
