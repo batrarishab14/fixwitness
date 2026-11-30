@@ -247,6 +247,18 @@ def _effect(view: dict, model: str | None) -> tuple[str, str]:
                ([f"column{'s' if len(new) > 1 else ''} {', '.join(f'`{c}`' for c in new)} appear"
                  f"{'' if len(new) > 1 else 's'}"] if new else [])
         return "values", where + " and ".join(bits)
+    if only_b and len(only_b) == len(only_a):
+        # As many rows vanish as appear: rows are matched by their first column, so a changed first column looks like
+        # one row replaced by another. It is a changed value.
+        ob, oa = only_b[0], only_a[0]
+        for i, col in enumerate(view["columns"]):
+            b, a = ob["cells"][i]["before"], oa["cells"][i]["after"]
+            if b != a:
+                show = lambda x: "empty" if x in (None, "") else _q(x)  # noqa: E731
+                more = len(only_b) - 1
+                impact = "numbers" if (_num(b or "") is not None or _num(a or "") is not None) else "values"
+                return impact, (f"{where}`{col}` changes from {show(b)} to {show(a)}"
+                                + (f" (and {more} more row{'s' if more != 1 else ''})" if more else ""))
     if only_b or only_a:
         nb = sum(1 for r in rows if r["state"] in ("both", "original"))
         na = sum(1 for r in rows if r["state"] in ("both", "fix"))
