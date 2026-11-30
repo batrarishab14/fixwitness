@@ -62,7 +62,7 @@ def _overrides(args: argparse.Namespace) -> dict:
         "strict_robustness": True if getattr(args, "strict_robustness", False) else None,
         "same_numbers": True if getattr(args, "same_numbers", False) else None,
         "profile": getattr(args, "profile", None),
-        "max_cases": args.max_cases, "seed": args.seed, "timeout": args.timeout, "workers": args.workers,
+        "max_cases": args.max_cases, "time_budget": args.time_budget, "seed": args.seed, "timeout": args.timeout, "workers": args.workers,
         "pass_env": args.pass_env or None, "allow_any_command": True if args.allow_any_command else None,
         "no_network": True if args.no_network else None,
     }
@@ -434,6 +434,9 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
                         "(for library migrations; by default an integer turning into a decimal is a change)")
     p.add_argument("--max-cases", type=int)
     p.add_argument("--seed", type=int)
+    p.add_argument("--time-budget", type=float, metavar="SECONDS",
+                   help="most seconds a check may take (default 600; 0 = no limit): when the cases would take "
+                        "longer, fewer run and the report says how many")
     p.add_argument("--timeout", type=float, help="seconds per run (default 10)")
     p.add_argument("--workers", type=int, help="parallel cases (default: up to 8)")
     p.add_argument("--pass-env", action="append", help="environment variable to pass through (repeatable)")

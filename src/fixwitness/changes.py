@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -133,9 +134,13 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
     from fixwitness.core import run_check
     from fixwitness.report import write_outputs
     results = []
+    started = time.time()
     for i, item in enumerate(items):
         try:
             sub = dataclasses.replace(cfg, **{k: v for k, v in item.overrides.items()})
+            if cfg.time_budget > 0:  # the budget is for the whole change: each check gets an equal share of what is left
+                sub = dataclasses.replace(sub, time_budget=max(1.0, (started + cfg.time_budget - time.time())
+                                                               / (len(items) - i)))
         except TypeError as exc:  # an adapter gave a setting fixwitness doesn't have
             results.append({"target": item.target, "kind": item.kind, "verdict": "NOT CHECKED",
                             "reason": f"unknown setting from the adapter: {exc}", "proof": None})
