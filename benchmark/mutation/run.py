@@ -381,7 +381,7 @@ def report(rows, models, version, no_fw):
     o.append(f"fixwitness verdicts other than PASS/FAIL: {len(nv)}" + ("" if not nv else " (" + ", ".join(f"{r['model']}/{r['variant']}={r['fw_verdict']}" for r in nv) + ")") + ".\n")
     ts = [float(r["fw_seconds"]) for r in rows if r["fw_seconds"] not in ("", None)]
     if ts:
-        o.append(f"fixwitness run time per check: median {sorted(ts)[len(ts) // 2]:.0f} s, max {max(ts):.0f} s (2 checks in parallel on a shared container, so only indicative).\n")
+        o.append(f"fixwitness run time per check: median {sorted(ts)[len(ts) // 2]:.0f} s, max {max(ts):.0f} s (run with the default 2 parallel checks, or --jobs N, on a shared container, so only indicative).\n")
 
     o.append("## By mistake class (non-equivalent mutants)\n")
     o.append("| Mistake class | Mutants | fixwitness | sample diff | reconciliation (sample) |")
@@ -407,11 +407,27 @@ def report(rows, models, version, no_fw):
     o.append("|---|---|---|---|---|---|---|---|")
     for r in mut:
         o.append(f"| {r['model']} | {r['variant']} | {r['ground_truth']} | {r['fw_verdict']} | {r['sample_diff']} | {r['recon_sample']} | {r['recon_full']} | {r['mistake']} |")
+    triage = {}
+    tp = HERE / "rewrite_triage.csv"
+    if tp.exists():
+        triage = {(t["model"], t["rewrite"]): t for t in csv.DictReader(tp.open(encoding="utf-8"))}
+    flagged = [r for r in rew if r["fw_flag"]]
     o.append("\n## Every correct rewrite\n")
-    o.append("| Model | Rewrite | fixwitness | sample diff | recon (sample) | fixwitness reason if flagged |")
-    o.append("|---|---|---|---|---|---|")
+    o.append("\"Correct\" here means: identical output on the full generated data. Flagged rewrites were read by hand against the "
+             "differences in fixwitness's proof (`rewrite_triage.csv`, hand-written, not computed).\n")
+    real_diff = [r for r in flagged if triage.get((r["model"], r["variant"]), {}).get("label") == "real-edge-difference"]
+    unread = [r for r in flagged if (r["model"], r["variant"]) not in triage]
+    o.append(f"- Flagged rewrites: {len(flagged)}. Hand-read as a real difference on an edge-case input that the full data does not contain: {len(real_diff)}. "
+             f"Flagged but not triaged: {len(unread)}. Flagged with no real difference found: {len(flagged) - len(real_diff) - len(unread)}.\n")
+    o.append("| Model | Rewrite | fixwitness | sample diff | recon (sample) | fixwitness reason | Hand triage |")
+    o.append("|---|---|---|---|---|---|---|")
     for r in rew:
-        o.append(f"| {r['model']} | {r['variant']} | {r['fw_verdict']} | {r['sample_diff']} | {r['recon_sample']} | {r['fw_reason'] if r['fw_flag'] else ''} |")
+        t = triage.get((r["model"], r["variant"]), {})
+        o.append(f"| {r['model']} | {r['variant']} | {r['fw_verdict']} | {r['sample_diff']} | {r['recon_sample']} | {r['fw_reason'] if r['fw_flag'] else ''} | {t.get('why', '')} |")
+    missed = [r for r in real if not r["fw_flag"]]
+    o.append("\n## Non-equivalent mutants fixwitness did not flag\n")
+    for r in missed:
+        o.append(f"- {r['model']}/{r['variant']}: {r['mistake']} (sample diff {r['sample_diff']}, reconciliation on full data {r['recon_full']})")
     o.append("\n## Equivalent mutants (identical output on the full data)\n")
     if equiv:
         for r in equiv:
