@@ -417,6 +417,21 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
         except ValueError as exc:
             raise PlanError(f"unknown SQL dialect {cfg.dialect!r}: {exc}") from None
         notes.append(f"SQL written for {cfg.dialect}, translated to {engine} with sqlglot")
+    if cfg.after_dialect and engine == "warehouse":
+        raise PlanError("after_dialect translates the changed SQL locally; it cannot be used with a warehouse")
+    if cfg.after_dialect:
+        try:
+            import sqlglot  # noqa: F401
+        except ImportError:
+            raise PlanError(f"after_dialect = {cfg.after_dialect} needs sqlglot: pip install sqlglot") from None
+        from sqlglot.dialects.dialect import Dialect
+        try:
+            Dialect.get_or_raise(cfg.after_dialect)
+        except ValueError as exc:
+            raise PlanError(f"unknown SQL dialect {cfg.after_dialect!r}: {exc}") from None
+        notes.append(f"the changed SQL is written for {cfg.after_dialect} and the original for "
+                     f"{cfg.dialect or engine}; each is translated to {engine} with sqlglot, so the comparison shows "
+                     f"what the migration changes, including differences between the two warehouses' functions")
     outputs = None
     if folder is not None:
         outputs = _pipeline_outputs(cfg, folder, set(spec), notes)
@@ -436,6 +451,13 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
                                             for n, p in paths.items()}, "engine": engine},
                 replay=replay | {"tables": {n: str(p) for n, p in paths.items()}, "run": template})
     plan.sql = {"tables": tables, "types": types, "engine": engine, "incident_tables": {}, "outputs": outputs}
+    if cfg.after_dialect:
+        t_after = (f"{shlex.quote(sys.executable)} -m fixwitness.sqlrun --engine {engine} --dbt {cfg.dbt}"
+                   + f" --dialect {cfg.after_dialect}"
+                   + (f" --outputs {','.join(outputs)}" if outputs else "")
+                   + (" --ordered" if cfg.sql_ordered else "") + " {script} {input} {output}")
+        plan.after_invocation = dataclasses.replace(inv, template=t_after)
+        plan.replay["run_after"] = t_after
     return _with_tables_incident(cfg, plan, tables, types, outputs)
 
 

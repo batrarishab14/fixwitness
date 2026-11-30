@@ -34,6 +34,7 @@ class Config:
     dbt: str = "auto"                       # render ref()/source()/config(): auto (when {{ appears), on, off
     sql_ordered: bool = False               # compare result rows in order (default: as a set of rows)
     dialect: str | None = None              # the SQL is written for this warehouse (snowflake, bigquery, ...);
+    after_dialect: str | None = None        # the changed SQL is written for another warehouse (a migration)
                                             # translated with sqlglot to the engine's dialect
     sql_outputs: list[str] | None = None    # a folder of models: the models to compare (default: the final
                                             # ones, which no other model reads); ["all"] for every model
@@ -131,6 +132,9 @@ class Config:
             raise ConfigError("dbt must be auto, on or off")
         if self.dialect is not None and (not isinstance(self.dialect, str) or not _DIALECT.fullmatch(self.dialect)):
             raise ConfigError("dialect must be a SQL dialect name such as snowflake, bigquery, postgres or tsql")
+        if self.after_dialect is not None and (not isinstance(self.after_dialect, str)
+                                               or not _DIALECT.fullmatch(self.after_dialect)):
+            raise ConfigError("after_dialect must be a SQL dialect name such as databricks, bigquery or snowflake")
         if self.function is not None and not (isinstance(self.function, str) and _IDENT.fullmatch(self.function)):
             raise ConfigError("function must be the name of a Python function")
         if self.library not in ("auto", "pandas", "polars", "pyspark"):

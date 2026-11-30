@@ -44,7 +44,7 @@ def _overrides(args: argparse.Namespace) -> dict:
         "tables": _table_map(args.table, "--table"),
         "incident_tables": _table_map(args.incident_table, "--incident-table"),
         "engine": args.engine, "sql_ordered": True if args.sql_ordered else None,
-        "dialect": args.dialect, "sql_outputs": _csv_list(args.sql_outputs),
+        "dialect": args.dialect, "after_dialect": args.after_dialect, "sql_outputs": _csv_list(args.sql_outputs),
         "function": args.function, "library": args.library,
         "manifest": args.manifest, "base_manifest": args.base_manifest, "warehouse": args.warehouse,
         "path": args.path, "base": args.base, "command": args.command, "incident": args.incident,
@@ -399,6 +399,8 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
                    help="Python DataFrame code: the function to call with the tables (pandas, polars or PySpark)")
     p.add_argument("--library", choices=["auto", "pandas", "polars", "pyspark"],
                    help="DataFrame library (default: from the script's imports)")
+    p.add_argument("--after-dialect", help="SQL: the warehouse the changed SQL is written for, when it differs from "
+                   "--dialect (a migration, e.g. --dialect snowflake --after-dialect databricks)")
     p.add_argument("--dialect", help="SQL/dbt: the warehouse the SQL is written for (snowflake, bigquery, "
                                      "postgres, tsql, ...); translated with sqlglot to the engine")
     p.add_argument("--sql-outputs", metavar="MODEL,...",
