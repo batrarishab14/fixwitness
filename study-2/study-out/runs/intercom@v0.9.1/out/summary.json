@@ -1,0 +1,24 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If `id` is 'a; \"b\"', in `intercom__admin_metrics`, `total_conversations_closed` for 4077639 changes from 2 to 9 (and 1 more cell).",
+      "proof_id": "0fd4c94090af16b8",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/intercom@v0.9.1/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": ".github/PULL_REQUEST_TEMPLATE/maintainer_pull_request_template.md",
+      "why": "documentation"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    }
+  ]
+}

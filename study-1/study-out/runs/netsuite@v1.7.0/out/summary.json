@@ -1,0 +1,36 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If two `netsuite2_transaction_data` rows of the same group have `_fivetran_synced` = '2022-05-27 13:41:13' and '2022-05-27 13:41:13', in `netsuite2__entity_subsidiary_relationships`, `source_relation` changes from 'test.fw_compiled' to 'test.netsuite2'.",
+      "proof_id": "b8cf759e0540bcf7",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/netsuite@v1.7.0/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": ".gitignore",
+      "why": "not code"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}
