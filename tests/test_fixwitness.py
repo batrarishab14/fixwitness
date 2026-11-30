@@ -2772,3 +2772,32 @@ class ScriptServerTest(TempDirTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AfterDialectTest(TempDirTest):
+    """--after-dialect: the original and the rewrite are read in their own warehouse's SQL (a migration)."""
+
+    def setUp(self):
+        super().setUp()
+        try:
+            import duckdb  # noqa: F401
+            import sqlglot  # noqa: F401
+        except ImportError:
+            self.skipTest("duckdb and sqlglot needed")
+
+    def _check(self, after_file: str):
+        ex = Path(__file__).resolve().parent.parent / "examples" / "migration_dialect"
+        for f in ("tickets.csv", "sla_snowflake.sql", after_file):
+            shutil.copy(ex / f, self.tmp / f)
+        os.chdir(self.tmp)
+        return self.check(before="sla_snowflake.sql", after=after_file, tables={"tickets": "tickets.csv"},
+                          dialect="snowflake", after_dialect="databricks", max_cases=60)
+
+    def test_kept_argument_order_is_caught(self):
+        proof = self._check("sla_databricks.sql")
+        self.assertEqual(proof["verdict"], "FAIL")
+        self.assertEqual(proof["config"]["sql"]["after_dialect"], "databricks")
+
+    def test_correct_rewrite_passes(self):
+        proof = self._check("sla_databricks_correct.sql")
+        self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
