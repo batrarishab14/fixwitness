@@ -127,6 +127,7 @@ jobs:
           # A full run keeps its own branch (study-results-run<N>), so earlier results are never overwritten.
           dest=study-results-run${GITHUB_RUN_NUMBER}
           if [ -n "${{ needs.plan.outputs.only }}" ]; then dest=study-results-only; fi
+          case "${GITHUB_REF_NAME}" in claude/scan1-*) dest=study-results-scan1-run${GITHUB_RUN_NUMBER};; esac
           git init -q && git checkout -q -b "$dest" && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "Study results for ${GITHUB_SHA}"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$dest"
