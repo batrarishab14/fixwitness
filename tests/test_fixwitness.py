@@ -1465,7 +1465,7 @@ class SqlModeTests(TempDirTest):
         ok = self._check(REVENUE.replace("count(*)", "count(1)"), engine="duckdb")
         self.assertEqual(ok["config"]["sql"]["engine"], "duckdb")
         self.assertEqual(ok["verdict"], "PASS", ok["reasons"])
-        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"), engine="duckdb")
+        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"), engine="duckdb", review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
 
 
@@ -1946,9 +1946,12 @@ class DialectTests(TempDirTest):
         self.assertEqual(ok["verdict"], "PASS", ok["reasons"])
         self.assertEqual(ok["config"]["sql"]["dialect"], "snowflake")
         bad = self._check(SNOWFLAKE_REVENUE.replace("o.status = 'paid'", "o.status ilike 'paid'"),
-                          before_sql=SNOWFLAKE_REVENUE, dialect="snowflake")
+                          before_sql=SNOWFLAKE_REVENUE, dialect="snowflake", review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
         self.assertIn("case", {d["category"] for d in bad["differences"]})
+        review = self._check(SNOWFLAKE_REVENUE.replace("o.status = 'paid'", "o.status ilike 'paid'"),
+                             before_sql=SNOWFLAKE_REVENUE, dialect="snowflake")
+        self.assertEqual(review["verdict"], "REVIEW", review["reasons"])  # the sample has no case variant of 'paid'
 
     def test_bigquery_safe_divide(self):
         before = """
