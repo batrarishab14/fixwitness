@@ -447,14 +447,10 @@ def generate_cases(
     if filled[full_row] <= filled[target_row]:
         full_row = target_row
 
-    # Edits go on the fullest row: in a sample whose first rows are sparse (a Fivetran export lists
-    # soft-deleted rows first), a value put on a sparse row is filtered out and never reaches the output.
-    edit_row = full_row
-
-    def with_value(col: str, value: str) -> bytes:
+    def with_value(col: str, value: str, row: int = target_row) -> bytes:
         idx = header.index(col)
         modified = [list(r) for r in base]
-        modified[edit_row][idx] = value
+        modified[row][idx] = value
         return _write_csv(header, modified)
 
     # (category, column, value, content, attack-spec)
@@ -485,6 +481,12 @@ def generate_cases(
         for category, vals in plan:
             for v in vals:
                 raw.append((category, col, v, with_value(col, v), None))
+        if full_row != target_row and kind == "numeric" and col in set(focus or []):
+            # A sparse leading row (a Fivetran export lists soft-deleted rows first) is filtered out, so a
+            # zero or an empty value put there never reaches the output: put them on the fullest row too,
+            # only for the columns the change touched.
+            raw.append(("numeric-format", col, "0", with_value(col, "0", full_row), None))
+            raw.append(("empty", col, "", with_value(col, "", full_row), None))
         idx = header.index(col)
         for a, b in pair_values(kind, base[target_row][idx]):
             raw.append(("pairs", col, f"{a} | {b}", _write_csv(header, paired_rows(base, target_row, idx, a, b)), None))

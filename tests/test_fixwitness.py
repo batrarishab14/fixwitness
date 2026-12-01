@@ -2930,20 +2930,29 @@ class DbtUpgradeTest(TempDirTest):
 
 
 class SparseLeadingRowsTests(unittest.TestCase):
-    """Edits land on the fullest row, so a sparse (soft-deleted) leading row does not swallow them."""
+    """For the focus columns, zero and empty are also put on the fullest row; row-1 cases are unchanged."""
 
-    S = (b"id,deleted,total\n1,TRUE,\n2,TRUE,\n3,FALSE,500\n4,FALSE,700\n")
+    S = b"id,deleted,total\n1,TRUE,\n2,TRUE,\n3,FALSE,500\n4,FALSE,700\n"
 
-    def test_zero_lands_on_the_fullest_row(self):
-        cases = [c for c in generate_cases(self.S, columns=["total"], attacks=False)
-                 if c.category == "numeric-format" and c.value == "0"]
-        self.assertEqual(len(cases), 1)
-        rows = cases[0].content.decode().splitlines()
-        self.assertEqual(rows[3], "3,FALSE,0")
-        self.assertEqual(rows[2], "2,TRUE,")
+    def zero_rows(self, **kw):
+        return [c.content.decode().splitlines() for c in generate_cases(self.S, columns=["total"], attacks=False, **kw)
+                if c.category == "numeric-format" and c.value == "0"]
 
-    def test_dense_sample_edits_the_same_row_as_before(self):
-        s = b"id,total\n1,5\n2,6\n3,7\n"
-        c = [c for c in generate_cases(s, columns=["total"], attacks=False)
-             if c.category == "numeric-format" and c.value == "0"][0]
-        self.assertEqual(c.content.decode().splitlines()[1], "1,5")
+    def test_focus_column_gets_zero_on_the_fullest_row(self):
+        rows = self.zero_rows(focus=["total"])
+        self.assertEqual(len(rows), 2)
+        self.assertIn("3,FALSE,0", [r[3] for r in rows])
+
+    def test_row_one_case_is_kept_and_no_extra_without_focus(self):
+        rows = self.zero_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][2], "2,TRUE,0")
+
+    def test_sql_cases_pass_table_focus_through(self):
+        from fixwitness.sql import generate_sql_cases
+        tables = {"dep": self.S}
+        types = {"dep": {"id": "numeric", "deleted": "text", "total": "numeric"}}
+        def zeros(focus):
+            return [c for c in generate_sql_cases(tables, types, focus=focus)
+                    if c.category == "numeric-format" and c.column == "dep.total" and c.value == "0"]
+        self.assertEqual(len(zeros(["dep.total"])), len(zeros(None)) + 1)

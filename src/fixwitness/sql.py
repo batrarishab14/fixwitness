@@ -759,8 +759,9 @@ def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]
     cases = []
     own_values = set()  # cases made from the sample's own value (PAID for paid): kept first under the cap
     for t in names:
+        own_focus = [f.split(".", 1)[1] for f in (focus or []) if f.startswith(f"{t}.")]
         sub = generate_cases(tables[t], wanted.get(t), rows, 5000, seed, review, None, False,
-                             (incident_tables or {}).get(t))
+                             (incident_tables or {}).get(t), own_focus)
         for c in sub:
             if c.category in SQL_SKIP_CATEGORIES or c.value in SQL_SKIP_VALUES:
                 continue
