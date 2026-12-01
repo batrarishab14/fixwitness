@@ -46,7 +46,7 @@ border-left:8px solid var(--tone)}
 h2{font:600 20px/1.3 var(--sans);margin:34px 0 10px}h3{font:600 16px/1.35 var(--sans);margin:22px 0 8px}
 .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:600;font-size:12.5px;white-space:nowrap}
 .pill.PASS{background:var(--pass-bg);color:var(--pass)}.pill.FAIL{background:var(--fail-bg);color:var(--fail)}
-.pill.INCONCLUSIVE,.pill.NOT{background:var(--review-bg);color:var(--review)}
+.pill.INCONCLUSIVE,.pill.REVIEW,.pill.NOT{background:var(--review-bg);color:var(--review)}
 table{border-collapse:collapse;width:100%}
 .ledger{background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
 .ledger th,.ledger td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--rule);vertical-align:top}
@@ -304,6 +304,7 @@ def render(checks: list[dict], skipped: list[tuple[str, str]], title: str, conte
     """The whole page. Each check: target, kind, verdict, proof, explained (by case id), repro_dir."""
     verdicts = [c["verdict"] for c in checks]
     verdict = "FAIL" if "FAIL" in verdicts else ("PASS" if verdicts and all(v == "PASS" for v in verdicts)
+                                                 else "REVIEW" if "REVIEW" in verdicts and all(v in ("PASS", "REVIEW") for v in verdicts)
                                                  else "INCONCLUSIVE")
     failed = [c for c in checks if c["verdict"] == "FAIL"]
     expects = [c for c in checks if ((c.get("proof") or {}).get("config") or {}).get("expect_change")]
