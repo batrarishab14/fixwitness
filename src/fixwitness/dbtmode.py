@@ -143,8 +143,11 @@ def error_lines(output: str, limit: int = 4) -> list[str]:
 
 
 def _run(args: list[str], project: Path, env: dict, timeout: int) -> None:
+    import sys, time
+    _t = time.time()
     try:
         proc = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True, timeout=timeout)
+        print(f"[fw-timing] {project.parent.name}/{project.name} dbt {args[1]} {time.time() - _t:.1f}s", file=sys.stderr)
     except subprocess.TimeoutExpired:
         raise DbtError(f"`{' '.join(args[:2])}` took longer than {timeout}s") from None
     if proc.returncode != 0:

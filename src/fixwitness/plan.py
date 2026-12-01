@@ -763,6 +763,10 @@ def _dbt_adapter(cfg: Config) -> str:
 def _compile_both(t0_project: Path, t1_project: Path, work: Path, notes: list[str],
                   warehouse: str | None = None) -> tuple[Path, Path]:
     from fixwitness.dbtmode import ADAPTER_PIP, DbtError, compile_cached, gated_vars
+    import sys, time
+    _t = time.time()
+    import atexit
+    atexit.register(lambda: print(f"[fw-timing] process end {time.time() - _t:.1f}s after compile start", file=sys.stderr))
     t0_tree, t1_tree = work / "trees" / "t0", work / "trees" / "t1"
     try:
         if t0_project.is_relative_to(t0_tree) and t1_project.is_relative_to(t1_tree):
@@ -778,6 +782,7 @@ def _compile_both(t0_project: Path, t1_project: Path, work: Path, notes: list[st
             m1 = compile_project(t1_project, work / "dbt" / "build1", notes=notes, warehouse=warehouse)
     except DbtError as exc:
         raise PlanError(str(exc)) from exc
+    print(f"[fw-timing] both compiles {time.time() - _t:.1f}s", file=sys.stderr)
     from fixwitness.warehouse import parse_url
     adapter = ADAPTER_PIP[parse_url(warehouse)["kind"] if warehouse else "duckdb"]
     where = "in a private schema of your warehouse, dropped afterwards" if warehouse else "in a private DuckDB file"
