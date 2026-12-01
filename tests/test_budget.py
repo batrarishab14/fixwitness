@@ -72,7 +72,7 @@ class BudgetRunTests(unittest.TestCase):
         return load_config(None, {"before": str(self.tmp / "before.py"), "after": str(self.tmp / "after.py"),
                                   "sample": str(self.tmp / "sample.csv"),
                                   "run": f"{sys.executable} {{script}} {{input}} {{output}}", "workers": 2,
-                                  "attacks": False, **kw})
+                                  "attacks": False, "review_unseen": False, **kw})
 
     def test_slow_check_runs_fewer_cases_and_says_so(self):
         t0 = time.time()

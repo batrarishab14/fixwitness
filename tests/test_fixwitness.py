@@ -1427,9 +1427,17 @@ class SqlModeTests(TempDirTest):
         self.assertEqual(proof["config"]["sql"]["engine"], "sqlite")
 
     def test_count_column_instead_of_count_star_fails_on_nulls(self):
-        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"), review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         self.assertIn("empty", {d["category"] for d in proof["differences"]})
+
+    def test_count_column_instead_of_count_star_is_review_when_data_has_no_nulls(self):
+        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        self.assertEqual(proof["verdict"], "REVIEW", proof["reasons"])
+        self.assertTrue(proof["config"]["review_unseen"])
+        self.assertIn("does not contain", proof["reasons"][0])
+        self.assertTrue(all(d["unseen_edge"] for d in proof["differences"]))
+        self.assertEqual(proof["behavior"]["unseen_edge_differences"], proof["behavior"]["changed"])
 
     def test_left_join_keeps_orders_without_a_customer(self):
         proof = self._check(REVENUE.replace("join customers", "left join customers"))
@@ -1457,7 +1465,7 @@ class SqlModeTests(TempDirTest):
         ok = self._check(REVENUE.replace("count(*)", "count(1)"), engine="duckdb")
         self.assertEqual(ok["config"]["sql"]["engine"], "duckdb")
         self.assertEqual(ok["verdict"], "PASS", ok["reasons"])
-        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"), engine="duckdb")
+        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"), engine="duckdb", review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
 
 
@@ -1478,7 +1486,7 @@ class ReportTests(TempDirTest):
 
     def test_finding_is_explained_shrunk_and_rendered(self):
         from fixwitness.report import write_outputs
-        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"), review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         d = next(x for x in proof["differences"] if x["category"] == "empty" and x["column"] == "orders.amount")
         self.assertEqual(d["impact"], "numbers")
@@ -1712,7 +1720,7 @@ class FrameModeTests(TempDirTest):
         self.assertFalse(proof["security"]["checked"])
 
     def test_count_of_a_column_with_missing_values_fails(self):
-        proof = self._check(PD_REVENUE.replace('("order_id", "size")', '("amount", "count")'))
+        proof = self._check(PD_REVENUE.replace('("order_id", "size")', '("amount", "count")'), review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         self.assertIn("empty", {d["category"] for d in proof["differences"]})
 
@@ -1722,7 +1730,8 @@ class FrameModeTests(TempDirTest):
         self.assertIn("duplicate-row", {d["category"] for d in proof["differences"]})
 
     def test_case_insensitive_match_fails(self):
-        proof = self._check(PD_REVENUE.replace('orders["status"] == "paid"', 'orders["status"].str.lower() == "paid"'))
+        proof = self._check(PD_REVENUE.replace('orders["status"] == "paid"', 'orders["status"].str.lower() == "paid"'),
+                            review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         self.assertIn("case", {d["category"] for d in proof["differences"]})
 
@@ -1771,10 +1780,12 @@ class FrameModeTests(TempDirTest):
         proof = self._check(polars_ok)
         self.assertEqual(proof["config"]["frame"]["libraries"], ["pandas", "polars"])
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
-        bad = self._check(polars_ok.replace('pl.len()', 'pl.col("amount").count()'))
+        bad = self._check(polars_ok.replace('pl.len()', 'pl.col("amount").count()'), review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
-        null_group = self._check(polars_ok.replace('\n                        .drop_nulls("region"))', ')'))
+        null_group = self._check(polars_ok.replace('\n                        .drop_nulls("region"))', ')'), review_unseen=False)
         self.assertEqual(null_group["verdict"], "FAIL")  # polars keeps the null group that pandas drops
+        # the sample has no empty amount and no empty region: with the REVIEW rule on, both are REVIEW
+        self.assertEqual(self._check(polars_ok.replace('pl.len()', 'pl.col("amount").count()'))["verdict"], "REVIEW")
 
     @unittest.skipUnless(HAS["pyspark"], "pyspark not installed")
     def test_pyspark_function(self):
@@ -1937,9 +1948,12 @@ class DialectTests(TempDirTest):
         self.assertEqual(ok["verdict"], "PASS", ok["reasons"])
         self.assertEqual(ok["config"]["sql"]["dialect"], "snowflake")
         bad = self._check(SNOWFLAKE_REVENUE.replace("o.status = 'paid'", "o.status ilike 'paid'"),
-                          before_sql=SNOWFLAKE_REVENUE, dialect="snowflake")
+                          before_sql=SNOWFLAKE_REVENUE, dialect="snowflake", review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
         self.assertIn("case", {d["category"] for d in bad["differences"]})
+        review = self._check(SNOWFLAKE_REVENUE.replace("o.status = 'paid'", "o.status ilike 'paid'"),
+                             before_sql=SNOWFLAKE_REVENUE, dialect="snowflake")
+        self.assertEqual(review["verdict"], "REVIEW", review["reasons"])  # the sample has no case variant of 'paid'
 
     def test_bigquery_safe_divide(self):
         before = """
@@ -2058,7 +2072,7 @@ class WholeChangeTests(TempDirTest):
     def test_every_change_is_checked_with_one_verdict(self):
         from fixwitness.changes import plan_items, run_items
         repo = self._repo()
-        cfg = load_config(None, {"engine": "sqlite", "max_cases": 60, "attacks": False})
+        cfg = load_config(None, {"engine": "sqlite", "max_cases": 60, "attacks": False, "review_unseen": False})
         items, _ = plan_items(cfg)
         result = run_items(cfg, items, repo / ".fixwitness")
         self.assertEqual(result["verdict"], "FAIL")
@@ -2144,7 +2158,7 @@ class WholeChangeTests(TempDirTest):
             "writerows(rows)", "writerows(r for r in rows if r[2] != '')"))
         os.environ["FIXWITNESS_ADAPTERS"] = "tools/fw_adapters.py:EtlJob"
         try:
-            cfg = load_config(None, {})
+            cfg = load_config(None, {"review_unseen": False})
             items, _ = plan_items(cfg)
             item = next(i for i in items if i.target == "jobs/clean.etl")
             self.assertEqual(item.kind, "etl job")
@@ -2575,7 +2589,7 @@ class WarehouseTests(TempDirTest):
         ok = self._check(REVENUE.replace("count(*) as orders", "count(1) as orders"))
         self.assertEqual(ok["verdict"], "PASS", ok["reasons"])
         self.assertEqual(ok["inputs"]["engine"], "warehouse")
-        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"), review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
         self.assertIn("null-column", {d["category"] for d in bad["differences"]})
 
@@ -2585,7 +2599,7 @@ class WarehouseTests(TempDirTest):
         before = "select distinct on (customer_id) customer_id, amount from orders order by customer_id, amount desc"
         after = "select customer_id, max(amount) as amount from orders group by customer_id"
         proof = self._sql_check(after, before_sql=before, warehouse=os.environ["FIXWITNESS_TEST_POSTGRES"],
-                                max_cases=40)
+                                max_cases=40, review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
 
     def test_leftover_schemas_are_dropped(self):
