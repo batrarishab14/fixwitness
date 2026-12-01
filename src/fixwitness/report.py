@@ -126,8 +126,14 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     # (no row when attack payloads are off: a data change has no security question to answer)
     same = beh["changed"] == 0 and beh["identical"] > 0
     apart = " apart from the expected change" if proof["config"].get("expect_change") else ""
-    lines.append(f"| Data unchanged | {_mark(same)}: {beh['identical']} of {beh['identical'] + beh['changed']} "
-                 f"comparable valid inputs give the same output{apart} |")
+    if v == "REVIEW":
+        lines.append(f"| Data unchanged | same output on the sample as given and on {beh['identical']} generated inputs "
+                     f"of kinds your data contains |")
+        lines.append(f"| Edge cases your data does not contain | **REVIEW**: {beh['changed']} generated inputs differ "
+                     f"({beh.get('unseen_edge_differences', beh['changed'])} of them on a case the data lacks today) |")
+    else:
+        lines.append(f"| Data unchanged | {_mark(same)}: {beh['identical']} of {beh['identical'] + beh['changed']} "
+                     f"comparable valid inputs give the same output{apart} |")
     if proof["config"].get("expect_change"):
         cols = ", ".join(f"`{c}`" for c in proof["config"]["expect_change"])
         lines.append(f"| Expected change | {beh.get('expected_change', 0)} inputs changed only {cols} |")
@@ -157,7 +163,8 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     diffs = [d for d in proof["differences"] if d["kind"] != "review"][:8]
     if diffs:
         from fixwitness.explain import IMPACTS
-        lines += ["**What could go wrong:**", ""]
+        lines += ["**Where it differs (your data does not contain these cases today; exit code 0):**" if v == "REVIEW"
+                  else "**What could go wrong:**", ""]
         # The same effect on several inputs is one finding: show it once, then name the other inputs.
         groups: dict[str, list[dict]] = {}
         for d in diffs:
@@ -173,6 +180,8 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
                              + ("; input shrunk to the rows that show it" if d.get("shrunk") else ""))
             else:
                 lines.append(f"- `{d['category']}` input {d['value']!r} in `{d['column']}`: {label}")
+            if d.get("unseen_edge"):
+                lines.append(f"  - your data does not contain this case today: {d['unseen_edge']}")
             for detail in d["details"][:2]:
                 lines.append(f"  - {_clip(detail, 200)}")
             more = groups[_effect_key(d)][1:]

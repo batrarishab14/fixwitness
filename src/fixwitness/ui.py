@@ -83,6 +83,7 @@ class State:
                     self.status["done"].append({"target": r["target"], "verdict": r["verdict"]})
             verdicts = [c["verdict"] for c in checks]
             verdict = "FAIL" if "FAIL" in verdicts else ("PASS" if verdicts and all(v == "PASS" for v in verdicts)
+                                                         else "REVIEW" if "REVIEW" in verdicts and all(v in ("PASS", "REVIEW") for v in verdicts)
                                                          else "INCONCLUSIVE")
             run = {"id": run_id, "started": self.status["started"], "base": base, "verdict": verdict,
                    "checks": checks, "skipped": skipped, "out": out}
