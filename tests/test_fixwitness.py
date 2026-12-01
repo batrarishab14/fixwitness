@@ -1780,10 +1780,12 @@ class FrameModeTests(TempDirTest):
         proof = self._check(polars_ok)
         self.assertEqual(proof["config"]["frame"]["libraries"], ["pandas", "polars"])
         self.assertEqual(proof["verdict"], "PASS", proof["reasons"])
-        bad = self._check(polars_ok.replace('pl.len()', 'pl.col("amount").count()'))
+        bad = self._check(polars_ok.replace('pl.len()', 'pl.col("amount").count()'), review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
-        null_group = self._check(polars_ok.replace('\n                        .drop_nulls("region"))', ')'))
+        null_group = self._check(polars_ok.replace('\n                        .drop_nulls("region"))', ')'), review_unseen=False)
         self.assertEqual(null_group["verdict"], "FAIL")  # polars keeps the null group that pandas drops
+        # the sample has no empty amount and no empty region: with the REVIEW rule on, both are REVIEW
+        self.assertEqual(self._check(polars_ok.replace('pl.len()', 'pl.col("amount").count()'))["verdict"], "REVIEW")
 
     @unittest.skipUnless(HAS["pyspark"], "pyspark not installed")
     def test_pyspark_function(self):
@@ -2587,7 +2589,7 @@ class WarehouseTests(TempDirTest):
         ok = self._check(REVENUE.replace("count(*) as orders", "count(1) as orders"))
         self.assertEqual(ok["verdict"], "PASS", ok["reasons"])
         self.assertEqual(ok["inputs"]["engine"], "warehouse")
-        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        bad = self._check(REVENUE.replace("count(*)", "count(o.amount)"), review_unseen=False)
         self.assertEqual(bad["verdict"], "FAIL")
         self.assertIn("null-column", {d["category"] for d in bad["differences"]})
 
@@ -2597,7 +2599,7 @@ class WarehouseTests(TempDirTest):
         before = "select distinct on (customer_id) customer_id, amount from orders order by customer_id, amount desc"
         after = "select customer_id, max(amount) as amount from orders group by customer_id"
         proof = self._sql_check(after, before_sql=before, warehouse=os.environ["FIXWITNESS_TEST_POSTGRES"],
-                                max_cases=40)
+                                max_cases=40, review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL", proof["reasons"])
 
     def test_leftover_schemas_are_dropped(self):
