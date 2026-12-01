@@ -32,7 +32,7 @@ INSTRUCTIONS = (
     "prove_fix with the path of the file you changed (the original is taken from git HEAD and the fix from "
     "the working tree). If the fix spans several files, pass 'command' instead (the entry point, run from the "
     "repository root). For a repair, pass incident_path (the input that broke the pipeline) and attacks=false. "
-    "Only propose the fix if the verdict is PASS; if it is FAIL, read the listed differences, "
+    "Only propose the fix if the verdict is PASS (REVIEW means it differs only on edge cases the data does not contain: show the user that case and let them decide); if it is FAIL, read the listed differences, "
     "adjust the fix and call prove_fix again. Put the summary and proof ID in the pull request description."
 )
 

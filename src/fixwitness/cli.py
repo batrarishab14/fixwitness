@@ -61,6 +61,8 @@ def _overrides(args: argparse.Namespace) -> dict:
         "exercise_check": False if getattr(args, "no_exercise_check", False) else None,
         "strict_robustness": True if getattr(args, "strict_robustness", False) else None,
         "same_numbers": True if getattr(args, "same_numbers", False) else None,
+        "review_unseen": True if getattr(args, "review_unseen", False) else (
+            False if getattr(args, "no_review_unseen", False) else None),
         "profile": getattr(args, "profile", None),
         "max_cases": args.max_cases, "time_budget": args.time_budget, "seed": args.seed, "timeout": args.timeout, "workers": args.workers,
         "pass_env": args.pass_env or None, "allow_any_command": True if args.allow_any_command else None,
@@ -125,7 +127,7 @@ def _whole_change(cfg, args: argparse.Namespace) -> int | None:
              "not_checked": [{"path": p, "why": w} for p, w in skipped]}
     (out / "summary.json").write_text(json.dumps(clean, indent=2), encoding="utf-8")
     print(json.dumps(clean, indent=2) if args.json else text)
-    return 0 if result["verdict"] == "PASS" else 1
+    return 0 if result["verdict"] in ("PASS", "REVIEW") else 1
 
 
 def _open(args: argparse.Namespace, path: Path | None) -> None:
@@ -170,6 +172,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     proof_path = write_outputs(proof, Path(args.out_dir))
     print(json.dumps(proof, indent=2, ensure_ascii=False) if args.json else markdown(proof, str(proof_path)))
     _open(args, proof_path.parent / "report.html")
+    if proof["verdict"] == "REVIEW":
+        return 0
     if proof["verdict"] != "PASS":
         return 1
     if proof["confidence"]["score"] < args.min_confidence:
@@ -433,6 +437,10 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--strict-robustness", action="store_true",
                    help="fail a data change that crashes on a malformed-text input the original ran "
                         "(by default that is reported as a robustness finding)")
+    p.add_argument("--review-unseen", action="store_true",
+                   help="a difference only on inputs the data does not contain (no NULL there, no repeated key, no "
+                        "case variant ...) is REVIEW (exit code 0), not FAIL; on by default except for dbt projects")
+    p.add_argument("--no-review-unseen", action="store_true", help="every difference is a FAIL")
     p.add_argument("--profile", choices=["migration", "none"],
                    help="a preset: migration = a rewrite between libraries or dialects (numbers compared by value; "
                         "text-format edge cases reported as review findings, not failures); applied by itself when "
