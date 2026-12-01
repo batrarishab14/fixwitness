@@ -33,7 +33,7 @@ jobs:
           only="$ONLY"
           if [ -z "$only" ] && [ -f benchmark/realrepo/only.txt ]; then only=$(grep -v '^#' benchmark/realrepo/only.txt | paste -sd, -); fi
           n="${{ github.event.inputs.shards || '20' }}"
-          if [ -n "$only" ]; then n=$(python3 -c "print(min(4, len('$only'.split(','))))"); fi
+          if [ -n "$only" ]; then n=$(python3 -c "print(min(8, len('$only'.split(','))))"); fi
           echo "only=$only" >> "$GITHUB_OUTPUT"
           echo "shards=$(python3 -c "import json;print(json.dumps(list(range($n))))")" >> "$GITHUB_OUTPUT"
   run:
