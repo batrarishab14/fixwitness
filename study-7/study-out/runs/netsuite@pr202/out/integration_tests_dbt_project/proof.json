@@ -1,0 +1,3611 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "99e2ae1bbb2a9b287395a764f6b2640be38fa915df5283e983739da8724699fd",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "986fb90aab6ea658bf15c532a094e4f9d8ada1be",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "019972e40b5638bd68742c25978dc196bce72cd56a7794cfc18bd1cefaee1534"
+      },
+      {
+        "path": "DECISIONLOG.md",
+        "status": "M",
+        "sha256": "d73ae3a3dde588b7954b707b87549aa6c07e0bc331969aa2f1fe1e2024223698"
+      },
+      {
+        "path": "README.md",
+        "status": "M",
+        "sha256": "d3e85c976615c5e5fc2a0576ee99fa95d51777ef67c0e2df61d469d07563bd39"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "6e38b315c61808c3ff944f2dbb8903a379a64c37e3ce9ddc8c9fa286643e4b79"
+      },
+      {
+        "path": "integration_tests/.gitignore",
+        "status": "M",
+        "sha256": "e7a0b88cc385be9a9b8dc868af8e62941327335fa3ae52c122675a5819c51130"
+      },
+      {
+        "path": "integration_tests/ci/test_scenarios.yml",
+        "status": "M",
+        "sha256": "38b7db8dc31311912c9b65b76857ad6c140a7ed3e20f99722a8004fd3b80a274"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "81b2de73b819f51aa7d3271823814e625360a018726888acba55039c15ee0196"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_balance_sheet.sql",
+        "status": "M",
+        "sha256": "3ea48f5afbd5d36c1d31a0137de9bbcef05e40d7cb57ca0754a08a4b2a24826c"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_balance_sheet_amounts.sql",
+        "status": "M",
+        "sha256": "3450efa14f560aa87dc4d267682ff1afe0038b6a169c5d6be4ceac62fbc6fab7"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_balance_sheet_count.sql",
+        "status": "M",
+        "sha256": "9878e4f17b804edfa2e2d6119babc8e1f31fb553c40a874b9c66dee058ffc183"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_income_statement.sql",
+        "status": "M",
+        "sha256": "67c02a535f59ff6bf54b711a3643afb95c2adb243e85cc935783d1be5d3f06ac"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_income_statement_amounts.sql",
+        "status": "M",
+        "sha256": "c76308bf19703fd6d0e57bb3750777c37f8bc3dece7badf2f3bb2dd414cc36aa"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_income_statement_count.sql",
+        "status": "M",
+        "sha256": "3eda3c39d0cbc5ebe76ecadabe941394ab0991231d6125981cf0fdf857ad6a79"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_transaction_details.sql",
+        "status": "M",
+        "sha256": "732cbbb9a2604d48cd4f9038331937a350c9cd76c951b0174bfef142805d6382"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_transaction_details_amounts.sql",
+        "status": "M",
+        "sha256": "4197dff45edb9aa1f54b7f6183b84fcf4f03c274b7e68dbe299701fd6262a7cf"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_transaction_details_count.sql",
+        "status": "M",
+        "sha256": "057d3384d622e9ffa4d5349f495584be87db1a96ee6c12a923edcb621c023d4c"
+      },
+      {
+        "path": "models/netsuite/staging/src_netsuite.yml",
+        "status": "M",
+        "sha256": "1e2db39a6705098eb277af8e3790e76b9b9e139f7b67714c6c62415078cd771d"
+      },
+      {
+        "path": "models/netsuite2.yml",
+        "status": "M",
+        "sha256": "264c3c2ea1a582d2ac9bc6019e5751e6cb49c5d30b843cf3698aa904a6da6e33"
+      },
+      {
+        "path": "models/netsuite2/intermediate/int_netsuite2__tran_lines_w_accounting_period.sql",
+        "status": "M",
+        "sha256": "f02202bc5047c2d5bc43e5eaed90992256c450e8a583e76595f1a9e20672cb79"
+      },
+      {
+        "path": "models/netsuite2/netsuite2__balance_sheet.sql",
+        "status": "M",
+        "sha256": "4f770c1f56bd78e7b3f8cbb6a15637fbcc96d65aaf592848cb3936430ed86705"
+      },
+      {
+        "path": "models/netsuite2/netsuite2__income_statement.sql",
+        "status": "M",
+        "sha256": "e5cf14e9b0a4ad2b4f3d14373a79a2c973723cffd734126a6e38c06527a76270"
+      },
+      {
+        "path": "models/netsuite2/netsuite2__transaction_details.sql",
+        "status": "M",
+        "sha256": "2737b8ba4489a07bd1cb3ef97ac4e89461f752c2f10427adc4ff4fba8c5d1f95"
+      },
+      {
+        "path": "models/netsuite2/staging/src_netsuite2.yml",
+        "status": "M",
+        "sha256": "6edcc4d088e6b95afb970d59103ee7038f22fa3a4ccbfa140bc7240d29857a60"
+      },
+      {
+        "path": "models/netsuite2/staging/stg_netsuite2.yml",
+        "status": "M",
+        "sha256": "6f78dad7cebdd2f26aa3bdbd9ef1fde3f5539f5aace3becb4775c39713e2800b"
+      },
+      {
+        "path": "models/netsuite2/staging/stg_netsuite2__transactions.sql",
+        "status": "M",
+        "sha256": "37cfa0811a6e9a077c248ce5abbe5f27627a14b41fcfbd68bf487ce2f8f9ce03"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "netsuite2__balance_sheet",
+        "netsuite2__income_statement",
+        "netsuite2__transaction_details",
+        "stg_netsuite2__transactions"
+      ],
+      "compared": [
+        "netsuite2__balance_sheet",
+        "netsuite2__income_statement",
+        "netsuite2__transaction_details"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "netsuite2_account_data",
+        "netsuite2_account_type_data",
+        "netsuite2_accounting_period_data",
+        "netsuite2_accounting_period_fiscal_cal_data",
+        "netsuite2_classification_data",
+        "netsuite2_consolidated_exchange_rate_data",
+        "netsuite2_currency_data",
+        "netsuite2_customer_data",
+        "netsuite2_department_data",
+        "netsuite2_entity_address_data",
+        "netsuite2_item_data",
+        "netsuite2_location_data",
+        "netsuite2_location_main_address_data",
+        "netsuite2_nexus_data",
+        "netsuite2_subsidiary_data",
+        "netsuite2_tran_acct_line_data",
+        "netsuite2_transaction_data",
+        "netsuite2_transaction_line_data",
+        "netsuite2_vendor_category_data",
+        "netsuite2_vendor_data"
+      ]
+    },
+    "tables": {
+      "netsuite2_consolidated_exchange_rate_data": {
+        "name": "netsuite2_consolidated_exchange_rate_data.csv",
+        "sha256": "a804ded3713b2b29d878e9de09992811c61974fcc71b8ea170c6c4c57ebcc281"
+      },
+      "netsuite2_item_data": {
+        "name": "netsuite2_item_data.csv",
+        "sha256": "b15a6984636d96ae8195c7bd67dab49b6252a9a65f9da31a8d3256528c257aae"
+      },
+      "netsuite2_subsidiary_data": {
+        "name": "netsuite2_subsidiary_data.csv",
+        "sha256": "604ec3da64f1dc257a41ad517f6e72b0151214aefc96083623cf83651fec94e7"
+      },
+      "netsuite2_account_type_data": {
+        "name": "netsuite2_account_type_data.csv",
+        "sha256": "921cc8e886f23c6ddf04902253d2e8e72eca647f72efbdd9249619ae54e000ce"
+      },
+      "netsuite2_entity_address_data": {
+        "name": "netsuite2_entity_address_data.csv",
+        "sha256": "e335364e8c0ec1bd8d3a513d4098186091265e71392556ac7830da25a991d978"
+      },
+      "netsuite2_vendor_data": {
+        "name": "netsuite2_vendor_data.csv",
+        "sha256": "081dce8aefa30cc4b56c3108931c84b9130193ee86376ff5855e3734a6ab7e80"
+      },
+      "netsuite2_classification_data": {
+        "name": "netsuite2_classification_data.csv",
+        "sha256": "00e17ab20d4c118dd65b59887622fcacdf315236411eefb17f7282d984304a81"
+      },
+      "netsuite2_transaction_data": {
+        "name": "netsuite2_transaction_data.csv",
+        "sha256": "0487b75baf378562bfbde346fc38b218e60a9dd870c30b832dee101bf2021572"
+      },
+      "netsuite2_currency_data": {
+        "name": "netsuite2_currency_data.csv",
+        "sha256": "4b448a64ff56d9c7c629ab5ecce82ddaf51b11b29b91934159cfcc15d1ce7bbd"
+      },
+      "netsuite2_account_data": {
+        "name": "netsuite2_account_data.csv",
+        "sha256": "79c39fb8d0dd8d081025dc005b34138f5c3795c85fff551090553207283818d3"
+      },
+      "netsuite2_tran_acct_line_data": {
+        "name": "netsuite2_tran_acct_line_data.csv",
+        "sha256": "c411805d6cf3752449a7c6822a1e9b601fb2e2bef5f2e3b83123d62852cd8683"
+      },
+      "netsuite2_accounting_period_fiscal_cal_data": {
+        "name": "netsuite2_accounting_period_fiscal_cal_data.csv",
+        "sha256": "64e85f0aa7d9338f4f3b42faa169d5d238ed3bd3a89442c219817f07b75b769d"
+      },
+      "netsuite2_department_data": {
+        "name": "netsuite2_department_data.csv",
+        "sha256": "97f522669e0688f8fc81150fb24a88174e606680985df91c8a385d1a2ef22b7d"
+      },
+      "netsuite2_location_main_address_data": {
+        "name": "netsuite2_location_main_address_data.csv",
+        "sha256": "a4b3f1f9997018c2044c67da39e21918982b6a4efcd3f17ce7597451745801dc"
+      },
+      "netsuite2_customer_data": {
+        "name": "netsuite2_customer_data.csv",
+        "sha256": "540bdcccd01f3cb05de1ddfe3cba583b4fc8775774ce50118821bd7533426c03"
+      },
+      "netsuite2_accounting_period_data": {
+        "name": "netsuite2_accounting_period_data.csv",
+        "sha256": "3cf9a91ff525f4da20d292967902f584637430c6735afc921b8c353e04c27c67"
+      },
+      "netsuite2_location_data": {
+        "name": "netsuite2_location_data.csv",
+        "sha256": "d0f41901acdb2aec52839a03caedab8ea875528ef74076b2443891307c299c53"
+      },
+      "netsuite2_nexus_data": {
+        "name": "netsuite2_nexus_data.csv",
+        "sha256": "f9e4971f75684635e5bf3f6f0e105c34732357a7efa3bcd5628993c9bd987ed2"
+      },
+      "netsuite2_vendor_category_data": {
+        "name": "netsuite2_vendor_category_data.csv",
+        "sha256": "862e2fd3b84d182826aa62d1d25ad40b5b1d83f08ae5a922bf57df683a6e0a16"
+      },
+      "netsuite2_transaction_line_data": {
+        "name": "netsuite2_transaction_line_data.csv",
+        "sha256": "a83283f9f0ec605cf55dc86d9ed4ed8e521afd345002812fd21bdf2d8691bbc1"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs netsuite2__balance_sheet,netsuite2__income_statement,netsuite2__transaction_details {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "after_dialect": null,
+      "outputs": [
+        "netsuite2__balance_sheet",
+        "netsuite2__income_statement",
+        "netsuite2__transaction_details"
+      ]
+    },
+    "frame": null,
+    "max_cases": 300,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true,
+    "profile": null,
+    "same_numbers": false,
+    "strict_robustness": false
+  },
+  "verdict": "INCONCLUSIVE",
+  "reasons": [
+    "not exercisable with this data: no input reaches what the change touched ('acctpay', 'acctrec', 'bank' and 13 more), so identical output proves nothing about it; add rows that have it"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 308,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 308,
+    "identical": 308,
+    "changed": 0,
+    "not_comparable": 0,
+    "review_inputs": 0,
+    "review_differences": 0,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": false,
+    "findings": [
+      {
+        "kind": "guard-absent",
+        "name": "acctpay",
+        "detail": "the change sits under a filter that keeps only rows equal to 'acctpay', but no cell of any of the 309 inputs contains it",
+        "value": "acctpay",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "acctrec",
+        "detail": "the change sits under a filter that keeps only rows equal to 'acctrec', but no cell of any of the 309 inputs contains it",
+        "value": "acctrec",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "bank",
+        "detail": "the change sits under a filter that keeps only rows equal to 'bank', but no cell of any of the 309 inputs contains it",
+        "value": "bank",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "credcard",
+        "detail": "the change sits under a filter that keeps only rows equal to 'credcard', but no cell of any of the 309 inputs contains it",
+        "value": "credcard",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "cumultransadj",
+        "detail": "the change sits under a filter that keeps only rows equal to 'cumultransadj', but no cell of any of the 309 inputs contains it",
+        "value": "cumultransadj",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "current",
+        "detail": "the change sits under a filter that keeps only rows equal to 'current', but no cell of any of the 309 inputs contains it",
+        "value": "current",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "deferexpense",
+        "detail": "the change sits under a filter that keeps only rows equal to 'deferexpense', but no cell of any of the 309 inputs contains it",
+        "value": "deferexpense",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "deferrevenue",
+        "detail": "the change sits under a filter that keeps only rows equal to 'deferrevenue', but no cell of any of the 309 inputs contains it",
+        "value": "deferrevenue",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "fixedasset",
+        "detail": "the change sits under a filter that keeps only rows equal to 'fixedasset', but no cell of any of the 309 inputs contains it",
+        "value": "fixedasset",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "historical",
+        "detail": "the change sits under a filter that keeps only rows equal to 'historical', but no cell of any of the 309 inputs contains it",
+        "value": "historical",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "longtermliab",
+        "detail": "the change sits under a filter that keeps only rows equal to 'longtermliab', but no cell of any of the 309 inputs contains it",
+        "value": "longtermliab",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "othasset",
+        "detail": "the change sits under a filter that keeps only rows equal to 'othasset', but no cell of any of the 309 inputs contains it",
+        "value": "othasset",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "othcurrasset",
+        "detail": "the change sits under a filter that keeps only rows equal to 'othcurrasset', but no cell of any of the 309 inputs contains it",
+        "value": "othcurrasset",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "othcurrliab",
+        "detail": "the change sits under a filter that keeps only rows equal to 'othcurrliab', but no cell of any of the 309 inputs contains it",
+        "value": "othcurrliab",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "retearnings",
+        "detail": "the change sits under a filter that keeps only rows equal to 'retearnings', but no cell of any of the 309 inputs contains it",
+        "value": "retearnings",
+        "columns": []
+      },
+      {
+        "kind": "guard-absent",
+        "name": "unbilledrec",
+        "detail": "the change sits under a filter that keeps only rows equal to 'unbilledrec', but no cell of any of the 309 inputs contains it",
+        "value": "unbilledrec",
+        "columns": []
+      }
+    ],
+    "literals_checked": 22,
+    "columns_checked": 1
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.averagerate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.averagerate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.averagerate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.currentrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.currentrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.currentrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.externalid",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.externalid",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.fromsubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.fromsubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.fromsubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.historicalrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.historicalrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.historicalrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.postingperiod",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.postingperiod",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.postingperiod",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.tosubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.tosubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.tosubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.averagerate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.currentrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.externalid",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.fromsubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.historicalrate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.postingperiod",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data.tosubsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_consolidated_exchange_rate_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.fullname",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.fullname",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_item_data.fullname",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.itemtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.itemtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_item_data.itemtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_item_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.department",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.department",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_item_data.class",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.class",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.class",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.location",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.location",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_item_data.subsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_item_data.subsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.subsidiary",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_item_data.parent",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data.fullname",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data.itemtype",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data.description",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data.department",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_item_data.class",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_item_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.country",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.fiscalcalendar",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.fullname",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.mainaddress",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.parent",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data.state",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_subsidiary_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data.left",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data.longname",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data.nkey",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data.city",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_entity_address_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data.balance",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data.category",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_vendor_data.datecreated",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_classification_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_classification_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_classification_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_classification_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_classification_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_classification_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_classification_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.entity",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.postingperiod",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.reversal",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.trandate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.createddate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.duedate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.closedate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_transaction_data.reversaldate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_currency_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_currency_data.exchangerate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_currency_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_account_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data.transaction",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data.transactionline",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data.account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data.exchangerate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data.amountlinked",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_tran_acct_line_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data.accountingperiod",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data.fiscalcalendar",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data.parent",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_fiscal_cal_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_department_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_department_data.parent",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_department_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data.nkey",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_location_main_address_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_customer_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_customer_data.currency",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_customer_data.defaultbillingaddress",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_customer_data.defaultshippingaddress",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_customer_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_customer_data.datecreated",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_customer_data.firstorderdate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_customer_data.startdate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.parent",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.closedondate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.enddate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.startdate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "netsuite2_location_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_location_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_nexus_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_active",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_vendor_category_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "empty",
+      "kind": "valid",
+      "column": "netsuite2_transaction_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "netsuite2_transaction_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "netsuite2_transaction_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "flip",
+      "kind": "valid",
+      "column": "netsuite2_transaction_line_data._fivetran_deleted",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "netsuite2_transaction_line_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.alllocked",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.aplocked",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.arlocked",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_account_type_data.balancesheet",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_transaction_line_data.cleared",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_accounting_period_data.closed",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_transaction_line_data.commitmentfirm",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "netsuite2_account_data.eliminate",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: 986fb90aab6ea658bf15c532a094e4f9d8ada1be (986fb90aab6e); fix: your working tree (25 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 95 models; compiled SQL changed in netsuite2__balance_sheet, netsuite2__income_statement, netsuite2__transaction_details, stg_netsuite2__transactions; comparing netsuite2__balance_sheet, netsuite2__income_statement, netsuite2__transaction_details (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (20 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "the project's dbt tests are used as rules on the input tables (14: netsuite2_account_type_data.id not_null, netsuite2_classification_data.id not_null, netsuite2_tran_acct_line_data.transaction not_null, netsuite2_tran_acct_line_data.transactionline not_null, netsuite2_transaction_line_data.id not_null, netsuite2_transaction_line_data.transaction not_null, netsuite_accounts_data.account_id unique, netsuite_accounts_data.account_id not_null, netsuite_classes_data.class_id unique, netsuite_classes_data.class_id not_null, netsuite_departments_data.department_id unique, netsuite_departments_data.department_id not_null, ...); no generated input breaks them",
+    "the project's dbt tests are used as rules on the input tables (14: netsuite2_account_type_data.id not_null, netsuite2_classification_data.id not_null, netsuite2_tran_acct_line_data.transaction not_null, netsuite2_tran_acct_line_data.transactionline not_null, netsuite2_transaction_line_data.id not_null, netsuite2_transaction_line_data.transaction not_null, netsuite_accounts_data.account_id unique, netsuite_accounts_data.account_id not_null, netsuite_classes_data.class_id unique, netsuite_classes_data.class_id not_null, netsuite_departments_data.department_id unique, netsuite_departments_data.department_id not_null, ...); no generated input breaks them",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: T"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [],
+  "expected_changes": null,
+  "categories": {
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "empty": "an empty cell",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-12-01T18:03:43Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_netsuite",
+    "base": "986fb90aab6ea658bf15c532a094e4f9d8ada1be",
+    "base_commit": "986fb90aab6ea658bf15c532a094e4f9d8ada1be",
+    "path": "/home/runner/work/_temp/clones/dbt_netsuite/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs netsuite2__balance_sheet,netsuite2__income_statement,netsuite2__transaction_details {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 300,
+      "case_limit": null,
+      "time_budget": 0,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "profile": null,
+      "same_numbers": false,
+      "strict_robustness": false,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "after_dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

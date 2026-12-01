@@ -1,0 +1,8 @@
+quickbooks@pr235                         refactor  PASS            0   154s  -
+fivetran_log@pr209                       refactor  PASS            0    75s  -
+hubspot@pr238                            refactor  PASS            0   341s  -
+stripe@pr150                             refactor  PASS            0   129s  -
+stripe@pr174                             refactor  FAIL            3   119s  If the file is tables as given, in `stripe__customer_overview`, the output has 13 rows instead of 18; the row for 'cus_I
+shopify@pr193                            refactor  FAIL           50   228s  If the file is tables as given, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from empty t
+salesforce@pr92                          refactor  FAIL            3   106s  If a `sf_opportunity_data` row has an empty `is_deleted`, in `salesforce__opportunity_enhanced`, `days_since_created` fo
+xero@pr24                                refactor  not checked     0    34s  `dbt deps` failed in integration_tests: [ERROR]: Encountered an error: / Internal Error / Error checking out spec='None'

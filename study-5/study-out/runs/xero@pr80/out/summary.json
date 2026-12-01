@@ -1,0 +1,32 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If the file is tables as given, in `xero__balance_sheet_report`, the output has 190 rows instead of 169; a new row for '2026-02-01' appears.",
+      "proof_id": "453d21e3882c1d11",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/xero@pr80/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "verdict": "INCONCLUSIVE",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "NOT CHECKED",
+      "reason": "`dbt parse` failed in integration_tests: [ERROR]: Encountered an error: / Compilation Error in model zendesk__ticket_backlog (models/zendesk__ticket_backlog.sql) / argument of type 'bool' is not iterable",
+      "proof": null,
+      "detail": "Running with dbt=1.12.7\nRegistered adapter: postgres=1.11.0\nUnable to do partial parsing because saved manifest not found. Starting full parse.\n[ERROR]: Encountered an error:\nCompilation Error in model zendesk__ticket_backlog (models/zendesk__ticket_backlog.sql)\n  argument of type 'bool' is not iterable"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "DECISIONLOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

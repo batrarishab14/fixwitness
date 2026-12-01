@@ -1,0 +1,36 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If a `workday_organization_role_data` row has an empty `organization_id`, in `workday__organization_overview`, the output has 2 rows instead of 3; the row for '9378b36dabd94cc391ef5392166aa00e' is missing.",
+      "proof_id": "fb3bdfef3b4f767f",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/workday@pr39/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "models/docs.md",
+      "why": "documentation"
+    }
+  ]
+}

@@ -1,0 +1,4151 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "99b1d2ee1bb39d48924622082d42234778674435ed4880fddb821214579235a9",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "7b491eac5b25ed0118dc77e7b68299a262d14f9c",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": ".changes/1.11.1.yml",
+        "status": "A",
+        "sha256": "5f1d4ec08018161f01ab8bef273c65e1f8836ce886e52d827fbd8b4725233dee"
+      },
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "1813e72690a8d0ba14dff07f5bdc23d4b018d4eaee5dc79467f58fbe1a12b988"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "57bd7bca7f219d9e56b76b5d5acbb7b7e426eabf4125efd1495250ef7dc0334b"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "f39ed21fb4c9926eb23d108f55f02e345a645bbe164edca9a7c54fcd6c622dcd"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "c19925f27537881b22f8aced8bd9cbcaab16afb51866e3010bd924adf24b921a"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "02b9dab3f44a5092f29a3a9741e2679a86c0fab7840dd9eb05d18e5020d37c56"
+      },
+      {
+        "path": "models/zendesk__ticket_summary.sql",
+        "status": "M",
+        "sha256": "3a07174c99643686d12bb9a5f5317310fcb618efe1408f55dd79f856988084f7"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "zendesk__ticket_summary"
+      ],
+      "compared": [
+        "zendesk__ticket_summary"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "brand_data_postgres",
+        "daylight_time_data",
+        "domain_name_data",
+        "group_data",
+        "organization_data",
+        "organization_tag_data",
+        "schedule_data",
+        "schedule_holiday_data",
+        "ticket_comment_data",
+        "ticket_data",
+        "ticket_field_history_data",
+        "ticket_form_history_data",
+        "ticket_schedule_data",
+        "ticket_tag_data",
+        "time_zone_data",
+        "user_data",
+        "user_tag_data"
+      ]
+    },
+    "tables": {
+      "time_zone_data": {
+        "name": "time_zone_data.csv",
+        "sha256": "6cefa7e0130fc020e647290881b889956e4c928efe05eae2b5014ac12ced4c4d"
+      },
+      "ticket_schedule_data": {
+        "name": "ticket_schedule_data.csv",
+        "sha256": "51a2c2afa7d2509b5ee534a48f39c6127895018c4c9febee8c6ccd0dcd794ea8"
+      },
+      "organization_tag_data": {
+        "name": "organization_tag_data.csv",
+        "sha256": "7e2a39cc61c5817762e23c1c972194626d67edb5803be0c7f989229f9db12b49"
+      },
+      "domain_name_data": {
+        "name": "domain_name_data.csv",
+        "sha256": "675727f61e46cc6f2427a747a0adf331c39cc2e5921e8e0ecb80e37f781a5b94"
+      },
+      "ticket_comment_data": {
+        "name": "ticket_comment_data.csv",
+        "sha256": "5cff30e7b4a89b99a675ab425cb867de43281eb0f91070f70f715c339a20a66a"
+      },
+      "organization_data": {
+        "name": "organization_data.csv",
+        "sha256": "7afa26574414da4627aef3176733472c262a70ef1aed00db43ea97c4797efe4f"
+      },
+      "user_tag_data": {
+        "name": "user_tag_data.csv",
+        "sha256": "190b86f18984aa0e01d2f5fcaae4d018bdedb5f253851d9c5283d803c31bf39a"
+      },
+      "schedule_data": {
+        "name": "schedule_data.csv",
+        "sha256": "054b773aace2d04005b0e548d7084aca0fa54587643b2ca2885666cf275412e8"
+      },
+      "daylight_time_data": {
+        "name": "daylight_time_data.csv",
+        "sha256": "60429f6c6a7ed4c2180206b592bd5b4b73d3921be7601a33f0851382506dbbcc"
+      },
+      "ticket_data": {
+        "name": "ticket_data.csv",
+        "sha256": "cfc6f3f18f13234474bea22d1b68bf5ee967bc8ce40d23e4509e9729e29f7581"
+      },
+      "ticket_field_history_data": {
+        "name": "ticket_field_history_data.csv",
+        "sha256": "99ba31cce153d667deae47398783ed04852c1e7d39a147e8cc09920134b26c21"
+      },
+      "ticket_tag_data": {
+        "name": "ticket_tag_data.csv",
+        "sha256": "10a90bf23dc7c59e7dcf2cabcefd3f253e2bcfd836416ffb36f5e834908ec8f3"
+      },
+      "brand_data_postgres": {
+        "name": "brand_data_postgres.csv",
+        "sha256": "82614596224e3270893b886441eb4238e59d5c93ef9a4961ee972041805c8c45"
+      },
+      "group_data": {
+        "name": "group_data.csv",
+        "sha256": "558bf72c486cc7bd9ac2abc473eb9cd6b3efe1c9f6ccc765c12c31149fe65acb"
+      },
+      "ticket_form_history_data": {
+        "name": "ticket_form_history_data.csv",
+        "sha256": "b8cf148d1cebb172c4a2ad91a5a83f1a735d0f2fe01db45deed55b8b85a0f746"
+      },
+      "schedule_holiday_data": {
+        "name": "schedule_holiday_data.csv",
+        "sha256": "18cfccedffc810b383f41290588ea0b2731deed4839f3e13613298b3f221490f"
+      },
+      "user_data": {
+        "name": "user_data.csv",
+        "sha256": "8e5d15b13f5b432afbacd587b9832b3efee34b135ee2ee25f90f12055de17012"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs zendesk__ticket_summary {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "after_dialect": null,
+      "outputs": [
+        "zendesk__ticket_summary"
+      ]
+    },
+    "frame": null,
+    "max_cases": 300,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true,
+    "profile": null,
+    "same_numbers": false,
+    "strict_robustness": false
+  },
+  "verdict": "FAIL",
+  "reasons": [
+    "the fix changes output on 251 valid inputs"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 48,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 300,
+    "identical": 48,
+    "changed": 251,
+    "not_comparable": 1,
+    "review_inputs": 8,
+    "review_differences": 8,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 0,
+    "columns_checked": 0
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "empty",
+      "kind": "review",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "empty",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "empty",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "null-column",
+      "kind": "review",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "time_zone_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_schedule_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "organization_tag_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "empty",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "empty",
+      "kind": "review",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "empty",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "empty",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "domain_name_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "null-column",
+      "kind": "review",
+      "column": "domain_name_data.organization_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "domain_name_data.domain_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "domain_name_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "domain_name_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "empty",
+      "kind": "review",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "null-column",
+      "kind": "review",
+      "column": "ticket_comment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_comment_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_comment_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_comment_data.created",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.facebook_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.public",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.tweet",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_comment_data.voice_comment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "empty",
+      "kind": "review",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_data.details",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "null-column",
+      "kind": "review",
+      "column": "organization_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "organization_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "flip",
+      "kind": "valid",
+      "column": "organization_data.shared_comments",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "flip",
+      "kind": "valid",
+      "column": "organization_data.shared_tickets",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "organization_data.updated_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "user_tag_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "user_tag_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "user_tag_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.end_time",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.start_time",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.end_time_utc",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "schedule_data.start_time_utc",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "schedule_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "flip",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "schedule_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "schedule_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "daylight_time_data.year",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_offset",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "daylight_time_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "daylight_time_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_end_utc",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "daylight_time_data.daylight_start_utc",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.brand_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.group_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.organization_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.requester_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.submitter_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.ticket_form_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_data.via_followup_source_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.assignee_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_data.type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_data",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_data.status",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data._fivetran_synced",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_data.allow_channelback",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data.created_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data.due_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_data.has_incidents",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_data.is_public",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_data.updated_at",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_data.custom_support_should_not_contact_customer",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_field_history_data.ticket_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "long",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_field_history_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "case",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_field_history_data.updated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_field_history_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_tag_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_tag_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "empty",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "brand_data_postgres",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "brand_data_postgres._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.\"default\"",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.has_help_center",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "flip",
+      "kind": "valid",
+      "column": "brand_data_postgres.logo_inline",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "group_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "flip",
+      "kind": "valid",
+      "column": "group_data._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "group_data._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_form_history_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_form_history_data._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_form_history_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "flip",
+      "kind": "valid",
+      "column": "ticket_form_history_data.end_user_visible",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "schedule_holiday_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "flip",
+      "kind": "valid",
+      "column": "schedule_holiday_data._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "long",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "empty",
+      "kind": "valid",
+      "column": "user_data.suspended",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "user_data.suspended",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "user_data.suspended",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "user_data.suspended",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "user_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "case",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.active",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.chat_only",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.moderator",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.only_private_comments",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.restricted_agent",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "flip",
+      "kind": "valid",
+      "column": "user_data.shared",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "user_data.role",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_field_history_data.field_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_field_history_data.value",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "ticket_comment_data.body",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: 7b491eac5b25ed0118dc77e7b68299a262d14f9c (7b491eac5b25); fix: your working tree (7 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 76 models; compiled SQL changed in zendesk__ticket_summary; comparing zendesk__ticket_summary (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (17 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "the sample's tables did not join on these keys, so the cases use matching keys (the tables as given are case 000): organization_tag_data.organization_id -> organization_data.id, domain_name_data.organization_id -> organization_data.id, user_tag_data.user_id -> user_data.id, ticket_data.group_id -> group_data.id, ticket_data.organization_id -> organization_data.id, ticket_data.ticket_form_id -> ticket_form_history_data.id, user_data.organization_id -> organization_data.id",
+    "the project's dbt tests are used as rules on the input tables (7: ticket_data.id not_null, domain_name_data.organization_id not_null, organization_data.id not_null, ticket_comment_data.id not_null, user_data.id not_null, time_zone_data.time_zone not_null, schedule_holiday_data.id not_null); 8 inputs break one and are reviewed, not failed",
+    "the project's dbt tests are used as rules on the input tables (7: ticket_data.id not_null, domain_name_data.organization_id not_null, organization_data.id not_null, ticket_comment_data.id not_null, user_data.id not_null, time_zone_data.time_zone not_null, schedule_holiday_data.id not_null); no generated input breaks them",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: -, admin, agent, agent_work_time, assignee_id"
+  ],
+  "warnings": [
+    "1 valid inputs could not be compared because the original failed on them"
+  ],
+  "incident_details": null,
+  "differences": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "value": "<tables as given>",
+      "status": "changed",
+      "explanation": "If the file is tables as given, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "001",
+      "category": "empty",
+      "kind": "review",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `time_zone_data` row has an empty `time_zone`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 2.",
+      "impact": "numbers",
+      "shrunk": true,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "002",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "value": "London",
+      "status": "changed",
+      "explanation": "If `time_zone` repeats the value of another row ('London'), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": true,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "003",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "value": "Dublin | DUBLIN",
+      "status": "changed",
+      "explanation": "If two `time_zone_data` rows of the same group have `time_zone` = 'Dublin' and 'DUBLIN', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "004",
+      "category": "empty",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `time_zone_data` row has an empty `_fivetran_synced`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "005",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "value": "2022-01-19T03:03:33.969Z",
+      "status": "changed",
+      "explanation": "If `_fivetran_synced` repeats the value of another row ('2022-01-19T03:03:33.969Z'), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "006",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "value": "2022-01-19T03:03:33.969Z | 2022-01-19t03:03:33.969z",
+      "status": "changed",
+      "explanation": "If two `time_zone_data` rows of the same group have `_fivetran_synced` = '2022-01-19T03:03:33.969Z' and '2022-01-19t03:03:33.969z', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "007",
+      "category": "empty",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `time_zone_data` row has an empty `standard_offset`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "008",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "value": "+00:00",
+      "status": "changed",
+      "explanation": "If `standard_offset` repeats the value of another row ('+00:00'), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "009",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "value": "+00:00 | +00:00",
+      "status": "changed",
+      "explanation": "If two `time_zone_data` rows of the same group have `standard_offset` = '+00:00' and '+00:00', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "010",
+      "category": "null-column",
+      "kind": "review",
+      "column": "time_zone_data.time_zone",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `time_zone` in `time_zone_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "011",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `_fivetran_synced` in `time_zone_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "012",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "time_zone_data.standard_offset",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `standard_offset` in `time_zone_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "013",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "time_zone_data",
+      "family": null,
+      "value": "<first row repeated>",
+      "status": "changed",
+      "explanation": "If a `time_zone_data` row appears twice, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "014",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "time_zone_data._fivetran_synced",
+      "family": null,
+      "value": "2022-01-19 00:00:00",
+      "status": "changed",
+      "explanation": "If a `time_zone_data` row has `_fivetran_synced` = '2022-01-19 00:00:00', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "015",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `ticket_schedule_data` row has an empty `created_at`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "016",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "value": "2020-02-04 15:26:26",
+      "status": "changed",
+      "explanation": "If `created_at` repeats the value of another row ('2020-02-04 15:26:26'), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "017",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "value": "2019-05-29 15:32:24 | 2019-05-29 15:32:24",
+      "status": "changed",
+      "explanation": "If two `ticket_schedule_data` rows of the same group have `created_at` = '2019-05-29 15:32:24' and '2019-05-29 15:32:24', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "018",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `ticket_id` is the number 0, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "019",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `ticket_schedule_data` row has an empty `ticket_id`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "020",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "value": "123",
+      "status": "changed",
+      "explanation": "If `ticket_id` repeats the value of another row (123), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "021",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "value": "9007199254740993 | 1",
+      "status": "changed",
+      "explanation": "If two `ticket_schedule_data` rows of the same group have `ticket_id` = 9007199254740993 and 1, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "022",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `ticket_schedule_data` row has an empty `_fivetran_synced`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "023",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "value": "2020-02-29 09:09:19.575",
+      "status": "changed",
+      "explanation": "If `_fivetran_synced` repeats the value of another row ('2020-02-29 09:09:19.575'), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "024",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "value": "2019-09-29 13:30:54.240 | 2019-09-29 13:30:54.240",
+      "status": "changed",
+      "explanation": "If two `ticket_schedule_data` rows of the same group have `_fivetran_synced` = '2019-09-29 13:30:54.240' and '2019-09-29 13:30:54.240', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "025",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `schedule_id` is the number 0, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "026",
+      "category": "empty",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `ticket_schedule_data` row has an empty `schedule_id`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "027",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "value": "3600",
+      "status": "changed",
+      "explanation": "If `schedule_id` repeats the value of another row (3600), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "028",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "value": "9007199254740993 | 1",
+      "status": "changed",
+      "explanation": "If two `ticket_schedule_data` rows of the same group have `schedule_id` = 9007199254740993 and 1, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "029",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `created_at` in `ticket_schedule_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "030",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.ticket_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `ticket_id` in `ticket_schedule_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "031",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `_fivetran_synced` in `ticket_schedule_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "032",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "ticket_schedule_data.schedule_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `schedule_id` in `ticket_schedule_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "033",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "ticket_schedule_data",
+      "family": null,
+      "value": "<first row repeated>",
+      "status": "changed",
+      "explanation": "If a `ticket_schedule_data` row appears twice, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "034",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_schedule_data.created_at",
+      "family": null,
+      "value": "2019-05-29 00:00:00",
+      "status": "changed",
+      "explanation": "If a `ticket_schedule_data` row has `created_at` = '2019-05-29 00:00:00', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "035",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "ticket_schedule_data._fivetran_synced",
+      "family": null,
+      "value": "2019-09-29 00:00:00",
+      "status": "changed",
+      "explanation": "If a `ticket_schedule_data` row has `_fivetran_synced` = '2019-09-29 00:00:00', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "036",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `organization_id` is the number 0, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "037",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If an `organization_tag_data` row has an empty `organization_id`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "038",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "value": "370326104793",
+      "status": "changed",
+      "explanation": "If `organization_id` repeats the value of another row (370326104793), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "039",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "value": "9007199254740993 | 1",
+      "status": "changed",
+      "explanation": "If two `organization_tag_data` rows of the same group have `organization_id` = 9007199254740993 and 1, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "040",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If an `organization_tag_data` row has an empty `tag`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "041",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "value": "63ad9d34f3503826e5f649ae6b7ac92c",
+      "status": "changed",
+      "explanation": "If `tag` repeats the value of another row ('63ad9d34f3503826e5f649ae6b7ac92c'), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "042",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "value": "63ad9d34f3503826e5f649ae6b7ac92c | 63AD9D34F3503826E5F649AE6B7AC92C",
+      "status": "changed",
+      "explanation": "If two `organization_tag_data` rows of the same group have `tag` = '63ad9d34f3503826e5f649ae6b7ac92c' and '63AD9D34F3503826E5F649AE6B7AC92C', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "043",
+      "category": "empty",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If an `organization_tag_data` row has an empty `_fivetran_synced`, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "044",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "value": "2020-08-25 08:08:42",
+      "status": "changed",
+      "explanation": "If `_fivetran_synced` repeats the value of another row ('2020-08-25 08:08:42'), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "045",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "value": "2020-08-12 20:16:04 | 2020-08-12 20:16:04",
+      "status": "changed",
+      "explanation": "If two `organization_tag_data` rows of the same group have `_fivetran_synced` = '2020-08-12 20:16:04' and '2020-08-12 20:16:04', in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "046",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data.organization_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `organization_id` in `organization_tag_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "047",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data.tag",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `tag` in `organization_tag_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "048",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "organization_tag_data._fivetran_synced",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `_fivetran_synced` in `organization_tag_data` is empty (NULL), in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    },
+    {
+      "id": "049",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "organization_tag_data",
+      "family": null,
+      "value": "<first row repeated>",
+      "status": "changed",
+      "explanation": "If an `organization_tag_data` row appears twice, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "zendesk__ticket_summary: row 1, unreplied_ticket_count: '0' -> '3'"
+      ]
+    }
+  ],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "duplicate-row": "a whole row repeated",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-12-01T17:59:08Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_zendesk",
+    "base": "7b491eac5b25ed0118dc77e7b68299a262d14f9c",
+    "base_commit": "7b491eac5b25ed0118dc77e7b68299a262d14f9c",
+    "path": "/home/runner/work/_temp/clones/dbt_zendesk/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs zendesk__ticket_summary {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 300,
+      "case_limit": null,
+      "time_budget": 0,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "profile": null,
+      "same_numbers": false,
+      "strict_robustness": false,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "after_dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

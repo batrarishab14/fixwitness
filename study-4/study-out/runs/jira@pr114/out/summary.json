@@ -1,0 +1,44 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If two `issue` rows of the same group have `_fivetran_deleted` = 'FALSE' and 'false', in `jira__daily_issue_field_history`, the output has 184 rows instead of 183; a new row for '2020-12-10' appears.",
+      "proof_id": "50ea15ef558672f9",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/jira@pr114/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/index.html",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/run_results.json",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/.gitignore",
+      "why": "not code"
+    }
+  ]
+}

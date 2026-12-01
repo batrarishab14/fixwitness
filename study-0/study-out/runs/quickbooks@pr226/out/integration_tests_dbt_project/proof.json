@@ -1,0 +1,4383 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "12ecc63641cd98f0d8a4d05e105358b58f8a3a70d2880b83342ca7993400778b",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "28d88f6863e2504f0f96b14fd4963493899d8cfb",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": "DECISIONLOG.md",
+        "status": "M",
+        "sha256": "3cbf4ce8969ac7502ee535f10679526ea590d54a77d47f112f91e60dc2b97d66"
+      },
+      {
+        "path": "integration_tests/tests/integrity/cash_flow_amounts_match.sql",
+        "status": "M",
+        "sha256": "9ae5028e4c720a1b75c1443e7d18227b1116ae8483430dd8a64c86627f7c2896"
+      },
+      {
+        "path": "integration_tests/tests/integrity/cash_flow_non_cash_asset_signs.sql",
+        "status": "A",
+        "sha256": "14321f3caef19b87cc5658b6cb4e99fb2e67e069e8cdaa56745c225b70a921f0"
+      },
+      {
+        "path": "models/docs.md",
+        "status": "M",
+        "sha256": "a1d17746d6047744d996d76a193f0044dd1edaf09824dd5020ebae03e84c6d90"
+      },
+      {
+        "path": "models/intermediate/int_quickbooks__cash_flow_classifications.sql",
+        "status": "M",
+        "sha256": "dec2ffb65e8bba6da867e80a440de95f773927d8add89a00c01ac5aa6df19956"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "quickbooks__cash_flow_statement"
+      ],
+      "compared": [
+        "quickbooks__cash_flow_statement"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "account_data",
+        "bill_data",
+        "bill_line_data",
+        "bill_payment_data",
+        "bill_payment_line_data",
+        "bundle_data",
+        "bundle_item_data",
+        "credit_memo_data",
+        "credit_memo_line_data",
+        "deposit_data",
+        "deposit_line_data",
+        "invoice_data",
+        "invoice_line_bundle_data",
+        "invoice_line_data",
+        "item_data",
+        "journal_entry_data",
+        "journal_entry_line_data",
+        "payment_data",
+        "payment_line_data",
+        "purchase_data",
+        "purchase_line_data",
+        "refund_receipt_data",
+        "refund_receipt_line_data",
+        "sales_receipt_data",
+        "sales_receipt_line_data",
+        "transfer_data",
+        "vendor_credit_data",
+        "vendor_credit_line_data"
+      ]
+    },
+    "tables": {
+      "bill_payment_data": {
+        "name": "bill_payment_data.csv",
+        "sha256": "a38237c66a69e022a7bb77289de74f6b58721696541ad3fa08ea6a29717d3e08"
+      },
+      "credit_memo_line_data": {
+        "name": "credit_memo_line_data.csv",
+        "sha256": "58fd68983bff8b3457aca6d4bb0663d96173fa8bb95740f700c91ce02d885e5e"
+      },
+      "account_data": {
+        "name": "account_data.csv",
+        "sha256": "47dc28647af3d4b8f6eb5796f24647a3f16024e0431f6b5c6935ea5cb76ec96b"
+      },
+      "vendor_credit_data": {
+        "name": "vendor_credit_data.csv",
+        "sha256": "485f847970ff91df325da75b10c49701a8d77934415fa8a7155441019afd85f0"
+      },
+      "sales_receipt_line_data": {
+        "name": "sales_receipt_line_data.csv",
+        "sha256": "2116d57b002ad58331fbe872d9457bdb20ce0ea3459dd05503c3bb9582fb5442"
+      },
+      "deposit_data": {
+        "name": "deposit_data.csv",
+        "sha256": "f859d87290e1742c8017575a6981fb732aa7c1e85ed2cfbade974675c5f71049"
+      },
+      "payment_data": {
+        "name": "payment_data.csv",
+        "sha256": "980348dad77b25d0adf9aedc26c0c7b2581a449404cf127a31b6768afa9fb3f0"
+      },
+      "payment_line_data": {
+        "name": "payment_line_data.csv",
+        "sha256": "00028349bb574c2b635a5c98f5cecb536d8eb79da55065e6f2ed119a5f9509d9"
+      },
+      "refund_receipt_data": {
+        "name": "refund_receipt_data.csv",
+        "sha256": "d2ef6fb88b6dfe3e7c72f16732e6fb83260df04930ed7c969d82fac3d2587041"
+      },
+      "bill_data": {
+        "name": "bill_data.csv",
+        "sha256": "1d31c9f232e30e3ff63207eb00057962ea7c0c1226926b12c7254ffa2313913c"
+      },
+      "invoice_line_bundle_data": {
+        "name": "invoice_line_bundle_data.csv",
+        "sha256": "8804ec3cd0066ceb4767377b1674b706f95058922180b5a7855791b66294be7d"
+      },
+      "invoice_line_data": {
+        "name": "invoice_line_data.csv",
+        "sha256": "db9c90849dd597d1133d5c529c513770443f8141ec5ed739b4353c421baeb2df"
+      },
+      "bundle_item_data": {
+        "name": "bundle_item_data.csv",
+        "sha256": "425221df700042b4080ba9e6dca61389037f5cfc69e8ed47bff28ad84928456c"
+      },
+      "purchase_line_data": {
+        "name": "purchase_line_data.csv",
+        "sha256": "4c03a1a1dbd1c6c6021afce016d0817106f4349045afc604e52cee232b6aa0eb"
+      },
+      "deposit_line_data": {
+        "name": "deposit_line_data.csv",
+        "sha256": "517604a45ade430ba2d7ff27bc66a20282b516d72d6e492a6cfd30bba94fcffe"
+      },
+      "invoice_data": {
+        "name": "invoice_data.csv",
+        "sha256": "4a70f261ed5a3c02495556b7aedf0c81f98b3bb74f745ce83bba49a8281e4035"
+      },
+      "bill_payment_line_data": {
+        "name": "bill_payment_line_data.csv",
+        "sha256": "8802a016e43ac8710d2d33fa422548a48a079117c4b95a3f1dcfaf577b7bf310"
+      },
+      "refund_receipt_line_data": {
+        "name": "refund_receipt_line_data.csv",
+        "sha256": "1b4c0b8a9db16f1580259556aa0f0c9aff0c811a762caabe41603f1c85b0aec8"
+      },
+      "journal_entry_line_data": {
+        "name": "journal_entry_line_data.csv",
+        "sha256": "7c06b39647ac981986dda753c52ab878022a3b488049289764e883f8f58d9214"
+      },
+      "bill_line_data": {
+        "name": "bill_line_data.csv",
+        "sha256": "4954c5d9144e9741a60591877ce7e3ccee3d10dcd1845ba1193150e82ffcf53c"
+      },
+      "purchase_data": {
+        "name": "purchase_data.csv",
+        "sha256": "4f4304f27a4cc77a6ace44b3df958a8b824d23065abcded4f85d64f0bafac187"
+      },
+      "bundle_data": {
+        "name": "bundle_data.csv",
+        "sha256": "68d498df1654b2be979cd408809bc4c728e7bd7bf0834a93d615635b6be2bd0b"
+      },
+      "sales_receipt_data": {
+        "name": "sales_receipt_data.csv",
+        "sha256": "1a6bcf49967c0cec0103ec3cde29ee586338ad6e8312619825a00d811719f6d4"
+      },
+      "journal_entry_data": {
+        "name": "journal_entry_data.csv",
+        "sha256": "1bffd670d4356156e608165453b498da60250f7d58ae5622465af86038a9e794"
+      },
+      "credit_memo_data": {
+        "name": "credit_memo_data.csv",
+        "sha256": "b115a66b1cdf1609654b84ce9cf5ac65abd3812366bd6b66ddc2de65ff5b4813"
+      },
+      "item_data": {
+        "name": "item_data.csv",
+        "sha256": "330069cef7123bd3bbe313c6cd017ccc1bea1f7b269b30eb7ad1156490400cae"
+      },
+      "vendor_credit_line_data": {
+        "name": "vendor_credit_line_data.csv",
+        "sha256": "bed29c2ce48ad2dbc9beb42782fd7beefeb373e7cc4cbc8e746f1f7c96be6a4f"
+      },
+      "transfer_data": {
+        "name": "transfer_data.csv",
+        "sha256": "572883cb5dc3bcdb21e9a7a5fb3d9854bdc86d53d628419bff679e24807b5c54"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs quickbooks__cash_flow_statement {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "after_dialect": null,
+      "outputs": [
+        "quickbooks__cash_flow_statement"
+      ]
+    },
+    "frame": null,
+    "max_cases": 300,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true,
+    "profile": null,
+    "same_numbers": false,
+    "strict_robustness": false
+  },
+  "verdict": "FAIL",
+  "reasons": [
+    "the fix changes output on 264 valid inputs"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 40,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 304,
+    "identical": 40,
+    "changed": 264,
+    "not_comparable": 0,
+    "review_inputs": 4,
+    "review_differences": 4,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 1,
+    "columns_checked": 3
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.credit_card_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.credit_card_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.doc_number",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.doc_number",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.credit_card_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.doc_number",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.credit_memo_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "empty",
+      "kind": "review",
+      "column": "credit_memo_line_data.credit_memo_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.credit_memo_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.bundle_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.bundle_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_class_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_class_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_class_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_class_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "null-column",
+      "kind": "review",
+      "column": "credit_memo_line_data.credit_memo_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.bundle_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_class_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_class_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_line_data.sales_item_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_data.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.account_sub_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.account_sub_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_data.account_sub_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_data.balance",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.balance",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.balance",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.classification",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.classification",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.currency_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.currency_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_data.currency_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "account_data.parent_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.parent_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.parent_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "empty",
+      "kind": "valid",
+      "column": "account_data.sub_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "account_data.sub_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "account_data.sub_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.account_number",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.account_sub_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.balance",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.classification",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.currency_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.name",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.parent_account_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "account_data.sub_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "flip",
+      "kind": "valid",
+      "column": "account_data.sub_account",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "vendor_credit_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "vendor_credit_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "vendor_credit_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "vendor_credit_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.doc_number",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.doc_number",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "vendor_credit_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "vendor_credit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "vendor_credit_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.doc_number",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.payable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_data.vendor_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.sales_receipt_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "empty",
+      "kind": "review",
+      "column": "sales_receipt_line_data.sales_receipt_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.sales_receipt_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.bundle_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.bundle_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.discount_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.sales_item_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.sales_item_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "null-column",
+      "kind": "review",
+      "column": "sales_receipt_line_data.sales_receipt_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "deposit_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "deposit_data.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "deposit_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "deposit_data.department_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "deposit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "empty",
+      "kind": "valid",
+      "column": "deposit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "deposit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "deposit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "deposit_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_data.customer_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_data.deposit_to_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_data.receivable_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_line_data.payment_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "empty",
+      "kind": "valid",
+      "column": "payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_line_data.invoice_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "payment_line_data.journal_entry_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "refund_receipt_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "refund_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_receipt_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "refund_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "bill_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_line_bundle_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_bundle_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_bundle_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_line_bundle_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_bundle_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "purchase_line_data.account_expense_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "purchase_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "empty",
+      "kind": "valid",
+      "column": "purchase_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "purchase_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "purchase_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "purchase_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "deposit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "empty",
+      "kind": "valid",
+      "column": "deposit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "deposit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "deposit_line_data.deposit_account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "deposit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "invoice_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "empty",
+      "kind": "valid",
+      "column": "invoice_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "invoice_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "invoice_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "invoice_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "refund_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "empty",
+      "kind": "valid",
+      "column": "refund_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "refund_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "refund_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "refund_receipt_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "journal_entry_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "empty",
+      "kind": "valid",
+      "column": "journal_entry_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "journal_entry_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "journal_entry_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "bill_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "purchase_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "purchase_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "empty",
+      "kind": "valid",
+      "column": "purchase_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "purchase_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "purchase_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "flip",
+      "kind": "valid",
+      "column": "purchase_data.credit",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "bundle_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sales_receipt_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sales_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sales_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sales_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_receipt_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sales_receipt_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "journal_entry_data.adjustment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "journal_entry_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "journal_entry_data.doc_number",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "journal_entry_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "empty",
+      "kind": "valid",
+      "column": "journal_entry_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "journal_entry_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "journal_entry_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "journal_entry_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "flip",
+      "kind": "valid",
+      "column": "journal_entry_data.adjustment",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "credit_memo_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_data.balance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "credit_memo_data.total_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "item_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "vendor_credit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "empty",
+      "kind": "valid",
+      "column": "vendor_credit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "vendor_credit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "vendor_credit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "vendor_credit_line_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "transfer_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "empty",
+      "kind": "valid",
+      "column": "transfer_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "transfer_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "transfer_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "transfer_data.currency_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.classification",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.classification",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "account_data.account_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: 28d88f6863e2504f0f96b14fd4963493899d8cfb (28d88f6863e2); fix: your working tree (5 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 96 models; compiled SQL changed in quickbooks__cash_flow_statement; comparing quickbooks__cash_flow_statement (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (28 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "these columns are empty in every row of the sample but the change uses them, so the cases give their first rows ordinary values (the tables as given are case 000): refund_receipt_data.balance, refund_receipt_data.total_amount, sales_receipt_data.balance, vendor_credit_data.balance",
+    "the project's dbt tests are used as rules on the input tables (17: address_data.id not_null, bill_line_data.bill_id not_null, bill_linked_txn_data.bill_id not_null, bill_payment_line_data.bill_payment_id not_null, bundle_item_data.bundle_id not_null, credit_memo_line_data.credit_memo_id not_null, deposit_line_data.deposit_id not_null, estimate_line_data.estimate_id not_null, invoice_linked_txn_data.invoice_id not_null, invoice_line_data.invoice_id not_null, invoice_line_bundle_data.invoice_id not_null, journal_entry_line_data.journal_entry_id not_null, ...); 4 inputs break one and are reviewed, not failed",
+    "the project's dbt tests are used as rules on the input tables (17: address_data.id not_null, bill_line_data.bill_id not_null, bill_linked_txn_data.bill_id not_null, bill_payment_line_data.bill_payment_id not_null, bundle_item_data.bundle_id not_null, credit_memo_line_data.credit_memo_id not_null, deposit_line_data.deposit_id not_null, estimate_line_data.estimate_id not_null, invoice_linked_txn_data.invoice_id not_null, invoice_line_data.invoice_id not_null, invoice_line_bundle_data.invoice_id not_null, journal_entry_line_data.journal_entry_id not_null, ...); no generated input breaks them",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: Accounts Payable, Accounts Receivable, Asset, Bank, Cost of Goods Sold"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "value": "<tables as given>",
+      "status": "changed",
+      "explanation": "If the file is tables as given, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "001",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `id` is the number 0, in `quickbooks__cash_flow_statement`, `cash_ending_period` changes from -1500.0 to 1500.0 (and 87 more cells).",
+      "impact": "numbers",
+      "shrunk": true,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "002",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "003",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "value": "23",
+      "status": "changed",
+      "explanation": "If `id` repeats the value of another row (23), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "004",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `check_bank_account_id` is the number 0, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "005",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `check_bank_account_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "006",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "value": "28",
+      "status": "changed",
+      "explanation": "If `check_bank_account_id` repeats the value of another row (28), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "007",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.credit_card_account_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `credit_card_account_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "008",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.credit_card_account_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `credit_card_account_id` repeats the value of another row (''), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "009",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `currency_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "010",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "value": "USD",
+      "status": "changed",
+      "explanation": "If `currency_id` repeats the value of another row ('USD'), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "011",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "value": "USD | usd",
+      "status": "changed",
+      "explanation": "If two `bill_payment_data` rows of the same group have `currency_id` = 'USD' and 'usd', in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "012",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.department_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `department_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "013",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.department_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `department_id` repeats the value of another row (''), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "014",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.doc_number",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `doc_number`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "015",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.doc_number",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `doc_number` repeats the value of another row (''), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "016",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `payable_account_id` is the number 0, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "017",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `payable_account_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "018",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `payable_account_id` repeats the value of another row (''), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "019",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `total_amount` is the number 0, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "020",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `total_amount`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "021",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "value": "10000",
+      "status": "changed",
+      "explanation": "If `total_amount` repeats the value of another row (10000), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "022",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "value": "0.005 | 0.005",
+      "status": "changed",
+      "explanation": "If two `bill_payment_data` rows of the same group have `total_amount` = 0.005 and 0.005, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "023",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `vendor_id` is the number 0, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "024",
+      "category": "empty",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `bill_payment_data` row has an empty `vendor_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "025",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `vendor_id` repeats the value of another row (''), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "026",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `id` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "027",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.check_bank_account_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `check_bank_account_id` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "028",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.credit_card_account_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `credit_card_account_id` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "029",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.currency_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `currency_id` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "030",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.department_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `department_id` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "031",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.doc_number",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `doc_number` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "032",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.payable_account_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `payable_account_id` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "033",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.total_amount",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `total_amount` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "034",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "bill_payment_data.vendor_id",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "changed",
+      "explanation": "If every `vendor_id` in `bill_payment_data` is empty (NULL), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 37, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 37, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 52, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 67, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "035",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.credit_memo_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `credit_memo_id` is the number 0, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "036",
+      "category": "empty",
+      "kind": "review",
+      "column": "credit_memo_line_data.credit_memo_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `credit_memo_line_data` row has an empty `credit_memo_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "037",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.credit_memo_id",
+      "family": null,
+      "value": "32527",
+      "status": "changed",
+      "explanation": "If `credit_memo_id` repeats the value of another row (32527), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "038",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.index",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `index` is the number 0, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "039",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.index",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `credit_memo_line_data` row has an empty `index`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "040",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.index",
+      "family": null,
+      "value": "2",
+      "status": "changed",
+      "explanation": "If `index` repeats the value of another row (2), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "041",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `amount` is the number 0, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "042",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `credit_memo_line_data` row has an empty `amount`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "043",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `amount` repeats the value of another row (0), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "044",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "credit_memo_line_data.amount",
+      "family": null,
+      "value": "0.005 | 0.005",
+      "status": "changed",
+      "explanation": "If two `credit_memo_line_data` rows of the same group have `amount` = 0.005 and 0.005, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.bundle_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `credit_memo_line_data` row has an empty `bundle_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.bundle_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `bundle_id` repeats the value of another row (''), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "047",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_account_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `credit_memo_line_data` row has an empty `discount_account_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "048",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_account_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `discount_account_id` repeats the value of another row (''), in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    },
+    {
+      "id": "049",
+      "category": "empty",
+      "kind": "valid",
+      "column": "credit_memo_line_data.discount_class_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `credit_memo_line_data` row has an empty `discount_class_id`, in `quickbooks__cash_flow_statement`, `cash_converted_ending_period` changes from -150.0 to 150.0 (and 21 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "quickbooks__cash_flow_statement: row 41, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 41, cash_converted_net_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_ending_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 58, cash_converted_beginning_period: '-150.0' -> '150.0'",
+        "quickbooks__cash_flow_statement: row 75, cash_converted_ending_period: '-150.0' -> '150.0'"
+      ]
+    }
+  ],
+  "expected_changes": null,
+  "categories": {
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-12-01T17:55:52Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_quickbooks",
+    "base": "28d88f6863e2504f0f96b14fd4963493899d8cfb",
+    "base_commit": "28d88f6863e2504f0f96b14fd4963493899d8cfb",
+    "path": "/home/runner/work/_temp/clones/dbt_quickbooks/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs quickbooks__cash_flow_statement {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 300,
+      "case_limit": null,
+      "time_budget": 0,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "profile": null,
+      "same_numbers": false,
+      "strict_robustness": false,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "after_dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

@@ -1,0 +1,4387 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "7e156ead88e7ec4c2427d39effe816c4f1942731d266f6c6d0f546e0846ebae2",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "2e99cce10766c16c08aaf5c1fef8e6d17b857171",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": ".changes/2.5.0-a1.yml",
+        "status": "A",
+        "sha256": "0649ebccc44f94f5d7f723ec8eba0d56497887642ce4134c886313225e05798d"
+      },
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "6fab1b889a6b312972b641645b0f6e2e5c311c71902a4567a873178e7a5ccf3d"
+      },
+      {
+        "path": "README.md",
+        "status": "M",
+        "sha256": "774a8859d39bd29b5ac2fadb86641f29997bc1d29021c51679a819ba0ff3d41b"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "6aff16d1c63d6394544ed8b0c1b56c2220cf83c05a041cb27c396e6d25e2f512"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "2b5751d7cc56e42f681a656d44e6c8a08bbfdec4e52287009cf73a5a307ec6a1"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "669f33b52fd8ea35a41078836f0a34370d6f069627619b8ebe0dc51509acf691"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "1aa51f10de9c1d3048e5d6c133e5eabe449ba060c85fcacb93de5c4c250d547f"
+      },
+      {
+        "path": "macros/get_history_columns.sql",
+        "status": "A",
+        "sha256": "9321d8ff40514930065849c5670922abd290d7724254a41d17e9bcebb23262ff"
+      },
+      {
+        "path": "macros/staging/add_renamed_columns.sql",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "macros/staging/coalesce_rename.sql",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "macros/staging/column_list_to_dict.sql",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "macros/staging/get_account_columns.sql",
+        "status": "M",
+        "sha256": "208bbe6a82c4364802ff6551443e96a835c7ea5ae212e7ae5eab84a68eb1dcd2"
+      },
+      {
+        "path": "macros/staging/get_campaign_columns.sql",
+        "status": "M",
+        "sha256": "c1a753b2409760004c690f9ed307cf7858fe562c2cca1611580cb13235c53b3f"
+      },
+      {
+        "path": "macros/staging/get_campaign_member_columns.sql",
+        "status": "M",
+        "sha256": "a30bd2f590b0d4283984103a13d56343f7fd8497a3997ee31995237cea42c906"
+      },
+      {
+        "path": "macros/staging/get_contact_columns.sql",
+        "status": "M",
+        "sha256": "9f18ed84ea0e45c142682df98006255869588e03e38bac4f70c3ffc3f9acd81e"
+      },
+      {
+        "path": "macros/staging/get_event_columns.sql",
+        "status": "M",
+        "sha256": "8d6f26e4dc37afef8a2a2d30e36a3263b16e6eff23e23f5f01ba00ae59784a58"
+      },
+      {
+        "path": "macros/staging/get_lead_columns.sql",
+        "status": "M",
+        "sha256": "33a96ddb022461bdb184f9b10e21cf1e554502a40ea69d05a845bba752e5ac62"
+      },
+      {
+        "path": "macros/staging/get_opportunity_columns.sql",
+        "status": "M",
+        "sha256": "6021e3a504a7ea62c9014a9add4ff1d39c04822a25da2e61a7e624203273d6e6"
+      },
+      {
+        "path": "macros/staging/get_opportunity_line_item_columns.sql",
+        "status": "M",
+        "sha256": "2b8d574c96b55aee02573a1159d91d19daf895329086d6e310d4c1d5a86804ca"
+      },
+      {
+        "path": "macros/staging/get_order_columns.sql",
+        "status": "M",
+        "sha256": "141de833f7447c01c5de9f819929cf187fd633747749ba29ca906c1cc2448756"
+      },
+      {
+        "path": "macros/staging/get_product_2_columns.sql",
+        "status": "M",
+        "sha256": "dae423392f7fcdca6fa95b49b18ec820078132bef3e47304535f993069fdc35f"
+      },
+      {
+        "path": "macros/staging/get_record_type_columns.sql",
+        "status": "M",
+        "sha256": "f25b6232778e5fc7e09f55c4639b9083f16106a87184ef2f7e93aa6d10e31f17"
+      },
+      {
+        "path": "macros/staging/get_task_columns.sql",
+        "status": "M",
+        "sha256": "f0ed510a6e496ba27e934b5a15c098881e997a8d21fd6c128080ffa2f8a12b57"
+      },
+      {
+        "path": "macros/staging/get_user_columns.sql",
+        "status": "M",
+        "sha256": "5ab633ea4982e7cb2c14c7c4cb863f96e4eb437747a6396fb1bd736b1970ddbf"
+      },
+      {
+        "path": "macros/staging/get_user_role_columns.sql",
+        "status": "M",
+        "sha256": "4d11738c1cbc56e167de8f2936808e25d4c3010c2bdec4e424192759a535091e"
+      },
+      {
+        "path": "macros/staging/resolve_source_columns.sql",
+        "status": "A",
+        "sha256": "c2d3739caa84c1fba13dd6778972b6527adb368d12b14983e8f704383fe5ed6b"
+      },
+      {
+        "path": "models/salesforce/staging/src_salesforce.yml",
+        "status": "M",
+        "sha256": "81ef18d320b74d5d2d6d6a603a1982688456be78d15b945fade3243aceead6e0"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__account.sql",
+        "status": "M",
+        "sha256": "09fc7f3502586ab4e7e18f44c51889a8546653fa7367e80073e1c0028c67741b"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__campaign.sql",
+        "status": "M",
+        "sha256": "d0dd42fb23860c68dc9e69af6eb09732b533993a2790df5c00fe767b9d0ea93c"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__campaign_member.sql",
+        "status": "M",
+        "sha256": "0cd8b0bb5732594fae1941d1da40835da4e522fe346d661b9dfbb3ba3f20e540"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__contact.sql",
+        "status": "M",
+        "sha256": "2fb5cae1280ddf404901eecbdc0b87d962670a8c85ab690efaad1ac6798aaee6"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__event.sql",
+        "status": "M",
+        "sha256": "caaf8f52a5c89cacd79b0892ee865f748293f18ce47479a0e568378529f2840a"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__lead.sql",
+        "status": "M",
+        "sha256": "2efc995ae2c5c0efb070fa630007ced34f7aae789dc19c1f938b11167e4fe6d8"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__opportunity.sql",
+        "status": "M",
+        "sha256": "d6225acb653ee78faf4dad6a770959ad06c6b6ea1f39ec7c74ba51dcfbab292f"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__opportunity_line_item.sql",
+        "status": "M",
+        "sha256": "38b6d734cbc87e2837aebe4745a79da4ac94aac1c2d828e5c7337de0db5ac46e"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__order.sql",
+        "status": "M",
+        "sha256": "dc27c5dfeb30351c566a59d6ea85431683abe4d450aaec92ce4e7c306ff90fab"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__product_2.sql",
+        "status": "M",
+        "sha256": "e9ed075831a00c2819e032fa970d114825c73fa8e0a1dd95b15dad41d952f767"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__record_type.sql",
+        "status": "M",
+        "sha256": "e5691f6a608ce9803d3a1ebf99b8766dbc5217f2d49f35fa524aba6c40509005"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__task.sql",
+        "status": "M",
+        "sha256": "98bd5f8a9cad1d651b4d35f6de4e0dec1bf5632a99010077cce3ec394d1e6b4e"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__user.sql",
+        "status": "M",
+        "sha256": "021e09021b1008e9e506a00052e29009d199c1d51d37a323d22261b01e9819eb"
+      },
+      {
+        "path": "models/salesforce/staging/stg_salesforce__user_role.sql",
+        "status": "M",
+        "sha256": "8816c8c3ba2de88267d41f762daee7c43bbb5dc783a2f81bc375f6839db543ed"
+      },
+      {
+        "path": "models/salesforce_history/salesforce__account_daily_history.sql",
+        "status": "M",
+        "sha256": "a0e501b63a79ba544a05c4c6d855590c8901c3f93081c0a17d15a58f3b91ace8"
+      },
+      {
+        "path": "models/salesforce_history/salesforce__campaign_daily_history.sql",
+        "status": "M",
+        "sha256": "1cb7cf5827144dcac33aa611329336aaf343bc61266d35219f45a29065a6ac47"
+      },
+      {
+        "path": "models/salesforce_history/salesforce__contact_daily_history.sql",
+        "status": "M",
+        "sha256": "e1461c69d700eba0ea5e266da8a77b2153f4415b42489b119e81fbd1af920a41"
+      },
+      {
+        "path": "models/salesforce_history/salesforce__opportunity_daily_history.sql",
+        "status": "M",
+        "sha256": "cc373276068e5c5e4a8651c146df858fa1269254bf90632ec1c731e15c1e9fdf"
+      },
+      {
+        "path": "models/salesforce_history/staging/src_salesforce_history.yml",
+        "status": "M",
+        "sha256": "de3038f0fe198e9f9214eeb8647b4e3c23e84c783bf70ec092977602640f8fd9"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "salesforce__account_daily_history",
+        "salesforce__campaign_daily_history",
+        "salesforce__contact_daily_history",
+        "salesforce__opportunity_daily_history",
+        "stg_salesforce__account",
+        "stg_salesforce__campaign",
+        "stg_salesforce__campaign_member",
+        "stg_salesforce__contact",
+        "stg_salesforce__event",
+        "stg_salesforce__lead",
+        "stg_salesforce__opportunity",
+        "stg_salesforce__opportunity_line_item",
+        "stg_salesforce__order",
+        "stg_salesforce__product_2",
+        "stg_salesforce__record_type",
+        "stg_salesforce__task",
+        "stg_salesforce__user",
+        "stg_salesforce__user_role"
+      ],
+      "compared": [
+        "salesforce__account_daily_history",
+        "salesforce__campaign_daily_history",
+        "salesforce__campaign_performance",
+        "salesforce__contact_daily_history",
+        "salesforce__contact_enhanced",
+        "salesforce__daily_activity",
+        "salesforce__manager_performance",
+        "salesforce__opportunity_daily_history",
+        "salesforce__opportunity_enhanced",
+        "salesforce__opportunity_line_item_enhanced",
+        "salesforce__owner_performance",
+        "salesforce__sales_snapshot",
+        "stg_salesforce__order"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "sf_account_data",
+        "sf_account_history_data",
+        "sf_campaign_data",
+        "sf_campaign_history_data",
+        "sf_campaign_member_data",
+        "sf_contact_data",
+        "sf_contact_history_data",
+        "sf_event_data",
+        "sf_lead_data",
+        "sf_opportunity_data",
+        "sf_opportunity_history_data",
+        "sf_opportunity_line_item_data",
+        "sf_order_data",
+        "sf_product_2_data",
+        "sf_record_type_data",
+        "sf_task_data",
+        "sf_user_data",
+        "sf_user_role_data"
+      ]
+    },
+    "tables": {
+      "sf_product_2_data": {
+        "name": "sf_product_2_data.csv",
+        "sha256": "e65ddae449bf2ac4eb230342ada540616bffbda56ef1b097be3b14079200f590"
+      },
+      "sf_campaign_member_data": {
+        "name": "sf_campaign_member_data.csv",
+        "sha256": "29965e7925b156a3e1401f4bbf372bcc6b098a7f31c732c6ba09581d8928351a"
+      },
+      "sf_account_data": {
+        "name": "sf_account_data.csv",
+        "sha256": "f2bcfad1bde3c4067992d0de066ddb3289f2ed2a709ddc9ead33641d55f04ede"
+      },
+      "sf_opportunity_data": {
+        "name": "sf_opportunity_data.csv",
+        "sha256": "f91f20237b65b3ab17915a7b69f29145f90ab8f44320998c84a80d661ace572d"
+      },
+      "sf_lead_data": {
+        "name": "sf_lead_data.csv",
+        "sha256": "26220509f03dc288a3ec351adacbf2bd00f28b79569b5e56e50ea73dc333fabf"
+      },
+      "sf_campaign_history_data": {
+        "name": "sf_campaign_history_data.csv",
+        "sha256": "69205f168e8cdcfb89cdeffc7cfd73804a0e75ccfa811ce1682046e0bfda5f3c"
+      },
+      "sf_record_type_data": {
+        "name": "sf_record_type_data.csv",
+        "sha256": "a90ac6ad98ae1ea92bea91ab40a71a33b041adc5cfcb30e82db2551f5eaa382f"
+      },
+      "sf_user_role_data": {
+        "name": "sf_user_role_data.csv",
+        "sha256": "38311d56a9e54e7c68f13a1ae58af0b15595702e3b1604149ff5ec5b21ae4a46"
+      },
+      "sf_task_data": {
+        "name": "sf_task_data.csv",
+        "sha256": "77042c4efd7fb75a06de1d1f0adcb4168c77306b2f3cd9fa3be717516cced34d"
+      },
+      "sf_event_data": {
+        "name": "sf_event_data.csv",
+        "sha256": "f784f5960db5e30cc753a413aaa7602c7ecf2e048d7394bc3e554e6ea9935d5d"
+      },
+      "sf_user_data": {
+        "name": "sf_user_data.csv",
+        "sha256": "b0a85331a7b2f0d5b336a10792389be379ce77d3f9cde3164e3d64df73a0ba49"
+      },
+      "sf_contact_data": {
+        "name": "sf_contact_data.csv",
+        "sha256": "689de7da50bebc11a1d1f3d1aeea91cfede00f43a48290f5be1f907f61fe5417"
+      },
+      "sf_account_history_data": {
+        "name": "sf_account_history_data.csv",
+        "sha256": "eb602fb16c6ddc4a52682e536b4a44cc4ab3bb9dfb9e06c7b547a553541a7449"
+      },
+      "sf_opportunity_line_item_data": {
+        "name": "sf_opportunity_line_item_data.csv",
+        "sha256": "419ee1ffbd82db0f8ef1501e4be7f0ef9ea14559ce20dc87eeb20d5efa2c527f"
+      },
+      "sf_campaign_data": {
+        "name": "sf_campaign_data.csv",
+        "sha256": "b13347be2374d44e5282dec35f0c8341d5f8495ed48ebf69efff40d0f01dbf6c"
+      },
+      "sf_order_data": {
+        "name": "sf_order_data.csv",
+        "sha256": "5f5beb4b2df80b4845d770e0c7edab9a73a67f99e0cb4a84bc1b7bc55e98f006"
+      },
+      "sf_contact_history_data": {
+        "name": "sf_contact_history_data.csv",
+        "sha256": "664e90ea2e894994e26e4a4ac1950d55560deaab811611817eab98e8aab98c41"
+      },
+      "sf_opportunity_history_data": {
+        "name": "sf_opportunity_history_data.csv",
+        "sha256": "7ea80bdde4f76dcd396b8a02c86b57b42485953a64c21acdbcc804ffa744eb37"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs salesforce__account_daily_history,salesforce__campaign_daily_history,salesforce__campaign_performance,salesforce__contact_daily_history,salesforce__contact_enhanced,salesforce__daily_activity,salesforce__manager_performance,salesforce__opportunity_daily_history,salesforce__opportunity_enhanced,salesforce__opportunity_line_item_enhanced,salesforce__owner_performance,salesforce__sales_snapshot,stg_salesforce__order {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "after_dialect": null,
+      "outputs": [
+        "salesforce__account_daily_history",
+        "salesforce__campaign_daily_history",
+        "salesforce__campaign_performance",
+        "salesforce__contact_daily_history",
+        "salesforce__contact_enhanced",
+        "salesforce__daily_activity",
+        "salesforce__manager_performance",
+        "salesforce__opportunity_daily_history",
+        "salesforce__opportunity_enhanced",
+        "salesforce__opportunity_line_item_enhanced",
+        "salesforce__owner_performance",
+        "salesforce__sales_snapshot",
+        "stg_salesforce__order"
+      ]
+    },
+    "frame": null,
+    "max_cases": 300,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true,
+    "profile": null,
+    "same_numbers": false,
+    "strict_robustness": false
+  },
+  "verdict": "FAIL",
+  "reasons": [
+    "the fix changes output on 261 valid inputs"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 0,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 261,
+    "identical": 0,
+    "changed": 261,
+    "not_comparable": 0,
+    "review_inputs": 47,
+    "review_differences": 47,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": false,
+    "findings": [
+      {
+        "kind": "column-empty",
+        "name": "service_date",
+        "detail": "the change uses column 'service_date', but it is empty in every one of the 309 inputs"
+      }
+    ],
+    "literals_checked": 0,
+    "columns_checked": 147
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.is_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.description",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.record_type_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.record_type_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.product_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_viewed_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.last_modified_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.name",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.name",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.created_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.created_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.family",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.family",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_quantity_installments",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_quantity_installments",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_revenue_installments",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_revenue_installments",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_revenue_installments",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_installment_period",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_installment_period",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_schedule_type",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_schedule_type",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_installment_period",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_installment_period",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_schedule_type",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.display_url",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.display_url",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.display_url",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "numeric-format",
+      "kind": "review",
+      "column": "sf_product_2_data.external_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.external_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_unit_of_measure",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_unit_of_measure",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_unit_of_measure",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_archived",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.is_archived",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_referenced_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.description",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.record_type_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.product_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_viewed_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.name",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.created_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.family",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_quantity_installments",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_revenue_installments",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_installment_period",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_schedule_type",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_installment_period",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_schedule_type",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.display_url",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.external_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_unit_of_measure",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_archived",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_referenced_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_product_2_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_viewed_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_product_2_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_archived",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_product_2_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.account_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.account_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.account_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.campaign_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.campaign_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.campaign_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.created_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.created_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.created_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.first_responded_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.first_responded_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.first_responded_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_opted_out_of_email",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_opted_out_of_email",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.has_opted_out_of_email",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_responded",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_responded",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.has_responded",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.last_modified_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.last_modified_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.last_modified_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.lead_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_or_contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_or_contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.lead_or_contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_or_contact_owner_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_or_contact_owner_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.lead_or_contact_owner_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_campaign_member_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.account_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.campaign_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.created_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.first_responded_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_opted_out_of_email",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_responded",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.last_modified_by_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_or_contact_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.lead_or_contact_owner_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_campaign_member_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.first_responded_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_opted_out_of_email",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.has_responded",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.account_number",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.account_number",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.account_number",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.account_source",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.account_source",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.account_source",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.annual_revenue",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.annual_revenue",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.annual_revenue",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sf_account_data.annual_revenue",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.billing_city",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.billing_city",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.billing_city",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.billing_country",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.billing_country",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.billing_country",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.billing_country_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.billing_country_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.billing_country_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.billing_postal_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.billing_postal_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.billing_postal_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.billing_state",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.billing_state",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.billing_state",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.billing_state_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.billing_state_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.billing_state_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.billing_street",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.billing_street",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.billing_street",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.description",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.description",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_account_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_account_data.industry",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.master_record_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_account_data.name",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.number_of_employees",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.ownership",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.parent_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.rating",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.shipping_city",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.shipping_postal_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.shipping_state",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.shipping_state_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_account_data.shipping_street",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_account_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_account_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_account_data.last_activity_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_account_data.last_referenced_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_account_data.last_viewed_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_account_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.amount",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.campaign_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.description",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.expected_revenue",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.fiscal_quarter",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.fiscal_year",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.next_step",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.probability",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_opportunity_data.synced_quote_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_opportunity_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_opportunity_data.close_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_opportunity_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_opportunity_data.has_open_activity",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_opportunity_data.has_opportunity_line_item",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_opportunity_data.has_overdue_task",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_opportunity_data.is_closed",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_opportunity_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_opportunity_data.is_won",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_opportunity_data.last_activity_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_opportunity_data.last_referenced_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_opportunity_data.last_viewed_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_opportunity_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "numeric-format",
+      "kind": "review",
+      "column": "sf_lead_data.country",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "numeric-format",
+      "kind": "review",
+      "column": "sf_lead_data.email_bounced_reason",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.lead_source",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.master_record_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.state",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "numeric-format",
+      "kind": "review",
+      "column": "sf_lead_data.country_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.phone",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "numeric-format",
+      "kind": "review",
+      "column": "sf_lead_data.state_code",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.city",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.converted_opportunity_id",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.website",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_lead_data.number_of_employees",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data.email_bounced_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data.converted_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data.last_modified_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data.last_referenced_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data.last_activity_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_lead_data.is_converted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_lead_data.is_unread_by_owner",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data.last_viewed_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_lead_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_lead_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_lead_data.has_opted_out_of_email",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_lead_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_campaign_history_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_history_data._fivetran_start",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_history_data._fivetran_end",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_history_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_history_data.start_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_campaign_history_data.end_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_campaign_history_data.is_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_campaign_history_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_record_type_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_record_type_data.is_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_user_role_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_user_role_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_task_data.last_modified_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_task_data.is_recurrence",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_task_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_task_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_task_data.is_high_priority",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_task_data.is_closed",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_task_data.activity_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_task_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_task_data.completed_date_time",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_task_data.is_archived",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_task_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_event_data._fivetran_synced",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_event_data.activity_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_event_data.activity_date_time",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sf_event_data.created_date",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_event_data.is_child",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_event_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_event_data.is_group_event",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_event_data.is_recurrence",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_event_data.is_archived",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_event_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_user_data.is_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_user_data._fivetran_active",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sf_contact_data.is_deleted",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_campaign_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_campaign_history_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_order_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_task_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_campaign_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_campaign_history_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sf_campaign_member_data.status",
+      "family": null,
+      "status": "after-failed",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: 2e99cce10766c16c08aaf5c1fef8e6d17b857171 (2e99cce10766); fix: your working tree (46 changed files)",
+    "dbt: switched on salesforce__account_history_enabled, salesforce__campaign_history_enabled, salesforce__contact_history_enabled, salesforce__opportunity_history_enabled (the variables that enable the models the change edited; they are off by default, so the change would compile to nothing)",
+    "dbt: `dbt run` on the seeds failed in integration_tests ([ERROR]: in model stg_salesforce__account (models/salesforce/staging/stg_salesforce__account.sql) / Database Error in model stg_salesforce__account (models/salesforce/staging/stg_salesforce__account.s); models were still compiled, but macros that read a model's columns may not have seen them",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 28 models; compiled SQL changed in salesforce__account_daily_history, salesforce__campaign_daily_history, salesforce__contact_daily_history, salesforce__opportunity_daily_history, stg_salesforce__account, stg_salesforce__campaign, stg_salesforce__campaign_member, stg_salesforce__contact, stg_salesforce__event, stg_salesforce__lead, stg_salesforce__opportunity, stg_salesforce__opportunity_line_item, stg_salesforce__order, stg_salesforce__product_2, stg_salesforce__record_type, stg_salesforce__task, stg_salesforce__user, stg_salesforce__user_role; comparing salesforce__account_daily_history, salesforce__campaign_daily_history, salesforce__campaign_performance, salesforce__contact_daily_history, salesforce__contact_enhanced, salesforce__daily_activity, salesforce__manager_performance, salesforce__opportunity_daily_history, salesforce__opportunity_enhanced, salesforce__opportunity_line_item_enhanced, salesforce__owner_performance, salesforce__sales_snapshot, stg_salesforce__order (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (18 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "these columns are empty in every row of the sample but the change uses them, so the cases give their first rows ordinary values (the tables as given are case 000): sf_account_data.account_number, sf_account_data.annual_revenue, sf_account_data.ownership, sf_account_data.parent_id, sf_account_data.rating, sf_account_data.shipping_city, sf_account_data.shipping_postal_code, sf_account_data.shipping_state, sf_account_data.shipping_state_code, sf_account_data.shipping_street, sf_account_history_data.account_number, sf_account_history_data.annual_revenue, sf_account_history_data.ownership, sf_account_history_data.parent_id, sf_account_history_data.rating, sf_account_history_data.shipping_city, sf_account_history_data.shipping_postal_code, sf_account_history_data.shipping_state, sf_account_history_data.shipping_street, sf_campaign_history_data.parent_id, sf_contact_data.department, sf_contact_data.email_bounced_reason, sf_contact_data.master_record_id, sf_contact_data.mobile_phone, sf_contact_data.reports_to_id, sf_contact_data.individual_id, sf_contact_data.home_phone, sf_contact_history_data.last_referenced_date, sf_contact_history_data.master_record_id, sf_contact_history_data.mobile_phone, sf_contact_history_data.reports_to_id, sf_contact_history_data.individual_id, sf_contact_history_data.home_phone, sf_event_data.location, sf_lead_data.country, sf_lead_data.email_bounced_reason, sf_lead_data.lead_source, sf_lead_data.master_record_id, sf_lead_data.state, sf_lead_data.country_code, sf_lead_data.phone, sf_lead_data.state_code, sf_lead_data.city, sf_lead_data.title, sf_lead_data.converted_opportunity_id, sf_lead_data.street, sf_lead_data.website, sf_lead_data.number_of_employees, sf_lead_data.postal_code, sf_lead_data.mobile_phone, sf_lead_data.description, sf_lead_data.individual_id, sf_opportunity_data.campaign_id, sf_opportunity_data.description, sf_opportunity_data.expected_revenue, sf_opportunity_data.next_step, sf_opportunity_data.synced_quote_id, sf_opportunity_history_data.campaign_id, sf_opportunity_history_data.description, sf_opportunity_history_data.expected_revenue, sf_opportunity_history_data.next_step, sf_opportunity_history_data.synced_quote_id, sf_opportunity_line_item_data.description, sf_opportunity_line_item_data.discount, sf_opportunity_line_item_data.sort_order, sf_opportunity_line_item_data.has_quantity_schedule, sf_opportunity_line_item_data.has_revenue_schedule, sf_opportunity_line_item_data.has_schedule, sf_order_data.billing_country_code, sf_order_data.billing_state_code, sf_order_data.contract_id, sf_order_data.description, sf_order_data.original_order_id, sf_order_data.shipping_country_code, sf_order_data.shipping_state_code, sf_order_data.opportunity_id, sf_product_2_data.description, sf_product_2_data.number_of_quantity_installments, sf_product_2_data.number_of_revenue_installments, sf_product_2_data.quantity_installment_period, sf_product_2_data.quantity_schedule_type, sf_product_2_data.revenue_installment_period, sf_product_2_data.revenue_schedule_type, sf_product_2_data.display_url, sf_product_2_data.external_id, sf_product_2_data.quantity_unit_of_measure, sf_record_type_data.namespace_prefix, sf_task_data.call_disposition, sf_task_data.call_object, sf_task_data.call_type, sf_task_data.call_duration_in_seconds, sf_user_data.account_id, sf_user_data.city, sf_user_data.company_name, sf_user_data.contact_id, sf_user_data.department, sf_user_data.individual_id, sf_user_data.mobile_phone, sf_user_data.postal_code, sf_user_data.state, sf_user_data.state_code, sf_user_data.street",
+    "the sample's tables did not join on these keys, so the cases use matching keys (the tables as given are case 000): sf_product_2_data.record_type_id -> sf_record_type_data.id, sf_campaign_member_data.lead_id -> sf_lead_data.id, sf_account_data.record_type_id -> sf_record_type_data.id, sf_opportunity_data.record_type_id -> sf_record_type_data.id, sf_task_data.record_type_id -> sf_record_type_data.id, sf_user_data.user_role_id -> sf_user_role_data.id, sf_account_history_data.record_type_id -> sf_record_type_data.id, sf_opportunity_line_item_data.product_2_id -> sf_product_2_data.id, sf_opportunity_history_data.record_type_id -> sf_record_type_data.id",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: Lost, Pipeline"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "value": "<tables as given>",
+      "status": "after-failed",
+      "explanation": "If the file is tables as given, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "001",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_active",
+      "family": null,
+      "value": "TRUE",
+      "status": "after-failed",
+      "explanation": "If `is_active` repeats the value of another row ('TRUE'), the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": true,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "002",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.is_active",
+      "family": null,
+      "value": "FALSE | FALSE ",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `is_active` = 'FALSE' and 'FALSE ', the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": true,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "003",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.description",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `description` is the number 0, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": true,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "004",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `last_modified_date`, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": true,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "005",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "value": "2019-11-11 17:23:34",
+      "status": "after-failed",
+      "explanation": "If `last_modified_date` repeats the value of another row ('2019-11-11 17:23:34'), the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": true,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "006",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.last_modified_date",
+      "family": null,
+      "value": "2019-11-11 17:23:34 | 2019-11-11 17:23:34",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `last_modified_date` = '2019-11-11 17:23:34' and '2019-11-11 17:23:34', the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "007",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.record_type_id",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `record_type_id`, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "008",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.record_type_id",
+      "family": null,
+      "value": "rtype001AAA00001 | RTYPE001AAA00001",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `record_type_id` = 'rtype001AAA00001' and 'RTYPE001AAA00001', the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "009",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.product_code",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `product_code` is the number 0, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "010",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data._fivetran_synced",
+      "family": null,
+      "value": "2019-11-11 17:23:34 | 2019-11-11 17:23:34",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `_fivetran_synced` = '2019-11-11 17:23:34' and '2019-11-11 17:23:34', the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "011",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_viewed_date",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If `last_viewed_date` repeats the value of another row (''), the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "012",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_deleted",
+      "family": null,
+      "value": "FALSE",
+      "status": "after-failed",
+      "explanation": "If `is_deleted` repeats the value of another row ('FALSE'), the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "013",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.is_deleted",
+      "family": null,
+      "value": "FALSE | FALSE ",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `is_deleted` = 'FALSE' and 'FALSE ', the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "014",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_modified_by_id",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `last_modified_by_id`, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "015",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.last_modified_by_id",
+      "family": null,
+      "value": "00537000004EpGKAA0 | 00537000004EpGKAA0 ",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `last_modified_by_id` = '00537000004EpGKAA0' and '00537000004EpGKAA0 ', the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "016",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.name",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `name`, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "017",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.name",
+      "family": null,
+      "value": "X | x",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `name` = 'X' and 'x', the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "018",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.id",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `id`, the fix fails (fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist) while the original runs.",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "019",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.id",
+      "family": null,
+      "value": "01t1G000002Uf3MQAS",
+      "status": "after-failed",
+      "explanation": "If `id` repeats the value of another row ('01t1G000002Uf3MQAS'), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "020",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.id",
+      "family": null,
+      "value": "01t1G000002Uf3MQAS | 01T1G000002UF3MQAS",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `id` = '01t1G000002Uf3MQAS' and '01T1G000002UF3MQAS', the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "021",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.created_by_id",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `created_by_id`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "022",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.created_by_id",
+      "family": null,
+      "value": "0051G000005MzwaQAC | 0051G000005MZWAQAC",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `created_by_id` = '0051G000005MzwaQAC' and '0051G000005MZWAQAC', the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "023",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.created_date",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `created_date`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "024",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.created_date",
+      "family": null,
+      "value": "2019-11-11 17:23:34 | 2019-11-12 17:23:34",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `created_date` = '2019-11-11 17:23:34' and '2019-11-12 17:23:34', the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "025",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.family",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `family`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "026",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.family",
+      "family": null,
+      "value": "X | x",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `family` = 'X' and 'x', the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "027",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_quantity_installments",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `number_of_quantity_installments` is the number 0, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "028",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_quantity_installments",
+      "family": null,
+      "value": "7",
+      "status": "after-failed",
+      "explanation": "If `number_of_quantity_installments` repeats the value of another row (7), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "029",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_revenue_installments",
+      "family": null,
+      "value": "10",
+      "status": "after-failed",
+      "explanation": "If `number_of_revenue_installments` is the number 10, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "030",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_revenue_installments",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `number_of_revenue_installments`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "031",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.number_of_revenue_installments",
+      "family": null,
+      "value": "7",
+      "status": "after-failed",
+      "explanation": "If `number_of_revenue_installments` repeats the value of another row (7), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "032",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_installment_period",
+      "family": null,
+      "value": "-0",
+      "status": "after-failed",
+      "explanation": "If `quantity_installment_period` is the number -0, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "033",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_installment_period",
+      "family": null,
+      "value": "7",
+      "status": "after-failed",
+      "explanation": "If `quantity_installment_period` repeats the value of another row (7), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "034",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_schedule_type",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `quantity_schedule_type` is the number 0, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "035",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_schedule_type",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `quantity_schedule_type`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "036",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_installment_period",
+      "family": null,
+      "value": "-3",
+      "status": "after-failed",
+      "explanation": "If `revenue_installment_period` is the number -3, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "037",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_installment_period",
+      "family": null,
+      "value": "7",
+      "status": "after-failed",
+      "explanation": "If `revenue_installment_period` repeats the value of another row (7), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "038",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.revenue_schedule_type",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `revenue_schedule_type` is the number 0, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "039",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.display_url",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `display_url` is the number 0, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "040",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.display_url",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `display_url`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "041",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.display_url",
+      "family": null,
+      "value": "7",
+      "status": "after-failed",
+      "explanation": "If `display_url` repeats the value of another row (7), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "042",
+      "category": "numeric-format",
+      "kind": "review",
+      "column": "sf_product_2_data.external_id",
+      "family": null,
+      "value": "+7",
+      "status": "after-failed",
+      "explanation": "If `external_id` is the number +7, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "043",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.external_id",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `external_id`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "044",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_unit_of_measure",
+      "family": null,
+      "value": "0",
+      "status": "after-failed",
+      "explanation": "If `quantity_unit_of_measure` is the number 0, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_unit_of_measure",
+      "family": null,
+      "value": "",
+      "status": "after-failed",
+      "explanation": "If a `sf_product_2_data` row has an empty `quantity_unit_of_measure`, the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.quantity_unit_of_measure",
+      "family": null,
+      "value": "7",
+      "status": "after-failed",
+      "explanation": "If `quantity_unit_of_measure` repeats the value of another row (7), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "047",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sf_product_2_data.is_archived",
+      "family": null,
+      "value": "FALSE",
+      "status": "after-failed",
+      "explanation": "If `is_archived` repeats the value of another row ('FALSE'), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "048",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sf_product_2_data.is_archived",
+      "family": null,
+      "value": "FALSE | false",
+      "status": "after-failed",
+      "explanation": "If two `sf_product_2_data` rows of the same group have `is_archived` = 'FALSE' and 'false', the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    },
+    {
+      "id": "049",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sf_product_2_data.last_referenced_date",
+      "family": null,
+      "value": "<all NULL>",
+      "status": "after-failed",
+      "explanation": "If every `last_referenced_date` in `sf_product_2_data` is empty (NULL), the fix fails (the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does ).",
+      "impact": "fails",
+      "shrunk": false,
+      "details": [
+        "the fix failed where the original worked: fixwitness.sqlrun: query failed: UndefinedColumn: column \"AccountNumber\" does not exist\nLINE 9:             \"AccountNumber\" as account_number,\n                    ^\nHINT:  Perhaps you meant to reference the column \"sf_account_data.account_number\"."
+      ]
+    }
+  ],
+  "expected_changes": null,
+  "categories": {
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-12-01T18:26:40Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_salesforce",
+    "base": "2e99cce10766c16c08aaf5c1fef8e6d17b857171",
+    "base_commit": "2e99cce10766c16c08aaf5c1fef8e6d17b857171",
+    "path": "/home/runner/work/_temp/clones/dbt_salesforce/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs salesforce__account_daily_history,salesforce__campaign_daily_history,salesforce__campaign_performance,salesforce__contact_daily_history,salesforce__contact_enhanced,salesforce__daily_activity,salesforce__manager_performance,salesforce__opportunity_daily_history,salesforce__opportunity_enhanced,salesforce__opportunity_line_item_enhanced,salesforce__owner_performance,salesforce__sales_snapshot,stg_salesforce__order {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 300,
+      "case_limit": null,
+      "time_budget": 0,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "profile": null,
+      "same_numbers": false,
+      "strict_robustness": false,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "after_dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If the file is tables as given, in `zendesk__ticket_summary`, `unreplied_ticket_count` for 'test.fw_compiled' changes from 0 to 3.",
+      "proof_id": "99b1d2ee1bb39d48",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/zendesk@pr305/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

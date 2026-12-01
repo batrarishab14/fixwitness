@@ -1,0 +1,14 @@
+{
+  "verdict": "INCONCLUSIVE",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "NOT CHECKED",
+      "reason": "the sources read the seeds from schema zz_dbt_catherine, which no variable sets (in integration_tests/dbt_project.yml or as a package default), so they can't be pointed at a private schema in your warehouse",
+      "proof": null,
+      "detail": null
+    }
+  ],
+  "not_checked": []
+}

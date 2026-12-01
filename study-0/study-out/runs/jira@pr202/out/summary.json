@@ -1,0 +1,14 @@
+{
+  "verdict": "INCONCLUSIVE",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "NOT CHECKED",
+      "reason": "`dbt compile` failed in integration_tests: [ERROR]: Encountered an error: / Runtime Error / Compilation Error in model int_jira__user_metrics (models/intermediate/int_jira__user_metrics.sql) / 'dbt.context.macros.MacroNamespace object' has no attribute 'percentile'. This can happen when calling a ma",
+      "proof": null,
+      "detail": "Running with dbt=1.12.7\nRegistered adapter: postgres=1.11.0\nFound 22 seeds, 61 models, 2 analyses, 40 data tests, 18 sources, 681 macros\n\nConcurrency: 4 threads (target='postgres')\n\n[ERROR]: Encountered an error:\nRuntime Error\n  Compilation Error in model int_jira__user_metrics (models/intermediate/int_jira__user_metrics.sql)\n    'dbt.context.macros.MacroNamespace object' has no attribute 'percentile'. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with \"dbt deps\"."
+    }
+  ],
+  "not_checked": []
+}

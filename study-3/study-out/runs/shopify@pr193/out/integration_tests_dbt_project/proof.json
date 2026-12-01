@@ -1,0 +1,4423 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "a8c916a2ece7b2bcac1e80d3ce764eb639135a0dff6d488f396bd1b355b73816",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "c87deb7953d018a6183b15cdc3624aa11562baff",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": ".changes/1.11.1.yml",
+        "status": "M",
+        "sha256": "ce06f9dc0bc6d1015779e06447fa22fc72f09148d5172942aecd9beb575a2dd4"
+      },
+      {
+        "path": ".github/workflows/test-order-line-subtotal.yml",
+        "status": "A",
+        "sha256": "a98d3963c8d894d4d3dd66d044bb3739b85769237ade5135d7af8d92e7218717"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "857800b5005d4c87501eb580ce2bce3b5e9b01e5f09ee45a056857eb33359483"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "81389c546d6982b5bd2f28f59a6b5f4aeeb7b47b152f3bf7ff31adb065c13778"
+      },
+      {
+        "path": "integration_tests/tests/integrity/order_line_subtotal_net_refunds.sql",
+        "status": "A",
+        "sha256": "c199643592871499efc9ea304da6bf818f7192bca833bac1f93aa3bcb778fea4"
+      },
+      {
+        "path": "integration_tests/unit_tests/order_line_subtotal.py",
+        "status": "A",
+        "sha256": "5daebf009bbf1d2003c778f348236924939fd08e3980daf0830eb26b62f794fe"
+      },
+      {
+        "path": "models/rest/shopify__order_lines.sql",
+        "status": "M",
+        "sha256": "db7e33baf643989c1bf317397988eb87b9c0a0752c4f18aa18981b5234e5470d"
+      },
+      {
+        "path": "models/shopify.yml",
+        "status": "M",
+        "sha256": "b8fda6cc55f4f536a37a03ce217ed953a23c685ffed20259b7cfbf6f3e097d65"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "shopify__order_lines"
+      ],
+      "compared": [
+        "shopify__daily_shop",
+        "shopify__order_lines",
+        "shopify__products"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "shopify_discount_allocation_data",
+        "shopify_order_line_data",
+        "shopify_order_line_refund_data",
+        "shopify_product_variant_data",
+        "shopify_refund_data",
+        "shopify_tax_line_data"
+      ]
+    },
+    "tables": {
+      "shopify_order_line_data": {
+        "name": "shopify_order_line_data.csv",
+        "sha256": "75771014ce9ed321d91f5b4aa75fab2e619a8073d759f533e434e992f5eee569"
+      },
+      "shopify_order_shipping_line_data": {
+        "name": "shopify_order_shipping_line_data.csv",
+        "sha256": "36240f92e225f69b6e91f6c40f43b1e3318d0c139361e99126b0bc0231806581"
+      },
+      "shopify_order_adjustment_data": {
+        "name": "shopify_order_adjustment_data.csv",
+        "sha256": "41506d6965a2d582e66f422f912c65591509eed0d119b60e9ccffc4ab0ecc329"
+      },
+      "shopify_fulfillment_data": {
+        "name": "shopify_fulfillment_data.csv",
+        "sha256": "095dff0e5e05259a89616e3fe23e09bb7905d0417c0fe4db9f6a92af66dcdc7d"
+      },
+      "shopify_order_data": {
+        "name": "shopify_order_data.csv",
+        "sha256": "0f24d0d3c0fd7bab60b308ad1662376f3cdc5101b1f04d5f281de7476b908952"
+      },
+      "shopify_order_shipping_tax_line_data": {
+        "name": "shopify_order_shipping_tax_line_data.csv",
+        "sha256": "9fb4cd1d9a670c8201e3dc37fc48a9b5ee1eac4601f6acb70f43172d6894a11f"
+      },
+      "shopify_refund_data": {
+        "name": "shopify_refund_data.csv",
+        "sha256": "a9a9d6cc7b16233d958cc75bbe6248ce5bf51ac929908586ea44a20ba836879f"
+      },
+      "shopify_shop_data": {
+        "name": "shopify_shop_data.csv",
+        "sha256": "e85fa98abc933d5879168ddb9617c05d40bcf6a2d644975a4854362e5a01a78a"
+      },
+      "shopify_discount_allocation_data": {
+        "name": "shopify_discount_allocation_data.csv",
+        "sha256": "8d047d75c9f35689bb7fe4242f63a0cfb7a25b4af8f7b8da4bad13ab01bc52b7"
+      },
+      "shopify_collection_product_data": {
+        "name": "shopify_collection_product_data.csv",
+        "sha256": "0fd678e303ea00a03b9e058472883b310a07e4ade9e8bf274a18f9544cf3bec0"
+      },
+      "shopify_tax_line_data": {
+        "name": "shopify_tax_line_data.csv",
+        "sha256": "571cb6a004977257126f78e229571494a9e4678f3f7d4bfc009f756415458376"
+      },
+      "shopify_abandoned_checkout_data": {
+        "name": "shopify_abandoned_checkout_data.csv",
+        "sha256": "d7a22731b1023b1623c15121e3f3f30761597b433ec4ae7a2fd9244d56ea3001"
+      },
+      "shopify_order_line_refund_data": {
+        "name": "shopify_order_line_refund_data.csv",
+        "sha256": "9045cdf9fbd282c645d3175aa2a86c5a89f1ec62563e8cc95365ec89a2c0df94"
+      },
+      "shopify_metafield_data": {
+        "name": "shopify_metafield_data.csv",
+        "sha256": "e403d985ea8d39131711cc40aae143504540a3ff0541ed68142bd17b5aaf8977"
+      },
+      "shopify_order_url_tag_data": {
+        "name": "shopify_order_url_tag_data.csv",
+        "sha256": "512473d0b2424fc96596364907bd5f4de13923f21c09545f7b30147fce543d72"
+      },
+      "shopify_order_discount_code_data": {
+        "name": "shopify_order_discount_code_data.csv",
+        "sha256": "c0776e5d3a9ec336e0f19295f9c20b5c5333acd78f8080a969678b29a2d97dd4"
+      },
+      "shopify_product_variant_data": {
+        "name": "shopify_product_variant_data.csv",
+        "sha256": "8f10bb0d8a802267a38303b4398be975a0c0a349cdd23ed820c0913db24b10a8"
+      },
+      "shopify_order_tag_data": {
+        "name": "shopify_order_tag_data.csv",
+        "sha256": "d842ed946adafda181a2e2207cb1c78ef041d55b5a13168db9944562daaf7633"
+      },
+      "shopify_product_media_data": {
+        "name": "shopify_product_media_data.csv",
+        "sha256": "5920e626a1de3c1ba399430d5250021799f01b8c27fe3fa39f24ea2167c7217a"
+      },
+      "shopify_product_data": {
+        "name": "shopify_product_data.csv",
+        "sha256": "93a5d560bea15a4d574b62db28d13658cbdebbddc4d254f6772478bef9153a3f"
+      },
+      "shopify_product_tag_data": {
+        "name": "shopify_product_tag_data.csv",
+        "sha256": "9b8a2f479a93e0a0f7585bc814ee1bb62022b0d1796344694e5c86e00cf88de5"
+      },
+      "shopify_collection_data": {
+        "name": "shopify_collection_data.csv",
+        "sha256": "394acf23561b04838ba2146aa321182984e53f84ac003eda636c9b44a468ba9b"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs shopify__daily_shop,shopify__order_lines,shopify__products {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "after_dialect": null,
+      "outputs": [
+        "shopify__daily_shop",
+        "shopify__order_lines",
+        "shopify__products"
+      ]
+    },
+    "frame": null,
+    "max_cases": 300,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true,
+    "profile": null,
+    "same_numbers": false,
+    "strict_robustness": false
+  },
+  "verdict": "FAIL",
+  "reasons": [
+    "the fix changes output on 288 valid inputs"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 0,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 304,
+    "identical": 0,
+    "changed": 288,
+    "not_comparable": 16,
+    "review_inputs": 4,
+    "review_differences": 4,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 0,
+    "columns_checked": 5
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.pre_tax_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_line_data.pre_tax_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.pre_tax_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.pre_tax_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_data.pre_tax_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "case",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "case",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "flip",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "flip",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_shipping_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_shipping_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_shipping_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_order_shipping_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_shipping_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_shipping_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_shipping_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_adjustment_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_adjustment_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_adjustment_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_adjustment_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_adjustment_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_shipping_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_shipping_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_shipping_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_order_shipping_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_shipping_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_shipping_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_shipping_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "case",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_refund_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_refund_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_refund_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_refund_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_refund_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_refund_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_refund_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_refund_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_refund_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_refund_data.user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_refund_data.order_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.discount_application_index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "empty",
+      "kind": "review",
+      "column": "shopify_discount_allocation_data.discount_application_index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.discount_application_index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "empty",
+      "kind": "review",
+      "column": "shopify_discount_allocation_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "null-column",
+      "kind": "review",
+      "column": "shopify_discount_allocation_data.discount_application_index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_discount_allocation_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "null-column",
+      "kind": "review",
+      "column": "shopify_discount_allocation_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.index",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_tax_line_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.location_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.location_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.location_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.location_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.refund_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.refund_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.refund_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.refund_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.subtotal",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.subtotal",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.subtotal",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax_set",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax_set",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.location_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.refund_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.order_line_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.subtotal",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax_set",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.total_tax",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "case",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_discount_code_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_discount_code_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_order_discount_code_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_discount_code_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_discount_code_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_order_discount_code_data.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.available_for_sale",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.available_for_sale",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.available_for_sale",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.barcode",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.barcode",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.compare_at_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.compare_at_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "case",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "not-comparable",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.legacy_resource_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.legacy_resource_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.legacy_resource_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.legacy_resource_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.position",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.position",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.position",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.requires_components",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.requires_components",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.requires_components",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sellable_online_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sellable_online_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sellable_online_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.tax_code",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.tax_code",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.product_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_item_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.available_for_sale",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.barcode",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.compare_at_price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.legacy_resource_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.position",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.price",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.requires_components",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sellable_online_quantity",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.sku",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.tax_code",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "case",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.display_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "case",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.inventory_policy",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "flip",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.available_for_sale",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "flip",
+      "kind": "valid",
+      "column": "shopify_product_variant_data.requires_components",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_order_line_refund_data.restock_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_fulfillment_data.status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_order_data.fulfillment_status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_order_line_data.fulfillment_status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_order_adjustment_data.kind",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_fulfillment_data.status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_order_data.fulfillment_status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "shopify_order_line_data.fulfillment_status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: c87deb7953d018a6183b15cdc3624aa11562baff (c87deb7953d0); fix: your working tree (8 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 211 models; compiled SQL changed in shopify__order_lines; comparing shopify__daily_shop, shopify__order_lines, shopify__products (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (22 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "these columns are empty in every row of the sample but the change uses them, so the cases give their first rows ordinary values (the tables as given are case 000): shopify_order_line_data.pre_tax_price",
+    "the sample's tables did not join on these keys, so the cases use matching keys (the tables as given are case 000): shopify_order_line_data.variant_id -> shopify_product_variant_data.id, shopify_order_adjustment_data.order_id -> shopify_order_data.id, shopify_order_shipping_tax_line_data.order_shipping_line_id -> shopify_order_shipping_line_data.id, shopify_refund_data.order_id -> shopify_order_data.id, shopify_discount_allocation_data.order_line_id -> shopify_order_line_data.id, shopify_order_line_refund_data.refund_id -> shopify_refund_data.id, shopify_order_line_refund_data.order_line_id -> shopify_order_line_data.id",
+    "the project's dbt tests are used as rules on the input tables (66: shopify_gql_abandoned_checkout_data.id not_null, shopify_gql_collection_data.id not_null, shopify_gql_collection_product_data.collection_id not_null, shopify_gql_collection_product_data.product_id not_null, shopify_gql_customer_tag_data.index not_null, shopify_gql_customer_tag_data.customer_id not_null, shopify_gql_discount_allocation_data.discount_application_index not_null, shopify_gql_discount_allocation_data.order_line_id not_null, shopify_gql_discount_application_data.index not_null, shopify_gql_discount_application_data.order_id not_null, shopify_gql_discount_code_basic_data.id not_null, shopify_gql_discount_code_bxgy_data.id not_null, ...); 4 inputs break one and are reviewed, not failed",
+    "the project's dbt tests are used as rules on the input tables (66: shopify_gql_abandoned_checkout_data.id not_null, shopify_gql_collection_data.id not_null, shopify_gql_collection_product_data.collection_id not_null, shopify_gql_collection_product_data.product_id not_null, shopify_gql_customer_tag_data.index not_null, shopify_gql_customer_tag_data.customer_id not_null, shopify_gql_discount_allocation_data.discount_application_index not_null, shopify_gql_discount_allocation_data.order_line_id not_null, shopify_gql_discount_application_data.index not_null, shopify_gql_discount_application_data.order_id not_null, shopify_gql_discount_code_basic_data.id not_null, shopify_gql_discount_code_bxgy_data.id not_null, ...); no generated input breaks them",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: cancel, cancelled, capture, error"
+  ],
+  "warnings": [
+    "16 valid inputs could not be compared because the original failed on them"
+  ],
+  "incident_details": null,
+  "differences": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "value": "<tables as given>",
+      "status": "changed",
+      "explanation": "If the file is tables as given, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from empty to 4.4 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '' -> '4.4'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '' -> '2.8'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '0' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '0' -> '2.8'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '0' -> '4.4'"
+      ]
+    },
+    {
+      "id": "001",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `name` is 'a; \"b\"', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "002",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `sku` is 'a; \"b\"', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "003",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `order_id` is the number 0, in `shopify__order_lines`, `subtotal_net_refunds` for 5699758784609 changes from 12 to 2.8.",
+      "impact": "numbers",
+      "shrunk": true,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "005",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "value": "2669509541985",
+      "status": "changed",
+      "explanation": "If `order_id` repeats the value of another row (2669509541985), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from 7 to 4.4 (and 1 more cell).",
+      "impact": "numbers",
+      "shrunk": true,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "006",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.order_id",
+      "family": null,
+      "value": "9007199254740993 | 1",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `order_id` = 9007199254740993 and 1, in `shopify__order_lines`, `subtotal_net_refunds` for 5708321914977 changes from 5 to 5.6.",
+      "impact": "numbers",
+      "shrunk": true,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-3296' -> '-3321.4'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "007",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `id` is the number 0, in `shopify__order_lines`, `subtotal_net_refunds` for 0 changes from 12 to 2.8 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '12' -> '2.8'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '12' -> '2.8'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "008",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `id`, in `shopify__order_lines`, `subtotal_net_refunds` changes from 12 to 2.8 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '12' -> '2.8'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '12' -> '2.8'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "009",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "value": "5699743678561",
+      "status": "changed",
+      "explanation": "If `id` repeats the value of another row (5699743678561), in `shopify__order_lines`, `subtotal_net_refunds` changes from -2478 to -2502.2 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-2478' -> '-2502.2'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-2483' -> '-2500.6'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-2478' -> '-2502.2'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-2483' -> '-2500.6'"
+      ]
+    },
+    {
+      "id": "010",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.id",
+      "family": null,
+      "value": "9007199254740993 | 1",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `id` = 9007199254740993 and 1, in `shopify__order_lines`, `subtotal_net_refunds` for 1 changes from 12 to 2.8 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '12' -> '2.8'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '12' -> '2.8'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '24' -> '5.6'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "011",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `product_id` is the number 0, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "012",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `product_id`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "013",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "value": "4526236893281",
+      "status": "changed",
+      "explanation": "If `product_id` repeats the value of another row (4526236893281), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-2056' -> '-2086.3'"
+      ]
+    },
+    {
+      "id": "014",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.product_id",
+      "family": null,
+      "value": "9007199254740993 | 1",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `product_id` = 9007199254740993 and 1, in `shopify__order_lines`, `subtotal_net_refunds` changes from -1238 to -1255.6 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "015",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `variant_id` is the number 0, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "016",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `variant_id`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "017",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "value": "41929063825444",
+      "status": "changed",
+      "explanation": "If `variant_id` repeats the value of another row (41929063825444), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "018",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.variant_id",
+      "family": null,
+      "value": "9007199254740993 | 1",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `variant_id` = 9007199254740993 and 1, in `shopify__order_lines`, `subtotal_net_refunds` changes from -1238 to -1255.6 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-3296' -> '-3321.4'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "019",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `name`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "020",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "Ünïcødé",
+      "status": "changed",
+      "explanation": "If `name` is 'Ünïcødé', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "021",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "north-east",
+      "status": "changed",
+      "explanation": "If `name` is 'north-east', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "022",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "comma, inside",
+      "status": "changed",
+      "explanation": "If `name` is 'comma, inside', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "023",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "O'Brien",
+      "status": "changed",
+      "explanation": "If `name` is 'O'Brien', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "024",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "327ea22d0f91783418e519cb45a4a3e9",
+      "status": "changed",
+      "explanation": "If `name` repeats the value of another row ('327ea22d0f91783418e519cb45a4a3e9'), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "025",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "*",
+      "status": "changed",
+      "explanation": "If `name` is '*', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "026",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.name",
+      "family": null,
+      "value": "1fccbdc6ac5f6edabf76e56eb0460019 | 1FCCBDC6AC5F6EDABF76E56EB0460019",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `name` = '1fccbdc6ac5f6edabf76e56eb0460019' and '1FCCBDC6AC5F6EDABF76E56EB0460019', in `shopify__order_lines`, `subtotal_net_refunds` changes from -1238 to -1255.6 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-3296' -> '-3321.4'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "027",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `price` is the number 0, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-833.5'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-833.5'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "028",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "value": " 42 ",
+      "status": "changed",
+      "explanation": "If `price` has extra spaces (' 42 '), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-791.5'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-791.5'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "029",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `price`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> ''",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '0.0'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "030",
+      "category": "long",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "value": "999999999999999999999999999999",
+      "status": "changed",
+      "explanation": "If `price` is 999999999999999999999999999999, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '1e+30'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '1e+30'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "031",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "value": "4.4",
+      "status": "changed",
+      "explanation": "If `price` repeats the value of another row (4.4), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-829.1'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-829.1'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "032",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.price",
+      "family": null,
+      "value": "0.005 | 0.005",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `price` = 0.005 and 0.005, in `shopify__order_lines`, `subtotal_net_refunds` changes from -1238 to -1255.6 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1663.495'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1663.495'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-3296' -> '-3326.99'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "033",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `quantity` is the number 0, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-833.5'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-833.5'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "034",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "value": " 42 ",
+      "status": "changed",
+      "explanation": "If `quantity` has extra spaces (' 42 '), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-715.9'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-715.9'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "035",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `quantity`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> ''",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '0.0'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "036",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.quantity",
+      "family": null,
+      "value": "1",
+      "status": "changed",
+      "explanation": "If `quantity` repeats the value of another row (1), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "037",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `sku`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "038",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "Ünïcødé",
+      "status": "changed",
+      "explanation": "If `sku` is 'Ünïcødé', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "039",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "north-east",
+      "status": "changed",
+      "explanation": "If `sku` is 'north-east', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "040",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "comma, inside",
+      "status": "changed",
+      "explanation": "If `sku` is 'comma, inside', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "041",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "O'Brien",
+      "status": "changed",
+      "explanation": "If `sku` is 'O'Brien', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "042",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "854a136da51d43fb87c63c86a62ffad0",
+      "status": "changed",
+      "explanation": "If `sku` repeats the value of another row ('854a136da51d43fb87c63c86a62ffad0'), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "043",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "*",
+      "status": "changed",
+      "explanation": "If `sku` is '*', in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "044",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.sku",
+      "family": null,
+      "value": "198369004c95b2b35f480f9691b14178 | 198369004C95B2B35F480F9691B14178",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `sku` = '198369004c95b2b35f480f9691b14178' and '198369004C95B2B35F480F9691B14178', in `shopify__order_lines`, `subtotal_net_refunds` changes from -1238 to -1255.6 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-3296' -> '-3321.4'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `gift_card`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "value": "FALSE",
+      "status": "changed",
+      "explanation": "If `gift_card` repeats the value of another row ('FALSE'), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "047",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.gift_card",
+      "family": null,
+      "value": "FALSE | false",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `gift_card` = 'FALSE' and 'false', in `shopify__order_lines`, `subtotal_net_refunds` changes from -1238 to -1255.6 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-3296' -> '-3321.4'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "048",
+      "category": "empty",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `shopify_order_line_data` row has an empty `taxable`, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "049",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "value": "FALSE",
+      "status": "changed",
+      "explanation": "If `taxable` repeats the value of another row ('FALSE'), in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from -1238 to -1255.6 (and 2 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-818' -> '-830.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-818' -> '-830.7'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    },
+    {
+      "id": "050",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "shopify_order_line_data.taxable",
+      "family": null,
+      "value": "FALSE | false",
+      "status": "changed",
+      "explanation": "If two `shopify_order_line_data` rows of the same group have `taxable` = 'FALSE' and 'false', in `shopify__order_lines`, `subtotal_net_refunds` changes from -1238 to -1255.6 (and 3 more cells).",
+      "impact": "numbers",
+      "shrunk": false,
+      "details": [
+        "shopify__order_lines: row 1, subtotal_net_refunds: '-1238' -> '-1255.6'",
+        "shopify__order_lines: row 2, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 3, subtotal_net_refunds: '-1648' -> '-1660.7'",
+        "shopify__order_lines: row 4, subtotal_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 1, subtotal_sold_net_refunds: '5' -> '5.6'",
+        "shopify__products: row 2, subtotal_sold_net_refunds: '-3296' -> '-3321.4'",
+        "shopify__products: row 3, subtotal_sold_net_refunds: '-1238' -> '-1255.6'"
+      ]
+    }
+  ],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-12-01T18:08:31Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_shopify",
+    "base": "c87deb7953d018a6183b15cdc3624aa11562baff",
+    "base_commit": "c87deb7953d018a6183b15cdc3624aa11562baff",
+    "path": "/home/runner/work/_temp/clones/dbt_shopify/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs shopify__daily_shop,shopify__order_lines,shopify__products {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 300,
+      "case_limit": null,
+      "time_budget": 0,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "profile": null,
+      "same_numbers": false,
+      "strict_robustness": false,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "after_dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}

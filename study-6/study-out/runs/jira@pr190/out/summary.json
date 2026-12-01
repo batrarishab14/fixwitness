@@ -1,0 +1,32 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If `id` is the number 0, in `jira__daily_issue_field_history`, `sprint_name` for '2020-11-10' changes from 'Sample Sprint 2, Sample Sprint 2' to 'Sample Sprint 2' (and 30 more cells).",
+      "proof_id": "908412ae61e79ad3",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/jira@pr190/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

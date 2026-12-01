@@ -1,0 +1,28 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If the file is tables as given, in `shopify__order_lines`, `subtotal_net_refunds` for 5699743678561 changes from empty to 4.4 (and 2 more cells).",
+      "proof_id": "a8c916a2ece7b2bc",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/shopify@pr193/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/unit_tests/order_line_subtotal.py",
+      "why": "new file: there is no original to compare"
+    }
+  ]
+}
