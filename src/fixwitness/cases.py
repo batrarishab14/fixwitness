@@ -447,10 +447,14 @@ def generate_cases(
     if filled[full_row] <= filled[target_row]:
         full_row = target_row
 
+    # Edits go on the fullest row: in a sample whose first rows are sparse (a Fivetran export lists
+    # soft-deleted rows first), a value put on a sparse row is filtered out and never reaches the output.
+    edit_row = full_row
+
     def with_value(col: str, value: str) -> bytes:
         idx = header.index(col)
         modified = [list(r) for r in base]
-        modified[target_row][idx] = value
+        modified[edit_row][idx] = value
         return _write_csv(header, modified)
 
     # (category, column, value, content, attack-spec)

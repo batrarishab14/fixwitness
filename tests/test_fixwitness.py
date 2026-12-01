@@ -2927,3 +2927,23 @@ class DbtUpgradeTest(TempDirTest):
             with self.assertRaises(PlanError) as cm:
                 self.check(path=str(self.proj), dbt_upgrade=["dbt-core==1.8.9", "dbt-core==1.11.17"])
         self.assertIn("pip install duckdb", str(cm.exception))
+
+
+class SparseLeadingRowsTests(unittest.TestCase):
+    """Edits land on the fullest row, so a sparse (soft-deleted) leading row does not swallow them."""
+
+    S = (b"id,deleted,total\n1,TRUE,\n2,TRUE,\n3,FALSE,500\n4,FALSE,700\n")
+
+    def test_zero_lands_on_the_fullest_row(self):
+        cases = [c for c in generate_cases(self.S, columns=["total"], attacks=False)
+                 if c.category == "numeric-format" and c.value == "0"]
+        self.assertEqual(len(cases), 1)
+        rows = cases[0].content.decode().splitlines()
+        self.assertEqual(rows[3], "3,FALSE,0")
+        self.assertEqual(rows[2], "2,TRUE,")
+
+    def test_dense_sample_edits_the_same_row_as_before(self):
+        s = b"id,total\n1,5\n2,6\n3,7\n"
+        c = [c for c in generate_cases(s, columns=["total"], attacks=False)
+             if c.category == "numeric-format" and c.value == "0"][0]
+        self.assertEqual(c.content.decode().splitlines()[1], "1,5")
