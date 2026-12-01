@@ -1,0 +1,36 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If a `workday_worker_position_history_data` row has an empty `_fivetran_start`, in `workday__employee_overview`, `position_id` for '7687e33f1595019b167eba8cd456b424' changes from empty to 'b6704e966cc4013c8be899b8a553f6bb' (and 11 more cells).",
+      "proof_id": "cb2bad59f3ff0609",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/workday@v0.1.1/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/index.html",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/run_results.json",
+      "why": "not code"
+    }
+  ]
+}

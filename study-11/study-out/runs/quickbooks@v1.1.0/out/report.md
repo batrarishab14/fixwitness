@@ -1,0 +1,44 @@
+## fixwitness: FAIL (1 check)
+
+| Changed | Checked as | Result | Why |
+|---|---|---|---|
+| `integration_tests (dbt project)` | dbt | **FAIL** | If the file is tables as given, in `quickbooks__ap_ar_enhanced`, `is_overdue` changes from 'true' to 'false' (and 19 more cells). |
+
+Not checked: `CHANGELOG.md` (documentation); `README.md` (documentation); `docs/catalog.json` (not code); `docs/manifest.json` (not code)
+
+---
+
+### `integration_tests (dbt project)`
+
+
+**The fix changes output on 293 valid inputs.**
+
+For example: If the file is tables as given, in `quickbooks__ap_ar_enhanced`, `is_overdue` changes from 'true' to 'false' (and 19 more cells).
+
+Reproduce it: `fixwitness replay /home/runner/work/fixwitness/fixwitness/study-out/runs/quickbooks@v1.1.0/out/integration_tests_dbt_project/proof.json`
+
+`integration_tests`: commit `e7b6059ae479` (original) vs working tree (fix); changed: `.quickstart/quickstart.yml`, `CHANGELOG.md`, `README.md`, `dbt_project.yml`, `docs/catalog.json` and 4 more. dbt project: changed `quickbooks__ap_ar_enhanced`; compared `quickbooks__ap_ar_enhanced`; SQL on warehouse; tables `bill_payment_data` (bill_payment_data.csv), `bill_line_data` (bill_line_data.csv), `invoice_linked_txn_data` (invoice_linked_txn_data.csv), `department_data` (department_data.csv), `bill_data` (bill_data.csv), `estimate_data` (estimate_data.csv), `payment_data` (payment_data.csv), `address_data` (address_data.csv), `bill_payment_line_data` (bill_payment_line_data.csv), `vendor_data` (vendor_data.csv), `customer_data` (customer_data.csv), `payment_line_data` (payment_line_data.csv), `invoice_data` (invoice_data.csv), `bill_linked_txn_data` (bill_linked_txn_data.csv)
+
+| Check | Result |
+|---|---|
+| Data unchanged | FAIL: 0 of 293 comparable valid inputs give the same output |
+| Needs review | 8 of 8 inputs in review categories () differ |
+
+**What could go wrong:**
+
+- **Values change.** If the file is tables as given, in `quickbooks__ap_ar_enhanced`, `is_overdue` changes from 'true' to 'false' (and 19 more cells).
+  - case 000: `file-structure` input '<tables as given>' (changed)
+  - quickbooks__ap_ar_enhanced: row 3, is_overdue: 'true' -> 'false'
+  - quickbooks__ap_ar_enhanced: row 3, days_overdue: '2175' -> '0'
+- **Values change.** If `id` is the number 0, in `quickbooks__ap_ar_enhanced`, `is_overdue` for 'invoice' changes from 'true' to 'false' (and 1 more cell).
+  - case 001: `numeric-format` input '0' in `bill_payment_data.id` (changed); input shrunk to the rows that show it
+  - quickbooks__ap_ar_enhanced: row 3, is_overdue: 'true' -> 'false'
+  - quickbooks__ap_ar_enhanced: row 3, days_overdue: '2175' -> '0'
+  - the same change on 4 more input(s): case 002 (no detail), case 003 (23), case 004 (0), case 005 (no detail)
+- **Values change.** If `check_bank_account_id` repeats the value of another row (28), in `quickbooks__ap_ar_enhanced`, `is_overdue` changes from 'true' to 'false' (and 21 more cells).
+  - case 006: `duplicate` input '28' in `bill_payment_data.check_bank_account_id` (changed)
+  - quickbooks__ap_ar_enhanced: row 3, is_overdue: 'true' -> 'false'
+  - quickbooks__ap_ar_enhanced: row 3, days_overdue: '2175' -> '0'
+  - the same change on 1 more input(s): case 007 (no detail)
+
+Proof ID `6d86a2d35420ab97` · re-check with `fixwitness replay /home/runner/work/fixwitness/fixwitness/study-out/runs/quickbooks@v1.1.0/out/integration_tests_dbt_project/proof.json`

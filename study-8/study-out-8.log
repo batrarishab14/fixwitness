@@ -1,0 +1,6 @@
+fivetran_log@v1.0.1                      refactor  PASS            0   117s  -
+jira@v0.16.0                             bug       PASS            0   355s  -
+quickbooks@v1.8.1                        refactor  PASS            0   176s  -
+salesforce@v1.1.1                        bug       FAIL           50   149s  If a `sf_opportunity_data` row has an empty `_fivetran_synced`, in `salesforce__daily_activity`, the output has 2578 row
+zendesk@v0.11.1                          refactor  not checked     0    47s  no dbt model's compiled SQL changed between the two versions
+stripe_source@v0.9.3                     refactor  not checked     0   112s  not exercisable with this data: no input reaches what the change touched ('sub%'), so identical output proves nothing ab
