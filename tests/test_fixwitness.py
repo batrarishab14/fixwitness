@@ -1427,9 +1427,17 @@ class SqlModeTests(TempDirTest):
         self.assertEqual(proof["config"]["sql"]["engine"], "sqlite")
 
     def test_count_column_instead_of_count_star_fails_on_nulls(self):
-        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"), review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         self.assertIn("empty", {d["category"] for d in proof["differences"]})
+
+    def test_count_column_instead_of_count_star_is_review_when_data_has_no_nulls(self):
+        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        self.assertEqual(proof["verdict"], "REVIEW", proof["reasons"])
+        self.assertTrue(proof["config"]["review_unseen"])
+        self.assertIn("does not contain", proof["reasons"][0])
+        self.assertTrue(all(d["unseen_edge"] for d in proof["differences"]))
+        self.assertEqual(proof["behavior"]["unseen_edge_differences"], proof["behavior"]["changed"])
 
     def test_left_join_keeps_orders_without_a_customer(self):
         proof = self._check(REVENUE.replace("join customers", "left join customers"))
@@ -1478,7 +1486,7 @@ class ReportTests(TempDirTest):
 
     def test_finding_is_explained_shrunk_and_rendered(self):
         from fixwitness.report import write_outputs
-        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"))
+        proof = self._check(REVENUE.replace("count(*)", "count(o.amount)"), review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         d = next(x for x in proof["differences"] if x["category"] == "empty" and x["column"] == "orders.amount")
         self.assertEqual(d["impact"], "numbers")
@@ -1712,7 +1720,7 @@ class FrameModeTests(TempDirTest):
         self.assertFalse(proof["security"]["checked"])
 
     def test_count_of_a_column_with_missing_values_fails(self):
-        proof = self._check(PD_REVENUE.replace('("order_id", "size")', '("amount", "count")'))
+        proof = self._check(PD_REVENUE.replace('("order_id", "size")', '("amount", "count")'), review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         self.assertIn("empty", {d["category"] for d in proof["differences"]})
 
@@ -1722,7 +1730,8 @@ class FrameModeTests(TempDirTest):
         self.assertIn("duplicate-row", {d["category"] for d in proof["differences"]})
 
     def test_case_insensitive_match_fails(self):
-        proof = self._check(PD_REVENUE.replace('orders["status"] == "paid"', 'orders["status"].str.lower() == "paid"'))
+        proof = self._check(PD_REVENUE.replace('orders["status"] == "paid"', 'orders["status"].str.lower() == "paid"'),
+                            review_unseen=False)
         self.assertEqual(proof["verdict"], "FAIL")
         self.assertIn("case", {d["category"] for d in proof["differences"]})
 
@@ -2058,7 +2067,7 @@ class WholeChangeTests(TempDirTest):
     def test_every_change_is_checked_with_one_verdict(self):
         from fixwitness.changes import plan_items, run_items
         repo = self._repo()
-        cfg = load_config(None, {"engine": "sqlite", "max_cases": 60, "attacks": False})
+        cfg = load_config(None, {"engine": "sqlite", "max_cases": 60, "attacks": False, "review_unseen": False})
         items, _ = plan_items(cfg)
         result = run_items(cfg, items, repo / ".fixwitness")
         self.assertEqual(result["verdict"], "FAIL")
@@ -2144,7 +2153,7 @@ class WholeChangeTests(TempDirTest):
             "writerows(rows)", "writerows(r for r in rows if r[2] != '')"))
         os.environ["FIXWITNESS_ADAPTERS"] = "tools/fw_adapters.py:EtlJob"
         try:
-            cfg = load_config(None, {})
+            cfg = load_config(None, {"review_unseen": False})
             items, _ = plan_items(cfg)
             item = next(i for i in items if i.target == "jobs/clean.etl")
             self.assertEqual(item.kind, "etl job")
