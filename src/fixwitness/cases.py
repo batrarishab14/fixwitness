@@ -403,13 +403,22 @@ def paired_rows(base: list[list[str]], target: int, idx: int, a: str, b: str) ->
     return rows[: target + 1] + [twin] + rows[target + 1:]
 
 
+# The lines the last change touched, as (removed, added) text: set by focus_columns, read by the SQL case
+# generators that build values from what the change does (a cast to int, a JSON path, a column it reads).
+LAST_CHANGE: tuple[str, str] = ("", "")
+
+
 def focus_columns(before: str | None, after: str | None, columns: list[str]) -> list[str]:
     """The columns named in the lines the change touched (diff-aware cases)."""
+    global LAST_CHANGE
+    LAST_CHANGE = ("", "")
     if before is None or after is None or before == after:
         return []
     import difflib
-    changed = [ln[1:] for ln in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
-               if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+    diff = [ln for ln in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
+            if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+    LAST_CHANGE = ("\n".join(ln[1:] for ln in diff if ln[0] == "-"), "\n".join(ln[1:] for ln in diff if ln[0] == "+"))
+    changed = [ln[1:] for ln in diff]
     words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", "\n".join(changed)))
     return [c for c in columns if c.rsplit(".", 1)[-1] in words]
 
