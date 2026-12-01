@@ -1,0 +1,4021 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "4a77f449af03f9cb7562271c8656031b0bc841a6aa72b0d7a859c84e0f225ea6",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "4690ad5af12c938352e86c21d23250485bb9012f",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "0f99e92601892d96f613e66f0aa3c9f91071244097d8a797c93054b313204bcb"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "fd95335aac51d165236b1e859b5f9410a5f6bad539bbba787ddb0d74a5ec08bd"
+      },
+      {
+        "path": "integration_tests/ci/sample.profiles.yml",
+        "status": "M",
+        "sha256": "3032054d4ec4e302572c777bdcbc980f7fd29311a5b71f0e56c0b40d98e9fdf2"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "3b9e6aabcd6c3059bde31810ff581770fcd6f45eb2b02a943baf3d673b5813a6"
+      },
+      {
+        "path": "models/fivetran_log.yml",
+        "status": "M",
+        "sha256": "a7c024d6ddfb5a6b007d5b9a5463d18d436f5ec4ce8c5854d8fb74218d330b6b"
+      },
+      {
+        "path": "models/fivetran_log__connector_status.sql",
+        "status": "M",
+        "sha256": "b1fd24a6802572ff9ce0a414b312a15c155d31133d53177336d5a424752381d0"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "fivetran_log__connector_status"
+      ],
+      "compared": [
+        "fivetran_log__audit_table",
+        "fivetran_log__connector_daily_events",
+        "fivetran_log__connector_status",
+        "fivetran_log__schema_changelog"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "connector",
+        "destination",
+        "log"
+      ]
+    },
+    "tables": {
+      "connector": {
+        "name": "connector.csv",
+        "sha256": "1eaeac6c7f2c7fe2ed5fe22e76b41dc680b4b29bf507b6f532853e8da116e981"
+      },
+      "destination": {
+        "name": "destination.csv",
+        "sha256": "15f1a06c430d4bad1d0e7cfe516d3e019f901b9904c3668d52b6a396fbca7147"
+      },
+      "log": {
+        "name": "log.csv",
+        "sha256": "10f99e0d7f94e8ce6a5772c103aa5ed232a9426e26769b22d13d466d080683de"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs fivetran_log__audit_table,fivetran_log__connector_daily_events,fivetran_log__connector_status,fivetran_log__schema_changelog {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "after_dialect": null,
+      "outputs": [
+        "fivetran_log__audit_table",
+        "fivetran_log__connector_daily_events",
+        "fivetran_log__connector_status",
+        "fivetran_log__schema_changelog"
+      ]
+    },
+    "frame": null,
+    "max_cases": 300,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true,
+    "profile": null,
+    "same_numbers": false,
+    "strict_robustness": false
+  },
+  "verdict": "FAIL",
+  "reasons": [
+    "the fix changes output on 192 valid inputs"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 37,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 285,
+    "identical": 93,
+    "changed": 192,
+    "not_comparable": 0,
+    "review_inputs": 17,
+    "review_differences": 14,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 1,
+    "columns_checked": 1
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": null,
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "connector",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "schema",
+      "kind": "valid",
+      "column": "connector",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "long",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "long",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "long",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "long",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "long",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.paused",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.paused",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.paused",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.signed_up",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.signed_up",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.signed_up",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector.paused",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "connector.signed_up",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "duplicate-row",
+      "kind": "valid",
+      "column": "connector",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "case",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.destination_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "flip",
+      "kind": "valid",
+      "column": "connector.paused",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "connector.signed_up",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "destination",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "empty",
+      "kind": "review",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "long",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "duplicate",
+      "kind": "review",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "empty",
+      "kind": "valid",
+      "column": "destination._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "destination._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "pairs",
+      "kind": "review",
+      "column": "destination._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "empty",
+      "kind": "valid",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "long",
+      "kind": "valid",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "pairs",
+      "kind": "review",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "empty",
+      "kind": "valid",
+      "column": "destination.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "destination.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "pairs",
+      "kind": "review",
+      "column": "destination.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "empty",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "long",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "pairs",
+      "kind": "review",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "empty",
+      "kind": "valid",
+      "column": "destination.region",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "destination.region",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "pairs",
+      "kind": "review",
+      "column": "destination.region",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "null-column",
+      "kind": "review",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "destination._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "destination.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "destination.region",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "duplicate-row",
+      "kind": "review",
+      "column": "destination",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "case",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "case",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "destination.id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "case",
+      "kind": "valid",
+      "column": "destination.account_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "case",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "case",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "destination.name",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "destination._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "destination.created_at",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "long",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log.time_stamp",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log.time_stamp",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "pairs",
+      "kind": "review",
+      "column": "log.time_stamp",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "pairs",
+      "kind": "review",
+      "column": "log._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "long",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "pairs",
+      "kind": "review",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log.event",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log.event",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "pairs",
+      "kind": "review",
+      "column": "log.event",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "long",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "pairs",
+      "kind": "review",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log.message_event",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log.message_event",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "pairs",
+      "kind": "review",
+      "column": "log.message_event",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "empty",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "long",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "pairs",
+      "kind": "review",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log.time_stamp",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log.event",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log.message_event",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "identical",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "duplicate-row",
+      "kind": "review",
+      "column": "log",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "case",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "case",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "case",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "case",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.connector_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "case",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "case",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "case",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "log.transformation_id",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "log.time_stamp",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "log.message_data",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: 4690ad5af12c (4690ad5af12c); fix: your working tree (6 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 19 models; compiled SQL changed in fivetran_log__connector_status; comparing fivetran_log__audit_table, fivetran_log__connector_daily_events, fivetran_log__connector_status, fivetran_log__schema_changelog (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (3 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "these columns are empty in every row of the sample but the change uses them, so the cases give their first rows ordinary values (the tables as given are case 000): log.transformation_id",
+    "the project's dbt tests are used as rules on the input tables (11: active_volume.id+destination_id unique, credits_used.measured_month+destination_id unique, destination.id unique, destination.id not_null, log.id+time_stamp unique, account.id unique, account.id not_null, account_membership.account_id+user_id unique, destination_membership.destination_id+user_id unique, user.id unique, user.id not_null); 17 inputs break one and are reviewed, not failed",
+    "the project's dbt tests are used as rules on the input tables (11: active_volume.id+destination_id unique, credits_used.measured_month+destination_id unique, destination.id unique, destination.id not_null, log.id+time_stamp unique, account.id unique, account.id not_null, account_membership.account_id+user_id unique, destination_membership.destination_id+user_id unique, user.id unique, user.id not_null); no generated input breaks them",
+    "2 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: has failed, has succeeded"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [
+    {
+      "id": "001",
+      "category": "file-structure",
+      "kind": "valid",
+      "column": "connector",
+      "family": null,
+      "value": "<sample as given>",
+      "status": "changed",
+      "explanation": "On the sample as given, in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "002",
+      "category": "schema",
+      "kind": "valid",
+      "column": "connector",
+      "family": null,
+      "value": "<extra column at the end>",
+      "status": "changed",
+      "explanation": "If the input has another column layout (<extra column at the end>), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": true,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "004",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` is 'a; \"b\"', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "005",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'a; \"b\"', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "006",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `connector_type` is 'a; \"b\"', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "008",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector",
+      "family": null,
+      "value": "a; \"b\" (in an added 'note' column)",
+      "status": "changed",
+      "explanation": "If a value is 'a; \"b\" (in an added 'note' column)', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "010",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "\"a\"; b",
+      "status": "changed",
+      "explanation": "If `connector_name` is '\"a\"; b', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "011",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "\"a\"; b",
+      "status": "changed",
+      "explanation": "If `connector_type` is '\"a\"; b', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "014",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "a;b;c",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'a;b;c', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "015",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "a;b;c",
+      "status": "changed",
+      "explanation": "If `connector_type` is 'a;b;c', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "018",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "a\t \"b\"",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'a\t \"b\"', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "019",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "a\t \"b\"",
+      "status": "changed",
+      "explanation": "If `connector_type` is 'a\t \"b\"', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "022",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "\"a\"\t b",
+      "status": "changed",
+      "explanation": "If `connector_name` is '\"a\"\t b', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "023",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "\"a\"\t b",
+      "status": "changed",
+      "explanation": "If `connector_type` is '\"a\"\t b', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "026",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "a\tb\tc",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'a\tb\tc', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "027",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "a\tb\tc",
+      "status": "changed",
+      "explanation": "If `connector_type` is 'a\tb\tc', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "030",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "a| \"b\"",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'a| \"b\"', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "031",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "a| \"b\"",
+      "status": "changed",
+      "explanation": "If `connector_type` is 'a| \"b\"', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "034",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "\"a\"| b",
+      "status": "changed",
+      "explanation": "If `connector_name` is '\"a\"| b', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "035",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "\"a\"| b",
+      "status": "changed",
+      "explanation": "If `connector_type` is '\"a\"| b', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "038",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "a|b|c",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'a|b|c', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "039",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "connector.connector_type",
+      "family": null,
+      "value": "a|b|c",
+      "status": "changed",
+      "explanation": "If `connector_type` is 'a|b|c', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "083",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "value": "intrinsic_departed | INTRINSIC_DEPARTED",
+      "status": "changed",
+      "explanation": "If two `connector` rows of the same group have `connector_id` = 'intrinsic_departed' and 'INTRINSIC_DEPARTED', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "084",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connector_id",
+      "family": null,
+      "value": "intrinsic_departed | intrinsic_departed ",
+      "status": "changed",
+      "explanation": "If two `connector` rows of the same group have `connector_id` = 'intrinsic_departed' and 'intrinsic_departed ', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "085",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `connector` row has an empty `_fivetran_synced`, in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "086",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "value": "2021-03-12 21:03:45.994",
+      "status": "changed",
+      "explanation": "If `_fivetran_synced` repeats the value of another row ('2021-03-12 21:03:45.994'), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "087",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector._fivetran_synced",
+      "family": null,
+      "value": "2021-03-12 21:03:45.991 | 2021-03-12 21:03:45.991",
+      "status": "changed",
+      "explanation": "If two `connector` rows of the same group have `_fivetran_synced` = '2021-03-12 21:03:45.991' and '2021-03-12 21:03:45.991', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "088",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `connector` row has an empty `connecting_user_id`, in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "089",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "Ünïcødé",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` is 'Ünïcødé', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "090",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "north-east",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` is 'north-east', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "091",
+      "category": "long",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` is 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "092",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "comma, inside",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` is 'comma, inside', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "093",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "O'Brien",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` is 'O'Brien', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "094",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` repeats the value of another row (''), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "095",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "*",
+      "status": "changed",
+      "explanation": "If `connecting_user_id` is '*', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "096",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "connector.connecting_user_id",
+      "family": null,
+      "value": "off_ence | OFF_ENCE",
+      "status": "changed",
+      "explanation": "If two `connector` rows of the same group have `connecting_user_id` = 'off_ence' and 'OFF_ENCE', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "097",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "  padded  ",
+      "status": "changed",
+      "explanation": "If `connector_name` has extra spaces ('  padded  '), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "098",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "multiple   spaces",
+      "status": "changed",
+      "explanation": "If `connector_name` has extra spaces ('multiple   spaces'), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "099",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "tab\tinside",
+      "status": "changed",
+      "explanation": "If `connector_name` has extra spaces ('tab\tinside'), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "100",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "trailing ",
+      "status": "changed",
+      "explanation": "If `connector_name` has extra spaces ('trailing '), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "101",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "  leading",
+      "status": "changed",
+      "explanation": "If `connector_name` has extra spaces ('  leading'), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "102",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": " ",
+      "status": "changed",
+      "explanation": "If `connector_name` has extra spaces (' '), in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "103",
+      "category": "empty",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `connector` row has an empty `connector_name`, in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "104",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "Ünïcødé",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'Ünïcødé', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "105",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "日本語",
+      "status": "changed",
+      "explanation": "If `connector_name` is '日本語', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "106",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "emoji 📈",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'emoji 📈', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "107",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "café",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'café', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "108",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "naïve",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'naïve', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "109",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "Ελλάδα",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'Ελλάδα', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    },
+    {
+      "id": "110",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "connector.connector_name",
+      "family": null,
+      "value": "Straße",
+      "status": "changed",
+      "explanation": "If `connector_name` is 'Straße', in `fivetran_log__connector_status`, `last_sync_completed_at` for 'intrinsic_departed' changes from empty to '2021-12-09T14:27:00.504000'.",
+      "impact": "values",
+      "shrunk": false,
+      "details": [
+        "fivetran_log__connector_status: row 2, last_sync_completed_at: '' -> '2021-12-09T14:27:00.504000'"
+      ]
+    }
+  ],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "duplicate-row": "a whole row repeated",
+    "empty": "an empty cell",
+    "file-structure": "the sample itself, a header-only file, and CRLF line endings",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "schema": "an extra column (including each column that is new in the incident file) and reordered columns",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-12-01T19:31:12Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_fivetran_log",
+    "base": "4690ad5af12c",
+    "base_commit": "4690ad5af12c938352e86c21d23250485bb9012f",
+    "path": "/home/runner/work/_temp/clones/dbt_fivetran_log/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs fivetran_log__audit_table,fivetran_log__connector_daily_events,fivetran_log__connector_status,fivetran_log__schema_changelog {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 300,
+      "case_limit": null,
+      "time_budget": 0,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "profile": null,
+      "same_numbers": false,
+      "strict_robustness": false,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "after_dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}
