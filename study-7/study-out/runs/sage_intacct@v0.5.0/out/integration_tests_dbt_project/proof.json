@@ -1,0 +1,4306 @@
+{
+  "$schema": "https://raw.githubusercontent.com/batrarishab14/fixwitness/main/docs/proof.schema.json",
+  "proof_id": "74e844909e587ceb288b29a89ab62ce038ecf5e98ec02a9171d850c17288e14e",
+  "tool": {
+    "name": "fixwitness",
+    "version": "0.6.0"
+  },
+  "inputs": {
+    "mode": "git",
+    "base_commit": "b77ddf2c9d56b9816c454b3536aceed5d98030af",
+    "target": "integration_tests",
+    "changed": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "sha256": "24e6284678bd5c6e9da891eb28428f77e17455089dd1920c40100cb2ca9aefe2"
+      },
+      {
+        "path": "README.md",
+        "status": "M",
+        "sha256": "b5181e463020a44b2d9d8712732ed0b483dfd34a5fe2a43948b9eb7bf4a2a8de"
+      },
+      {
+        "path": "dbt_project.yml",
+        "status": "M",
+        "sha256": "e617e22df8844f7f00d104c5e97293f11430b4c5d1a0d20b208751574e158829"
+      },
+      {
+        "path": "docs/catalog.json",
+        "status": "M",
+        "sha256": "661b43b68eb4b7b3dfe21915839d037ab2b96359cc42902e7387c1e3ecffc102"
+      },
+      {
+        "path": "docs/manifest.json",
+        "status": "M",
+        "sha256": "60c010a17be77b0c0b626f9e6a253f8a290abb8f313a75bab74d4839aaefb4ee"
+      },
+      {
+        "path": "docs/run_results.json",
+        "status": "M",
+        "sha256": "5491be0f1b302bef059a318d4deb56fe85a6496ee5ce0d30355057c68bf5976d"
+      },
+      {
+        "path": "integration_tests/ci/sample.profiles.yml",
+        "status": "M",
+        "sha256": "64d239381c905a5e205944e9463eb0c38655426d55e7d0587873bfd8b9feb95e"
+      },
+      {
+        "path": "integration_tests/dbt_project.yml",
+        "status": "M",
+        "sha256": "c16474c1ffc419bc6e92b3065b3b1ca6f57456b79a08c68540bfe2b37f23fd77"
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_general_ledger.sql",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "integration_tests/tests/consistency/consistency_general_ledger_by_period.sql",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "integration_tests/tests/integrity/integrity_general_ledger_by_period.sql",
+        "status": "D",
+        "sha256": null
+      },
+      {
+        "path": "models/intermediate/int_sage_intacct__general_ledger_date_spine.sql",
+        "status": "M",
+        "sha256": "81feb37e46599395db54a21613e4f602302753f875f036e62c112c6df0ed3b2e"
+      }
+    ],
+    "dbt": {
+      "changed_models": [
+        "int_sage_intacct__general_ledger_date_spine"
+      ],
+      "compared": [
+        "sage_intacct__balance_sheet",
+        "sage_intacct__general_ledger_by_period",
+        "sage_intacct__profit_and_loss"
+      ],
+      "adapter": "postgres",
+      "changed_tables": [
+        "sage_intacct__gl_account",
+        "sage_intacct__gl_batch",
+        "sage_intacct__gl_detail"
+      ]
+    },
+    "tables": {
+      "sage_intacct__gl_detail": {
+        "name": "sage_intacct__gl_detail.csv",
+        "sha256": "9c77c9d13626d760d09abf2e3ae0c2a82ef27283bb5f569f32d8b84b9e5bb500"
+      },
+      "sage_intacct__gl_account": {
+        "name": "sage_intacct__gl_account.csv",
+        "sha256": "04440aecd901df6d80cdc1d4610911a5229e8ee134ca7a0c5a4ce9c40520ba99"
+      },
+      "sage_intacct__gl_batch": {
+        "name": "sage_intacct__gl_batch.csv",
+        "sha256": "8083f321a9585b67b6ed1651ae563c78a484c592bcaf9addd6b4c0a90826105f"
+      }
+    },
+    "engine": "warehouse"
+  },
+  "config": {
+    "mode": "git",
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs sage_intacct__balance_sheet,sage_intacct__general_ledger_by_period,sage_intacct__profit_and_loss {script} {input} {output}",
+    "run_after": null,
+    "columns": null,
+    "output": "csv",
+    "review": [],
+    "accepted": null,
+    "attacks": false,
+    "ignore_columns": [],
+    "expect_change": null,
+    "contracts": null,
+    "auto_ignored_columns": [],
+    "ignore_patterns": [],
+    "tolerance": 1e-09,
+    "unordered": false,
+    "sql": {
+      "engine": "warehouse",
+      "dbt": "auto",
+      "ordered": false,
+      "dialect": null,
+      "after_dialect": null,
+      "outputs": [
+        "sage_intacct__balance_sheet",
+        "sage_intacct__general_ledger_by_period",
+        "sage_intacct__profit_and_loss"
+      ]
+    },
+    "frame": null,
+    "max_cases": 300,
+    "rows": 3,
+    "seed": 1337,
+    "exercise_check": true,
+    "profile": null,
+    "same_numbers": false,
+    "strict_robustness": false
+  },
+  "verdict": "FAIL",
+  "reasons": [
+    "the fix changes output on 251 valid inputs"
+  ],
+  "confidence": {
+    "score": 0,
+    "level": "NONE",
+    "components": {
+      "valid_inputs_identical": 0,
+      "evidence_strength": 0.0,
+      "reproduction_factor": 1.0,
+      "original_exploit_reproduced": true
+    },
+    "method": "score = 100 x (1 - 3/n) x r, where n is the number of valid inputs that gave identical output (rule of three) and r is 1.0 if every claim was demonstrated on the original (the exploit worked on it, the incident input broke it), else 0.7. 0 if any valid input changed, the fix is still exploitable or it still fails on the incident input. A heuristic, not a probability.",
+    "limitation": "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed); most misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
+  },
+  "incident": null,
+  "security": {
+    "checked": false,
+    "payloads": 0,
+    "original_exploited": 0,
+    "fix_exploited": 0,
+    "finding_reproduced": false,
+    "families_reproduced": [],
+    "hole_closed": true
+  },
+  "behavior": {
+    "valid_inputs": 251,
+    "identical": 0,
+    "changed": 251,
+    "not_comparable": 0,
+    "review_inputs": 57,
+    "review_differences": 57,
+    "expected_change": 0,
+    "unstable": 0
+  },
+  "exercise": {
+    "assessed": true,
+    "exercisable": true,
+    "findings": [],
+    "literals_checked": 0,
+    "columns_checked": 0
+  },
+  "cases": [
+    {
+      "id": "000",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "001",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "002",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "003",
+      "category": "empty",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "004",
+      "category": "duplicate",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "005",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "006",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "007",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "008",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "009",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "010",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "011",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "012",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "013",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "014",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "015",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "016",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "017",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "018",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "019",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "020",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "021",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "022",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "023",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "024",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "025",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.batch_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "026",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "027",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "028",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "029",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "030",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "031",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.batch_title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "032",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batchkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "033",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batchkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "034",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batchkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "035",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "036",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "037",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "038",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "039",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "040",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "041",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "042",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "043",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "044",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "047",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "048",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "049",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "050",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "051",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "052",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.customerid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "053",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.customerid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "054",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.customername",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "055",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.customername",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "056",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.customername",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "057",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.description",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "058",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.description",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "059",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.description",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "060",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.docnumber",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "061",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.docnumber",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "062",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.docnumber",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "063",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "064",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "065",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.entry_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "066",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "067",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "068",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "069",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "070",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "071",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "072",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "073",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "074",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "075",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entrydescription",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "076",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entrydescription",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "077",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.entrydescription",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "078",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.line_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "079",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.line_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "080",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.line_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "081",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "082",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "083",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "084",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "085",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "086",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.recordtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "087",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totaldue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "088",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totaldue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "089",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totaldue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "090",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.totaldue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "091",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalentered",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "092",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalentered",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "093",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalentered",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "094",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.totalentered",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "095",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "096",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "097",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "098",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.tr_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "099",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.tr_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "100",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.tr_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "101",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "102",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "103",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "104",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.trx_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "105",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "106",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "107",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "108",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.trx_creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "109",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "110",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "111",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "112",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.trx_debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "113",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.vendorid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "114",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.vendorid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "115",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.vendorid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "116",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.vendorname",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "117",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.vendorname",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "118",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.vendorname",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "119",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whencreated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "120",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whencreated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "121",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.whencreated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "122",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whendue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "123",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whendue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "124",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.whendue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "125",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "126",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "127",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "128",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whenpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "129",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whenpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "130",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.whenpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "131",
+      "category": "null-column",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "132",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "133",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "134",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "135",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "136",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "137",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "138",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batchkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "139",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "140",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "141",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "142",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.customerid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "143",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.customername",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "144",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.description",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "145",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.docnumber",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "146",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "147",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "148",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entrydescription",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "149",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.line_no",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "150",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "151",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "152",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totaldue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "153",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalentered",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "154",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.totalpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "155",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.tr_type",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "156",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_amount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "157",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_creditamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "158",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.trx_debitamount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "159",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.vendorid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "160",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.vendorname",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "161",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whencreated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "162",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whendue",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "163",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "164",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whenpaid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "165",
+      "category": "duplicate-row",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "166",
+      "category": "case",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "167",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "168",
+      "category": "case",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "169",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "170",
+      "category": "case",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "171",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "172",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "173",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "174",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "175",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "176",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "177",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "178",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "179",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "180",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "181",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "182",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "183",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "184",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "185",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "186",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "187",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "188",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "189",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "190",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "191",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "192",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "193",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "194",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "195",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.alternativeaccount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "196",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.alternativeaccount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "197",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.alternativeaccount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "198",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "199",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "200",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "201",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "202",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "203",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "204",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "205",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "206",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "207",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.categorykey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "208",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.categorykey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "209",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.categorykey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "210",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closetoacctkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "211",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closetoacctkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "212",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closetoacctkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "213",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingaccountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "214",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingaccountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "215",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingaccountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "216",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingaccounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "217",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingaccounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "218",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.closingaccounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "219",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "220",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "221",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.closingtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "222",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.createdby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "223",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.createdby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "224",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.createdby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "225",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.modifiedby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "226",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.modifiedby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "227",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.modifiedby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "228",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.normalbalance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "229",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.normalbalance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "230",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.normalbalance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "231",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "232",
+      "category": "empty",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "233",
+      "category": "duplicate",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "234",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "235",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "236",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "237",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "238",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "239",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "240",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "241",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "242",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "243",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "244",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "245",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "246",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "247",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "248",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "249",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.whencreated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "250",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "251",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "252",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "253",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "254",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "255",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.alternativeaccount",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "256",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "257",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.categorykey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "258",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closetoacctkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "259",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingaccountno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "260",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingaccounttitle",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "261",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.closingtype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "262",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.createdby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "263",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.modifiedby",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "264",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.normalbalance",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "265",
+      "category": "null-column",
+      "kind": "review",
+      "column": "sage_intacct__gl_account.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "266",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.status",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "267",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "268",
+      "category": "null-column",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "269",
+      "category": "duplicate-row",
+      "kind": "review",
+      "column": "sage_intacct__gl_account",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "270",
+      "category": "case",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "271",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "272",
+      "category": "case",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "273",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "274",
+      "category": "case",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "275",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "276",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "277",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.taxable",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "278",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.whencreated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "279",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "280",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch.recordno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "281",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "282",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "283",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.batch_date",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "284",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.batch_title",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "285",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch.batchno",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "286",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.journal",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "287",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.modified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "288",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.modifiedbyid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "289",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.module",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "290",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch.prbatchkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "291",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.state",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "292",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch.userinfo_loginid",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "293",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch.userkey",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "294",
+      "category": "duplicate-row",
+      "kind": "review",
+      "column": "sage_intacct__gl_batch",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "295",
+      "category": "flip",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch._fivetran_deleted",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "296",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch._fivetran_synced",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "297",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch.modified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "298",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch.whencreated",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "299",
+      "category": "time-edge",
+      "kind": "valid",
+      "column": "sage_intacct__gl_batch.whenmodified",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "300",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "301",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "302",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "303",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "304",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "305",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.accounttype",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "306",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    },
+    {
+      "id": "307",
+      "category": "precondition-pair",
+      "kind": "valid",
+      "column": "sage_intacct__gl_account.category",
+      "family": null,
+      "status": "changed",
+      "before_exploited": false,
+      "after_exploited": false
+    }
+  ],
+  "notes": [
+    "original: b77ddf2c9d56 (b77ddf2c9d56); fix: your working tree (12 changed files)",
+    "dbt: both versions built on the seeds and compiled by dbt (dbt-postgres adapter, in a private schema of your warehouse, dropped afterwards), so macros and packages are rendered by dbt (through the test project integration_tests/)",
+    "dbt: 23 models; compiled SQL changed in int_sage_intacct__general_ledger_date_spine; comparing sage_intacct__balance_sheet, sage_intacct__general_ledger_by_period, sage_intacct__profit_and_loss (the published models downstream of the change: not staging or intermediate; --sql-outputs all compares every model)",
+    "dbt: seeds loaded with the column types dbt gave them (3 tables)",
+    "SQL runs in your postgres warehouse (postgres://ci@localhost:5432/test): each run gets its own schema, dropped after it; the SQL runs as written",
+    "the project's dbt tests are used as rules on the input tables (10: sage_intacct__ap_bill_item.recordno unique, sage_intacct__ap_bill_item.recordno not_null, sage_intacct__ar_invoice_item.recordno unique, sage_intacct__ar_invoice_item.recordno not_null, sage_intacct__gl_account.recordno unique, sage_intacct__gl_account.recordno not_null, sage_intacct__gl_detail.recordno unique, sage_intacct__gl_detail.recordno not_null, sage_intacct__gl_batch.recordno unique, sage_intacct__gl_batch.recordno not_null); 57 inputs break one and are reviewed, not failed",
+    "the project's dbt tests are used as rules on the input tables (10: sage_intacct__ap_bill_item.recordno unique, sage_intacct__ap_bill_item.recordno not_null, sage_intacct__ar_invoice_item.recordno unique, sage_intacct__ar_invoice_item.recordno not_null, sage_intacct__gl_account.recordno unique, sage_intacct__gl_account.recordno not_null, sage_intacct__gl_detail.recordno unique, sage_intacct__gl_detail.recordno not_null, sage_intacct__gl_batch.recordno unique, sage_intacct__gl_batch.recordno not_null); no generated input breaks them",
+    "8 cases give two rows a value the SQL compares a column with, so a join or filter on it can fan out: Accounts Payable, Accounts Receivable, Accrued Liabilities, Accumulated Depreciation, Advertising and Promotion Expense"
+  ],
+  "warnings": [],
+  "incident_details": null,
+  "differences": [
+    {
+      "id": "000",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `accounttitle` is 'a; \"b\"', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "001",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `bookid` is 'a; \"b\"', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "002",
+      "category": "delimiter-mix",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.entry_state",
+      "family": null,
+      "value": "a; \"b\"",
+      "status": "changed",
+      "explanation": "If `entry_state` is 'a; \"b\"', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "003",
+      "category": "empty",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.recordno",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `recordno`, in `sage_intacct__general_ledger_by_period`, the output has 61 rows instead of 2; a new row for 20000 appears.",
+      "impact": "rows",
+      "shrunk": true,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "004",
+      "category": "duplicate",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.recordno",
+      "family": null,
+      "value": "YGy2nQ7YHphQv5+5AdQTyQ==",
+      "status": "changed",
+      "explanation": "If `recordno` repeats the value of another row ('YGy2nQ7YHphQv5+5AdQTyQ=='), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": true,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "005",
+      "category": "pairs",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.recordno",
+      "family": null,
+      "value": "GA/oILgpDw/6ay94J1jgLA== | GA/OILGPDW/6AY94J1JGLA==",
+      "status": "changed",
+      "explanation": "If two `sage_intacct__gl_detail` rows of the same group have `recordno` = 'GA/oILgpDw/6ay94J1jgLA==' and 'GA/OILGPDW/6AY94J1JGLA==', in `sage_intacct__general_ledger_by_period`, the output has 61 rows instead of 2; a new row for 20000 appears.",
+      "impact": "rows",
+      "shrunk": true,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "006",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `accountno` is the number 0, in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 0 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "007",
+      "category": "whitespace",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "value": " 42 ",
+      "status": "changed",
+      "explanation": "If `accountno` has extra spaces (' 42 '), in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "008",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `accountno`, in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "009",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accountno",
+      "family": null,
+      "value": "15030",
+      "status": "changed",
+      "explanation": "If `accountno` repeats the value of another row (15030), in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "010",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `accounttitle`, in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "011",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "Ünïcødé",
+      "status": "changed",
+      "explanation": "If `accounttitle` is 'Ünïcødé', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "012",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "north-east",
+      "status": "changed",
+      "explanation": "If `accounttitle` is 'north-east', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "013",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+      "status": "changed",
+      "explanation": "If `accounttitle` is 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "014",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "comma, inside",
+      "status": "changed",
+      "explanation": "If `accounttitle` is 'comma, inside', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "015",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "O'Brien",
+      "status": "changed",
+      "explanation": "If `accounttitle` is 'O'Brien', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "016",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "A+5CoJT/HDmjwrGYGL6RUg==",
+      "status": "changed",
+      "explanation": "If `accounttitle` repeats the value of another row ('A+5CoJT/HDmjwrGYGL6RUg=='), in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "017",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "*",
+      "status": "changed",
+      "explanation": "If `accounttitle` is '*', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "018",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.accounttitle",
+      "family": null,
+      "value": "HtcR/HtKU0hM5hLuZcjjuA== | HTCR/HTKU0HM5HLUZCJJUA==",
+      "status": "changed",
+      "explanation": "If two `sage_intacct__gl_detail` rows of the same group have `accounttitle` = 'HtcR/HtKU0hM5hLuZcjjuA==' and 'HTCR/HTKU0HM5HLUZCJJUA==', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "019",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `amount` is the number 0, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "020",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `amount`, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "021",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "value": "2492.5",
+      "status": "changed",
+      "explanation": "If `amount` repeats the value of another row (2492.5), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "022",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.amount",
+      "family": null,
+      "value": "0.005 | 0.005",
+      "status": "changed",
+      "explanation": "If two `sage_intacct__gl_detail` rows of the same group have `amount` = 0.005 and 0.005, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "023",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_date",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `batch_date`, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "024",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_date",
+      "family": null,
+      "value": "2021-12-01",
+      "status": "changed",
+      "explanation": "If `batch_date` repeats the value of another row ('2021-12-01'), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "025",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.batch_date",
+      "family": null,
+      "value": "2021-12-01 | 2021-12-02",
+      "status": "changed",
+      "explanation": "If two `sage_intacct__gl_detail` rows of the same group have `batch_date` = '2021-12-01' and '2021-12-02', in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "026",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_no",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `batch_no` is the number 0, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "027",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_no",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `batch_no`, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "028",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_no",
+      "family": null,
+      "value": "74885",
+      "status": "changed",
+      "explanation": "If `batch_no` repeats the value of another row (74885), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "029",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_title",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `batch_title`, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "030",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batch_title",
+      "family": null,
+      "value": "El+ECK1x7a25SuLqaMwODA==",
+      "status": "changed",
+      "explanation": "If `batch_title` repeats the value of another row ('El+ECK1x7a25SuLqaMwODA=='), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "031",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.batch_title",
+      "family": null,
+      "value": "El+ECK1x7a25SuLqaMwODA== | EL+ECK1X7A25SULQAMWODA==",
+      "status": "changed",
+      "explanation": "If two `sage_intacct__gl_detail` rows of the same group have `batch_title` = 'El+ECK1x7a25SuLqaMwODA==' and 'EL+ECK1X7A25SULQAMWODA==', in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "032",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batchkey",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `batchkey` is the number 0, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "033",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batchkey",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `batchkey`, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "034",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.batchkey",
+      "family": null,
+      "value": "506019",
+      "status": "changed",
+      "explanation": "If `batchkey` repeats the value of another row (506019), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "035",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `bookid`, in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "036",
+      "category": "unicode",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "Ünïcødé",
+      "status": "changed",
+      "explanation": "If `bookid` is 'Ünïcødé', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "037",
+      "category": "punctuation",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "north-east",
+      "status": "changed",
+      "explanation": "If `bookid` is 'north-east', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "038",
+      "category": "long",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+      "status": "changed",
+      "explanation": "If `bookid` is 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "039",
+      "category": "csv-structure",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "comma, inside",
+      "status": "changed",
+      "explanation": "If `bookid` is 'comma, inside', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "040",
+      "category": "quotes",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "O'Brien",
+      "status": "changed",
+      "explanation": "If `bookid` is 'O'Brien', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "041",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "/8yT7c/TpIKmxe0K8MmSNA==",
+      "status": "changed",
+      "explanation": "If `bookid` repeats the value of another row ('/8yT7c/TpIKmxe0K8MmSNA=='), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "042",
+      "category": "shell-metachar",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "*",
+      "status": "changed",
+      "explanation": "If `bookid` is '*', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "043",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.bookid",
+      "family": null,
+      "value": "/8yT7c/TpIKmxe0K8MmSNA== | /8YT7C/TPIKMXE0K8MMSNA==",
+      "status": "changed",
+      "explanation": "If two `sage_intacct__gl_detail` rows of the same group have `bookid` = '/8yT7c/TpIKmxe0K8MmSNA==' and '/8YT7C/TPIKMXE0K8MMSNA==', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 6 -> 183",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "044",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `creditamount` is the number 0, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "045",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `creditamount`, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "046",
+      "category": "duplicate",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `creditamount` repeats the value of another row (0), in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "047",
+      "category": "pairs",
+      "kind": "review",
+      "column": "sage_intacct__gl_detail.creditamount",
+      "family": null,
+      "value": "0.005 | 0.005",
+      "status": "changed",
+      "explanation": "If two `sage_intacct__gl_detail` rows of the same group have `creditamount` = 0.005 and 0.005, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "048",
+      "category": "numeric-format",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.debitamount",
+      "family": null,
+      "value": "0",
+      "status": "changed",
+      "explanation": "If `debitamount` is the number 0, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    },
+    {
+      "id": "049",
+      "category": "empty",
+      "kind": "valid",
+      "column": "sage_intacct__gl_detail.debitamount",
+      "family": null,
+      "value": "",
+      "status": "changed",
+      "explanation": "If a `sage_intacct__gl_detail` row has an empty `debitamount`, in `sage_intacct__general_ledger_by_period`, the output has 122 rows instead of 4; a new row for 15030 appears.",
+      "impact": "rows",
+      "shrunk": false,
+      "details": [
+        "sage_intacct__general_ledger_by_period: row count: 4 -> 122",
+        "sage_intacct__general_ledger_by_period: row 1, date_year: '2026-01-01' -> '2021-01-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_first_day: '2026-11-01' -> '2021-12-01'",
+        "sage_intacct__general_ledger_by_period: row 1, period_last_day: '2026-11-30' -> '2021-12-31'",
+        "sage_intacct__general_ledger_by_period: row 2, date_year: '2026-01-01' -> '2022-01-01'"
+      ]
+    }
+  ],
+  "expected_changes": null,
+  "categories": {
+    "case": "upper, lower and mixed case",
+    "csv-structure": "a comma inside a quoted CSV field",
+    "delimiter-mix": "values that combine another delimiter character (; tab |) with quotes, written quoted and unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
+    "duplicate": "a value copied from another row (duplicate keys)",
+    "duplicate-row": "a whole row repeated",
+    "empty": "an empty cell",
+    "flip": "a true/false value set to the other value (or set where the sample has none)",
+    "long": "a very long value",
+    "null-column": "every value in one column empty (NULL once loaded into SQL)",
+    "numeric-format": "integers, decimals, signs, exponents, underscores, leading zeros, rounding edges",
+    "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, another case), so the two values are combined",
+    "precondition-pair": "precondition-pair",
+    "punctuation": "ordinary punctuation inside values",
+    "quotes": "single and double quotes inside values",
+    "shell-metachar": "glob, expansion and separator characters (* ? [ ] $ ~ \\ # ;)",
+    "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, the Unix epoch, and a time that does not exist (or exists twice) where clocks change",
+    "unicode": "accented, non-Latin and emoji text",
+    "whitespace": "leading, trailing, repeated and tab whitespace"
+  },
+  "limitations": [
+    "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
+    "This is differential testing, not a formal proof of equivalence.",
+    "Attack checks use built-in payloads (command/code injection, path traversal, template injection); other vulnerability classes are not tested.",
+    "Scripts ran on this machine in temporary directories (process isolation, not a sandbox)."
+  ],
+  "created_utc": "2026-12-01T17:04:24Z",
+  "replay": {
+    "mode": "git",
+    "repo": "/home/runner/work/_temp/clones/dbt_sage_intacct",
+    "base": "b77ddf2c9d56",
+    "base_commit": "b77ddf2c9d56b9816c454b3536aceed5d98030af",
+    "path": "/home/runner/work/_temp/clones/dbt_sage_intacct/integration_tests",
+    "command": null,
+    "run": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m fixwitness.sqlrun --engine warehouse --dbt off --outputs sage_intacct__balance_sheet,sage_intacct__general_ledger_by_period,sage_intacct__profit_and_loss {script} {input} {output}",
+    "dbt_project": true,
+    "dbt_tables": null,
+    "settings": {
+      "columns": null,
+      "review": [],
+      "output": null,
+      "max_cases": 300,
+      "case_limit": null,
+      "time_budget": 0,
+      "accept": null,
+      "attacks": false,
+      "rows": 3,
+      "seed": 1337,
+      "ignore_columns": [],
+      "expect_change": [],
+      "ignore_patterns": [],
+      "tolerance": 1e-09,
+      "unordered": false,
+      "auto_ignore_unstable": true,
+      "exercise_check": true,
+      "profile": null,
+      "same_numbers": false,
+      "strict_robustness": false,
+      "timeout": 10.0,
+      "pass_env": [],
+      "allow_any_command": false,
+      "no_network": false,
+      "engine": "auto",
+      "dbt": "auto",
+      "sql_ordered": false,
+      "warehouse": "postgres://ci@localhost:5432/test",
+      "dialect": null,
+      "after_dialect": null,
+      "sql_outputs": null,
+      "function": null,
+      "library": "auto"
+    }
+  }
+}
