@@ -1,0 +1,28 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If `associated_contact_id` is 2147483648, the fix fails (fixwitness.sqlrun: query failed: NumericValueOutOfRange: value \"2147483648\" is out of range for type integer) while the original runs.",
+      "proof_id": "8c1f507dfc6adda4",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/hubspot@v1.9.3/out/integration_tests_dbt_project/proof.json"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}
