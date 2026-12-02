@@ -5,6 +5,8 @@
 **Checks the whole change, honestly.**
 
 ### New
+- **Receipt fields**: every proof carries `reason_code` (`NO_DIFFERENCE`, `SAMPLE_DIFFERS`, `INPUT_DIFFERS`, `EDGE_CASE_ONLY`, `NOT_EXERCISABLE`, ...; listed in `docs/proof.schema.json`) and a `coverage` note when the sample does not exercise the change, the same from the CLI, the GitHub Action and the MCP server. They sit outside `proof_id`: older proofs replay unchanged.
+- **PR gate**: the Action's comment answers first (verdict, one sentence, smallest input, how to reproduce), REVIEW warns and exits 0, FAIL exits 1, `.fixwitness/**/proof.json` is uploaded. See `docs/ci/`. Release smoke test: `scripts/release_smoke.sh`.
 - **SQL dialect auto-detection**, always said in the report: from the dbt manifest's adapter, from the dbt profile's adapter (profiles.yml; only when every target uses the same one), or from words only one dialect has (`zeroifnull`, `safe_cast`, `select top`...). Checked first by translating the original with sqlglot; dropped, with a note, if that fails. `--dialect` wins. A failed original now names its first error and the `--dialect` fix.
 - First-run help: a script's named data file is its sample, hints show in the terminal report, and bare `fixwitness` prints usage. See docs/FIRST_RUN_NOTES.md.
 - `--time-budget SECONDS` (default 600, 0 = no limit): a check always finishes. When the cases would take longer than the budget (estimated from the original's measured run on the sample), the most varied run first (one per column and category) and the report says `ran N of M cases to stay within 10 minutes`; a case still unstarted when the time is up is left out. A replay runs the same cases.

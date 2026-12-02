@@ -1172,7 +1172,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
         "tables": plan.sql is not None,
         "explained": explained,
     }
-    return {
+    out = {
         "proof_id": proof_id,
         **core,
         "notes": plan.notes + notes_extra,
@@ -1223,6 +1223,13 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
             },
         },
     }
+    out.update(_receipt(out))  # outside proof_id: a proof made before these fields still replays
+    return out
+
+
+def _receipt(core: dict) -> dict:
+    from fixwitness.receipt import coverage, reason_code
+    return {"reason_code": reason_code(core), "coverage": coverage(core)}
 
 
 def replay(proof: dict, allow_any_command: bool | None = None) -> dict:
