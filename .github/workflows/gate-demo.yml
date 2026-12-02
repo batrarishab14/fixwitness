@@ -1,0 +1,17 @@
+name: gate-demo
+on:
+  pull_request:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  fixwitness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./
+        with:
+          install: duckdb,sqlglot
+          args: "--dialect snowflake"
