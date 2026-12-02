@@ -387,4 +387,7 @@ def decision(verdict: str, n_changed: int, n_checks: int, n_failed: int, expecte
         if n_checks > 1:
             return (f"Don't merge yet: {n_failed} of {n_checks} changes alter results.", "fail")
         return ("Don't merge yet: the change alters results on inputs your data can contain.", "fail")
+    if verdict == "REVIEW":
+        return ("Review: the change differs only on edge cases your data does not contain today (see below); "
+                "on the data as given it gives the same results.", "review")
     return ("Needs a look: fixwitness could not compare enough inputs to decide.", "review")
