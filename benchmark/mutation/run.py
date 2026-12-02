@@ -349,6 +349,47 @@ def main():
     print("wrote", HERE / "results.csv", "and", HERE / "RESULTS.md")
 
 
+TUNE = {"M01", "M02", "M03", "M04", "M05", "M06"}   # the rule was chosen on these models only
+UNTOUCHED = {"M07", "M08", "M09", "M10", "M11"}      # reported without ever being looked at while choosing it
+
+
+def review_tables(rows):
+    """Before/after tables for the REVIEW verdict. 'Before' is results_before.csv (the run on main, where a
+    difference on any generated input was a FAIL); 'after' is this run."""
+    path = HERE / "results_before.csv"
+    if not path.exists() or any(r["fw_verdict"] == "not run" for r in rows):
+        return []
+    before = {(r["model"], r["variant"]): r["fw_verdict"] for r in csv.DictReader(path.open(encoding="utf-8"))}
+    o = ["## REVIEW verdict: before and after\n",
+         "Before = `results_before.csv` (the run on main: every difference is a FAIL). After = this run (`results.csv`): a "
+         "difference only on a generated input the data does not contain (no NULL in that column, no repeated key, no case "
+         "variant ...) is REVIEW, exit code 0. Models M01-M06 were used to choose the rule; M07-M11 were not looked at "
+         "until it was fixed. \"Caught as review\" = the mistake is REVIEW, not FAIL; it is not counted in the FAIL recall.\n",
+         "| Models | Non-equivalent mistakes | FAIL before | FAIL after | Caught as REVIEW after | FAIL or REVIEW after | "
+         "Correct rewrites | Wrongly FAIL before | Wrongly FAIL after | Rewrites REVIEW after |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
+    def line(label, ids):
+        mu = [r for r in rows if r["kind"] == "mutant" and r["ground_truth"] == "differs" and r["model"] in ids]
+        rw = [r for r in rows if r["kind"] == "rewrite" and r["model"] in ids]
+        if not mu and not rw:
+            return None
+        n = lambda rs, v: sum(1 for r in rs if r["fw_verdict"] == v)
+        nb = lambda rs: sum(1 for r in rs if before.get((r["model"], r["variant"])) == "FAIL")
+        return (f"| {label} | {len(mu)} | {nb(mu)} | {n(mu, 'FAIL')} | {n(mu, 'REVIEW')} | {n(mu, 'FAIL') + n(mu, 'REVIEW')} | "
+                f"{len(rw)} | {nb(rw)} | {n(rw, 'FAIL')} | {n(rw, 'REVIEW')} |")
+    for label, ids in (("M01-M06 (rule chosen on these)", TUNE), ("M07-M11 (untouched)", UNTOUCHED),
+                       ("all 11", TUNE | UNTOUCHED)):
+        ln = line(label, ids)
+        if ln:
+            o.append(ln)
+    o.append("")
+    changed = [r for r in rows if r["fw_verdict"] == "REVIEW" and r["kind"] == "mutant" and r["ground_truth"] == "differs"]
+    if changed:
+        o.append("Mistakes that are only REVIEW after (a lost FAIL): " + "; ".join(
+            f"{r['model']}/{r['variant']} ({r['mistake'][:70]})" for r in changed) + ".\n")
+    return o
+
+
 def report(rows, models, version, no_fw):
     mut = [r for r in rows if r["kind"] == "mutant"]
     rew = [r for r in rows if r["kind"] == "rewrite"]
@@ -383,6 +424,7 @@ def report(rows, models, version, no_fw):
     if ts:
         o.append(f"fixwitness run time per check: median {sorted(ts)[len(ts) // 2]:.0f} s, max {max(ts):.0f} s (run with the default 2 parallel checks, or --jobs N, on a shared container, so only indicative).\n")
 
+    o.extend(review_tables(rows))
     o.append("## By mistake class (non-equivalent mutants)\n")
     o.append("| Mistake class | Mutants | fixwitness | sample diff | reconciliation (sample) |")
     o.append("|---|---|---|---|---|")

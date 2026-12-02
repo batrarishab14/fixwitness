@@ -167,6 +167,8 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
     verdicts = [r["verdict"] for r in results]
     if "FAIL" in verdicts:
         verdict = "FAIL"
+    elif verdicts and all(v in ("PASS", "REVIEW") for v in verdicts) and "REVIEW" in verdicts:
+        verdict = "REVIEW"
     elif verdicts and all(v == "PASS" for v in verdicts):
         verdict = "PASS"
     else:
@@ -176,7 +178,7 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
 
 def summary_markdown(result: dict, skipped: list[tuple[str, str]]) -> str:
     from fixwitness.report import markdown
-    icon = {"PASS": "PASS", "FAIL": "**FAIL**", "INCONCLUSIVE": "INCONCLUSIVE", "NOT CHECKED": "not checked"}
+    icon = {"PASS": "PASS", "FAIL": "**FAIL**", "REVIEW": "**REVIEW**", "INCONCLUSIVE": "INCONCLUSIVE", "NOT CHECKED": "not checked"}
     lines = [f"## fixwitness: {result['verdict']} ({len(result['checks'])} check"
              f"{'s' if len(result['checks']) != 1 else ''})", "",
              "| Changed | Checked as | Result | Why |", "|---|---|---|---|"]
