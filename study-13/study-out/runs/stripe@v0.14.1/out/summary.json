@@ -1,0 +1,30 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If `quantity` is the number 0, the fix fails (fixwitness.sqlrun: query failed: DivisionByZero: division by zero) while the original runs.",
+      "proof_id": "6a956d273a3e7142",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/stripe@v0.14.1/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "INPUT_DIFFERS",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

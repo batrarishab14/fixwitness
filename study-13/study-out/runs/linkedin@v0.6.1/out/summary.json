@@ -1,0 +1,34 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If two `linkedin_creative_history_data` rows of the same group have `click_uri` = 'https://google.com' and 'HTTPS://GOOGLE.COM', in `linkedin_ads__url_report`, the output has 2 rows instead of 1; a new row for '2020-10-17T00:00:00' appears.",
+      "proof_id": "55d918e158e99896",
+      "proof": "/home/runner/work/fixwitness/fixwitness/study-out/runs/linkedin@v0.6.1/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "INPUT_DIFFERS",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/run_results.json",
+      "why": "not code"
+    }
+  ]
+}
