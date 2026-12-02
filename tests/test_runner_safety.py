@@ -105,8 +105,8 @@ class MemoryLimit(unittest.TestCase):
                 load_config(None, {"max_memory_mb": -1})
         finally:
             runner.set_default_max_memory_mb(0)
-        out = subprocess.run([sys.executable, "-m", "fixwitness", "check", "--help"], capture_output=True, text=True)
-        self.assertIn("--max-memory-mb", out.stdout + out.stderr)
+        from fixwitness.cli import build_parser
+        self.assertEqual(build_parser().parse_args(["check", "--max-memory-mb", "256"]).max_memory_mb, 256)
 
 
 if __name__ == "__main__":
