@@ -277,16 +277,21 @@ mutation can expose a bug whose precondition has zero matching rows anywhere in 
 is a demonstrated gap in fixwitness's own case-generation logic; each is confirmed directly against the real
 seed CSVs, not inferred. Full detail, case by case: [`study/MISSED_BUGS.md`](study/MISSED_BUGS.md).
 
-## Found a real bug in a live package
+## Found a real bug in a live package, and what became of it
 
-Running fixwitness against `fivetran/dbt_zendesk`'s real, current source turned up a genuine, still-open bug:
-[`unreplied_ticket_count` and `unreplied_unsolved_ticket_count` are always 0](https://github.com/fivetran/dbt_zendesk/issues/284)
-in `zendesk__ticket_summary`, because the model counts tickets where `total_agent_replies < 0`, but the
-upstream model that computes `total_agent_replies` never produces a negative number. A fix (count `= 0`
-instead, plus a new integrity test) is written and verified: `fixwitness check --expect-change
-zendesk__ticket_summary.unreplied_ticket_count,zendesk__ticket_summary.unreplied_unsolved_ticket_count`
-confirms only those two columns change, across a 293-input proof. The branch is ready at
-[`batrarishab14/dbt_zendesk@fix-unreplied-ticket-count`](https://github.com/batrarishab14/dbt_zendesk/tree/fix-unreplied-ticket-count).
+On 24 November 2026, fixwitness run against `fivetran/dbt_zendesk`'s then-current source reproduced a real bug:
+[`unreplied_ticket_count` and `unreplied_unsolved_ticket_count` were always 0](https://github.com/fivetran/dbt_zendesk/issues/284)
+in `zendesk__ticket_summary`, because the model counted tickets where `total_agent_replies < 0`, but the
+upstream model never produces a negative number. We wrote a fix (count `= 0` instead, plus an integrity test)
+and checked it with `fixwitness check --expect-change zendesk__ticket_summary.unreplied_ticket_count,zendesk__ticket_summary.unreplied_unsolved_ticket_count`:
+only those two columns changed, across a 293-input proof ([evidence](benchmark/realrepo/open_issues/zendesk-284)).
+
+Fivetran shipped the same two-line change in
+[v1.11.1](https://github.com/fivetran/dbt_zendesk/blob/v1.11.1/CHANGELOG.md) on 3 December 2026
+(PR #305, which credits @porkedchop for reporting and fixing it in PR #285). We had opened
+[PR #306](https://github.com/fivetran/dbt_zendesk/pull/306) with our version; Fivetran closed it because the
+patch release already contained the fix. So this is an independent confirmation that fixwitness's finding and
+fix were right, **not** a contribution of ours that was merged: the bug had already been reported and fixed by others.
 
 ## Why this exists
 
