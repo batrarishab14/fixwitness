@@ -29,6 +29,7 @@ from fixwitness.runner import RunResult, run_side
 from fixwitness.exercise import summary as exercise_summary
 from fixwitness.budget import MIN_CASES, cases_that_fit, estimate_seconds, note as budget_note, priority_order
 from fixwitness.score import confidence
+from fixwitness.unseen import unseen_edge
 
 LIMITATIONS = [
     "Evidence covers only the input categories fixwitness generated; inputs outside them were not tested.",
@@ -871,6 +872,12 @@ def _auto_profile(plan: Plan, cfg: Config) -> Config:
     return new
 
 
+def _review_unseen(plan: Plan, cfg: Config) -> bool:
+    if cfg.review_unseen is not None:
+        return cfg.review_unseen
+    return not (plan.inputs.get("dbt") or {}) and not cfg.dbt_upgrade  # off for dbt projects
+
+
 def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
     started = time.time() if started is None else started
     cfg = _auto_profile(plan, cfg)
@@ -1037,13 +1044,33 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                        + ("; SQL written for a warehouse needs --dialect NAME (snowflake, bigquery, ...) and sqlglot"
                           if plan.sql is not None and not cfg.function and why else ""))
     incident_failed = bool(incident and incident["status"] in ("still-failing", "resolved-incorrectly"))
-    verdict = "FAIL" if (still_open or changed or incident_failed) else ("INCONCLUSIVE" if not identical else "PASS")
+    # REVIEW: every difference is on a generated input of a kind the data does not contain (see unseen.py)
+    review_unseen = _review_unseen(plan, cfg)
+    unseen: dict[str, str] = {}
+    if review_unseen:
+        data_tables = plan.sql["tables"] if plan.sql is not None else None
+        sample = None if plan.sql is not None or plan.sample_format != "csv" else plan.sample
+        if plan.sql is not None or sample is not None:
+            for e in changed:
+                edge = unseen_edge(e["category"], e["column"], e["value"], data_tables, sample)
+                if edge:
+                    unseen[e["id"]] = edge
+    only_unseen = bool(changed) and len(unseen) == len(changed) and not still_open and not incident_failed
+    verdict = "FAIL" if (still_open or incident_failed or (changed and not only_unseen)) \
+        else ("REVIEW" if only_unseen else ("INCONCLUSIVE" if not identical else "PASS"))
+    if only_unseen:
+        kinds = sorted(set(unseen.values()))
+        reasons.clear()
+        reasons.append(f"the change differs only on generated inputs the data does not contain today: "
+                       f"{'; '.join(kinds[:4])}. The sample as given and every kind of input the data does contain "
+                       f"give the same output ({len(identical)} compared inputs), so check whether those cases can "
+                       "occur in your data")
     if cfg.expect_change:
         cols = ", ".join(cfg.expect_change)
         if expected and verdict == "PASS":
             notes_extra = [f"the expected change ({cols}) appears on {len(expected)} inputs, and nothing else "
                            f"changes on any of the {len(identical)} compared inputs"]
-        elif not expected and verdict != "FAIL":
+        elif not expected and verdict not in ("FAIL", "REVIEW"):
             verdict = "INCONCLUSIVE"
             reasons.append(f"no input changed {cols}: the change you expect did not show")
             notes_extra = []
@@ -1105,6 +1132,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
             "seed": cfg.seed,
             "exercise_check": cfg.exercise_check,
             "profile": cfg.profile, "same_numbers": cfg.same_numbers, "strict_robustness": cfg.strict_robustness,
+            "review_unseen": review_unseen,
         },
         "verdict": verdict,
         "reasons": reasons,
@@ -1123,6 +1151,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
             "valid_inputs": len(valid), "identical": len(identical), "changed": len(changed),
             "not_comparable": len(not_comparable), "review_inputs": len(review),
             "review_differences": len(review_diffs),
+            "unseen_edge_differences": len(unseen),
             "expected_change": len(expected),
             "unstable": len(unstable_cases),
         },
@@ -1130,6 +1159,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
         "cases": [
             {k: e[k] for k in ("id", "category", "kind", "column", "family", "status")}
             | {"before_exploited": e["before"]["exploited"], "after_exploited": e["after"]["exploited"]}
+            | ({"unseen_edge": unseen[e["id"]]} if e["id"] in unseen else {})
             for e in entries
         ],
     }
@@ -1154,6 +1184,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
              "explanation": explained.get(e["id"], {}).get("sentence"),
              "impact": explained.get(e["id"], {}).get("impact"),
              "shrunk": bool(kept.get(e["id"], {}).get("shrunk")),
+             "unseen_edge": unseen.get(e["id"]),
              "details": detail_map.get(e["id"], [])}
             for e in entries if e["status"] in ("changed", "after-failed", "still-exploitable")
         ][:50],
@@ -1181,6 +1212,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                 # what the migration profile (chosen or applied by itself) and its options decided: a replay must
                 # compare the same way, and "none" must stay none
                 "profile": cfg.profile, "same_numbers": cfg.same_numbers, "strict_robustness": cfg.strict_robustness,
+                "review_unseen": review_unseen,
                 "timeout": cfg.timeout,
                 "pass_env": cfg.pass_env, "allow_any_command": cfg.allow_any_command,
                 "no_network": cfg.no_network,
@@ -1197,6 +1229,7 @@ def replay(proof: dict, allow_any_command: bool | None = None) -> dict:
     """Re-run a proof from its recorded inputs and settings; report whether it reproduces."""
     rp = proof.get("replay") or {}
     settings = dict(rp.get("settings", {}))
+    settings.setdefault("review_unseen", False)  # a proof made before the REVIEW verdict was a FAIL
     if allow_any_command is not None:
         settings["allow_any_command"] = allow_any_command
     problems: list[str] = []

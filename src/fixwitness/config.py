@@ -75,6 +75,11 @@ class Config:
     # A data change (attacks off) that crashes on a malformed-text input the original ran (a number written 2_500,
     # padded with spaces ...) is reported as a robustness finding, not a failure; a changed VALUE always fails.
     strict_robustness: bool = False
+    # A difference that appears only on generated inputs of a kind the data does not contain (no NULL in that
+    # column, no repeated key, no case variant ...) is reported as REVIEW (exit code 0), not FAIL. None = on for
+    # SQL files and DataFrame functions, off for a dbt project (a release-to-release diff of a dbt model: the
+    # real bug fixes are exactly such differences, see README). True / False force it.
+    review_unseen: bool | None = None
     # Library migrations (pandas -> Polars ...) print the same number differently ("1" / "1.0", "1e+30" / "1e30"):
     # compare numbers by value (exact decimal equality; a lost digit still differs, "007" stays text).
     same_numbers: bool = False

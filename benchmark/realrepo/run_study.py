@@ -45,6 +45,8 @@ def outcome(summary: dict | None, code: int) -> tuple[str, list[str]]:
     verdicts = [c.get("verdict") for c in summary.get("checks", [])]
     if any(v == "FAIL" for v in verdicts):
         return ("FAIL", verdicts)
+    if any(v == "REVIEW" for v in verdicts) and all(v in ("PASS", "REVIEW") for v in verdicts):
+        return ("REVIEW", verdicts)
     if verdicts and all(v == "PASS" for v in verdicts):
         return ("PASS", verdicts)
     return ("not checked", verdicts)
