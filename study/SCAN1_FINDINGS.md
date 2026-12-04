@@ -93,6 +93,6 @@ Replay: `git fetch origin study-results-scan1-run42` then `fixwitness replay <pr
 
 ## Reading
 
-- The 17 classified FAILs are mostly the PR doing what it says, found on the sample. That is expected on feature and fix PRs, and shows fixwitness can describe the change but not whether it is right.
+- The 20 classified FAILs are mostly the PR doing what it says, found on the sample. That is expected on feature and fix PRs, and shows fixwitness can describe the change but not whether it is right.
 - Worth the owner's attention, only as questions for a maintainer if the owner decides: workday@pr39/pr45 (empty `organization_id` drops an organization from `workday__organization_overview` after the dedupe CTE) and jira@pr114 (one extra row with mixed-case `_fivetran_deleted`). Neither is confirmed.
 - Source: `study-results-scan1-run42/results.csv` (one row per id), `benchmark/realrepo/open_prs.csv`.
