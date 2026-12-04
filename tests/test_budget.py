@@ -7,6 +7,7 @@ import textwrap
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -99,12 +100,22 @@ class BudgetRunTests(unittest.TestCase):
         self.assertNotIn("case_limit", proof["config"])
         self.assertFalse(any(n.startswith("ran ") for n in proof["notes"]))
 
-    def test_difference_is_still_found_with_fewer_cases(self):
+    def test_slow_check_runs_fewer_than_all_cases(self):
         self.write("before.py", sleep=0.1)
         self.write("after.py", sleep=0.1, expr='r["amount"] or "x"')  # differs only when amount is empty
         proof = run_check(self.cfg(time_budget=5))
-        self.assertLess(proof["config"]["case_limit"] or 10**6, 209)   # fewer than all 209 cases ran ...
-        self.assertEqual(proof["verdict"], "FAIL")                     # ... and the one-per-pair set still finds it
+        self.assertLess(proof["config"]["case_limit"] or 10**6, 209)   # fewer than all 209 cases ran
+
+    def test_difference_is_still_found_with_fewer_cases(self):
+        # The count the budget picks depends on how long the original takes on this machine, so the test fixes
+        # the count. In priority order the differing case (an empty amount) is among the first 26 cases:
+        # 10 to 25 cases pass, 26 and up fail. With 26 the one-per-pair set still finds it.
+        self.write("before.py", sleep=0.1)
+        self.write("after.py", sleep=0.1, expr='r["amount"] or "x"')  # differs only when amount is empty
+        with mock.patch("fixwitness.core.cases_that_fit", return_value=26):
+            proof = run_check(self.cfg(time_budget=5))
+        self.assertEqual(proof["config"]["case_limit"], 26)
+        self.assertEqual(proof["verdict"], "FAIL")
 
     def test_replay_runs_the_same_cases(self):
         proof = run_check(self.cfg(time_budget=5))
