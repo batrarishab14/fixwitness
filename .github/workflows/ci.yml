@@ -58,5 +58,5 @@ jobs:
         env:
           VERDICT: ${{ steps.fw.outputs.verdict }}
         run: |
-          cat fixwitness-report/report.md
+          cat .fixwitness/report.md
           test "$VERDICT" = "FAIL"

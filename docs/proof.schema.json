@@ -48,6 +48,15 @@
       }
     },
     "verdict": {"enum": ["PASS", "FAIL", "INCONCLUSIVE", "REVIEW"]},
+    "reason_code": {
+      "enum": ["NO_DIFFERENCE", "SAMPLE_DIFFERS", "INPUT_DIFFERS", "STILL_EXPLOITABLE", "INCIDENT_NOT_RESOLVED",
+               "EDGE_CASE_ONLY", "NOT_EXERCISABLE", "NO_COMPARABLE_INPUT", "EXPECTED_CHANGE_ABSENT"],
+      "description": "Why the verdict is what it is, in one machine-readable word. PASS: NO_DIFFERENCE. REVIEW: EDGE_CASE_ONLY (differs only on edge cases the data lacks today). FAIL: SAMPLE_DIFFERS (the sample as given differs), INPUT_DIFFERS (a generated input differs), STILL_EXPLOITABLE, INCIDENT_NOT_RESOLVED. INCONCLUSIVE: NOT_EXERCISABLE (the sample does not reach what the change touched), NO_COMPARABLE_INPUT, EXPECTED_CHANGE_ABSENT. Outside proof_id: proofs made before this field have none and still replay."
+    },
+    "coverage": {
+      "type": ["string", "null"],
+      "description": "A sentence when the sample does not exercise the change (the 'not exercisable with this data' finding), else null. Outside proof_id."
+    },
     "reasons": {"type": "array", "items": {"type": "string"}},
     "confidence": {
       "type": "object", "required": ["score", "level", "components", "method"],
