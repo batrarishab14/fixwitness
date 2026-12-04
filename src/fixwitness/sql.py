@@ -51,6 +51,7 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # A timestamp as warehouses and dbt seeds write it: 2020-06-23 03:58:57, 2020-06-23T3:58:57.426Z, ...
 _TIMESTAMP = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?"
                         r"\s*(Z|UTC|[+-]\d{2}(?::?\d{2})?)?", re.I)
+_DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _BOOLEANS = {"true": True, "t": True, "1": True, "false": False, "f": False, "0": False}
 TYPES_FILE = "fixwitness_types.json"  # dbt: the exact column types dbt gave each seed
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -581,11 +582,15 @@ SQL_SKIP_VALUES = ("<CRLF line endings>",)
 _KEY = re.compile(r"(?:^|_)id$", re.I)
 
 
-def _names_for(table: str) -> set[str]:
-    """What a key column may call a table's rows: orders -> order; shopify_order_data -> order."""
+def _names_for(table: str, strong: bool = False) -> set[str]:
+    """What a key column may call a table's rows: orders -> order; shopify_order_data -> order.
+
+    `strong`: only the forms that are the table's whole name (with or without a package prefix), not
+    the last word alone: `marketo_lead_data` is the table of `lead_id`; `marketo_activity_merge_leads_data`
+    only ends in the same word."""
     t = re.sub(r"(_(data|history|tmp|raw|table))+$", "", table.lower())  # conversation_history_data -> conversation
     words = t.split("_")
-    forms = {t, words[-1]}
+    forms = {t} if strong else {t, words[-1]}
     if len(words) > 1:
         forms.add("_".join(words[1:]))  # without a prefix such as the package name
     for f in list(forms):
@@ -655,6 +660,9 @@ def link_tables(tables: dict[str, bytes], types: dict[str, dict[str, str]],
         except Exception:
             continue
     out, links = dict(tables), []
+    from fixwitness import cases as _cases_mod
+    changed_words = {w.lower() for w in _WORD.findall(_cases_mod.LAST_CHANGE[0] + "\n" + _cases_mod.LAST_CHANGE[1])}
+    strong_links = 0
     for b, (hb, rb) in parsed.items():
         changed = [list(r) for r in rb]
         nth = 0  # how many of this table's columns were linked so far
@@ -669,6 +677,14 @@ def link_tables(tables: dict[str, bytes], types: dict[str, dict[str, str]],
                 key = col if col in ha else ("id" if "id" in ha else None)
                 if key is not None:
                     found.append((a, key))
+            if len(found) > 1 and col.lower() in changed_words and strong_links < MAX_STRONG_LINKS:
+                # several tables end in this word (marketo_lead_data and marketo_activity_merge_leads_data
+                # for lead_id): the one whose whole name it is, if exactly one. Only for a column the change
+                # names, and for a few tables only: linking every table that has `lead_id` took marketo past
+                # 1500 s (554 to 606 s without it).
+                whole = [f for f in found if ref in _names_for(f[0], strong=True)]
+                if len(whole) == 1:
+                    found, strong_links = whole, strong_links + 1
             if len(found) != 1:
                 continue
             a, key = found[0]
@@ -709,6 +725,102 @@ def link_tables(tables: dict[str, bytes], types: dict[str, dict[str, str]],
             w.writerows(changed)
             out[b] = buf.getvalue().encode("utf-8")
     return out, links
+
+
+# ---------------------------------------------------------------- values the change itself points at
+
+INT_LIMIT = 2147483648  # one above the largest 32-bit INTEGER
+_INT_CAST = re.compile(
+    r"cast\(\s*(?:\w+\.)?(\w+)\s+as\s+(?:\{\{\s*dbt\.type_int\(\)\s*\}\}|(?:int|integer|int4|signed)\b)"
+    r"|(?:\w+\.)?(\w+)\s*::\s*(?:int|integer|int4)\b", re.I)
+_JSON_CALL = re.compile(r"(?:json_parse|json_extract\w*|json_value|json_query|parse_json|get_json_object)\s*\(", re.I)
+_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+MAX_EDGE_CASES = 12
+MAX_STRONG_LINKS = 8  # tables linked by the whole-name preference in one run
+
+
+def _json_objects(text: str, leaf: str) -> list[str]:
+    """Minimal JSON objects shaped like the paths a change reads with a JSON function: for
+    `json_parse(col, ['relationships', 'attributed-event', 'data', 'id'])` or `json_extract(col, '$.a.b')`
+    the object {"relationships": {"attributed-event": {"data": {"id": <leaf>}}}}."""
+    found: list[list[str]] = []
+    for m in _JSON_CALL.finditer(text):
+        call = text[m.end(): m.end() + 300]
+        keys: list[str] = []
+        listed = re.search(r"\[([^\]]*)\]", call)
+        if listed:
+            keys = re.findall(r"['\"]([^'\"]+)['\"]", listed.group(1))
+        else:
+            path = re.search(r"['\"]\$([^'\"]*)['\"]", call)
+            if path:
+                keys = [k for k in re.split(r"[.\[\]]+", path.group(1).replace("'", "").replace('"', "")) if k]
+        if keys and keys not in found:
+            found.append(keys)
+    out = []
+    for keys in found[:4]:
+        obj: object = leaf
+        for k in reversed(keys):
+            obj = {k: obj}
+        out.append(json.dumps(obj, separators=(",", ":")))
+    return out
+
+
+def edge_value_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]], removed: str, added: str,
+                     rows: int = 3) -> list[tuple[str, str, str, str, list[str], list[list[str]], dict]]:
+    """Cases built from what the changed lines do (`removed`, `added`: the text of the lines the change
+    took out and put in). Each is (category, table, label, value, header, body, types):
+
+    * int-overflow: a column the change casts to an integer gets 2147483648, which does not fit a
+      32-bit INTEGER (a cast to int that became bigint, or the other way round, differs only there);
+    * json-shape: a JSON function reads a path from a text column that holds JSON objects: that column
+      gets a minimal object that has the path (a new shape of the same document);
+    * new-column: the change reads a column the table lacks, named like an existing one
+      (`start_date_time` beside `start_date`): the table gets it, filled from its sibling, and the
+      sibling is NULL in that row (the connector now fills the new column and leaves the old one empty).
+    """
+    from fixwitness.cases import parse_sample
+    text = removed + "\n" + added
+    parsed = {}
+    for t, data in tables.items():
+        try:
+            parsed[t] = parse_sample(data)
+        except Exception:
+            continue
+    out: list = []
+    casts = {(m.group(1) or m.group(2)).lower() for m in _INT_CAST.finditer(text)}
+    json_columns_wanted = bool(_JSON_CALL.search(text))
+    words = {w.lower() for w in _WORD.findall(added)}
+    present = {c.lower() for h, _ in parsed.values() for c in h}
+    for t, (header, data) in parsed.items():
+        if not data:
+            continue
+        base = [list(r) for r in data[:rows]]
+        target = min(1, len(base) - 1)
+        kinds = types.get(t, {})
+        for i, col in enumerate(header):
+            kind = kinds.get(col)
+            if col.lower() in casts and kind in ("text", "numeric"):
+                body = [list(r) for r in base]
+                body[target][i] = str(INT_LIMIT)
+                out.append(("int-overflow", t, col, str(INT_LIMIT), header, body, types))
+            if json_columns_wanted and kind == "text" and any(r[i].lstrip().startswith("{") for r in data):
+                leaf = base[0][0] if base and base[0] and base[0][0] else "x"
+                for obj in _json_objects(text, leaf):
+                    body = [list(r) for r in base]
+                    body[target][i] = obj
+                    out.append(("json-shape", t, col, obj, header, body, types))
+        for ident in dict.fromkeys(w for w in _WORD.findall(added) if w.lower() not in present):
+            for i, col in enumerate(header):
+                if ident.lower().startswith(col.lower() + "_") and kinds.get(col) in ("date", "timestamp", "text"):
+                    body = [r + [r[i]] for r in base]
+                    v = base[target][i]
+                    if v.strip():
+                        body[target][-1] = v + " 00:00:00" if _DATE_ONLY.fullmatch(v.strip()) else v
+                        body[target][i] = ""
+                    new_types = {**types, t: {**kinds, ident: "timestamp" if kinds.get(col) != "text" else "text"}}
+                    out.append(("new-column", t, ident, f"<adds column {ident}>", header + [ident], body, new_types))
+                    break
+    return out[:MAX_EDGE_CASES]
 
 
 def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]],
@@ -839,6 +951,17 @@ def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]
                 own_values.add(len(cases))
             cases.append(Case(id=f"{len(cases):03d}", category=category, kind=kind, column=column, value=value,
                               content=lazy_bundle(tables, t, content, types)))
+    from fixwitness import cases as _cases_mod
+    for category, t, col, value, header, body, new_types in edge_value_cases(tables, types, *_cases_mod.LAST_CHANGE, rows):
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(body)
+        content = buf.getvalue().encode("utf-8")
+        if not loadable(t, content):
+            continue
+        cases.append(Case(id=f"{len(cases):03d}", category=category, kind="valid", column=f"{t}.{col}", value=value,
+                          content=lazy_bundle(tables, t, content, new_types)))
     if len(cases) > max_cases:
         # Under the cap, in this order: one case of every kind for the columns the change touched,
         # then (up to a third of the budget) their other cases, then one case of every kind for every
@@ -862,7 +985,7 @@ def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]
         # Kinds that change which rows exist or which values are NULL, zero or flipped come before the
         # text variants (case, whitespace, quotes ...): they decide joins, counts and divisions.
         structural = {"null-column", "empty", "duplicate-row", "duplicate", "numeric-format", "flip",
-                      "time-edge", "pairs"}
+                      "time-edge", "pairs", "int-overflow", "json-shape", "new-column"}
 
         def interleave(indexes: list[int]) -> tuple[list[int], list[int]]:
             """(structural cases, text cases), each with the kinds taking turns."""
