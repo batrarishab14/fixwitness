@@ -2627,6 +2627,7 @@ class WarehouseUnitTests(unittest.TestCase):
 
 class SetupTests(TempDirTest):
     def test_setup_merges_and_never_overwrites(self):
+        from unittest import mock
         from fixwitness.setup import setup
         root = self.tmp
         write(root / ".mcp.json", '{"mcpServers": {"other": {"command": "x"}}}')
@@ -2643,11 +2644,40 @@ class SetupTests(TempDirTest):
         self.assertIn("install: duckdb,pandas", wf)
         self.assertIn("pull-requests: write", wf)
         write(root / ".pre-commit-config.yaml", "repos:\n  - repo: https://github.com/psf/black\n    rev: 24.1.0\n")
-        setup("pre-commit", root)
+        with mock.patch("fixwitness.setup._latest_commit", return_value="a" * 40):
+            setup("pre-commit", root)
         text = (root / ".pre-commit-config.yaml").read_text()
         self.assertIn("psf/black", text)
         self.assertIn("id: fixwitness", text)
         self.assertTrue(out)
+
+    def test_pre_commit_pins_a_commit_not_a_missing_tag(self):
+        from unittest import mock
+        from fixwitness.setup import setup
+        sha = "0123456789abcdef0123456789abcdef01234567"
+        with mock.patch("fixwitness.setup._latest_commit", return_value=sha):
+            setup("pre-commit", self.tmp)
+        text = (self.tmp / ".pre-commit-config.yaml").read_text()
+        self.assertTrue(text.startswith("repos:\n  - repo: https://github.com/batrarishab14/fixwitness\n"), text)
+        self.assertIn(f"rev: {sha}  #", text)
+        self.assertIn("pre-commit autoupdate --bleeding-edge", text)
+        self.assertNotIn("rev: v", text)
+        other = self.tmp / "offline"
+        other.mkdir()
+        with mock.patch("fixwitness.setup._latest_commit", return_value=None):
+            setup("pre-commit", other)
+        self.assertIn("rev: main  #", (other / ".pre-commit-config.yaml").read_text())
+
+    def test_pre_commit_hook_entries_parse(self):
+        from fixwitness.cli import build_parser
+        hooks = (ROOT / ".pre-commit-hooks.yaml").read_text()
+        entries = [line.split("entry:", 1)[1].split() for line in hooks.splitlines() if line.strip().startswith("entry:")]
+        ids = [line.split("id:", 1)[1].strip() for line in hooks.splitlines() if line.startswith("- id:")]
+        self.assertEqual(ids, ["fixwitness", "fixwitness-fast"])
+        for entry in entries:
+            self.assertEqual(entry[0], "fixwitness")
+            args = build_parser().parse_args(entry[1:])
+            self.assertTrue(args.no_attacks)
 
 
 class CliAndMcpTests(TempDirTest):
@@ -2665,6 +2695,7 @@ class CliAndMcpTests(TempDirTest):
         r = self.run_cli("check", cwd=repo)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("PASS", r.stdout)
+        self.assertEqual((repo / ".fixwitness" / ".gitignore").read_text(), "*\n")  # reports stay out of git add -A
         self.assertEqual(self.run_cli("check", "--dry-run", cwd=repo).returncode, 0)
 
     def test_command_line_paths_are_relative_to_current_folder(self):

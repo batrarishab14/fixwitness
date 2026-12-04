@@ -1,9 +1,18 @@
-# fixwitness as a pre-commit hook: checks every change in the working tree against HEAD
-# (dbt, SQL, DataFrame code, scripts) before the commit is made.
+# fixwitness as a pre-commit hook: before each commit, checks the staged changes to data code (dbt, SQL,
+# DataFrame code, scripts) against HEAD. pre-commit sets unstaged edits aside while hooks run, so the
+# check sees what the commit will contain. See docs/PRE_COMMIT.md.
 - id: fixwitness
   name: fixwitness (does the change give the same results?)
   entry: fixwitness check --no-attacks
   language: python
   pass_filenames: false
-  files: \.(sql|py|ya?ml|csv|jsonl?|ndjson|parquet)$
+  files: (?i)\.(sql|py|ya?ml|csv|jsonl?|ndjson|parquet|sh|bash|js|mjs|cjs|rb|pl|r|php)$
+  require_serial: true
+# The same check with a 30-second budget: when the cases would take longer, fewer run and the report says how many.
+- id: fixwitness-fast
+  name: fixwitness, 30-second budget (does the change give the same results?)
+  entry: fixwitness check --no-attacks --time-budget 30
+  language: python
+  pass_filenames: false
+  files: (?i)\.(sql|py|ya?ml|csv|jsonl?|ndjson|parquet|sh|bash|js|mjs|cjs|rb|pl|r|php)$
   require_serial: true
