@@ -1,0 +1,41 @@
+[[mutant]]
+name = "m1_inner_merge"
+mistake = "inner vs left join: orders whose customer is missing are dropped"
+old = 'how="left")'
+new = 'how="inner")'
+
+[[mutant]]
+name = "m2_no_dedupe"
+mistake = "dropped step: dropDuplicates on customers removed, a customer loaded twice doubles their orders"
+old = 'people = customers.dropDuplicates(["customer_id"])'
+new = 'people = customers'
+
+[[mutant]]
+name = "m3_case_sensitive_status"
+mistake = "mixed case: lower() dropped from the status filter, 'Completed' orders are lost"
+old = 'F.lower(F.col("status")) == "completed"'
+new = 'F.col("status") == "completed"'
+
+[[mutant]]
+name = "m4_null_group_dropped"
+mistake = "NULL group: coalesce to 'unknown' dropped, NULL-region rows become their own group"
+old = 'F.coalesce(F.col("region"), F.lit("unknown"))'
+new = 'F.col("region")'
+
+[[mutant]]
+name = "m5_count_not_distinct"
+mistake = "countDistinct became count: orders counted per row instead of per distinct order id"
+old = 'F.countDistinct("order_id")'
+new = 'F.count("order_id")'
+
+[[mutant]]
+name = "m6_wrong_rounding"
+mistake = "wrong rounding: average rounded to whole units"
+old = 'F.round(F.avg("amount"), 2)'
+new = 'F.round(F.avg("amount"), 0)'
+
+[[mutant]]
+name = "m7_nulls_as_zero"
+mistake = "NULL amounts filled with 0 before aggregating: the average is pulled down"
+old = 'done = orders.filter('
+new = 'done = orders.fillna({"amount": 0}).filter('
