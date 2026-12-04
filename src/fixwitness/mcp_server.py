@@ -161,6 +161,9 @@ TOOLS = [
 ]
 
 
+from fixwitness.receipt import fields as receipt_fields  # noqa: E402
+
+
 def _text_result(text: str, structured: dict | None = None, is_error: bool = False) -> dict:
     result = {"content": [{"type": "text", "text": text}], "isError": is_error}
     if structured is not None:
@@ -195,7 +198,7 @@ def _prove_fix(args: dict) -> dict:
     out_dir = Path(args["proof_dir"]) if args.get("proof_dir") else Path.cwd() / ".fixwitness"
     proof_path = write_outputs(proof, out_dir)
     structured = {
-        "verdict": proof["verdict"],
+        **receipt_fields(proof),
         "confidence": proof["confidence"]["score"],
         "confidence_level": proof["confidence"]["level"],
         "hole_closed": proof["security"]["hole_closed"] if proof["security"]["checked"] else None,

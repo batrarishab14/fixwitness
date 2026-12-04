@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fixwitness.config import Config, ConfigError
+from fixwitness.receipt import fields as receipt_fields
 from fixwitness.plan import PlanError, _git, changed_files, program_for, repo_root
 
 CODE_SUFFIXES = {".py", ".sh", ".bash", ".js", ".mjs", ".ts", ".rb", ".pl", ".php", ".r", ".R", ".sql"}
@@ -142,7 +143,7 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
                 sub = dataclasses.replace(sub, time_budget=max(1.0, (started + cfg.time_budget - time.time())
                                                                / (len(items) - i)))
         except TypeError as exc:  # an adapter gave a setting fixwitness doesn't have
-            results.append({"target": item.target, "kind": item.kind, "verdict": "NOT CHECKED",
+            results.append({"target": item.target, "kind": item.kind, "verdict": "NOT CHECKED", "reason_code": None, "coverage": None,
                             "reason": f"unknown setting from the adapter: {exc}", "proof": None})
             continue
         if item.kind != "dataframe":
@@ -151,7 +152,7 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
             sub.validate()
             proof = run_check(sub)
         except (PlanError, ConfigError) as exc:
-            results.append({"target": item.target, "kind": item.kind, "verdict": "NOT CHECKED",
+            results.append({"target": item.target, "kind": item.kind, "verdict": "NOT CHECKED", "reason_code": None, "coverage": None,
                             "reason": str(exc).splitlines()[0][:300], "proof": None,
                             "detail": "\n".join(str(exc).splitlines()[1:])[-4000:] or None})
             continue
@@ -159,7 +160,8 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
                       if d["kind"] != "review" and d.get("explanation")), None)
         entry = {"target": item.target, "kind": item.kind, "verdict": proof["verdict"],
                  "score": proof["confidence"]["score"], "reason": first or "; ".join(proof["reasons"]) or "-",
-                 "proof_id": proof["proof_id"][:16], "proof": None, "_proof": proof}
+                 "proof_id": proof["proof_id"][:16], "proof": None, "_proof": proof,
+                 **receipt_fields(proof)}
         if out_dir is not None:
             slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", item.target).strip("_")[:80] or f"check{i}"
             entry["proof"] = str(write_outputs(proof, out_dir / slug))
