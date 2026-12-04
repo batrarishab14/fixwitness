@@ -2,7 +2,7 @@
 
 Each change below gives exactly the same result as the original on the sample tables, so a test run or a data diff on today's data passes it. Each one gives a different answer as soon as the data has one ordinary property it doesn't have today. The sentence under each is what fixwitness reports, with the smallest input that shows it.
 
-All eight are in the [playground](playground/standalone.html) (open the page, pick one, press Check). The sample tables:
+All eight are in the [playground](playground/standalone.html) (open the page, pick one, press Check). The [Python edition](playground/pyodide.html) runs the real fixwitness package in the browser with Pyodide. The sample tables:
 
 ```
 orders                                   customers
