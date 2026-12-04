@@ -1,43 +1,43 @@
 name: "fixwitness"
-description: "Evidence that an AI fix or self-healing repair fixed the problem without changing your data."
+description: "Did my migration or upgrade change my numbers? Diffs old and new SQL, dbt or DataFrame code on edge-case inputs in each PR."
 author: "Rishab Batra"
 branding:
   icon: "shield"
   color: "green"
 inputs:
   path:
-    description: "What to check. Empty (the default): every file the pull request changed (SQL, dbt models, DataFrame code, scripts)"
+    description: "File or folder to check. Empty (the default): every SQL, dbt, DataFrame or script file the pull request changed"
     default: ""
   sample:
-    description: "Sample input (CSV, JSON Lines or Parquet); found automatically when one sits next to the code"
+    description: "Sample input data (CSV, JSON Lines or Parquet). Optional: a sample next to the code is found automatically"
     default: ""
   command:
-    description: "Entry command when the fix spans several files, e.g. 'python3 etl/run.py {input} {output}'"
+    description: "Entry command when the change spans several files, e.g. 'python3 etl/run.py {input} {output}'"
     default: ""
   base:
-    description: "Git revision holding the original (default: the pull request's base commit, else HEAD)"
+    description: "Git revision holding the old version (default: the pull request's base commit, else HEAD)"
     default: ""
   config:
     description: "Path to a fixwitness.toml (optional; ./fixwitness.toml is used when nothing else is given)"
     default: ""
   args:
-    description: "More fixwitness check options, e.g. '--dialect snowflake'"
+    description: "Extra 'fixwitness check' options, split on spaces, e.g. '--dialect snowflake'"
     default: ""
   install:
-    description: "Optional libraries to install: any of duckdb, dbt, sqlglot, pandas, polars, pyspark, pyarrow (comma-separated)"
+    description: "Extra libraries your code needs, comma-separated: any of duckdb, dbt, sqlglot, pandas, polars, pyspark, pyarrow. fixwitness itself is installed from this Action's own checkout, not from PyPI"
     default: "duckdb"
   comment:
-    description: "Post the report as a pull-request comment, updated on every push (needs 'pull-requests: write')"
+    description: "'true' posts the report as one pull-request comment, updated on every push (needs 'pull-requests: write'); 'false' turns it off"
     default: "true"
   min-confidence:
-    description: "Fail the step if the confidence score (0-100) is below this"
+    description: "Fail the step if the confidence score (0-100) of a single-file check is below this"
     default: "0"
   python-version:
     description: "Python used to run fixwitness (3.11 or newer)"
     default: "3.12"
 outputs:
   verdict:
-    description: "PASS, FAIL or INCONCLUSIVE"
+    description: "PASS, REVIEW, FAIL or INCONCLUSIVE (INCONCLUSIVE includes 'not exercisable with this data'); empty when nothing was checked"
     value: ${{ steps.run.outputs.verdict }}
   confidence:
     description: "Confidence score 0-100 (single checks)"
@@ -45,7 +45,7 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v7
       with:
         python-version: ${{ inputs.python-version }}
     - name: Install fixwitness
@@ -65,7 +65,7 @@ runs:
             *) echo "::warning::fixwitness: unknown install option '$w'" ;;
           esac
         done
-        python -m pip install --quiet "${pkgs[@]}"
+        python -m pip install --quiet --disable-pip-version-check "${pkgs[@]}"
     - name: Run fixwitness
       id: run
       shell: bash
@@ -110,6 +110,13 @@ runs:
             print("confidence=" + str(p["confidence"]["score"]))
         EOF
         exit $code
+    - name: Report when nothing was checked
+      if: always() && steps.run.outcome == 'success' && steps.run.outputs.verdict == ''
+      shell: bash
+      run: |
+        msg="Nothing to check: no SQL, dbt, DataFrame or script file changed against the base commit."
+        echo "::notice title=fixwitness::$msg"
+        echo "fixwitness: $msg" >> "$GITHUB_STEP_SUMMARY"
     - name: Comment on the pull request
       if: always() && inputs.comment == 'true' && github.event_name == 'pull_request'
       shell: bash
@@ -134,7 +141,7 @@ runs:
           gh api -X POST "repos/$REPO/issues/$PR/comments" --input /tmp/fixwitness-comment.json >/dev/null \
             || echo "::warning::fixwitness: could not comment (does the workflow have pull-requests: write?)"
         fi
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       if: always()
       with:
         name: fixwitness-proof

@@ -439,7 +439,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0              # the base commit must be available
-      - uses: batrarishab14/fixwitness@v0.6.0
+      - uses: batrarishab14/fixwitness@main   # or a release tag / commit SHA; guide: docs/GITHUB_ACTION.md
         with:
           install: duckdb,dbt,pandas    # only what your code needs
 ```
