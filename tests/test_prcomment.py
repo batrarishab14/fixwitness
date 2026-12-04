@@ -40,5 +40,12 @@ class Comment(unittest.TestCase):
         self.assertNotIn("Reproduce:", text)
 
 
+class ActionArtifact(unittest.TestCase):
+    def test_artifact_keeps_the_smallest_input(self):
+        """The comment points at .fixwitness/.../repro/<case>/input*; the uploaded artifact must contain it."""
+        action = (Path(__file__).resolve().parents[1] / "action.yml").read_text(encoding="utf-8")
+        self.assertIn(".fixwitness/**/repro/**", action)
+
+
 if __name__ == "__main__":
     unittest.main()
