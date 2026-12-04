@@ -4,6 +4,9 @@
 
 **Checks the whole change, honestly.**
 
+### Package name
+- The PyPI distribution is renamed to **`fixwitness-data`** (not yet published). `pip install fixwitness` installs a different, unrelated project; until the release, install from GitHub. The command (`fixwitness`), the import name and the MCP server name are unchanged. Extras from GitHub: `pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"`.
+
 ### New
 - **SQL dialect auto-detection**, always said in the report: from the dbt manifest's adapter, from the dbt profile's adapter (profiles.yml; only when every target uses the same one), or from words only one dialect has (`zeroifnull`, `safe_cast`, `select top`...). Checked first by translating the original with sqlglot; dropped, with a note, if that fails. `--dialect` wins. A failed original now names its first error and the `--dialect` fix.
 - First-run help: a script's named data file is its sample, hints show in the terminal report, and bare `fixwitness` prints usage. See docs/FIRST_RUN_NOTES.md.
