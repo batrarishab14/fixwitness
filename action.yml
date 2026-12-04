@@ -37,11 +37,14 @@ inputs:
     default: "3.12"
 outputs:
   verdict:
-    description: "PASS, REVIEW, FAIL or INCONCLUSIVE (INCONCLUSIVE includes 'not exercisable with this data'); empty when nothing was checked"
+    description: "PASS, REVIEW, FAIL or INCONCLUSIVE (REVIEW exits 0 with a warning; FAIL exits 1; INCONCLUSIVE includes 'not exercisable'); empty when nothing was checked"
     value: ${{ steps.run.outputs.verdict }}
   confidence:
     description: "Confidence score 0-100 (single checks)"
     value: ${{ steps.run.outputs.confidence }}
+  reason_code:
+    description: "Why: NO_DIFFERENCE, SAMPLE_DIFFERS, INPUT_DIFFERS, EDGE_CASE_ONLY, NOT_EXERCISABLE, ... (see docs/proof.schema.json)"
+    value: ${{ steps.run.outputs.reason_code }}
 runs:
   using: "composite"
   steps:
@@ -80,7 +83,7 @@ runs:
         FP_MIN: ${{ inputs.min-confidence }}
       run: |
         set +e
-        args=(check --out-dir fixwitness-report --min-confidence "$FP_MIN")
+        args=(check --out-dir .fixwitness --min-confidence "$FP_MIN")
         [ -n "$FP_CONFIG" ] && args+=(--config "$FP_CONFIG")
         [ -n "$FP_PATH" ] && args+=("$FP_PATH")
         [ -n "$FP_SAMPLE" ] && args+=(--sample "$FP_SAMPLE")
@@ -96,19 +99,30 @@ runs:
         if [ -n "$FP_ARGS" ]; then read -ra extra <<< "$FP_ARGS"; args+=("${extra[@]}"); fi
         fixwitness "${args[@]}"
         code=$?
-        if [ -f fixwitness-report/report.md ]; then
-          cat fixwitness-report/report.md >> "$GITHUB_STEP_SUMMARY"
+        if [ -f .fixwitness/report.md ]; then
+          cat .fixwitness/report.md >> "$GITHUB_STEP_SUMMARY"
         fi
         python - <<'EOF' >> "$GITHUB_OUTPUT"
         import json, pathlib
-        d = pathlib.Path("fixwitness-report")
+        d = pathlib.Path(".fixwitness")
         if (d / "summary.json").is_file():
-            print("verdict=" + json.loads((d / "summary.json").read_text())["verdict"])
+            s = json.loads((d / "summary.json").read_text())
+            print("verdict=" + s["verdict"])
+            codes = [c.get("reason_code") for c in s["checks"] if c.get("verdict") == s["verdict"] and c.get("reason_code")]
+            if codes:
+                print("reason_code=" + codes[0])
         elif (d / "proof.json").is_file():
             p = json.loads((d / "proof.json").read_text())
             print("verdict=" + p["verdict"])
             print("confidence=" + str(p["confidence"]["score"]))
+            print("reason_code=" + str(p.get("reason_code") or ""))
         EOF
+        verdict=$(grep '^verdict=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
+        if [ "$verdict" = "REVIEW" ]; then
+          echo "::warning title=fixwitness REVIEW::The output differs only on edge cases your data does not contain today. Decide whether they can occur (see the pull request comment)."
+        elif [ "$verdict" = "FAIL" ]; then
+          echo "::error title=fixwitness FAIL::The change alters output. See the pull request comment for the smallest input."
+        fi
         exit $code
     - name: Report when nothing was checked
       if: always() && steps.run.outcome == 'success' && steps.run.outputs.verdict == ''
@@ -125,14 +139,9 @@ runs:
         PR: ${{ github.event.pull_request.number }}
         REPO: ${{ github.repository }}
       run: |
-        [ -f fixwitness-report/report.md ] || exit 0
-        python - <<'EOF' > /tmp/fixwitness-comment.json
-        import json, pathlib
-        text = pathlib.Path("fixwitness-report/report.md").read_text(encoding="utf-8")
-        if len(text) > 60000:
-            text = text[:60000] + "\n\n(truncated; the full report is in the job summary and the fixwitness-proof artifact)"
-        print(json.dumps({"body": "<!-- fixwitness -->\n" + text}))
-        EOF
+        [ -f .fixwitness/report.md ] || exit 0
+        python -m fixwitness.prcomment .fixwitness > /tmp/fixwitness-comment.md
+        python -c 'import json; print(json.dumps({"body": open("/tmp/fixwitness-comment.md", encoding="utf-8").read()}))' > /tmp/fixwitness-comment.json
         id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate -q '.[] | select(.body | startswith("<!-- fixwitness -->")) | .id' 2>/dev/null | tail -1)
         if [ -n "$id" ]; then
           gh api -X PATCH "repos/$REPO/issues/comments/$id" --input /tmp/fixwitness-comment.json >/dev/null \
@@ -145,5 +154,10 @@ runs:
       if: always()
       with:
         name: fixwitness-proof
-        path: fixwitness-report/
+        path: |
+          .fixwitness/**/proof.json
+          .fixwitness/**/repro/**
+          .fixwitness/report.md
+          .fixwitness/summary.json
+        include-hidden-files: true
         if-no-files-found: ignore

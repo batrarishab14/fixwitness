@@ -259,7 +259,7 @@ def detect_run(work: Path, side: Side, prog: str, sample: bytes, base_inv: Invoc
     probe_dir = work / "probe"
     for convention in CONVENTIONS:
         template = convention.replace("{prog}", prog)
-        inv = Invocation(template=template, timeout=base_inv.timeout, allow_any=base_inv.allow_any,
+        inv = Invocation(template=template, timeout=base_inv.timeout, allow_any=base_inv.allow_any, max_memory_mb=base_inv.max_memory_mb,
                          pass_env=base_inv.pass_env, no_network=base_inv.no_network,
                          input_suffix=base_inv.input_suffix, output_suffix=base_inv.output_suffix)
         result = run_side(inv, side, probe_dir, sample)
@@ -431,7 +431,7 @@ def _auto_dialect(cfg: Config, side_b: Side, side_a: Side, hint: tuple[str | Non
         import sqlglot  # noqa: F401
     except ImportError:
         notes.append(f"SQL dialect auto-detected: {dialect} ({why}), but sqlglot is not installed, so the SQL ran as "
-                     f"written on {engine}; pip install sqlglot (or: pip install 'fixwitness[dialects]') to translate it")
+                     f"written on {engine}; pip install sqlglot (or: pip install 'fixwitness-data[dialects]') to translate it")
         return cfg
     problem = probe(before, dialect, engine, tables)
     if problem:
@@ -522,7 +522,7 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
                 + (f" --dialect {cfg.dialect}" if cfg.dialect else "")
                 + (f" --outputs {','.join(outputs)}" if outputs else "")
                 + (" --ordered" if cfg.sql_ordered else "") + " {script} {input} {output}")
-    inv = Invocation(template=template, timeout=max(cfg.timeout, 120) if wh_env else cfg.timeout,
+    inv = Invocation(template=template, timeout=max(cfg.timeout, 120) if wh_env else cfg.timeout, max_memory_mb=cfg.max_memory_mb,
                      allow_any=cfg.allow_any_command, pass_env=list(cfg.pass_env) + wh_pass,
                      no_network=cfg.no_network and not wh_env, input_suffix=".json",
                      output_suffix=".csv", require_script=True,
@@ -565,7 +565,7 @@ def _finish_frame(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
     engine = libs[0] if libs[0] == libs[1] else f"{libs[0]} -> {libs[1]}"
     template = (f"{shlex.quote(sys.executable)} -m fixwitness.pyrun --function {cfg.function} --library {cfg.library}"
                 + (" --ordered" if cfg.sql_ordered else "") + " {script} {input} {output}")
-    inv = Invocation(template=template, timeout=cfg.timeout, allow_any=cfg.allow_any_command,
+    inv = Invocation(template=template, timeout=cfg.timeout, max_memory_mb=cfg.max_memory_mb, allow_any=cfg.allow_any_command,
                      pass_env=cfg.pass_env, no_network=cfg.no_network, input_suffix=".json",
                      output_suffix=".csv", require_script=True,
                      env={"PYTHONPATH": str(Path(__file__).resolve().parent.parent)})
@@ -842,7 +842,7 @@ def _output_suffix(output: str, fmt: str, cfg: Config, input_suffix: str) -> str
 
 def _base_invocation(cfg: Config, sample_path: Path, template: str | None, require_script: bool) -> Invocation:
     output = cfg.output or "csv"
-    return Invocation(template=template or "", timeout=cfg.timeout, allow_any=cfg.allow_any_command,
+    return Invocation(template=template or "", timeout=cfg.timeout, max_memory_mb=cfg.max_memory_mb, allow_any=cfg.allow_any_command,
                       pass_env=cfg.pass_env, no_network=cfg.no_network,
                       input_suffix=sample_path.suffix or ".csv",
                       output_suffix=".csv" if output == "csv" else ".txt", require_script=require_script)
@@ -1068,7 +1068,7 @@ def _build_git(cfg: Config, work: Path, canary_dir: Path) -> Plan:
             from fixwitness.dbtmode import ADAPTER_PIP
             pip = ADAPTER_PIP[_dbt_adapter(cfg)]
             notes.append(f"dbt: dbt-core and {pip} are not installed, so models are rendered by fixwitness "
-                         f"(ref, source and config only); pip install dbt-core {pip} (or: pip install 'fixwitness[dbt]') to check projects that use macros")
+                         f"(ref, source and config only); pip install dbt-core {pip} (or: pip install 'fixwitness-data[dbt]') to check projects that use macros")
         if m0 is not None:
             changed = [{"path": p, "status": st, "sha256": sha256_file(root / p) if (root / p).is_file() else None}
                        for st, p in changes]
