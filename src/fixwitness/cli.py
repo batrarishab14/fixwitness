@@ -120,6 +120,8 @@ def _whole_change(cfg, args: argparse.Namespace) -> int | None:
     result = run_items(cfg, items, out)
     text = summary_markdown(result, skipped)
     out.mkdir(parents=True, exist_ok=True)
+    if not (out / ".gitignore").exists():  # keep reports out of `git add -A`, e.g. after a failed pre-commit hook
+        (out / ".gitignore").write_text("*\n", encoding="utf-8")
     (out / "report.md").write_text(text, encoding="utf-8")
     _open(args, _write_whole_html(result, skipped, out, cfg))
     clean = {"verdict": result["verdict"], "checks": [{k: v for k, v in r.items() if not k.startswith("_")}
