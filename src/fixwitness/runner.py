@@ -47,16 +47,6 @@ class Side:
     script: Path | None      # value substituted for {script}
 
 
-# Memory limit (MB) applied to every run when an Invocation does not set one; 0 = off. The CLI sets it
-# from --max-memory-mb / max_memory_mb (plan.py builds the Invocations and does not pass it).
-_default_max_memory_mb = 0
-
-
-def set_default_max_memory_mb(mb: int) -> None:
-    global _default_max_memory_mb
-    _default_max_memory_mb = max(0, int(mb or 0))
-
-
 # Runs in a tiny wrapper process (not preexec_fn, which is unsafe with threads), then execs the script.
 _LIMIT_WRAPPER = ("import os,sys,resource;m=int(sys.argv[1])<<20;"
                   "resource.setrlimit(resource.RLIMIT_AS,(m,m));os.execvp(sys.argv[2],sys.argv[2:])")
@@ -73,7 +63,7 @@ class Invocation:
     input_suffix: str = ".csv"
     output_suffix: str = ".csv"
     require_script: bool = True
-    max_memory_mb: int = field(default_factory=lambda: _default_max_memory_mb)  # 0 = no limit (Linux/macOS)
+    max_memory_mb: int = 0  # per-run memory limit in MB, from Config.max_memory_mb; 0 = no limit (Linux/macOS)
     env: dict = field(default_factory=dict)       # extra environment (e.g. PYTHONPATH for the SQL runner)
 
 

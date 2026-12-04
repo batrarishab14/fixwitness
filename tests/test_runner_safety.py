@@ -97,16 +97,44 @@ class MemoryLimit(unittest.TestCase):
 
     def test_config_and_cli_option(self):
         from fixwitness.config import ConfigError, load_config
-        from fixwitness import runner
-        try:
-            self.assertEqual(load_config(None, {"max_memory_mb": 512}).max_memory_mb, 512)
-            self.assertEqual(Invocation(template="x").max_memory_mb, 512)
-            with self.assertRaises(ConfigError):
-                load_config(None, {"max_memory_mb": -1})
-        finally:
-            runner.set_default_max_memory_mb(0)
+        self.assertEqual(load_config(None, {"max_memory_mb": 512}).max_memory_mb, 512)
+        # loading a config does not change what later checks in the same process use
+        self.assertEqual(Invocation(template="x").max_memory_mb, 0)
+        with self.assertRaises(ConfigError):
+            load_config(None, {"max_memory_mb": -1})
         from fixwitness.cli import build_parser
         self.assertEqual(build_parser().parse_args(["check", "--max-memory-mb", "256"]).max_memory_mb, 256)
+
+    def test_limit_reaches_the_runs_and_the_replay(self):
+        from fixwitness.config import load_config
+        from fixwitness.core import run_check
+        from fixwitness import runner
+        seen = []
+        real = runner.run_side
+
+        def spy(inv, *a, **kw):
+            seen.append(inv.max_memory_mb)
+            return real(inv, *a, **kw)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "s.py").write_text("import sys\nopen(sys.argv[2], 'w').write(open(sys.argv[1]).read())\n")
+            (t / "d.csv").write_text("a\n1\n2\n")
+            cfg = load_config(None, {"before": str(t / "s.py"), "after": str(t / "s.py"), "sample": str(t / "d.csv"),
+                                     "max_memory_mb": 2048, "max_cases": 10})
+            runner.run_side = spy
+            try:
+                import fixwitness.core as core_mod
+                saved = getattr(core_mod, "run_side", None)
+                if saved is not None:
+                    core_mod.run_side = spy
+                proof = run_check(cfg)
+            finally:
+                runner.run_side = real
+                if saved is not None:
+                    core_mod.run_side = saved
+        self.assertEqual(proof["replay"]["settings"]["max_memory_mb"], 2048)
+        self.assertTrue(seen and set(seen) == {2048}, seen)
 
 
 if __name__ == "__main__":

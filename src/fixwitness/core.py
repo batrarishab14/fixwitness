@@ -1213,7 +1213,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                 # compare the same way, and "none" must stay none
                 "profile": cfg.profile, "same_numbers": cfg.same_numbers, "strict_robustness": cfg.strict_robustness,
                 "review_unseen": review_unseen,
-                "timeout": cfg.timeout,
+                "timeout": cfg.timeout, "max_memory_mb": cfg.max_memory_mb,
                 "pass_env": cfg.pass_env, "allow_any_command": cfg.allow_any_command,
                 "no_network": cfg.no_network,
                 "engine": cfg.engine, "dbt": cfg.dbt, "sql_ordered": cfg.sql_ordered, "warehouse": cfg.warehouse,

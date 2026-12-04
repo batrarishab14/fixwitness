@@ -233,8 +233,6 @@ def load_config(path: Path | None, overrides: dict) -> Config:
     cfg.max_memory_mb = int(cfg.max_memory_mb)
     if cfg.max_memory_mb < 0:
         raise ConfigError("max_memory_mb must be 0 (off) or positive")
-    from fixwitness.runner import set_default_max_memory_mb
-    set_default_max_memory_mb(cfg.max_memory_mb)
     cfg.time_budget = float(cfg.time_budget)
     _apply_profile(cfg)
     cfg.validate()
