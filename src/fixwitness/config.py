@@ -97,6 +97,7 @@ class Config:
     timeout: float = 10.0
     workers: int = 0
     pass_env: list[str] = field(default_factory=list)
+    max_memory_mb: int = 0  # per-run memory limit (Linux/macOS); 0 = off
     allow_any_command: bool = False
     no_network: bool = False
     # Where relative paths resolve (the config file's folder, or the current folder)
@@ -229,6 +230,9 @@ def load_config(path: Path | None, overrides: dict) -> Config:
             setattr(cfg, name, [v.strip() for v in value.split(",") if v.strip()])
     cfg.max_cases, cfg.rows, cfg.seed, cfg.workers = int(cfg.max_cases), int(cfg.rows), int(cfg.seed), int(cfg.workers)
     cfg.timeout, cfg.tolerance = float(cfg.timeout), float(cfg.tolerance)
+    cfg.max_memory_mb = int(cfg.max_memory_mb)
+    if cfg.max_memory_mb < 0:
+        raise ConfigError("max_memory_mb must be 0 (off) or positive")
     cfg.time_budget = float(cfg.time_budget)
     _apply_profile(cfg)
     cfg.validate()

@@ -15,6 +15,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,6 +47,12 @@ class Side:
     script: Path | None      # value substituted for {script}
 
 
+# Runs in a tiny wrapper process (not preexec_fn, which is unsafe with threads), then execs the script.
+_LIMIT_WRAPPER = ("import os,sys,resource;m=int(sys.argv[1])<<20;"
+                  "resource.setrlimit(resource.RLIMIT_AS,(m,m));os.execvp(sys.argv[2],sys.argv[2:])")
+_MEMORY_SIGNS = (b"MemoryError", b"Cannot allocate memory", b"std::bad_alloc", b"out of memory", b"Out of Memory")
+
+
 @dataclass
 class Invocation:
     template: str
@@ -56,6 +63,7 @@ class Invocation:
     input_suffix: str = ".csv"
     output_suffix: str = ".csv"
     require_script: bool = True
+    max_memory_mb: int = 0  # per-run memory limit in MB, from Config.max_memory_mb; 0 = no limit (Linux/macOS)
     env: dict = field(default_factory=dict)       # extra environment (e.g. PYTHONPATH for the SQL runner)
 
 
@@ -161,6 +169,9 @@ def run_side(inv: Invocation, side: Side, case_dir: Path, content: bytes,
     cmd = build_command(inv.template, str(side.script) if side.script else None, in_arg, out_arg,
                         inv.allow_any, inv.require_script)
     argv = (NO_NETWORK_PREFIX + cmd.argv) if inv.no_network else cmd.argv
+    limit = inv.max_memory_mb if sys.platform != "win32" else 0
+    if limit:
+        argv = [sys.executable, "-c", _LIMIT_WRAPPER, str(limit)] + argv
 
     env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -201,7 +212,12 @@ def run_side(inv: Invocation, side: Side, case_dir: Path, content: bytes,
     else:
         output = out
     exploited = _exploited(canary, oracle, canary_dir, output, out, content)
-    return RunResult(None if timed_out else proc.returncode, timed_out, out, err, output, exploited)
+    error = None
+    if limit and not timed_out and proc.returncode != 0 and (
+            any(m in err for m in _MEMORY_SIGNS) or proc.returncode in (-signal.SIGSEGV, -signal.SIGABRT)):
+        error = (f"the script ran out of memory under the {limit} MB limit (--max-memory-mb); "
+                 f"raise it or pass 0 to turn it off")
+    return RunResult(None if timed_out else proc.returncode, timed_out, out, err, output, exploited, error=error)
 
 
 def _exploited(canary, oracle, canary_dir: Path | None, output: bytes | None, stdout: bytes,

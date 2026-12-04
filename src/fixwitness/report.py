@@ -77,6 +77,11 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
                       f"{k} different kinds of change (a column x a kind of edit case); a sample with more columns and rows "
                       "raises it._", ""]
     lines += _answer(proof, proof_file)
+    from fixwitness.receipt import fields as _receipt
+    rec = _receipt(proof)
+    lines += [f"Reason code: `{rec['reason_code']}`", ""]
+    if rec["coverage"]:
+        lines += [f"Coverage: {rec['coverage']}", ""]
     run_after = proof["config"].get("run_after")
     inp = proof["inputs"]
     if "tables" in inp:

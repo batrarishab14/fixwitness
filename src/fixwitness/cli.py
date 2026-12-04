@@ -65,7 +65,7 @@ def _overrides(args: argparse.Namespace) -> dict:
             False if getattr(args, "no_review_unseen", False) else None),
         "profile": getattr(args, "profile", None),
         "max_cases": args.max_cases, "time_budget": args.time_budget, "seed": args.seed, "timeout": args.timeout, "workers": args.workers,
-        "pass_env": args.pass_env or None, "allow_any_command": True if args.allow_any_command else None,
+        "pass_env": args.pass_env or None, "max_memory_mb": args.max_memory_mb, "allow_any_command": True if args.allow_any_command else None,
         "no_network": True if args.no_network else None,
     }
 
@@ -458,6 +458,7 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--timeout", type=float, help="seconds per run (default 10)")
     p.add_argument("--workers", type=int, help="parallel cases (default: up to 8)")
     p.add_argument("--pass-env", action="append", help="environment variable to pass through (repeatable)")
+    p.add_argument("--max-memory-mb", type=int, help="memory limit per run in MB (Linux/macOS; default off)")
     p.add_argument("--allow-any-command", action="store_true", help="allow programs outside the allow-list")
     p.add_argument("--no-network", action="store_true", help="run scripts without network access (Linux)")
 
