@@ -6,7 +6,7 @@
 #
 # One-time setup:
 #   1. pypi.org -> your account -> Publishing -> add a pending publisher (GitHub Actions):
-#      PyPI project name "fixwitness", owner "batrarishab14", repository "fixwitness",
+#      PyPI project name "fixwitness-data", owner "batrarishab14", repository "fixwitness",
 #      workflow "publish.yml", environment "pypi".
 #   2. This repository -> Settings -> Environments -> New environment "pypi".
 name: publish
@@ -65,10 +65,10 @@ jobs:
       - name: Wait for PyPI to serve the new version
         run: |
           for i in $(seq 1 30); do
-            curl -fsS "https://pypi.org/pypi/fixwitness/${{ needs.pypi.outputs.version }}/json" > /dev/null && exit 0
+            curl -fsS "https://pypi.org/pypi/fixwitness-data/${{ needs.pypi.outputs.version }}/json" > /dev/null && exit 0
             sleep 10
           done
-          echo "PyPI does not show fixwitness ${{ needs.pypi.outputs.version }} yet"; exit 1
+          echo "PyPI does not show fixwitness-data ${{ needs.pypi.outputs.version }} yet"; exit 1
       - name: Set the version in server.json
         run: |
           jq --arg v "${{ needs.pypi.outputs.version }}" '.version = $v | .packages[0].version = $v' server.json > server.tmp

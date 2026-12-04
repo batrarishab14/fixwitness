@@ -78,6 +78,8 @@ def run_one(row: dict, clones: Path, out: Path, limit: int, warehouse: str | Non
     base, head = (row["commit"], row["parent"]) if bug else (row["parent"], row["commit"])
     try:
         repo = clone(clones, row["package"])
+        if row.get("label") == "open":  # a pull request head is not part of a normal clone
+            git(repo, "fetch", "-q", "origin", f"pull/{row['pr']}/head")
         git(repo, "checkout", "-q", "-f", head)
         git(repo, "clean", "-qfdx")
         # The sample is the data the original had: seed files the commit changed are put back as
@@ -213,6 +215,10 @@ def main() -> None:
     # Real fixes found after the list was frozen: run only when named, and reported apart.
     extra = list(csv.DictReader((HERE / "after_freeze.csv").open(encoding="utf-8")))
     rows += [r for r in extra if r["id"] in only]
+    # Open pull requests (SCAN-1): base is the original, the PR head is the change.
+    opens = HERE / "open_prs.csv"
+    if opens.is_file():
+        rows += [r for r in csv.DictReader(opens.open(encoding="utf-8")) if r["id"] in only]
     issues = sorted(x[5:] for x in only if x.startswith("open:"))
     rows = [r for r in rows if r["id"] in only] if only else [r for r in rows if in_scope(r, args.all)]
     mine = [r for i, r in enumerate(rows) if i % args.shards == args.shard]

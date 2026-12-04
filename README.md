@@ -12,7 +12,7 @@ Copy and paste, in any folder (Python 3.11+ and git; about 10 seconds):
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install "git+https://github.com/batrarishab14/fixwitness"   # `pip install fixwitness` once the PyPI release is out
+pip install "git+https://github.com/batrarishab14/fixwitness"   # PyPI name will be fixwitness-data (not yet published)
 fixwitness demo                                                   # six checks on built-in examples
 mkdir try && cd try && git init -q                                # a throwaway project: a query and its sample data
 printf 'id,amount\n1,5\n2,\n3,7\n' > orders.csv && echo 'select count(*) as n from orders' > count.sql
@@ -48,7 +48,7 @@ The correct rewrite (`sla_databricks_correct.sql`) gives `PASS: 110 of 110 compa
 Both outputs above were produced by running the commands in a clean virtual environment on 30 Nov 2026.
 
 ```bash
-pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
+pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
 ```
 
 | Use case | Status |
@@ -327,7 +327,7 @@ fixwitness check       # check your uncommitted change (or --base main for a bra
 
 Python 3.11+, no dependencies. git is needed for the one-line mode. For SQL, DuckDB is used if installed (`pip install duckdb`), otherwise SQLite.
 
-Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects with macros; `dbt-postgres`, `dbt-snowflake` or `dbt-bigquery` with `--warehouse`), `sqlglot` (warehouse dialects), `pandas`, `polars` or `pyspark` (DataFrame functions), `pyarrow` (Parquet). `pip install "fixwitness[all] @ git+https://github.com/batrarishab14/fixwitness"` installs all but PySpark.
+Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects with macros; `dbt-postgres`, `dbt-snowflake` or `dbt-bigquery` with `--warehouse`), `sqlglot` (warehouse dialects), `pandas`, `polars` or `pyspark` (DataFrame functions), `pyarrow` (Parquet). `pip install "fixwitness-data[all] @ git+https://github.com/batrarishab14/fixwitness"` installs all but PySpark.
 
 ## Usage
 
@@ -444,7 +444,7 @@ jobs:
           install: duckdb,dbt,pandas    # only what your code needs
 ```
 
-With no `path`, the Action checks every file the pull request changed, against its base commit. The report is posted as one comment on the pull request and updated on every push; add `permissions: {contents: read, pull-requests: write}` to the job. It also appears in the job summary, and the proofs and reproductions are uploaded as an artifact. To make proofs tamper-evident, add GitHub artifact attestations (`actions/attest-build-provenance`, `subject-path: fixwitness-report/proof.json`).
+With no `path`, the Action checks every file the pull request changed, against its base commit. The report is posted as one comment on the pull request and updated on every push; add `permissions: {contents: read, pull-requests: write}` to the job. It also appears in the job summary, and the proofs and reproductions are uploaded as an artifact. To make proofs tamper-evident, add GitHub artifact attestations (`actions/attest-build-provenance`, `subject-path: .fixwitness/**/proof.json`).
 
 ## How it works
 
@@ -634,7 +634,7 @@ difference was found on the generated inputs.
 
 - **Not a formal proof.** It is differential testing: evidence on the input categories it generates.
 - **Not a scanner and not an agent.** It checks fixes made by Claude Code, Copilot, Snyk, a self-healing system or a person.
-- **Not a sandbox.** Scripts run as your user. Use `--no-network`, a container or CI for untrusted code.
+- **Not a sandbox.** Scripts run as your user: they can read your files (including credentials in your home folder), write outside their case directory by absolute path, and use the network unless you pass `--no-network` (Linux). Isolated and tested: the environment is an allowlist (secrets in your shell do not reach scripts unless named with `--pass-env`), each case has its own work directory with `HOME` and `TMPDIR` in it, there is a per-run timeout, and `--max-memory-mb` caps virtual memory per run (Linux; off by default because polars and DuckDB fail under 1 GB; not applied to the DataFrame server fast path). See [SECURITY.md](SECURITY.md). Use a container or CI for untrusted code.
 - **Inputs are CSV, JSON, JSON Lines or Parquet** for scripts. Any program in any language works, as long as it reads a file or stdin.
 - **Mostly one value changes at a time.** Pairs of rows of the same group are covered for numbers and text (sub-cent amounts, precision edges, another case), but other combinations of two unusual values can be missed.
 - **SQL runs on DuckDB or SQLite** unless you pass `--warehouse`. Warehouse SQL is translated with sqlglot; a function it can't translate fails to run, and warehouse-specific behaviour (collation, NULL ordering, time zones) is only checked in warehouse mode. Warehouse mode is tested on Postgres; the Snowflake and BigQuery connections follow their documented APIs and are untested.
@@ -651,7 +651,7 @@ difference was found on the generated inputs.
 ## Roadmap
 
 - Generate the rows a bug needs from the SQL itself (the largest known cause of misses: the sample has no such rows).
-- A PyPI release, so `pip install fixwitness` works.
+- A PyPI release as `fixwitness-data`, so `pip install fixwitness-data` works (`pip install fixwitness` installs a different, unrelated project).
 - Signed proofs and SQL-injection payloads.
 - Reading the finding from SARIF.
 - A container runner.
