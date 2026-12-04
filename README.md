@@ -523,7 +523,7 @@ The format is published as a JSON Schema in [`docs/proof.schema.json`](docs/proo
 
 - **Your warehouse:** `--warehouse postgres://ci@db:5432/analytics` (or `snowflake://`, `bigquery://`) runs both versions in a temporary schema of your warehouse, as written. Passwords come from the driver's own settings, never the URL.
 - **A new kind of code:** an [adapter](docs/ADAPTERS.md) (three members: `name`, `claims`, `settings`) teaches the whole-change check Go jobs, Airflow tasks or your own runner.
-- **Your editor and CI:** `fixwitness setup claude|cursor|vscode|github|pre-commit`.
+- **Your editor and CI:** `fixwitness setup claude|cursor|vscode|github|pre-commit` ([pre-commit hook](docs/PRE_COMMIT.md)).
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md). A change fixwitness judged wrongly is the most useful report.
 
 ## Examples

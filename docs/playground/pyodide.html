@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>fixwitness in Python</title>
+<meta name="description" content="The real fixwitness Python package, run in your browser with Pyodide: paste two SQL queries and a table, press Check.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f3f5f8;--surface:#ffffff;--ink:#17202c;--muted:#566275;--rule:#d7dde6;--soft:#ebeff4;
+  --accent:#2a56b0;--accent-ink:#ffffff;--pass:#1c784c;--fail:#b2271f;--warn:#8a5a00;
+  --display:"Source Serif 4","Iowan Old Style",Georgia,serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --code:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c121a;--surface:#131b26;--ink:#e2e7ee;--muted:#98a4b5;--rule:#263142;--soft:#18222f;
+  --accent:#88aaf2;--accent-ink:#0c121a;--pass:#56c48f;--fail:#ef7b72;--warn:#e0b450;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c121a;--surface:#131b26;--ink:#e2e7ee;--muted:#98a4b5;--rule:#263142;--soft:#18222f;
+  --accent:#88aaf2;--accent-ink:#0c121a;--pass:#56c48f;--fail:#ef7b72;--warn:#e0b450;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--body);margin:0}
+a{color:var(--accent)}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{display:grid;gap:6px;margin-bottom:18px}
+header.top .brand{display:flex;justify-content:space-between;gap:12px;font-weight:600;color:var(--muted);font-size:13.5px}
+header.top h1{font:600 clamp(28px,4.6vw,44px)/1.1 var(--display);margin:0;text-wrap:balance;max-width:24ch}
+header.top p{margin:0;color:var(--muted);max-width:70ch}
+.theme{font:500 13px var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:999px;padding:3px 12px;cursor:pointer}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px}
+.presets button{font:500 13.5px var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:999px;padding:6px 14px;cursor:pointer}
+.presets button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.presets .label{align-self:center;color:var(--muted);font-size:13.5px;margin-right:4px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px;align-items:start}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:16px 18px;min-width:0}
+.panel h2{font:600 15px/1.3 var(--body);margin:0 0 8px}
+.story{color:var(--muted);margin:0 0 4px;font-size:14px}
+label.f{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
+textarea,input[type=text]{width:100%;font:13px/1.5 var(--code);color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:9px;padding:10px 12px}
+textarea{min-height:96px;resize:vertical}
+.table{border:1px solid var(--rule);border-radius:10px;padding:10px;margin-top:8px}
+.table .head{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.table .head input{flex:1;padding:6px 10px;min-width:0}
+.table .head span{font:12.5px var(--code);color:var(--muted);white-space:nowrap}
+.small{font:500 13px var(--body);color:var(--ink);background:var(--soft);border:1px solid var(--rule);border-radius:7px;padding:4px 10px;cursor:pointer}
+textarea:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.run{display:flex;gap:12px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.primary{font:600 15px var(--body);background:var(--accent);color:var(--accent-ink);border:0;border-radius:9px;padding:10px 18px;cursor:pointer}
+.primary:disabled{opacity:.55;cursor:default}
+.hint{color:var(--muted);font-size:13px}
+.verdict{border-left:7px solid var(--tone,var(--rule));padding:18px 20px;border-radius:14px;background:var(--surface);border-top:1px solid var(--rule);border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.verdict h2{font:600 clamp(24px,3.4vw,32px)/1.15 var(--display);margin:0 0 6px}
+.verdict p{margin:0;color:var(--muted)}
+.tone-pass{--tone:var(--pass)}.tone-fail{--tone:var(--fail)}.tone-warn{--tone:var(--warn)}
+.out{margin-top:12px}
+.out h3{font:600 13px var(--body);color:var(--muted);margin:14px 0 6px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+pre{font:12.5px/1.55 var(--code);background:var(--surface);border:1px solid var(--rule);border-radius:9px;padding:12px 14px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+pre.err{color:var(--fail)}
+.how{margin-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.how h3{font:600 14.5px var(--body);margin:0 0 4px}.how p{margin:0;color:var(--muted);font-size:14px}
+code{font-family:var(--code);font-size:.92em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span>fixwitness playground · Python edition</span><button class="theme" id="theme" type="button" aria-label="Switch light or dark theme">Theme</button></div>
+    <h1>The real fixwitness, running in your browser</h1>
+    <p>This page runs the fixwitness Python package itself, compiled to WebAssembly with <a href="https://pyodide.org/">Pyodide</a>: the same code as <code>fixwitness check --before before.sql --after after.sql --table name=name.csv</code>, on SQLite, inside this tab. Nothing is sent anywhere. The <a href="standalone.html">faster playground</a> is a JavaScript port with the eight-bug zoo.</p>
+  </header>
+
+  <div class="presets" role="group" aria-label="Examples" id="presets"><span class="label">Examples:</span></div>
+
+  <div class="cols">
+    <section class="panel" aria-label="Your queries and tables">
+      <h2 id="caseTitle">Your change</h2>
+      <p class="story" id="story"></p>
+      <label class="f">Tables (CSV with a header row; the name is the table name in SQL)</label>
+      <div id="tables"></div>
+      <div class="run" style="margin-top:8px"><button class="small" id="addTable" type="button">Add a table</button></div>
+      <label class="f" for="q0">Original query (before.sql)</label>
+      <textarea id="q0" spellcheck="false"></textarea>
+      <label class="f" for="q1">Changed query (after.sql)</label>
+      <textarea id="q1" spellcheck="false"></textarea>
+      <div class="run"><button class="primary" id="go" disabled>Check the change</button><span class="hint" id="hint">Loading Python…</span></div>
+    </section>
+
+    <section aria-label="Result" id="result" aria-live="polite">
+      <div class="verdict" id="verdict"><h2>Loading Python</h2><p id="loadNote">Pyodide and SQLite, about 12 MB the first time, then cached by your browser.</p></div>
+      <div class="out" id="out" hidden>
+        <h3><span>Report (what <code>fixwitness check</code> prints)</span><span id="exit"></span></h3>
+        <pre id="report"></pre>
+        <div id="errBox" hidden><h3>stderr</h3><pre class="err" id="stderr"></pre></div>
+        <h3><span>The same check on your machine</span><a id="html" href="#" hidden>Open the HTML report</a></h3>
+        <pre id="cmd"></pre>
+      </div>
+    </section>
+  </div>
+
+  <div class="how">
+    <div><h3>What runs here</h3><p>The fixwitness source (<code>fixwitness-py.zip</code>, built from <code>src/fixwitness</code> by <code>docs/playground/build_pyodide.py</code>) and Python's own <code>sqlite3</code>. A browser cannot start processes or threads, so each query runs through <code>fixwitness.sqlrun</code> in-process and the cases run one after another (<code>fw_browser.py</code>). The rest is the package, unchanged.</p></div>
+    <div><h3>Verdicts</h3><p><b>FAIL</b>: the change gives a different answer on your data or on a kind of input your data contains. <b>REVIEW</b>: it differs only on inputs your data does not contain today. <b>PASS</b>: no difference on any generated input. A PASS is not a proof.</p></div>
+    <div><h3>Use it on your repository</h3><p>The command-line tool also checks dbt projects, warehouse SQL, pandas and polars code, on DuckDB, with a report and a reproduction for every finding.</p>
+      <pre>pip install "git+https://github.com/batrarishab14/fixwitness"
+fixwitness check</pre></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
+<script>
+"use strict";
+const ORDERS = "order_id,customer_id,amount,status\n1,10,12.50,paid\n2,10,300.75,paid\n3,11,99.99,refunded\n4,12,5.25,paid\n";
+const ORDERS_NULL = ORDERS + "5,12,,paid\n";
+const CUSTOMERS = "customer_id,name,region\n10,Acme Ltd,east\n11,Globex,west\n12,Initech,east\n";
+const REVENUE = "select c.region, sum(o.amount) as revenue, count(*) as orders\nfrom orders o join customers c on c.customer_id = o.customer_id\nwhere o.status = 'paid'\ngroup by c.region";
+const PRESETS = [
+  {name:"count(*) to count(col)", expect:"FAIL",
+   story:"An agent tidied a revenue query and counted amounts instead of rows. One paid order has no amount yet.",
+   tables:{orders:ORDERS_NULL, customers:CUSTOMERS}, q0:REVENUE, q1:REVENUE.replace("count(*)", "count(o.amount)")},
+  {name:"a correct CTE refactor", expect:"PASS",
+   story:"The same revenue query rewritten with a CTE and USING. It should pass.",
+   tables:{orders:ORDERS_NULL, customers:CUSTOMERS}, q0:REVENUE,
+   q1:"with paid as (select customer_id, amount from orders where status = 'paid')\nselect c.region, sum(p.amount) as revenue, count(*) as orders\nfrom paid p inner join customers c using (customer_id)\ngroup by 1"},
+  {name:"NOT EXISTS to NOT IN", expect:"REVIEW",
+   story:"Customers without a paid order, rewritten with NOT IN. The data has no NULL customer_id today.",
+   tables:{orders:ORDERS, customers:CUSTOMERS},
+   q0:"select name from customers c\nwhere not exists (select 1 from orders o where o.customer_id = c.customer_id and o.status = 'paid')",
+   q1:"select name from customers\nwhere customer_id not in (select customer_id from orders where status = 'paid')"}
+];
+
+const $ = id => document.getElementById(id);
+const tablesEl = $("tables");
+
+// ---------------------------------------------------------------- theme
+(function(){
+  const root = document.documentElement;
+  let saved = null; try { saved = localStorage.getItem("fw-theme"); } catch (e) {}
+  if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+  $("theme").addEventListener("click", () => {
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("fw-theme", root.dataset.theme); } catch (e) {}
+  });
+})();
+
+// ---------------------------------------------------------------- inputs
+function addTable(name, csv){
+  const box = document.createElement("div"); box.className = "table";
+  const head = document.createElement("div"); head.className = "head";
+  const input = document.createElement("input"); input.type = "text"; input.value = name; input.spellcheck = false;
+  input.setAttribute("aria-label", "Table name");
+  const ext = document.createElement("span"); ext.textContent = ".csv";
+  const rm = document.createElement("button"); rm.type = "button"; rm.className = "small"; rm.textContent = "Remove";
+  rm.addEventListener("click", () => box.remove());
+  head.append(input, ext, rm);
+  const ta = document.createElement("textarea"); ta.value = csv; ta.spellcheck = false;
+  ta.setAttribute("aria-label", "Table contents as CSV");
+  box.append(head, ta); tablesEl.append(box);
+}
+$("addTable").addEventListener("click", () => addTable("t" + (tablesEl.children.length + 1), "id,value\n1,a\n"));
+
+function choose(i){
+  const p = PRESETS[i];
+  document.querySelectorAll("#presets button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+  $("caseTitle").textContent = p.name; $("story").textContent = p.story + " fixwitness says: " + p.expect + ".";
+  tablesEl.replaceChildren(); for (const [n, c] of Object.entries(p.tables)) addTable(n, c);
+  $("q0").value = p.q0; $("q1").value = p.q1;
+}
+PRESETS.forEach((p, i) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = p.name;
+  b.addEventListener("click", () => choose(i)); $("presets").append(b);
+});
+choose(0);
+
+// ---------------------------------------------------------------- Python
+let py = null;
+async function boot(){
+  const t0 = performance.now();
+  py = await loadPyodide();
+  await py.loadPackage("sqlite3");
+  const zip = await fetch(new URL("fixwitness-py.zip", location.href));
+  if (!zip.ok) throw new Error("could not load fixwitness-py.zip (" + zip.status + ")");
+  py.unpackArchive(await zip.arrayBuffer(), "zip", {extractDir: "/home/pyodide/fwpkg"});
+  const version = py.runPython(`
+import sys
+sys.path.insert(0, "/home/pyodide/fwpkg")
+import fw_browser, fixwitness
+fw_browser.install()
+fixwitness.__version__`);
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  setVerdict("", "Ready", `fixwitness ${version} on Python ${py.runPython("import sys; sys.version.split()[0]")} (Pyodide ${py.version}), loaded in ${secs} s. Press Check.`);
+  $("hint").textContent = "Runs the Python package in this tab. Nothing is sent anywhere.";
+  $("go").disabled = false;
+}
+
+function setVerdict(tone, title, note){
+  $("verdict").className = "verdict" + (tone ? " tone-" + tone : "");
+  $("verdict").replaceChildren();
+  const h = document.createElement("h2"); h.textContent = title;
+  const p = document.createElement("p"); p.textContent = note;
+  $("verdict").append(h, p);
+}
+
+function shellQuote(s){ return /^[\w.=\/-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"; }
+
+let htmlUrl = null;
+async function check(){
+  const tables = {};
+  for (const box of tablesEl.children){
+    const name = box.querySelector("input").value.trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { setVerdict("warn", "Check the table names", `"${name}" is not a plain SQL table name.`); return; }
+    tables[name] = box.querySelector("textarea").value;
+  }
+  if (!Object.keys(tables).length) { setVerdict("warn", "Add a table", "fixwitness needs at least one table to vary."); return; }
+  $("go").disabled = true; setVerdict("", "Checking…", "Running both queries on the sample and on its variations, one case at a time.");
+  await new Promise(r => setTimeout(r, 40));  // let the page paint before Python takes the thread
+  const t0 = performance.now();
+  try {
+    const fn = py.globals.get("fw_browser").check;
+    const res = fn($("q0").value, $("q1").value, py.toPy(tables)).toJs({dict_converter: Object.fromEntries});
+    fn.destroy();
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    const m = /^## fixwitness: ([A-Z]+)(.*)$/m.exec(res.stdout);
+    const word = m ? m[1] : (res.exit_code === 0 ? "Done" : "Error");
+    const tone = word === "PASS" ? "pass" : word === "FAIL" ? "fail" : word === "REVIEW" ? "warn" : (res.exit_code ? "fail" : "");
+    const lead = /^\*\*(.+?)\*\*$/m.exec(res.stdout) || /^\| Data unchanged \| (.+) \|$/m.exec(res.stdout);
+    setVerdict(tone, word + (m ? m[2] : ""), (lead ? lead[1] + " " : "") + `(exit code ${res.exit_code}, ${secs} s)`);
+    $("report").textContent = res.stdout || "(no output)";
+    $("exit").textContent = "exit code " + res.exit_code;
+    $("stderr").textContent = res.stderr; $("errBox").hidden = !res.stderr.trim();
+    $("cmd").textContent = res.command.split(" ").map(shellQuote).join(" ");
+    let html = null;
+    try { html = py.FS.readFile("/tmp/fw/.fixwitness/report.html", {encoding: "utf8"}); } catch (e) {}
+    if (htmlUrl) URL.revokeObjectURL(htmlUrl);
+    htmlUrl = html ? URL.createObjectURL(new Blob([html], {type: "text/html"})) : null;
+    $("html").hidden = !htmlUrl; if (htmlUrl) { $("html").href = htmlUrl; $("html").target = "_blank"; }
+    $("out").hidden = false;
+  } catch (e) {
+    setVerdict("fail", "Python error", String(e).slice(-600));
+  } finally {
+    $("go").disabled = false;
+  }
+}
+$("go").addEventListener("click", check);
+
+if (typeof loadPyodide !== "function") {
+  setVerdict("fail", "Could not load Pyodide", "The script from cdn.jsdelivr.net did not load. Check your connection or content blocker.");
+} else {
+  boot().catch(e => { setVerdict("fail", "Could not start Python", String(e).slice(-600)); });
+}
+</script>
+</body>
+</html>
