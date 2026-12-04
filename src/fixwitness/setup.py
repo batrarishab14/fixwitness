@@ -37,12 +37,35 @@ jobs:
           args: --no-attacks
 """
 
+REPO_URL = "https://github.com/batrarishab14/fixwitness"
+
+# fixwitness has no release tags yet, so the hook is pinned to a commit. `pre-commit autoupdate` alone
+# would move it to the newest tag, which is older than the hook; --bleeding-edge pins the newest commit.
 PRE_COMMIT = """\
   - repo: https://github.com/batrarishab14/fixwitness
-    rev: v0.6.0
+    rev: {rev}  # {note}; update with: pre-commit autoupdate --bleeding-edge --repo {url}
     hooks:
       - id: fixwitness
 """
+
+
+def _latest_commit(url: str = REPO_URL, timeout: float = 15) -> str | None:
+    """The commit at the tip of the repository's default branch, or None without git or network."""
+    import re
+    import subprocess
+    try:
+        proc = subprocess.run(["git", "ls-remote", url, "HEAD"], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    sha = proc.stdout.split()[0] if proc.returncode == 0 and proc.stdout.split() else ""
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else None
+
+
+def _pre_commit_snippet() -> str:
+    sha = _latest_commit()
+    if sha:
+        return PRE_COMMIT.format(rev=sha, note="main when this was set up", url=REPO_URL)
+    return PRE_COMMIT.format(rev="main", note="could not look up the latest commit; pin one", url=REPO_URL)
 
 INSTRUCTIONS = """
 ## Checking changes to data code (fixwitness)
@@ -115,9 +138,9 @@ def setup(target: str, root: Path, instructions: bool = False) -> list[str]:
         if "batrarishab14/fixwitness" in text:
             done.append(f"{path}: already has the fixwitness hook, left unchanged")
         elif text and "repos:" not in text:
-            done.append(f"{path}: no 'repos:' list found; add this under it yourself:\n{PRE_COMMIT}")
+            done.append(f"{path}: no 'repos:' list found; add this under it yourself:\n{_pre_commit_snippet()}")
         else:
-            text = (text.rstrip("\n") + "\n" if text else "repos:\n") + PRE_COMMIT
+            text = (text.rstrip("\n") + "\n" if text else "repos:\n") + _pre_commit_snippet()
             path.write_text(text, encoding="utf-8")
             done.append(f"{path}: added the fixwitness hook (run `pre-commit install` once)")
         note_file = None
