@@ -58,8 +58,8 @@ pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works; measured on real packages, numbers below |
 
-**Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN13_COMPARISON.md](study/RUN13_COMPARISON.md)):
-**26 of 63 real bug fixes caught (41%)**, each read by hand against its release note; **11 of 32 on the half never tuned on**
+**Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN15_COMPARISON.md](study/RUN15_COMPARISON.md)):
+**27 of 63 real bug fixes caught (43%)**, each read by hand against its release note; **11 of 32 on the half never tuned on**
 ([benchmark/realrepo/holdout.csv](benchmark/realrepo/holdout.csv)); **0 false alarms in 26 real refactors** (2 flagged, both real).
 All 116 releases were processed; 28 are reported "not checked" rather than guessed.
 
@@ -252,8 +252,8 @@ On Fivetran's public dbt packages (candidates frozen before any run, Postgres + 
 - **Real bug fixes** (63 of 71 could be checked at the protocol run): at run 5 fixwitness reported a difference on 31 (49%). I read each
   against its release note: 22 are the bug the note describes, 3 are in the model the note names, 4 are unclear and 2 are not the bug
   ([bug_inspections.csv](benchmark/realrepo/runs/run5/bug_inspections.csv)). Three later catches (zendesk_source@v0.18.2, fivetran_log@v0.5.4,
-  intercom@v0.9.1) bring it to **26 of 63 (41%) confirmed catches on the current code** (30 Nov 2026, run 13,
-  [study/RUN13_COMPARISON.md](study/RUN13_COMPARISON.md)); 11 of the 26 are in the held-out half (11 of 32).
+  intercom@v0.9.1) bring it to **27 of 63 (43%) confirmed catches on the current code** (2 Dec 2026, run 15,
+  [study/RUN15_COMPARISON.md](study/RUN15_COMPARISON.md)); 11 of the 27 are in the held-out half (11 of 32).
 - **Real refactors** (25 of 39 could be checked): 2 reported differences, both real (a release described as a
   speed-up, and a changed `source_relation`), so no false alarms among those 25.
 - **Re-run on the current code (28 Nov 2026, run 6, 116 candidates):** the same 22 catches are kept, no new false alarm on
@@ -277,16 +277,21 @@ mutation can expose a bug whose precondition has zero matching rows anywhere in 
 is a demonstrated gap in fixwitness's own case-generation logic; each is confirmed directly against the real
 seed CSVs, not inferred. Full detail, case by case: [`study/MISSED_BUGS.md`](study/MISSED_BUGS.md).
 
-## Found a real bug in a live package
+## Found a real bug in a live package, and what became of it
 
-Running fixwitness against `fivetran/dbt_zendesk`'s real, current source turned up a genuine, still-open bug:
-[`unreplied_ticket_count` and `unreplied_unsolved_ticket_count` are always 0](https://github.com/fivetran/dbt_zendesk/issues/284)
-in `zendesk__ticket_summary`, because the model counts tickets where `total_agent_replies < 0`, but the
-upstream model that computes `total_agent_replies` never produces a negative number. A fix (count `= 0`
-instead, plus a new integrity test) is written and verified: `fixwitness check --expect-change
-zendesk__ticket_summary.unreplied_ticket_count,zendesk__ticket_summary.unreplied_unsolved_ticket_count`
-confirms only those two columns change, across a 293-input proof. The branch is ready at
-[`batrarishab14/dbt_zendesk@fix-unreplied-ticket-count`](https://github.com/batrarishab14/dbt_zendesk/tree/fix-unreplied-ticket-count).
+On 24 November 2026, fixwitness run against `fivetran/dbt_zendesk`'s then-current source reproduced a real bug:
+[`unreplied_ticket_count` and `unreplied_unsolved_ticket_count` were always 0](https://github.com/fivetran/dbt_zendesk/issues/284)
+in `zendesk__ticket_summary`, because the model counted tickets where `total_agent_replies < 0`, but the
+upstream model never produces a negative number. We wrote a fix (count `= 0` instead, plus an integrity test)
+and checked it with `fixwitness check --expect-change zendesk__ticket_summary.unreplied_ticket_count,zendesk__ticket_summary.unreplied_unsolved_ticket_count`:
+only those two columns changed, across a 293-input proof ([evidence](benchmark/realrepo/open_issues/zendesk-284)).
+
+Fivetran shipped the same two-line change in
+[v1.11.1](https://github.com/fivetran/dbt_zendesk/blob/v1.11.1/CHANGELOG.md) on 3 December 2026
+(PR #305, which credits @porkedchop for reporting and fixing it in PR #285). We had opened
+[PR #306](https://github.com/fivetran/dbt_zendesk/pull/306) with our version; Fivetran closed it because the
+patch release already contained the fix. So this is an independent confirmation that fixwitness's finding and
+fix were right, **not** a contribution of ours that was merged: the bug had already been reported and fixed by others.
 
 ## Why this exists
 
@@ -494,7 +499,7 @@ score = 100 × (1 − 3/n) × r
 Bands: **HIGH** ≥ 90, **MEDIUM** ≥ 75, **LOW** below that.
 
 **A PASS is not a proof**, and the report says so under every PASS. The inputs are variations of the first rows of your sample. In the
-real-package study fixwitness caught 26 of 63 known real bug fixes (41%, hand-confirmed), and most misses were bugs whose rows the sample
+real-package study fixwitness caught 27 of 63 known real bug fixes (43%, hand-confirmed), and most misses were bugs whose rows the sample
 did not contain. When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
 
 ## The proof record
@@ -639,7 +644,7 @@ difference was found on the generated inputs.
   with a rolling window, in CSV script mode only). A bug whose rows the sample lacks is not found; `not exercisable with this data` says so when it can tell.
 - **A REVIEW is not a PASS, and it costs some FAIL recall.** A difference that appears only on a generated input of a kind your data does not contain today (no NULL in that column, no repeated key, no case-variant or padded text, no repeated row) is reported as `REVIEW` (exit code 0), with the edge case named and "your data does not contain this case today"; a difference on the sample as given, or on a kind of input the data already shows, stays `FAIL`. In the mutation benchmark ([benchmark/mutation/RESULTS.md](benchmark/mutation/RESULTS.md), 70 injected mistakes on 800 to 5,000 rows, 22 correct rewrites; the rule was chosen on models M01-M06 and reported on M07-M11 untouched) FAIL caught 60 of 68 non-equivalent mistakes (63 before REVIEW existed), 3 more are REVIEW only (so 63 of 68 are FAIL or REVIEW; the plain sample test caught 50, a row-count-and-sums reconciliation 47), and 1 of 22 correct rewrites is a FAIL (10 before); 9 of 22 are REVIEW. The 3 mistakes that dropped from FAIL to REVIEW (a removed tie-break, NULLs filled with 0, a removed de-duplication) differ only where the data has no NULL, tie or duplicate, so REVIEW cannot tell them from a correct rewrite that differs there too: read every REVIEW. REVIEW is off by default for dbt projects (`--review-unseen` turns it on): in the 116-package study real bug fixes such as linkedin@v0.6.1 differ exactly on a repeated key the seeds lack. Not measured: the effect of REVIEW on the dialect benchmark and on JSON or Parquet inputs (those never give REVIEW).
 - **On a sample that already holds the trigger rows, running the sample once is as good.** In the dialect benchmark ([benchmark/dialects/RESULTS.md](benchmark/dialects/RESULTS.md), 19 cited Snowflake to Databricks/BigQuery cases, a 20-row sample written by the author) fixwitness caught 15 wrong rewrites and flagged 4 of 19 correct ones; running the sample once caught 16 and flagged 2. Citations come from search summaries, not fetched pages, and no real warehouse was used.
-- **A PASS is not a proof** and its score is a heuristic: 26 of 63 known real bug fixes were caught (41%, hand-confirmed, current code).
+- **A PASS is not a proof** and its score is a heuristic: 27 of 63 known real bug fixes were caught (43%, hand-confirmed, current code).
 - **No outside users yet** and no PyPI release: install from GitHub for now.
 - **Four attack families** only. SQL injection, deserialization and SSRF are not tested yet.
 
