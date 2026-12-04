@@ -77,6 +77,40 @@ def make_data(gid: str):
     return out
 
 
+BUDGET_SECONDS = 300  # PySpark checks start one JVM per generated case: cap each check's time
+
+
+def fixwitness_budgeted(model, variant, orig, sample_files):
+    """mutation/run.py's fixwitness() with --time-budget for checks that use PySpark (cache-keyed separately)."""
+    if not (is_spark(variant["path"]) or is_spark(orig["path"])):
+        return mut.fixwitness(model, variant, orig, sample_files, True)
+    key = hashlib.sha256(b"budget|" + str(BUDGET_SECONDS).encode() + b"|" + orig["path"].read_bytes()
+                         + variant["path"].read_bytes() + b"".join(p.read_bytes() for p in sample_files.values())
+                         ).hexdigest()[:24]
+    cache = mut.WORK / "cache" / f"df_{key}.json"
+    if cache.exists():
+        import json
+        return json.loads(cache.read_text())
+    import subprocess, time, json
+    out_dir = mut.WORK / "fw_df" / model["id"] / variant["name"]
+    cmd = [sys.executable, "-m", "fixwitness", "check", "--before", str(orig["path"]), "--after", str(variant["path"]),
+           "--json", "--out-dir", str(out_dir), "--function", "report", "--time-budget", str(BUDGET_SECONDS),
+           "--workers", "4"]
+    for n, p in sample_files.items():
+        cmd += ["--table", f"{n}={p}"]
+    t0 = time.time()
+    p = subprocess.run(cmd, capture_output=True, text=True, cwd=mut.WORK)
+    secs = round(time.time() - t0, 1)
+    try:
+        d = json.loads(p.stdout)
+        res = {"verdict": d["verdict"], "reason": (d["reasons"] or [""])[0][:200], "seconds": secs}
+    except Exception:
+        res = {"verdict": "NO_VERDICT", "reason": (p.stderr or "").strip().splitlines()[-1][:200] if p.stderr.strip() else "", "seconds": secs}
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(res))
+    return res
+
+
 def load(base: Path, only):
     mut.HERE = base
     return mut.load_models(only)
@@ -137,7 +171,7 @@ def main():
 
     if not args.no_fw:
         def job(r):
-            res = mut.fixwitness(r["_model"], r["_v"], r["_orig"], {k: Path(p) for k, p in r["_samp"].items()}, True)
+            res = fixwitness_budgeted(r["_model"], r["_v"], r["_orig"], {k: Path(p) for k, p in r["_samp"].items()})
             return r, res
         with cf.ThreadPoolExecutor(max_workers=args.jobs) as ex:
             for r, res in ex.map(job, rows):
