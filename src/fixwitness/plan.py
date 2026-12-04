@@ -431,7 +431,7 @@ def _auto_dialect(cfg: Config, side_b: Side, side_a: Side, hint: tuple[str | Non
         import sqlglot  # noqa: F401
     except ImportError:
         notes.append(f"SQL dialect auto-detected: {dialect} ({why}), but sqlglot is not installed, so the SQL ran as "
-                     f"written on {engine}; pip install sqlglot (or: pip install 'fixwitness[dialects]') to translate it")
+                     f"written on {engine}; pip install sqlglot (or: pip install 'fixwitness-data[dialects]') to translate it")
         return cfg
     problem = probe(before, dialect, engine, tables)
     if problem:
@@ -1068,7 +1068,7 @@ def _build_git(cfg: Config, work: Path, canary_dir: Path) -> Plan:
             from fixwitness.dbtmode import ADAPTER_PIP
             pip = ADAPTER_PIP[_dbt_adapter(cfg)]
             notes.append(f"dbt: dbt-core and {pip} are not installed, so models are rendered by fixwitness "
-                         f"(ref, source and config only); pip install dbt-core {pip} (or: pip install 'fixwitness[dbt]') to check projects that use macros")
+                         f"(ref, source and config only); pip install dbt-core {pip} (or: pip install 'fixwitness-data[dbt]') to check projects that use macros")
         if m0 is not None:
             changed = [{"path": p, "status": st, "sha256": sha256_file(root / p) if (root / p).is_file() else None}
                        for st, p in changes]

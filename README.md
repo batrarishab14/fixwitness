@@ -12,7 +12,7 @@ Copy and paste, in any folder (Python 3.11+ and git; about 10 seconds):
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install "git+https://github.com/batrarishab14/fixwitness"   # `pip install fixwitness` once the PyPI release is out
+pip install "git+https://github.com/batrarishab14/fixwitness"   # PyPI name will be fixwitness-data (not yet published)
 fixwitness demo                                                   # six checks on built-in examples
 mkdir try && cd try && git init -q                                # a throwaway project: a query and its sample data
 printf 'id,amount\n1,5\n2,\n3,7\n' > orders.csv && echo 'select count(*) as n from orders' > count.sql
@@ -48,7 +48,7 @@ The correct rewrite (`sla_databricks_correct.sql`) gives `PASS: 110 of 110 compa
 Both outputs above were produced by running the commands in a clean virtual environment on 30 Nov 2026.
 
 ```bash
-pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
+pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
 ```
 
 | Use case | Status |
@@ -327,7 +327,7 @@ fixwitness check       # check your uncommitted change (or --base main for a bra
 
 Python 3.11+, no dependencies. git is needed for the one-line mode. For SQL, DuckDB is used if installed (`pip install duckdb`), otherwise SQLite.
 
-Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects with macros; `dbt-postgres`, `dbt-snowflake` or `dbt-bigquery` with `--warehouse`), `sqlglot` (warehouse dialects), `pandas`, `polars` or `pyspark` (DataFrame functions), `pyarrow` (Parquet). `pip install "fixwitness[all] @ git+https://github.com/batrarishab14/fixwitness"` installs all but PySpark.
+Optional, only for what you check: `dbt-core` and `dbt-duckdb` (dbt projects with macros; `dbt-postgres`, `dbt-snowflake` or `dbt-bigquery` with `--warehouse`), `sqlglot` (warehouse dialects), `pandas`, `polars` or `pyspark` (DataFrame functions), `pyarrow` (Parquet). `pip install "fixwitness-data[all] @ git+https://github.com/batrarishab14/fixwitness"` installs all but PySpark.
 
 ## Usage
 
@@ -651,7 +651,7 @@ difference was found on the generated inputs.
 ## Roadmap
 
 - Generate the rows a bug needs from the SQL itself (the largest known cause of misses: the sample has no such rows).
-- A PyPI release, so `pip install fixwitness` works.
+- A PyPI release as `fixwitness-data`, so `pip install fixwitness-data` works (`pip install fixwitness` installs a different, unrelated project).
 - Signed proofs and SQL-injection payloads.
 - Reading the finding from SARIF.
 - A container runner.

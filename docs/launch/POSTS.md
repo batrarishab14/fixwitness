@@ -1,7 +1,7 @@
 # Launch posts (drafts, not posted)
 
 Owner posts these; nothing here has been posted. Post only after the install line you quote works (today: install from GitHub;
-`pip install fixwitness` only after the PyPI release exists and is checked in a clean venv). Re-check every number on the day.
+`pip install fixwitness-data` only after the PyPI release exists and is checked in a clean venv; never quote `pip install fixwitness`, which is another project). Re-check every number on the day.
 
 ## Verified numbers (the only ones allowed in the posts)
 
@@ -31,7 +31,7 @@ fixwitness runs the old and the new query on about a hundred edge-case inputs bu
 shows the smallest input that differs: FAIL, 107 of 110 inputs differ, `avg_days_to_resolve` 1.7 -> -1.7. The correct rewrite passes, 110 of 110.
 
 ```
-pip install "fixwitness[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"
+pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"
 fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table tickets=tickets.csv --dialect snowflake --after-dialect databricks
 ```
 

@@ -4,6 +4,9 @@
 
 **Checks the whole change, honestly.**
 
+### Package name
+- The PyPI distribution is renamed to **`fixwitness-data`** (not yet published). `pip install fixwitness` installs a different, unrelated project; until the release, install from GitHub. The command (`fixwitness`), the import name and the MCP server name are unchanged. Extras from GitHub: `pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"`.
+
 ### New
 - **Receipt fields**: every proof carries `reason_code` (`NO_DIFFERENCE`, `SAMPLE_DIFFERS`, `INPUT_DIFFERS`, `EDGE_CASE_ONLY`, `NOT_EXERCISABLE`, ...; listed in `docs/proof.schema.json`) and a `coverage` note when the sample does not exercise the change, the same from the CLI, the GitHub Action and the MCP server. They sit outside `proof_id`: older proofs replay unchanged.
 - **PR gate**: the Action's comment answers first (verdict, one sentence, smallest input, how to reproduce), REVIEW warns and exits 0, FAIL exits 1, `.fixwitness/**/proof.json` is uploaded. See `docs/ci/`. Release smoke test: `scripts/release_smoke.sh`.
