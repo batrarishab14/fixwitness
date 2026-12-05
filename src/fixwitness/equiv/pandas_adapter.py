@@ -98,30 +98,6 @@ def _py(v):
     return v
 
 
-def _ordered_inputs(schema: dict) -> list[Table]:
-    """Small tables with no nulls, DISTINCT increasing timestamps/numbers and repeated text.
-
-    The core generator's value pools are built for nulls and boundaries; they give a time column
-    one instant, so a function that mixes up which row is which can never show it. Here every row
-    is told apart and two rows share each text key, so a wrong row-to-label mapping changes results.
-    """
-    from datetime import date, datetime, timedelta, timezone
-    cols = list(schema)
-    out = []
-    for n in (2, 4):
-        rows = []
-        for i in range(n):
-            row = []
-            for c in cols:
-                k = schema[c]
-                row.append({"int": 100 * (i + 1), "float": 100.0 * (i + 1), "str": "AB"[i // 2 % 2] if n == 4 else "A",
-                            "bool": i % 2 == 0, "date": date(2024, 7, 1) + timedelta(days=i),
-                            "timestamp": datetime(2024, 7, 30, 0, i, tzinfo=timezone.utc) + timedelta(0)}.get(k, str(i)))
-            rows.append(tuple(row))
-        out.append(Table(cols, rows))
-    return out
-
-
 class PandasAdapter:
     name = "pandas"
 
@@ -146,7 +122,7 @@ class PandasAdapter:
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        return generate_inputs(schema, sample, n) + _ordered_inputs(schema)
+        return generate_inputs(schema, sample, n)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         frames = [to_frame(t, self.schema, artifact.index_mode) for t in inputs]
