@@ -67,5 +67,6 @@ Caveat on #38: the time-budget check can return PASS when some cases did not run
 
 - Any user or company adoption.
 - Any merged upstream contribution to Fivetran, pandas or FinQuant.
+- That fixwitness found the Zendesk bug first. It is an independent reproduction of a bug the maintainers had already fixed in v1.11.1.
 - Any catch rate outside the numbers above.
 - Any PyPI release or tag.
