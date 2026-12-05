@@ -9,6 +9,7 @@ Implements `equiv.Adapter`. Two gaps in the core contract are handled here and r
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,7 @@ _TO_CORE = {"integer": "int", "number": "float", "text": "str", "boolean": "bool
 class SqlArtifact:
     sql: str
     dialect: str | None
+    table: str | None = None  # the one source table, when the query reads exactly one
 
 
 def to_core_schema(schema: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
@@ -61,14 +63,62 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
         con.close()
 
 
+def source_tables(sql: str, dialect: str | None) -> dict[str, None]:
+    """Names of the real tables a query reads (CTEs excluded), in order."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return {}
+    ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+    return {t.name: None for t in tree.find_all(exp.Table) if t.name and t.name.lower() not in ctes}
+
+
+def infer_columns(sql: str, dialect: str | None, table: str) -> dict[str, str]:
+    """Guess a kind per referenced column: arithmetic/SUM/AVG/ordering against a number -> float, date
+    functions or date literals -> date, everything else -> str."""
+    import sqlglot
+    from sqlglot import exp
+    tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    # names defined by `expr AS name` (not a plain column re-named to itself) are outputs, not inputs
+    aliases = {a.alias for a in tree.find_all(exp.Alias) if not (isinstance(a.this, exp.Column) and a.this.name == a.alias)}
+    kinds: dict[str, str] = {}
+    for col in tree.find_all(exp.Column):
+        name = col.name
+        if name in aliases:
+            continue
+        kind = "str"
+        node, parent = col, col.parent
+        while isinstance(parent, (exp.Paren, exp.Neg)):
+            node, parent = parent, parent.parent
+        if isinstance(parent, (exp.Sum, exp.Avg)):
+            kind = "float"
+        elif isinstance(parent, (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)):
+            kind = "float"
+        elif isinstance(parent, (exp.GT, exp.GTE, exp.LT, exp.LTE, exp.EQ, exp.NEQ)):
+            other = parent.args.get("expression") if parent.args.get("this") is node else parent.args.get("this")
+            if isinstance(other, exp.Literal) and not other.is_string:
+                kind = "float"
+            elif isinstance(other, exp.Literal) and other.is_string and len(other.name) == 10 and other.name[4] == "-":
+                kind = "date"
+        elif isinstance(parent, (exp.DateAdd, exp.DateSub, exp.DateTrunc, exp.DateDiff, exp.TsOrDsAdd, exp.Extract, exp.Year, exp.Month)):
+            kind = "date"
+        if name not in kinds or kinds[name] == "str":
+            kinds[name] = kind
+    return kinds
+
+
 class SqlAdapter:
     name = "sql"
 
     def __init__(self, schema: dict[str, dict[str, str]] | None = None, dialect: str | None = None, seed: int = 1337):
-        """schema: {table: {column: core kind}} (see equiv.adapter.KINDS)."""
+        """schema: {table: {column: core kind}} (see equiv.adapter.KINDS). dialect: a sqlglot dialect, else
+        $FIXWITNESS_SQL_DIALECT, else detected per file from words only one dialect has, else the engine's own."""
         self.schema = from_core_schema(schema) if schema else {}
-        self.dialect = dialect
+        self.dialect = dialect or os.environ.get("FIXWITNESS_SQL_DIALECT") or None
         self.seed = seed
+        self._table: str | None = None
 
     def detect(self, path: str) -> bool:
         return Path(path).suffix.lower() == ".sql"
@@ -76,7 +126,23 @@ class SqlAdapter:
     def load(self, path: str, side: str) -> SqlArtifact:
         if side not in ("before", "after"):
             raise ValueError("side is 'before' or 'after'")
-        return SqlArtifact(Path(path).read_text(encoding="utf-8"), self.dialect)
+        sql = Path(path).read_text(encoding="utf-8")
+        dialect = self.dialect
+        if dialect is None:
+            from fixwitness.dialect import detect_from_sql
+            dialect = detect_from_sql([sql])[0]
+        tables = source_tables(sql, dialect)
+        art = SqlArtifact(sql, dialect, next(iter(tables)) if len(tables) == 1 else None)
+        if art.table:
+            self._table = art.table
+        return art
+
+    def infer_schema(self, artifact: SqlArtifact) -> dict[str, str]:
+        """{column: kind} for a query over one table, from how each column is used. Heuristic; the kinds
+        are reported with the result. {} when the query reads several tables (pass a schema)."""
+        if not artifact.table:
+            return {}
+        return infer_columns(artifact.sql, artifact.dialect, artifact.table)
 
     def cases(self, n: int) -> list[list[Table]]:
         from fixwitness.sqlequiv import generate_inputs
@@ -90,7 +156,7 @@ class SqlAdapter:
         if schema and all(isinstance(v, dict) for v in schema.values()):
             self.schema = from_core_schema(schema)
         elif schema:  # flat {column: kind}: the single table this adapter was given, else one named "input"
-            name = next(iter(self.schema)) if len(self.schema) == 1 else "input"
+            name = self._table or (next(iter(self.schema)) if len(self.schema) == 1 else "input")
             self.schema = {name: {c: _FROM_CORE[k] for c, k in schema.items()}}
         if len(self.schema) != 1:
             raise ValueError("make_inputs returns one table per input; this schema has several tables, use cases()")
@@ -98,6 +164,9 @@ class SqlAdapter:
 
     def run(self, artifact: SqlArtifact, inputs: list[Table]) -> Table:
         names = list(self.schema)
+        if not names and len(inputs) == 1 and artifact.table:  # engine path: no schema given up front
+            self.schema = {artifact.table: {c: "text" for c in inputs[0].columns}}
+            names = [artifact.table]
         if len(inputs) != len(names):
             raise ValueError(f"expected {len(names)} tables ({', '.join(names)}), got {len(inputs)}")
         return execute(artifact.sql, artifact.dialect, self.schema, {n: t.rows for n, t in zip(names, inputs)})

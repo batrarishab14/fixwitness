@@ -1,9 +1,9 @@
-# `fixwitness equiv`: is the new SQL equivalent to the old SQL?
+# `fixwitness sql-equiv`: is the new SQL equivalent to the old SQL?
 
 No sample data and no warehouse. Give it two queries and a schema:
 
-    fixwitness equiv old.sql new.sql --schema schema.sql --old-dialect snowflake --new-dialect bigquery --proof proof.json
-    fixwitness equiv --replay proof.json
+    fixwitness sql-equiv old.sql new.sql --schema schema.sql --old-dialect snowflake --new-dialect bigquery --proof proof.json
+    fixwitness sql-equiv --replay proof.json
 
 * Schema: `CREATE TABLE` statements, or JSON `{"orders": {"id": "int", "amount": "decimal(10,2)"}}`.
 * Each query is translated from its own dialect to DuckDB with sqlglot, so a migration (Snowflake to BigQuery, Postgres to Spark) is checked locally.

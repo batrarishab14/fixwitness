@@ -291,7 +291,7 @@ def replay_proof(record: dict) -> tuple[bool, str]:
 
 def render(record: dict) -> str:
     v = record["verdict"]
-    lines = [f"fixwitness equiv: {v.upper()} - {record.get('detail', '')}"]
+    lines = [f"fixwitness sql-equiv: {v.upper()} - {record.get('detail', '')}"]
     if v == "different":
         ce = record["counterexample"]
         lines.append(f"smallest input found ({ce['label']}):")
@@ -300,5 +300,5 @@ def render(record: dict) -> str:
         lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
         lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
     elif v == "equivalent":
-        lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness equiv --replay`.")
+        lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness sql-equiv --replay`.")
     return "\n".join(lines)

@@ -463,15 +463,15 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--no-network", action="store_true", help="run scripts without network access (Linux)")
 
 
-def cmd_equiv(args: argparse.Namespace) -> int:
+def cmd_sql_equiv(args: argparse.Namespace) -> int:
     import json as _json
     from fixwitness import sqlequiv
     if args.replay:
         ok, msg = sqlequiv.replay_proof(_json.loads(Path(args.replay).read_text(encoding="utf-8")))
-        print(("fixwitness equiv: " + msg) if ok else ("fixwitness equiv: DOES NOT REPRODUCE - " + msg))
+        print(("fixwitness sql-equiv: " + msg) if ok else ("fixwitness sql-equiv: DOES NOT REPRODUCE - " + msg))
         return 0 if ok else 1
     if not (args.old and args.new and args.schema):
-        print("fixwitness equiv: give OLD.sql NEW.sql --schema SCHEMA (or --replay proof.json)", file=sys.stderr)
+        print("fixwitness sql-equiv: give OLD.sql NEW.sql --schema SCHEMA (or --replay proof.json)", file=sys.stderr)
         return 2
     sd = args.dialect
     schema = sqlequiv.parse_schema(Path(args.schema).read_text(encoding="utf-8"), args.schema_dialect or sd)
@@ -501,7 +501,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--dry-run", action="store_true", help="show what would be compared, without comparing")
     check.set_defaults(func=cmd_check)
 
-    eq = sub.add_parser("equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
+    eq = sub.add_parser("sql-equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
     eq.add_argument("old", nargs="?", help="the old query (.sql)")
     eq.add_argument("new", nargs="?", help="the new query (.sql)")
     eq.add_argument("--schema", help="CREATE TABLE statements (.sql) or JSON {table: {column: type}}")
@@ -515,7 +515,7 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--proof", help="write the replayable record to this file")
     eq.add_argument("--replay", help="re-run a record written by --proof")
     eq.add_argument("--json", action="store_true")
-    eq.set_defaults(func=cmd_equiv)
+    eq.set_defaults(func=cmd_sql_equiv)
 
     init = sub.add_parser("init", help="detect settings and save them to fixwitness.toml")
     _selection_args(init)
