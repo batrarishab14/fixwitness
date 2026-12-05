@@ -64,4 +64,45 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3) -> li
         # A duplicate of the first row checks that deduplication matters.
         rows.append(rows[0])
         tables.append(Table(cols, rows))
+
+    # Ordered, distinct time values: a sorted series where each row has a new instant.
+    # Without it, a column holding one instant hides order-dependent results (pandas #59350).
+    tables.append(_ordered_table(cols, schema, pools, rows=max(4, width)))
+    # Repeated key: the first column repeats with different values elsewhere, so
+    # per-key logic (last-wins, groupby, dedupe) is exercised.
+    tables.append(_repeated_key_table(cols, pools))
     return tables
+
+
+def _ordered_table(cols: list, schema: dict, pools: dict, rows: int) -> Table:
+    """Rows sorted by every temporal column, each with a distinct value, in ascending order."""
+    temporal = [c for c in cols if schema[c] in ("date", "timestamp")]
+    base_ts = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    base_date = date(2024, 1, 1)
+    out = []
+    for i in range(rows):
+        row = []
+        for c in cols:
+            if c in temporal and schema[c] == "timestamp":
+                row.append(base_ts + timedelta(hours=i))
+            elif c in temporal and schema[c] == "date":
+                row.append(base_date + timedelta(days=i))
+            else:
+                pool = pools[c]
+                row.append(pool[i % len(pool)])
+        out.append(tuple(row))
+    return Table(cols, out)
+
+
+def _repeated_key_table(cols: list, pools: dict) -> Table:
+    """The first column is a key repeated across rows with different other values."""
+    key = cols[0]
+    out = []
+    for key_value in pools[key][:3]:
+        for j in range(3):
+            row = [key_value]
+            for c in cols[1:]:
+                pool = pools[c]
+                row.append(pool[(j + 1) % len(pool)])
+            out.append(tuple(row))
+    return Table(cols, out)
