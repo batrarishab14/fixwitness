@@ -34,6 +34,22 @@ class GeneratorTests(unittest.TestCase):
         populated = tables[1].rows
         self.assertEqual(populated[-1], populated[0])
 
+    def test_generator_includes_ordered_distinct_time_values(self):
+        schema = {"k": "int", "ts": "timestamp", "d": "date"}
+        tables = generate_inputs(schema, None, n=1)
+        ordered = tables[-2]
+        stamps = [r[1] for r in ordered.rows]
+        self.assertEqual(len(stamps), len(set(stamps)))
+        self.assertEqual(stamps, sorted(stamps))
+        dates = [r[2] for r in ordered.rows]
+        self.assertEqual(dates, sorted(dates))
+        self.assertEqual(len(dates), len(set(dates)))
+
+    def test_generator_includes_a_repeated_key(self):
+        tables = generate_inputs({"k": "int", "v": "str"}, None, n=1)
+        keys = [r[0] for r in tables[-1].rows]
+        self.assertTrue(any(keys.count(k) > 1 for k in set(keys)))
+
     def test_generator_uses_sample_values_it_is_given(self):
         tables = generate_inputs({"id": "int"}, Table(["id"], [(424242,)]), n=1)
         self.assertTrue(any(row == (424242,) for t in tables for row in t.rows))
