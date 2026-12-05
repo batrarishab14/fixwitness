@@ -10,6 +10,13 @@ from fixwitness.equiv.proof import verify_digest
 S = {"datetime": "timestamp", "group": "str", "value": "int"}
 
 
+try:
+    import pandas  # noqa: F401
+except ImportError:
+    pandas = None
+
+
+@unittest.skipUnless(pandas, "pandas needed")
 class PandasAdapterTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
