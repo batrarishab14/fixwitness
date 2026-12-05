@@ -98,10 +98,58 @@ def _py(v):
     return v
 
 
+def _split(path: str) -> tuple[str, str | None]:
+    file, sep, func = path.rpartition(":")
+    if sep and file and not (len(file) == 1 and func.startswith(("\\", "/"))):  # not a drive letter
+        return file, func
+    return path, None
+
+
+def _pick(mod, func: str | None, file: str):
+    if func:
+        return getattr(mod, func)
+    fns = [f for n, f in vars(mod).items()
+           if inspect.isfunction(f) and f.__module__ == mod.__name__ and not n.startswith("_")]
+    if len(fns) != 1:
+        names = ", ".join(f.__name__ for f in fns) or "none"
+        raise ValueError(f"{file} defines {len(fns)} public functions ({names}); write FILE.py:FUNCTION")
+    return fns[0]
+
+
+_TIME = re.compile(r"(date|time|_at$|^ts$|_ts$|timestamp)", re.I)
+_KEYISH = re.compile(r"(^id$|_id$|name|group|key|type|status|code|city|country|category|label)", re.I)
+_LITERALS = [
+    re.compile(r"\[\s*[\"']([A-Za-z_]\w*)[\"']\s*\]"),                 # df["x"]
+    re.compile(r"\[\s*\[([^\]]*)\]\s*\]"),                             # df[["x", "y"]]
+    re.compile(r"(?:groupby|sort_values|drop_duplicates|merge|pivot_table)\(([^)]*)\)"),
+    re.compile(r"\b(?:on|by|subset|columns|index|values|key)\s*=\s*(\[[^\]]*\]|[\"'][^\"']+[\"'])"),
+    re.compile(r"\.(?:agg|aggregate)\(\s*\{([^}]*)\}"),
+]
+_STR = re.compile(r"[\"']([A-Za-z_]\w*)[\"']")
+
+
+def guess_schema(source: str) -> dict:
+    cols: dict[str, str] = {}
+    keys = set()
+    for rx in _LITERALS:
+        for m in rx.finditer(source):
+            chunk = m.group(1)
+            for name in _STR.findall(chunk) or ([chunk] if re.fullmatch(r"[A-Za-z_]\w*", chunk) else []):
+                if name in ("sum", "mean", "max", "min", "count", "first", "last", "inner", "left", "right", "outer"):
+                    continue
+                cols.setdefault(name, "int")
+                if rx.pattern.startswith("(?:groupby"):
+                    keys.add(name)
+    for c in cols:
+        cols[c] = "timestamp" if _TIME.search(c) else "str" if (c in keys or _KEYISH.search(c)) else "int"
+    return cols
+
+
 class PandasAdapter:
     name = "pandas"
 
     def __init__(self, perturb_after: str | None = None):
+        self._schema_hint = None
         self.perturb_after = perturb_after
         self.schema: dict = {}
 
@@ -110,15 +158,31 @@ class PandasAdapter:
         return p.suffix == ".py" and p.exists() and bool(_IMPORT.search(p.read_text(encoding="utf-8")))
 
     def load(self, path: str, side: str) -> _Artifact:
-        file, _, func = path.rpartition(":")
-        if not file:
-            raise ValueError("write the artifact as FILE.py:FUNCTION")
+        file, func = _split(path)
         spec = importlib.util.spec_from_file_location(f"fw_pandas_{side}_{abs(hash(file))}", file)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        fn = getattr(mod, func)
+        fn = _pick(mod, func, file)
+        self._schema_hint = getattr(mod, "SCHEMA", None)
         mode = self.perturb_after if side == "after" and self.perturb_after else "default"
         return _Artifact(fn, mode, f"{file}:{func}")
+
+    def infer_schema(self, artifact: _Artifact) -> dict:
+        """The module's own ``SCHEMA = {"col": "kind"}`` if it has one, else a guess from the code.
+
+        The guess (heuristic, not a type check): columns are the string literals used as
+        ``df["x"]``, ``groupby("x")``, ``on="x"``, ``agg({"x": ...})`` and similar; names that look
+        like times become timestamp, grouping/join keys and id/name-like names become str,
+        everything else int. Wrong guesses are fixed by passing a schema or adding SCHEMA.
+        """
+        hint = getattr(self, "_schema_hint", None)
+        if isinstance(hint, dict) and hint:
+            return dict(hint)
+        try:
+            src = inspect.getsource(artifact.fn)
+        except (OSError, TypeError):
+            return {}
+        return guess_schema(src)
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)

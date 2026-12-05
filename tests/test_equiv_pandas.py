@@ -61,6 +61,28 @@ class PandasAdapterTests(unittest.TestCase):
         r = driver.check(pa.PandasAdapter(perturb_after="reversed"), p, p, S)
         self.assertIn(r["proof"]["verdict"], ("pass", "fail"))
 
+    def test_single_function_file_and_inferred_schema(self):
+        f = self.write("one.py", """
+            def revenue(df):
+                return df.groupby("customer_id")["amount"].sum().reset_index()
+        """)
+        ad = pa.PandasAdapter()
+        art = ad.load(f, "after")
+        self.assertEqual(ad.infer_schema(art), {"customer_id": "str", "amount": "int"})
+
+    def test_module_schema_wins_and_two_functions_need_a_name(self):
+        f = self.write("s.py", 'SCHEMA = {"a": "float"}\ndef f(df):\n    return df\n')
+        ad = pa.PandasAdapter()
+        self.assertEqual(ad.infer_schema(ad.load(f, "after")), {"a": "float"})
+        g = self.write("two.py", "def f(df):\n    return df\ndef g(df):\n    return df\n")
+        with self.assertRaises(ValueError):
+            ad.load(g, "after")
+
+    def test_built_in_package_registers_adapter(self):
+        import importlib
+        mod = importlib.import_module("fixwitness.equiv.adapters")
+        self.assertTrue(hasattr(mod, "pandas_adapter"))
+
 
 if __name__ == "__main__":
     unittest.main()
