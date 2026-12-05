@@ -1,0 +1,304 @@
+"""SQL equivalence check from a schema alone: old SQL (one dialect) against new SQL (maybe another).
+
+No sample data and no warehouse are needed. From the table schema this module builds inputs that
+are known to break SQL rewrites (NULLs, duplicate rows, empty tables, ties, zero and negative
+numbers, case and whitespace variants, joinable keys), translates each query from its own dialect
+to DuckDB with sqlglot, runs both locally and compares the results.
+
+The answer is one of:
+  equivalent  - no difference on any of the N generated inputs (a replayable record, not a formal proof)
+  different   - the smallest input found on which the two queries return different results
+  error       - a query could not be read, translated or run on every input
+
+The record (`proof`) holds the queries, schema, seed, versions and verdict, and `replay` re-runs it.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import random
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fixwitness.sql import SqlError, make_bundle, run_query
+
+PROOF_FORMAT = "fixwitness.equiv/1"
+
+# Values per kind. None is NULL. Small pools so joins, groups and duplicates collide often.
+_POOLS: dict[str, list] = {
+    "integer": [None, 0, 1, 2, -1, 10, 2147483647],
+    "number": [None, 0.0, 1.0, 2.5, -1.5, 0.1, 100.0],
+    "text": [None, "a", "A", "b", " a", "a ", "ab", "x"],
+    "date": [None, "2024-01-01", "2024-01-31", "2024-02-29", "2024-12-31", "1970-01-01"],
+    "timestamp": [None, "2024-01-01 00:00:00", "2024-01-01 23:59:59", "2024-06-15 12:30:00", "2023-12-31 23:59:59"],
+    "boolean": [None, True, False],
+}
+
+
+class EquivError(SqlError):
+    pass
+
+
+# ---------------------------------------------------------------- schema
+
+def _kind_of_type(sql_type: str) -> str:
+    t = sql_type.upper()
+    if re.match(r"(BIG|SMALL|TINY)?INT|INTEGER|LONG|SERIAL|BIGSERIAL", t) or re.match(r"(NUMBER|NUMERIC|DECIMAL)\s*\(\s*\d+\s*,\s*0\s*\)", t):
+        return "integer"
+    if re.match(r"(DOUBLE|FLOAT|REAL|DECIMAL|NUMERIC|NUMBER|BIGNUMERIC)", t):
+        return "number"
+    if t.startswith("BOOL"):
+        return "boolean"
+    if t == "DATE":
+        return "date"
+    if t.startswith(("TIMESTAMP", "DATETIME")):
+        return "timestamp"
+    return "text"
+
+
+def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, str]]:
+    """{table: {column: kind}} from CREATE TABLE statements (any sqlglot dialect) or a JSON object
+    {"orders": {"id": "int", "amount": "decimal(10,2)"}}."""
+    stripped = text.strip()
+    if stripped.startswith("{"):
+        try:
+            body = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            raise EquivError(f"schema is not valid JSON: {exc}") from exc
+        schema = {t: {c: _kind_of_type(str(ty)) for c, ty in cols.items()} for t, cols in body.items()}
+    else:
+        try:
+            import sqlglot
+            from sqlglot import exp
+        except ImportError as exc:
+            raise EquivError("a SQL schema needs sqlglot (pip install sqlglot)") from exc
+        schema = {}
+        try:
+            trees = sqlglot.parse(stripped, read=dialect)
+        except Exception as exc:
+            raise EquivError(f"could not read the schema as {dialect or 'generic'} SQL: {exc}") from exc
+        for tree in trees:
+            if not isinstance(tree, exp.Create) or not isinstance(tree.this, exp.Schema):
+                continue
+            name = tree.this.this.name
+            cols = {}
+            for col in tree.this.expressions:
+                if isinstance(col, exp.ColumnDef):
+                    kind = col.args.get("kind")
+                    cols[col.name] = _kind_of_type(kind.sql(dialect=dialect) if kind is not None else "text")
+            if cols:
+                schema[name] = cols
+    if not schema or not all(schema.values()):
+        raise EquivError("the schema names no table with columns (use CREATE TABLE statements or JSON)")
+    return schema
+
+
+# ---------------------------------------------------------------- input generation
+
+@dataclass
+class Input:
+    label: str
+    tables: dict[str, list[dict]] = field(default_factory=dict)  # table -> rows (column -> value)
+
+
+def _csv(schema_cols: dict[str, str], rows: list[dict]) -> bytes:
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(list(schema_cols))
+    for r in rows:
+        w.writerow(["" if r[c] is None else ("true" if r[c] is True else "false" if r[c] is False else r[c])
+                    for c in schema_cols])
+    return buf.getvalue().encode("utf-8")
+
+
+def bundle_of(schema: dict[str, dict[str, str]], tables: dict[str, list[dict]]) -> bytes:
+    return make_bundle({t: _csv(schema[t], tables.get(t, [])) for t in schema},
+                       {t: dict(cols) for t, cols in schema.items()})
+
+
+def _typical(schema: dict[str, dict[str, str]], rnd: random.Random, rows: int = 4) -> dict[str, list[dict]]:
+    out = {}
+    for t, cols in schema.items():
+        out[t] = [{c: rnd.choice([v for v in _POOLS[k] if v is not None]) for c, k in cols.items()}
+                  for _ in range(rows)]
+    return out
+
+
+def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200) -> list[Input]:
+    """Targeted inputs first (each kind of edge in each column), then seeded random ones."""
+    rnd = random.Random(seed)
+    base = _typical(schema, rnd)
+    inputs = [Input("typical rows", base), Input("every table empty", {t: [] for t in schema})]
+    for t, cols in schema.items():
+        inputs.append(Input(f"{t} empty", {**base, t: []}))
+        inputs.append(Input(f"{t}: every row duplicated", {**base, t: base[t] + [dict(r) for r in base[t]]}))
+        inputs.append(Input(f"{t}: one row", {**base, t: base[t][:1]}))
+        for c, k in cols.items():
+            inputs.append(Input(f"{t}.{c} all NULL", {**base, t: [{**r, c: None} for r in base[t]]}))
+            inputs.append(Input(f"{t}.{c} all equal (a tie)", {**base, t: [{**r, c: base[t][0][c]} for r in base[t]]}))
+            for v in _POOLS[k]:
+                if v is not None:
+                    inputs.append(Input(f"{t}.{c} = {v!r} in one row", {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+            inputs.append(Input(f"{t}.{c} NULL in one row", {**base, t: [{**base[t][0], c: None}] + base[t][1:]}))
+    seen = {json.dumps(i.tables, sort_keys=True, default=str) for i in inputs}
+    unique = []
+    for i in inputs:
+        key = json.dumps(i.tables, sort_keys=True, default=str)
+        if key in seen:
+            seen.discard(key)
+            unique.append(i)
+    inputs = unique
+    n = 0
+    while len(inputs) < max_inputs and n < max_inputs * 4:
+        n += 1
+        tables = {t: [{c: rnd.choice(_POOLS[k]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
+                  for t, cols in schema.items()}
+        inputs.append(Input(f"random #{n}", tables))
+    return inputs[:max_inputs]
+
+
+# ---------------------------------------------------------------- running and comparing
+
+def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]]):
+    from fixwitness.equiv.sql_adapter import execute
+    rows = {t: [tuple(r[c] for c in schema[t]) for r in tables.get(t, [])] for t in schema}
+    try:
+        return "ok", execute(sql, dialect, schema, rows)
+    except SqlError as exc:
+        return "unreadable", str(exc)
+    except Exception as exc:
+        return "error", f"{type(exc).__name__}: {exc}"[:300]
+
+
+def _table_csv(t) -> str:
+    return _csv({c: "text" for c in t.columns}, [dict(zip(t.columns, r)) for r in t.rows]).decode()
+
+
+def compare(old, new, ordered: bool) -> str | None:
+    """None when the two runs agree (by the core's shared value rules), else a one-line difference."""
+    from fixwitness.equiv import compare_tables
+    if old[0] == "unreadable" or new[0] == "unreadable":
+        return None  # reported once, up front, by the caller
+    if old[0] != new[0]:
+        side = "old" if old[0] == "error" else "new"
+        return f"the {side} query fails on this input and the other does not"
+    if old[0] == "error":
+        return None  # both fail: not a difference in results
+    diffs = compare_tables(old[1], new[1], ordered)
+    return diffs[0].detail if diffs else None
+
+
+def _shrink(schema, tables, old_sql, new_sql, od, nd, ordered, budget: int = 60) -> dict[str, list[dict]]:
+    """Drop rows one at a time while the two queries still differ."""
+    tables = {t: list(r) for t, r in tables.items()}
+
+    def differs(tb) -> bool:
+        return compare(_run(old_sql, od, schema, tb), _run(new_sql, nd, schema, tb), ordered) is not None
+
+    changed = True
+    while changed and budget > 0:
+        changed = False
+        for t in tables:
+            i = 0
+            while i < len(tables[t]) and budget > 0:
+                budget -= 1
+                cand = {**tables, t: tables[t][:i] + tables[t][i + 1:]}
+                if differs(cand):
+                    tables, changed = cand, True
+                else:
+                    i += 1
+    return tables
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _versions() -> dict[str, str]:
+    out = {}
+    for mod in ("duckdb", "sqlglot"):
+        try:
+            out[mod] = __import__(mod).__version__
+        except Exception:
+            out[mod] = "unknown"
+    return out
+
+
+def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
+                      new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
+                      ordered: bool = False) -> dict:
+    """Run both queries on generated inputs and return the proof record (see module docstring)."""
+    record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
+              "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
+              "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "versions": _versions()}
+    inputs = generate_inputs(schema, seed, max_inputs)
+    record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
+    ran = both_failed = 0
+    for inp in inputs:
+        o, n = _run(old_sql, old_dialect, schema, inp.tables), _run(new_sql, new_dialect, schema, inp.tables)
+        for side, r in (("old", o), ("new", n)):
+            if r[0] == "unreadable":
+                record.update(verdict="error", detail=f"the {side} query could not be read or translated: {r[1]}")
+                return record
+        if ran == 0 and (o[0] == "error") != (n[0] == "error"):  # fails even on ordinary rows: invalid, not a behaviour change
+            side, r = ("old", o) if o[0] == "error" else ("new", n)
+            record.update(verdict="error", inputs_run=1, detail=f"the {side} query fails on ordinary rows: {r[1]}")
+            return record
+        ran += 1
+        if o[0] == "error" and n[0] == "error":
+            both_failed += 1
+        why = compare(o, n, ordered)
+        if why:
+            small = _shrink(schema, inp.tables, old_sql, new_sql, old_dialect, new_dialect, ordered)
+            so, sn = _run(old_sql, old_dialect, schema, small), _run(new_sql, new_dialect, schema, small)
+            why = compare(so, sn, ordered) or why
+            record.update(verdict="different", inputs_run=ran, detail=why,
+                          counterexample={"label": inp.label,
+                                          "tables": {t: _csv(schema[t], r).decode() for t, r in small.items()},
+                                          "old_result": so[1] if isinstance(so[1], str) else _table_csv(so[1]),
+                                          "new_result": sn[1] if isinstance(sn[1], str) else _table_csv(sn[1]),
+                                          "why": why})
+            return record
+    if both_failed == ran:
+        record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
+                      "(a table or column missing from the schema?)")
+    else:
+        record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
+                      detail=f"no difference on {ran} generated inputs")
+    return record
+
+
+def replay_proof(record: dict) -> tuple[bool, str]:
+    """Re-run a saved record. True when it reproduces: same verdict, and for `different` the same counterexample."""
+    if record.get("format") != PROOF_FORMAT:
+        return False, f"not a {PROOF_FORMAT} record"
+    for side in ("old", "new"):
+        if _sha(record[side]["sql"]) != record[side]["sha256"]:
+            return False, f"the {side} SQL in the record does not match its hash"
+    again = check_equivalence(record["old"]["sql"], record["new"]["sql"], record["schema"], record["old"]["dialect"],
+                              record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"])
+    if again["verdict"] != record["verdict"]:
+        return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
+    if again.get("inputs_digest") != record.get("inputs_digest"):
+        return False, "the generated inputs changed (generator version differs); the verdict still matches"
+    if record["verdict"] == "different" and again["counterexample"] != record["counterexample"]:
+        return False, "same verdict, but the counterexample differs"
+    return True, f"reproduces: {record['verdict']} ({record.get('detail', '')})"
+
+
+def render(record: dict) -> str:
+    v = record["verdict"]
+    lines = [f"fixwitness equiv: {v.upper()} - {record.get('detail', '')}"]
+    if v == "different":
+        ce = record["counterexample"]
+        lines.append(f"smallest input found ({ce['label']}):")
+        for t, text in ce["tables"].items():
+            lines.append(f"  table {t}:\n" + "\n".join("    " + l for l in text.strip().splitlines()))
+        lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
+        lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
+    elif v == "equivalent":
+        lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness equiv --replay`.")
+    return "\n".join(lines)
