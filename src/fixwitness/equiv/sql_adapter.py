@@ -160,7 +160,7 @@ class SqlAdapter:
             self.schema = {name: {c: _FROM_CORE[k] for c, k in schema.items()}}
         if len(self.schema) != 1:
             raise ValueError("make_inputs returns one table per input; this schema has several tables, use cases()")
-        return [case[0] for case in self.cases(n)]
+        return [case[0] for case in self.cases(max(n, 50))]  # edge cases are the point: never fewer than 50
 
     def run(self, artifact: SqlArtifact, inputs: list[Table]) -> Table:
         names = list(self.schema)

@@ -95,3 +95,23 @@ class AdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE, "needs duckdb and sqlglot")
+class RegistrationTests(unittest.TestCase):
+    def test_infer_schema_single_table(self):
+        import tempfile
+        from fixwitness.equiv.sql_adapter import SqlAdapter
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d, "q.sql")
+            f.write_text("SELECT region, SUM(amount) AS total FROM orders WHERE amount > 0 AND day >= '2024-01-01' GROUP BY region")
+            a = SqlAdapter()
+            self.assertEqual(a.infer_schema(a.load(str(f), "after")), {"region": "str", "amount": "float", "day": "date"})
+            f.write_text("SELECT * FROM a JOIN b ON a.k = b.k")
+            self.assertEqual(a.infer_schema(a.load(str(f), "after")), {})
+
+    def test_registered_for_engine(self):
+        import importlib
+        from fixwitness.equiv import adapters_for
+        importlib.import_module("fixwitness.equiv.adapters")
+        self.assertIn("sql", [a.name for a in adapters_for("models/x.sql")])
