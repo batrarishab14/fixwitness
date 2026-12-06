@@ -24,3 +24,15 @@ rewrite 9/9 judged equivalent; subtle 10/10 found; port-ok 4/5 judged equivalent
 - The sample baselines miss changes that only show on NULLs, duplicates or ties (for example `NOT IN` vs `NOT EXISTS`, `count(*)` vs `count(col)`, `>` vs `>=`). That is the design of the check, and the cases were chosen by the author to include such changes, so the gap is an upper bound for realistic changes, not a rate.
 - 29 hand-written cases cannot support a general hit rate. The two misses show where the approach is blind: semantics that DuckDB does not reproduce.
 - pandas cases are not included yet.
+
+# pandas (13 cases, `results_pandas.csv`, run with `run_pandas_bench.py`, pandas 3.0.5)
+
+| Check | Behaviour changes found (7) | False alarms on equivalent rewrites (6) |
+|---|---|---|
+| **fixwitness** (pandas adapter, 3 generated input tables) | **7 / 7** | **0 / 6** |
+| B1: output equal on the first generated input | 1 / 7 | 0 / 6 |
+| B2: row count and numeric sums equal on that input | 0 / 7 | 0 / 6 |
+
+- Caveat on the baselines: the "sample" here is the adapter's first generated table, not realistic production rows, so these baseline numbers say little about real samples. In SQL the baseline input had no NULLs by construction; here it may.
+- The pandas cases are simple one-function rewrites written after seeing how the SQL cases went. No pandas dry run was done before commit. There are no pandas dialect or version-port cases yet, which is where the SQL misses were.
+- Both sets together: fixwitness 20 of 22 behaviour changes found, 1 of 20 equivalent rewrites flagged.

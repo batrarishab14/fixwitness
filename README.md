@@ -41,8 +41,34 @@ translation, so differences that live in a warehouse's own semantics can be miss
 
 **Benchmark** ([benchmark/equiv/](benchmark/equiv/), protocol frozen before the run, author-written cases, labels by construction): on 29 SQL cases
 fixwitness found 13 of 15 behaviour changes and raised 1 false alarm on 14 equivalent rewrites; a check on one typical sample found 6 of 15 and a
-row-count-and-totals check found 5 of 15. The 2 misses are dialect-semantics bugs. Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
-pandas and the `fixwitness equiv` command, MCP tool and Action mode are in separate pull requests; this section covers `sql-equiv`, which is on main.
+row-count-and-totals check found 5 of 15. The 2 misses are dialect-semantics bugs. On 13 pandas cases it found 7 of 7 and flagged 0 of 6 equivalent rewrites (simple cases; the same author wrote them). Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
+
+### `fixwitness equiv`: the changed file against git (one table in, one table out)
+
+`sql-equiv` takes two files and a full schema. `equiv` takes the changed file, finds the old version in git (`--base`, default `HEAD`) and picks the
+adapter for the file type (SQL, and pandas as `file.py:function`). The input columns come from `--schema` or a `--sample` CSV.
+Commands below were run on 6 Dec 2026 and gave this output:
+
+```bash
+git init -q && echo "select customer, count(*) as n from orders group by customer" > q.sql
+git add . && git commit -qm base                                    # the old version
+echo "select customer, count(amount) as n from orders group by customer" > q.sql   # the "refactor"
+fixwitness equiv q.sql --schema "id=int,customer=str,amount=float"  # exit 1; writes .fixwitness/equiv-record.json
+fixwitness equiv --replay .fixwitness/equiv-record.json             # prints "reproduced", exit 0
+```
+
+```text
+FAIL: q.sql vs HEAD on 50 generated inputs (sql)
+smallest differing input (1 rows): columns ['id', 'customer', 'amount']
+  [-1, 'ab', None]
+difference: value differs in column n: 1 -> 0
+```
+
+Exit codes: 0 PASS, 1 FAIL, 3 INCONCLUSIVE (for example no schema given), 2 usage error. Kinds for `--schema`: int float str bool date timestamp decimal.
+With a PASS the record holds a digest of the inputs and both outputs, so a replay is only "reproduced" if the same digests come back.
+
+- **MCP:** the `verify_change` tool (arguments `path`, optional `base`, `schema`, `sample_path`, `n`, `ordered`) runs the same check from a coding agent. Verified by calling it over stdio with `fixwitness mcp`.
+- **GitHub Action:** `mode: equiv` with `path:` and optional `schema:` runs it in CI (documented in `action.yml`; not run in an Action here).
 
 The rest of this README describes the older fixwitness check for fixes to dbt models, scripts and pipelines (`fixwitness check`), which stays.
 

@@ -159,7 +159,7 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             after_out.append(a)
             diffs.append(compare_tables(b, a, ordered))
 
-        proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs)
+        proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
         result = {"verdict": proof["verdict"].upper(), "adapter": adapter.name, "path": path, "base": base,
                   "inputs_checked": len(inputs), "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
