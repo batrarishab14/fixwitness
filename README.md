@@ -2,11 +2,77 @@
 
 <!-- mcp-name: io.github.batrarishab14/fixwitness -->
 
-**Did my migration or upgrade change my numbers?** fixwitness runs your old query or script and the new one on about a hundred
-edge-case inputs built from your own sample data, compares the outputs cell by cell, and shows the smallest input where they differ.
-No expected outputs and no tests needed.
+**Is my new SQL the same as my old SQL?** fixwitness is an open-source equivalence check for data code. Give it the old and the new
+version of a query (or a pandas function). It generates edge-case inputs from the table schema, so it needs no production data and no
+warehouse. It runs both versions on them and returns either a **replayable proof record** (no difference on N generated inputs) or the
+**smallest input where they differ**. Old and new may be in different SQL dialects, for a migration.
 
-## Quick start
+## Equivalence check: copy-paste quickstart
+
+Python 3.11+. Run in any folder (about 15 seconds). Output below was produced by these exact commands on 6 Dec 2026.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
+cat > schema.sql <<'EOF2'
+create table orders (id integer, customer text, amount double);
+create table customers (customer text, region text);
+EOF2
+echo "select id from orders where customer not in (select customer from customers)" > old.sql
+echo "select o.id from orders o where not exists (select 1 from customers c where c.customer = o.customer)" > new.sql
+fixwitness sql-equiv old.sql new.sql --schema schema.sql --proof proof.json   # exit code 1: they differ
+fixwitness sql-equiv --replay proof.json                                      # re-runs the record: "reproduces: different"
+```
+
+```text
+fixwitness sql-equiv: DIFFERENT - 0 rows vs 1 rows
+smallest input found (orders.customer all NULL):
+  table orders:        -1,,2.5          (id, customer, amount)
+  table customers:     x,b
+  old result:  (no rows)         new result:  id = -1
+```
+
+`NOT IN` and `NOT EXISTS` look interchangeable and are not when the compared column has a NULL. A rewrite that is the same returns
+`EQUIVALENT - no difference on 200 generated inputs` and exit code 0 (try `left join ... where c.customer is null` as the new query).
+For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes: 0 equivalent, 1 different, 2 error.
+
+**What it is not.** `EQUIVALENT` means no difference on the generated inputs; it is not a formal proof. SQL runs on DuckDB after sqlglot
+translation, so differences that live in a warehouse's own semantics can be missed (see the benchmark). It does not compare your production tables.
+
+**Benchmark** ([benchmark/equiv/](benchmark/equiv/), protocol frozen before the run, author-written cases, labels by construction): on 29 SQL cases
+fixwitness found 13 of 15 behaviour changes and raised 1 false alarm on 14 equivalent rewrites; a check on one typical sample found 6 of 15 and a
+row-count-and-totals check found 5 of 15. The 2 misses are dialect-semantics bugs. On 13 pandas cases it found 7 of 7 and flagged 0 of 6 equivalent rewrites (simple cases; the same author wrote them). Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
+
+### `fixwitness equiv`: the changed file against git (one table in, one table out)
+
+`sql-equiv` takes two files and a full schema. `equiv` takes the changed file, finds the old version in git (`--base`, default `HEAD`) and picks the
+adapter for the file type (SQL, and pandas as `file.py:function`). The input columns come from `--schema` or a `--sample` CSV.
+Commands below were run on 6 Dec 2026 and gave this output:
+
+```bash
+git init -q && echo "select customer, count(*) as n from orders group by customer" > q.sql
+git add . && git commit -qm base                                    # the old version
+echo "select customer, count(amount) as n from orders group by customer" > q.sql   # the "refactor"
+fixwitness equiv q.sql --schema "id=int,customer=str,amount=float"  # exit 1; writes .fixwitness/equiv-record.json
+fixwitness equiv --replay .fixwitness/equiv-record.json             # prints "reproduced", exit 0
+```
+
+```text
+FAIL: q.sql vs HEAD on 50 generated inputs (sql)
+smallest differing input (1 rows): columns ['id', 'customer', 'amount']
+  [-1, 'ab', None]
+difference: value differs in column n: 1 -> 0
+```
+
+Exit codes: 0 PASS, 1 FAIL, 3 INCONCLUSIVE (for example no schema given), 2 usage error. Kinds for `--schema`: int float str bool date timestamp decimal.
+With a PASS the record holds a digest of the inputs and both outputs, so a replay is only "reproduced" if the same digests come back.
+
+- **MCP:** the `verify_change` tool (arguments `path`, optional `base`, `schema`, `sample_path`, `n`, `ordered`) runs the same check from a coding agent. Verified by calling it over stdio with `fixwitness mcp`.
+- **GitHub Action:** `mode: equiv` with `path:` and optional `schema:` runs it in CI (documented in `action.yml`; not run in an Action here).
+
+The rest of this README describes the older fixwitness check for fixes to dbt models, scripts and pipelines (`fixwitness check`), which stays.
+
+## Quick start: check a fix to a script, query or dbt model
 
 Copy and paste, in any folder (Python 3.11+ and git; about 10 seconds):
 
