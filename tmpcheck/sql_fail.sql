@@ -1,1 +1,1 @@
-select id, upper(name) as n from t
+select id, lower(name) as n from t
