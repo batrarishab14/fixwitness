@@ -196,6 +196,29 @@ def _toml_value(v) -> str:
     return json.dumps(str(v))
 
 
+def cmd_equiv(args: argparse.Namespace) -> int:
+    from fixwitness.equiv.engine import (EquivError, dump_record, replay_record, summary_text,
+                                         verify_change)
+    if args.replay:
+        rec = json.loads(Path(args.replay).read_text(encoding="utf-8"))
+        res = replay_record(rec.get("record", rec))
+        print("reproduced" if res["reproduced"] else "NOT reproduced: " + "; ".join(res["problems"]))
+        return 0 if res["reproduced"] else 1
+    if not args.path:
+        print("fixwitness equiv: give the changed file, or --replay RECORD", file=sys.stderr)
+        return 2
+    try:
+        res = verify_change(args.path, args.base, args.before, args.schema, args.sample, args.n, args.ordered,
+                            args.adapter)
+    except EquivError as exc:
+        print(f"fixwitness: {exc}", file=sys.stderr)
+        return 2
+    dump_record(res, args.out_dir)
+    print(json.dumps({k: v for k, v in res.items() if k != "record"}, indent=2, default=repr)
+          if args.json else summary_text(res))
+    return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 3)
+
+
 def cmd_accept(args: argparse.Namespace) -> int:
     from fixwitness.config import append_accept
     path = Path(args.config or "fixwitness.toml")
@@ -501,6 +524,19 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--dry-run", action="store_true", help="show what would be compared, without comparing")
     check.set_defaults(func=cmd_check)
 
+    eq = sub.add_parser("equiv", help="equivalence check: old vs new code on generated inputs, proof or counterexample")
+    eq.add_argument("path", nargs="?", help="the changed file")
+    eq.add_argument("--base", default="HEAD", help="git revision holding the old version (default HEAD)")
+    eq.add_argument("--before", help="old version as a file, instead of git")
+    eq.add_argument("--schema", help="input columns, e.g. 'id=int,name=str' (kinds: int float str bool date timestamp decimal)")
+    eq.add_argument("--sample", help="sample CSV to seed the generated inputs")
+    eq.add_argument("--n", type=int, default=3, help="generated input tables (default 3)")
+    eq.add_argument("--ordered", action="store_true", help="row order matters")
+    eq.add_argument("--adapter", help="force one adapter by name")
+    eq.add_argument("--out-dir", default=".fixwitness", help="where to write equiv-record.json")
+    eq.add_argument("--json", action="store_true")
+    eq.add_argument("--replay", metavar="RECORD", help="re-run a saved equiv-record.json")
+    eq.set_defaults(func=cmd_equiv)
     eq = sub.add_parser("sql-equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
     eq.add_argument("old", nargs="?", help="the old query (.sql)")
     eq.add_argument("new", nargs="?", help="the new query (.sql)")

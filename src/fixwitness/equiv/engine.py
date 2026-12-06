@@ -1,0 +1,223 @@
+"""Run an equivalence check through the adapter registry: old code vs new code.
+
+`verify_change` is the one entry point the CLI, the MCP tool and the GitHub Action share.
+It never imports a specific stack: it asks the registry for an adapter that claims the
+file, so any adapter registered with `equiv.register` works.
+
+Result verdicts:
+  PASS          every generated input gave the same output (a proof is attached)
+  FAIL          at least one input gave different output (a minimal counterexample is attached)
+  INCONCLUSIVE  nothing could be compared (no adapter, no schema, a side crashed, ...)
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from .adapter import ADAPTER_API_VERSION, KINDS, Table, adapters_for
+from .generate import generate_inputs
+from .proof import build_proof, replay_matches, verify_digest
+from .types import compare_tables
+
+RECORD_FORMAT = "equiv-record/1"
+
+
+def load_builtin_adapters() -> None:
+    """Import `fixwitness.equiv.adapters`, whose import registers the built-in adapters (if present)."""
+    import importlib
+    try:
+        importlib.import_module("fixwitness.equiv.adapters")
+    except ModuleNotFoundError as exc:
+        if exc.name != "fixwitness.equiv.adapters":
+            raise
+
+
+class EquivError(Exception):
+    """A problem with the request (bad path, unknown adapter, bad schema)."""
+
+
+def parse_schema(spec) -> dict:
+    """Accept {"a": "int"} or "a=int,b=str". Raises EquivError on an unknown kind."""
+    if isinstance(spec, str):
+        pairs = [p.strip() for p in spec.split(",") if p.strip()]
+        spec = dict(p.split("=", 1) for p in pairs if "=" in p)
+    schema = {str(k).strip(): str(v).strip() for k, v in (spec or {}).items()}
+    for col, kind in schema.items():
+        if kind not in KINDS:
+            raise EquivError(f"column {col!r}: unknown kind {kind!r}; expected one of {', '.join(KINDS)}")
+    return schema
+
+
+def read_sample(path: str) -> Table:
+    """Read a CSV sample with a header row. Cells stay strings; empty cells become NULL."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    if not rows:
+        raise EquivError(f"sample {path} is empty")
+    return Table(rows[0], [tuple(None if c == "" else c for c in r) for r in rows[1:] if len(r) == len(rows[0])])
+
+
+def _git_show(path: Path, base: str) -> str | None:
+    try:
+        root = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        rel = path.resolve().relative_to(Path(root).resolve()).as_posix()
+        out = subprocess.run(["git", "-C", root, "show", f"{base}:{rel}"], capture_output=True, check=True)
+        return out.stdout.decode("utf-8")
+    except (subprocess.CalledProcessError, ValueError, OSError):
+        return None
+
+
+def _shrink(artifact_b, artifact_a, adapter, table: Table, ordered: bool) -> Table:
+    """Drop rows one at a time while the two sides still differ."""
+    rows = list(table.rows)
+    i = 0
+    while i < len(rows):
+        trial = rows[:i] + rows[i + 1:]
+        try:
+            diff = compare_tables(adapter.run(artifact_b, [Table(table.columns, trial)]),
+                                  adapter.run(artifact_a, [Table(table.columns, trial)]), ordered)
+        except Exception:
+            diff = []
+        if diff:
+            rows = trial
+        else:
+            i += 1
+    return Table(table.columns, rows)
+
+
+def _jsonable(v):
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, float):
+        return v if v == v and abs(v) != float("inf") else repr(v)
+    return repr(v)
+
+
+def _table_json(t: Table) -> dict:
+    return {"columns": t.columns, "rows": [[_jsonable(c) for c in r] for r in t.rows]}
+
+
+def _inconclusive(reason: str, **extra) -> dict:
+    return {"verdict": "INCONCLUSIVE", "reason": reason, **extra}
+
+
+def verify_change(path: str, base: str = "HEAD", before_path: str | None = None, schema=None,
+                  sample_path: str | None = None, n: int = 3, ordered: bool = False,
+                  adapter_name: str | None = None) -> dict:
+    """Compare `path` in the working tree with its `base` version (or `before_path`)."""
+    load_builtin_adapters()
+    after_file = Path(path)
+    if not after_file.is_file():
+        raise EquivError(f"{path} is not a file")
+    candidates = adapters_for(str(after_file))
+    if adapter_name:
+        candidates = [a for a in candidates if a.name == adapter_name]
+    if not candidates:
+        return _inconclusive("no registered adapter handles this file", path=path)
+    adapter = candidates[0]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        if before_path:
+            before_file = Path(before_path)
+        else:
+            text = _git_show(after_file, base)
+            if text is None:
+                return _inconclusive(f"no version of {path} at {base} in git", path=path)
+            before_file = Path(tmp) / after_file.name
+            before_file.write_text(text, encoding="utf-8")
+        try:
+            art_b = adapter.load(str(before_file), "before")
+            art_a = adapter.load(str(after_file), "after")
+        except Exception as exc:
+            return _inconclusive(f"could not load code: {exc}", path=path, adapter=adapter.name)
+
+        sample = read_sample(sample_path) if sample_path else None
+        sch = parse_schema(schema) if schema else {}
+        if not sch and hasattr(adapter, "infer_schema"):
+            sch = parse_schema(adapter.infer_schema(art_a))
+        if not sch and sample is not None:
+            sch = {c: "str" for c in sample.columns}
+        if not sch:
+            return _inconclusive("no input schema: pass schema (e.g. 'id=int,name=str') or a sample CSV",
+                                 path=path, adapter=adapter.name)
+
+        inputs = adapter.make_inputs(sch, sample, n)
+        before_out, after_out, diffs = [], [], []
+        for i, inp in enumerate(inputs):
+            try:
+                b = adapter.run(art_b, [inp])
+                a = adapter.run(art_a, [inp])
+            except Exception as exc:
+                return _inconclusive(f"a side crashed on generated input {i}: {type(exc).__name__}: {exc}",
+                                     path=path, adapter=adapter.name)
+            before_out.append(b)
+            after_out.append(a)
+            diffs.append(compare_tables(b, a, ordered))
+
+        proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs)
+        result = {"verdict": proof["verdict"].upper(), "adapter": adapter.name, "path": path, "base": base,
+                  "inputs_checked": len(inputs), "proof": proof,
+                  "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
+                             "schema": sch, "sample_path": sample_path, "n": n, "ordered": ordered,
+                             "adapter": adapter.name, "proof": proof}}
+        if result["verdict"] == "FAIL":
+            k = next(i for i, d in enumerate(diffs) if d)
+            small = _shrink(art_b, art_a, adapter, inputs[k], ordered)
+            b, a = adapter.run(art_b, [small]), adapter.run(art_a, [small])
+            d0 = compare_tables(b, a, ordered)[0]
+            result["counterexample"] = {
+                "input": _table_json(small), "before": _table_json(b), "after": _table_json(a),
+                "difference": {"kind": d0.kind, "detail": d0.detail, "column": d0.column,
+                               "before": _jsonable(d0.before), "after": _jsonable(d0.after)},
+            }
+        return result
+
+
+def replay_record(record: dict, before_path: str | None = None) -> dict:
+    """Re-run a saved record. Reproduced means the same digests come back."""
+    if record.get("format") != RECORD_FORMAT:
+        raise EquivError(f"not an {RECORD_FORMAT} record")
+    if not verify_digest(record["proof"]):
+        return {"reproduced": False, "problems": ["the proof was edited after it was written"]}
+    again = verify_change(record["path"], record["base"], before_path or record.get("before_path"),
+                          record["schema"], record.get("sample_path"), record["n"], record["ordered"],
+                          record["adapter"])
+    if "proof" not in again:
+        return {"reproduced": False, "problems": [again.get("reason", "re-run failed")]}
+    same = again["proof"]["digest"] == record["proof"]["digest"]
+    return {"reproduced": same, "verdict": again["verdict"],
+            "problems": [] if same else ["re-run produced different digests (code or inputs changed)"]}
+
+
+def summary_text(result: dict) -> str:
+    v = result["verdict"]
+    if v == "INCONCLUSIVE":
+        return f"INCONCLUSIVE: {result['reason']}"
+    head = f"{v}: {result['path']} vs {result['base']} on {result['inputs_checked']} generated inputs ({result['adapter']})"
+    if v == "PASS":
+        return head + f"\nproof digest {result['proof']['digest'][:16]}"
+    ce = result["counterexample"]
+    d = ce["difference"]
+    lines = [head, f"smallest differing input ({len(ce['input']['rows'])} rows): columns {ce['input']['columns']}"]
+    lines += [f"  {r}" for r in ce["input"]["rows"]]
+    lines.append(f"difference: {d['detail']}" + (f" in column {d['column']}: {d['before']} -> {d['after']}" if d["column"] else ""))
+    return "\n".join(lines)
+
+
+def dump_record(result: dict, out_dir: str) -> str:
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    p = out / "equiv-record.json"
+    body = {k: result[k] for k in ("verdict", "adapter", "path", "base", "inputs_checked") if k in result}
+    body["record"] = result.get("record")
+    if "counterexample" in result:
+        body["counterexample"] = result["counterexample"]
+    if "reason" in result:
+        body["reason"] = result["reason"]
+    p.write_text(json.dumps(body, indent=2, default=repr), encoding="utf-8")
+    return str(p)
