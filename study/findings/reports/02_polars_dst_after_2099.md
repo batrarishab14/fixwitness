@@ -34,4 +34,4 @@ Paste real output of `python -c "import polars as pl; pl.show_versions()"` from 
 
 Disclosure (Polars issue form has no AI field; add one line only if you want): "Found with AI-assisted differential testing; reproduced locally."
 
-Run first: `pip install -U polars pandas duckdb && python study/findings/repro_polars_tz_after_2099.py`
+Run first: `pip install -U polars pandas duckdb && python study/findings/reports/repro_polars_tz_after_2099.py`

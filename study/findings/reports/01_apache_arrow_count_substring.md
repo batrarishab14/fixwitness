@@ -37,4 +37,4 @@ Disclosure: I found this with AI-assisted differential testing (Python `re` as o
 ```
 (Edit the last line if it is not true for you; only say "reproduced it myself" after running the repro yourself. Arrow's contributing guide asks for disclosure of AI assistance; check https://arrow.apache.org/docs/developers/overview.html before posting in case the wording changed. I could not verify the current policy text.)
 
-Run first: `pip install -U pyarrow && python study/findings/repro_arrow_count_empty_match.py`
+Run first: `pip install -U pyarrow && python study/findings/reports/repro_arrow_count_empty_match.py`
