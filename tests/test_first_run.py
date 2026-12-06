@@ -1,6 +1,7 @@
 """What a first-time user sees: hints with the fix in them, and sample files found by what the script names."""
 import contextlib
 import io
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -129,6 +130,8 @@ class FirstRunTests(unittest.TestCase):
         self.assertIn("**FAIL**", done.stdout)
         self.assertIn("`n` changes from 3 to 2", done.stdout)
 
+    @unittest.skipUnless(importlib.util.find_spec("sqlglot") and importlib.util.find_spec("duckdb"),
+                         "the equivalence quickstart needs sqlglot and duckdb")
     def test_readme_equivalence_quick_start_runs_as_written(self):
         """The equivalence quickstart in the README: old vs new SQL differ (exit 1) and the proof replays."""
         import re
