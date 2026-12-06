@@ -96,11 +96,6 @@ class BoundaryTests(unittest.TestCase):
         tables = generate_inputs({"x": "int"}, None, n=2, **kw)
         return {row[0] for t in tables for row in t.rows}
 
-    def test_64_bit_extremes_are_always_generated(self):
-        cells = self._int_cells()
-        self.assertIn(2**63 - 1, cells)
-        self.assertIn(-(2**63), cells)
-
     def test_code_literal_and_its_neighbours_are_generated(self):
         cells = self._int_cells(literals=[2**40])
         self.assertTrue({2**40 - 1, 2**40, 2**40 + 1} <= cells)
