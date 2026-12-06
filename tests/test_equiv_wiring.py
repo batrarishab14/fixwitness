@@ -98,6 +98,50 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class FunctionPathTests(WiringTests):
+    def test_file_colon_function_reaches_the_adapter(self):
+        seen = []
+        orig = self.adapter.load
+        self.adapter.load = lambda path, side: (seen.append((path.rsplit("/", 1)[-1], side)), orig(path.split(":")[0], side))[1]
+        self.write("f.toy", "x + 2")
+        r = verify_change("f.toy:total", schema="x=int")
+        self.assertEqual(r["verdict"], "FAIL")
+        self.assertEqual(seen, [("f.toy:total", "before"), ("f.toy:total", "after")])
+
+    def test_split_target(self):
+        from fixwitness.equiv.engine import split_target
+        self.assertEqual(split_target("a/b.py:fn"), ("a/b.py", ":fn"))
+        self.assertEqual(split_target("a/b.py"), ("a/b.py", ""))
+        self.assertEqual(split_target("C:\\x\\b.py"), ("C:\\x\\b.py", ""))
+        self.assertEqual(split_target("C:/x/b.py"), ("C:/x/b.py", ""))
+
+    def test_missing_file_with_function_suffix_is_an_error(self):
+        from fixwitness.equiv.engine import EquivError
+        with self.assertRaises(EquivError):
+            verify_change("nope.py:fn", schema="x=int")
+
+
+class PandasFunctionPathTests(unittest.TestCase):
+    def test_pandas_file_function(self):
+        try:
+            import pandas  # noqa: F401
+        except ImportError:
+            self.skipTest("pandas needed")
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.getcwd()
+            os.chdir(tmp)
+            self.addCleanup(os.chdir, old)
+            for cmd in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+                subprocess.run(["git", *cmd], check=True)
+            body = "import pandas as pd\n\ndef total(df):\n    return df.groupby('id', as_index=False)['amount'].%s()\n"
+            open("t.py", "w").write(body % "sum")
+            subprocess.run(["git", "add", "."], check=True)
+            subprocess.run(["git", "commit", "-qm", "a"], check=True)
+            open("t.py", "w").write(body % "mean")
+            r = verify_change("t.py:total", schema="id=int,amount=float")
+            self.assertEqual(r["verdict"], "FAIL", r)
+
+
 class SchemaHintTests(WiringTests):
     """Reuses the WiringTests fixture (the inherited tests run again, which is harmless)."""
     def test_schema_comment_is_used(self):
