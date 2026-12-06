@@ -1,4 +1,4 @@
-# Polars adapter: measured study on 6 behavior-change pairs
+# Polars adapter: measured study on 10 before/after pairs
 
 Adapter: `src/fixwitness/equiv/polars_adapter.py` (registered via `equiv/adapters`). Reproduce:
 `PYTHONPATH=src python benchmark/polars_adapter/study.py` (polars 2.2.0, default generator, n=3).
@@ -18,8 +18,8 @@ which pair is "really" different. Verdicts below are **verified** (copied from t
 | NaN vs null | `fill_null(0.0)` -> `fill_nan(0.0)` | unordered | caught | 1 row, NaN: NaN vs 0.0 |
 | equivalent refactor | filter-then-group vs group-with-filter | unordered | pass (correct) | none |
 
-Totals (verified): 7 real behavior changes checked in the semantic-difference modes, 7 caught
-(nulls-last sort, int division, group order, join null keys, unique keep, null filter, NaN fill).
+Totals (verified): of 10 pairs, 8 are real behavior changes (incl. sort stability and the large threshold); 7 were caught
+(nulls-last sort, int division, group order, join null keys, unique keep, null filter, NaN fill), 2 missed (below), 1 is an equivalent refactor that correctly passed.
 Counting the two modes of the sort and group-order cases separately: 2 intentional non-catches in
 unordered mode, because the core ignores row order unless asked (`--ordered`); both are caught when asked.
 
