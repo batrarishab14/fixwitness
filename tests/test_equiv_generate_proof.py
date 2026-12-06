@@ -91,6 +91,37 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class BoundaryTests(unittest.TestCase):
+    def _int_cells(self, **kw):
+        tables = generate_inputs({"x": "int"}, None, n=2, **kw)
+        return {row[0] for t in tables for row in t.rows}
+
+    def test_64_bit_extremes_are_always_generated(self):
+        cells = self._int_cells()
+        self.assertIn(2**63 - 1, cells)
+        self.assertIn(-(2**63), cells)
+
+    def test_code_literal_and_its_neighbours_are_generated(self):
+        cells = self._int_cells(literals=[2**40])
+        self.assertTrue({2**40 - 1, 2**40, 2**40 + 1} <= cells)
+
+    def test_a_threshold_change_just_above_a_literal_is_reachable(self):
+        cells = self._int_cells(literals=[2**40])
+        self.assertTrue(any(c > 2**40 for c in cells if c is not None))
+        self.assertTrue(any(c <= 2**40 for c in cells if c is not None))
+
+    def test_float_literal_gets_adjacent_floats(self):
+        tables = generate_inputs({"v": "float"}, None, n=1, literals=[0.1])
+        cells = {row[0] for t in tables for row in t.rows}
+        self.assertIn(0.1, cells)
+        self.assertTrue(any(c != 0.1 and abs(c - 0.1) < 1e-15 for c in cells if c is not None))
+
+    def test_literals_are_ignored_for_string_columns(self):
+        tables = generate_inputs({"s": "str"}, None, n=1, literals=[2**40])
+        cells = {row[0] for t in tables for row in t.rows}
+        self.assertNotIn(2**40, cells)
+
+
 class ProofRowOrderTests(unittest.TestCase):
     def test_digest_ignores_row_order_unless_ordered(self):
         from fixwitness.equiv.adapter import Table
