@@ -463,6 +463,27 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--no-network", action="store_true", help="run scripts without network access (Linux)")
 
 
+def cmd_sql_equiv(args: argparse.Namespace) -> int:
+    import json as _json
+    from fixwitness import sqlequiv
+    if args.replay:
+        ok, msg = sqlequiv.replay_proof(_json.loads(Path(args.replay).read_text(encoding="utf-8")))
+        print(("fixwitness sql-equiv: " + msg) if ok else ("fixwitness sql-equiv: DOES NOT REPRODUCE - " + msg))
+        return 0 if ok else 1
+    if not (args.old and args.new and args.schema):
+        print("fixwitness sql-equiv: give OLD.sql NEW.sql --schema SCHEMA (or --replay proof.json)", file=sys.stderr)
+        return 2
+    sd = args.dialect
+    schema = sqlequiv.parse_schema(Path(args.schema).read_text(encoding="utf-8"), args.schema_dialect or sd)
+    record = sqlequiv.check_equivalence(Path(args.old).read_text(encoding="utf-8"), Path(args.new).read_text(encoding="utf-8"),
+                                        schema, args.old_dialect or sd, args.new_dialect or sd, args.max_cases or 200,
+                                        args.seed if args.seed is not None else 1337, args.ordered)
+    if args.proof:
+        Path(args.proof).write_text(_json.dumps(record, indent=2), encoding="utf-8")
+    print(_json.dumps(record, indent=2) if args.json else sqlequiv.render(record))
+    return {"equivalent": 0, "different": 1}.get(record["verdict"], 2)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fixwitness",
                                      description="See what a change to SQL, dbt or DataFrame code does to the data: the original and the changed version run on hundreds of edge-case inputs built from your sample, and every difference comes with the smallest input that shows it.")
@@ -479,6 +500,22 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--json", action="store_true", help="print JSON instead of the summary")
     check.add_argument("--dry-run", action="store_true", help="show what would be compared, without comparing")
     check.set_defaults(func=cmd_check)
+
+    eq = sub.add_parser("sql-equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
+    eq.add_argument("old", nargs="?", help="the old query (.sql)")
+    eq.add_argument("new", nargs="?", help="the new query (.sql)")
+    eq.add_argument("--schema", help="CREATE TABLE statements (.sql) or JSON {table: {column: type}}")
+    eq.add_argument("--dialect", help="sqlglot dialect of both queries (snowflake, bigquery, postgres, spark ...)")
+    eq.add_argument("--old-dialect", help="dialect of the old query")
+    eq.add_argument("--new-dialect", help="dialect of the new query (a migration: old snowflake, new bigquery)")
+    eq.add_argument("--schema-dialect", help="dialect of the schema file (default: --dialect)")
+    eq.add_argument("--max-cases", type=int, help="generated inputs (default 200)")
+    eq.add_argument("--seed", type=int)
+    eq.add_argument("--ordered", action="store_true", help="row order is part of the result")
+    eq.add_argument("--proof", help="write the replayable record to this file")
+    eq.add_argument("--replay", help="re-run a record written by --proof")
+    eq.add_argument("--json", action="store_true")
+    eq.set_defaults(func=cmd_sql_equiv)
 
     init = sub.add_parser("init", help="detect settings and save them to fixwitness.toml")
     _selection_args(init)
