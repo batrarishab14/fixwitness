@@ -9,13 +9,14 @@ be replayed exactly.
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from .adapter import KINDS, Table
 
 _VALUES = {
-    "int": [None, 0, 1, -1, 2**31 - 1, -(2**31), 7, 7],
+    "int": [None, 0, 1, -1, 2**31 - 1, -(2**31), 7, 7, 2**63 - 1, -(2**63)],
     "float": [None, 0.0, -0.0, 1.5, -2.25, 1e-12, 1e12, float("nan")],
     "str": [None, "", " ", "a", "A", "Ω", "null", "0"],
     "bool": [None, True, False],
@@ -30,17 +31,36 @@ _VALUES = {
 }
 
 
-def _column_pool(kind: str, sample_values: list) -> list:
+def _literal_values(literals) -> list:
+    """Each numeric literal from the code, with its neighbours: x, x-1 and x+1.
+
+    A comparison such as `x > 2**40` changes meaning exactly at the literal, so the
+    literal and its neighbours are the inputs that reveal a changed threshold.
+    """
+    out = []
+    for lit in literals:
+        if isinstance(lit, bool) or not isinstance(lit, (int, float)):
+            continue
+        if isinstance(lit, int):
+            out.extend([lit - 1, lit, lit + 1])
+        else:
+            out.extend([lit, math.nextafter(lit, -math.inf), math.nextafter(lit, math.inf)])
+    return out
+
+
+def _column_pool(kind: str, sample_values: list, literals=()) -> list:
     if kind not in KINDS:
         raise ValueError(f"unknown kind {kind!r}; expected one of {', '.join(KINDS)}")
     pool = list(_VALUES[kind])
-    for v in sample_values:
+    extra = _literal_values(literals) if kind in ("int", "float", "decimal") else []
+    for v in list(sample_values) + extra:
         if v not in pool:
             pool.append(v)
     return pool
 
 
-def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3) -> list[Table]:
+def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
+                    literals=()) -> list[Table]:
     """Return generated tables for `schema`. Always includes an empty table first."""
     if not schema:
         raise ValueError("schema must name at least one column")
@@ -51,7 +71,7 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3) -> li
             if c in sample.columns:
                 j = sample.columns.index(c)
                 sample_cols[c] = [row[j] for row in sample.rows][:50]
-    pools = {c: _column_pool(schema[c], sample_cols[c]) for c in cols}
+    pools = {c: _column_pool(schema[c], sample_cols[c], literals) for c in cols}
 
     tables = [Table(cols, [])]
     width = max(len(p) for p in pools.values())
