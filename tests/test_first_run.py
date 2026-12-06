@@ -117,9 +117,9 @@ class FirstRunTests(unittest.TestCase):
     def test_readme_quick_start_runs_as_written(self):
         """The commands of the README's Quick start (after the install) in a throwaway folder."""
         import re
-        head = "\n".join((ROOT / "README.md").read_text(encoding="utf-8").splitlines()[:40])
+        head = "\n".join((ROOT / "README.md").read_text(encoding="utf-8").splitlines()[:90])
         block = re.search(r"## Quick start.*?```bash\n(.*?)```", head, re.S)
-        self.assertIsNotNone(block, "the quick start must be in the first 40 lines of the README")
+        self.assertIsNotNone(block, "the quick start must be in the first 90 lines of the README")
         steps = [ln.split("  #")[0] for ln in block.group(1).splitlines()
                  if ln.strip() and not ln.startswith(("python3 -m venv", "pip install", "fixwitness demo"))]
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
@@ -128,6 +128,20 @@ class FirstRunTests(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)  # check exits 1: the change fails
         self.assertIn("**FAIL**", done.stdout)
         self.assertIn("`n` changes from 3 to 2", done.stdout)
+
+    def test_readme_equivalence_quick_start_runs_as_written(self):
+        """The equivalence quickstart in the README: old vs new SQL differ (exit 1) and the proof replays."""
+        import re
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        block = re.search(r"## Equivalence check: copy-paste quickstart.*?```bash\n(.*?)```", text, re.S)
+        self.assertIsNotNone(block)
+        steps = [ln for ln in block.group(1).splitlines()
+                 if not ln.startswith(("python3 -m venv", "pip install"))]
+        script = "fixwitness() { python -m fixwitness \"$@\"; }\n" + "\n".join(l.split("   #")[0] for l in steps) + "\n"
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        done = subprocess.run(["bash", "-c", script], cwd=self.tmp, env=env, capture_output=True, text=True)
+        self.assertIn("DIFFERENT", done.stdout, done.stdout + done.stderr)
+        self.assertIn("reproduces: different", done.stdout)
 
     def test_visible_notes(self):
         proof = {"notes": ["SQL engine: sqlite (pip install duckdb to check with DuckDB's SQL)", "ran 10 of 99 cases",

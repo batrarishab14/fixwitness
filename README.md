@@ -46,7 +46,7 @@ pandas and the `fixwitness equiv` command, MCP tool and Action mode are in separ
 
 The rest of this README describes the older fixwitness check for fixes to dbt models, scripts and pipelines (`fixwitness check`), which stays.
 
-## Quick start
+## Quick start: check a fix to a script, query or dbt model
 
 Copy and paste, in any folder (Python 3.11+ and git; about 10 seconds):
 
