@@ -1,17 +1,27 @@
 cff-version: 1.2.0
 message: "If you use fixwitness or its benchmark, please cite it as below."
-title: "fixwitness: checking that an AI fix or self-healing repair fixed the problem and changed nothing else"
+title: "fixwitness: an open-source equivalence check for data code (SQL, dbt, pandas) with replayable proof or a minimal counterexample"
+abstract: >-
+  fixwitness checks whether a changed query or data-transformation function behaves like the original. It generates
+  edge-case inputs from a table schema (no production data, no warehouse), runs the old and new code on them, and returns
+  either a replayable record that no difference was found on N inputs or the smallest input on which they differ.
+  It supports old and new SQL in different dialects (migrations). It also checks automated fixes to dbt models and scripts.
+  A public benchmark of equivalence cases is included.
 authors:
   - family-names: Batra
     given-names: Rishab
     affiliation: Independent Researcher
-version: 0.5.0
-date-released: 2026-11-23
+version: 0.6.0
+date-released: 2026-12-06
 license: MIT
 repository-code: "https://github.com/batrarishab14/fixwitness"
+url: "https://github.com/batrarishab14/fixwitness"
 keywords:
-  - AI agents
-  - automated program repair
+  - equivalence checking
   - differential testing
+  - SQL
   - data pipelines
+  - dbt
+  - pandas
+  - dialect migration
   - verification

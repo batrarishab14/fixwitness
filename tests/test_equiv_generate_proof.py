@@ -89,3 +89,12 @@ class ProofTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProofRowOrderTests(unittest.TestCase):
+    def test_digest_ignores_row_order_unless_ordered(self):
+        from fixwitness.equiv.adapter import Table
+        from fixwitness.equiv.proof import table_digest
+        a, b = Table(["x"], [(1,), (2,)]), Table(["x"], [(2,), (1,)])
+        self.assertEqual(table_digest(a), table_digest(b))
+        self.assertNotEqual(table_digest(a, True), table_digest(b, True))

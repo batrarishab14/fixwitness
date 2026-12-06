@@ -21,13 +21,18 @@ def _digest(obj) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def table_digest(table: Table) -> str:
+def table_digest(table: Table, ordered: bool = False) -> str:
+    """Hash of the normalised table. Unless row order matters, rows are sorted first: an engine returns
+    the rows of a GROUP BY in a different order from run to run, and the proof must replay."""
     norm = normalize_table(table)
-    return _digest({"columns": norm.columns, "rows": [list(r) for r in norm.rows]})
+    rows = [list(r) for r in norm.rows]
+    if not ordered:
+        rows.sort(key=lambda r: json.dumps(r, default=repr))
+    return _digest({"columns": norm.columns, "rows": rows})
 
 
 def build_proof(adapter_name: str, api_version: int, inputs: list[Table], before: list[Table],
-                after: list[Table], differences: list | None = None) -> dict:
+                after: list[Table], differences: list | None = None, ordered: bool = False) -> dict:
     """Assemble the proof dict. `differences` is the list from types.compare_tables per input."""
     if not (len(inputs) == len(before) == len(after)):
         raise ValueError("inputs, before and after must have the same length")
@@ -35,15 +40,15 @@ def build_proof(adapter_name: str, api_version: int, inputs: list[Table], before
     for i, (inp, b, a) in enumerate(zip(inputs, before, after)):
         diffs = (differences or [[]] * len(inputs))[i]
         cases.append({
-            "input": table_digest(inp),
-            "before": table_digest(b),
-            "after": table_digest(a),
+            "input": table_digest(inp, True),
+            "before": table_digest(b, ordered),
+            "after": table_digest(a, ordered),
             "equivalent": not diffs,
             "differences": len(diffs),
         })
     verdict = "pass" if all(c["equivalent"] for c in cases) else "fail"
     proof = {"format": PROOF_FORMAT, "adapter": adapter_name, "adapter_api": api_version,
-             "verdict": verdict, "cases": cases}
+             "verdict": verdict, "ordered": ordered, "cases": cases}
     proof["digest"] = _digest({k: v for k, v in proof.items() if k != "digest"})
     return proof
 
@@ -58,9 +63,10 @@ def replay_matches(proof: dict, inputs: list[Table], before: list[Table], after:
     """Re-run results (already computed by the caller) must hash to the recorded values."""
     if len(proof["cases"]) != len(inputs):
         return False
+    o = bool(proof.get("ordered", False))
     for case, inp, b, a in zip(proof["cases"], inputs, before, after):
         if (case["input"], case["before"], case["after"]) != (
-            table_digest(inp), table_digest(b), table_digest(a)
+            table_digest(inp, True), table_digest(b, o), table_digest(a, o)
         ):
             return False
     return True

@@ -201,7 +201,11 @@ def cmd_equiv(args: argparse.Namespace) -> int:
                                          verify_change)
     if args.replay:
         rec = json.loads(Path(args.replay).read_text(encoding="utf-8"))
-        res = replay_record(rec.get("record", rec))
+        try:
+            res = replay_record(rec.get("record") or rec)
+        except EquivError as exc:
+            print(f"fixwitness equiv: {exc}", file=sys.stderr)
+            return 2
         print("reproduced" if res["reproduced"] else "NOT reproduced: " + "; ".join(res["problems"]))
         return 0 if res["reproduced"] else 1
     if not args.path:
