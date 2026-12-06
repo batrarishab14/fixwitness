@@ -135,7 +135,8 @@ def strip_sql(sql: str) -> str:
     return sql
 
 
-def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | None = None) -> str:
+def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | None = None,
+              schema: dict | None = None, notes: list | None = None) -> str:
     """Translate one statement from a warehouse dialect to the local engine's SQL.
 
     Names qualified with a database or schema (analytics.raw.orders, `project.dataset.orders`)
@@ -163,16 +164,22 @@ def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | Non
             table.set("catalog", None)
             table.set("db", None)
             table.set("this", exp.to_identifier(known[name]))
+    if schema and engine != "warehouse":
+        from fixwitness.semantics import adjust
+        tree, found = adjust(tree, dialect, schema)
+        if notes is not None:
+            notes.extend(n for n in found if n not in notes)
     try:
         return tree.sql(dialect=engine)
     except Exception as exc:
         raise SqlError(f"could not translate the query from {dialect} to {engine} SQL: {exc}") from exc
 
 
-def prepare(sql: str, dbt: str, dialect: str | None, engine: str, tables: set[str] | None = None) -> str:
+def prepare(sql: str, dbt: str, dialect: str | None, engine: str, tables: set[str] | None = None,
+            schema: dict | None = None, notes: list | None = None) -> str:
     if dbt == "on" or (dbt == "auto" and "{{" in sql):
         sql = render_dbt(sql)
-    return translate(strip_sql(sql), dialect, engine, tables)
+    return translate(strip_sql(sql), dialect, engine, tables, schema, notes)
 
 
 # ---------------------------------------------------------------- pipelines

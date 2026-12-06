@@ -48,11 +48,10 @@ class DialectPairs(unittest.TestCase):
             with self.subTest(a=a):
                 self.assertEqual(q.check_equivalence(a, b, self.schema, od, nd, 60)["verdict"], "different")
 
-    def test_known_blind_spot_integer_division(self):
-        """Postgres `k/2` is integer division, Spark's is not. Both run as DuckDB SQL here, so this is NOT seen.
-        If this starts to fail, the blind spot was closed: move the pair to DIFFERENT and update docs/EQUIV_SQL.md."""
+    def test_integer_division_blind_spot_is_closed(self):
+        """Postgres `k/2` is integer division, Spark's is not: seen since fixwitness.semantics models it."""
         r = q.check_equivalence("SELECT k/2 x FROM t", "SELECT k/2 x FROM t", self.schema, "postgres", "spark", 60)
-        self.assertEqual(r["verdict"], "equivalent")
+        self.assertEqual(r["verdict"], "different")
 
 
 if __name__ == "__main__":

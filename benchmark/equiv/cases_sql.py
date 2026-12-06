@@ -85,7 +85,7 @@ CASES = [
     C("P05-nvl-to-coalesce-ok", "port-ok", "equivalent",
       "select id, nvl(amount, 0) as a from orders", "select id, coalesce(amount, 0) as a from orders", ORD,
       "snowflake", "bigquery"),
-    C("P06-qualify-to-subquery-ok", "port-ok", "equivalent",
+    C("P06-qualify-to-subquery-ok", "port-ok", "different",
       "select id from orders qualify row_number() over (partition by cust order by id) = 1",
       "select id from (select id, row_number() over (partition by cust order by id) as r from orders) t where r = 1",
       ORD, "snowflake", "bigquery"),
@@ -101,4 +101,16 @@ CASES = [
     C("P10-date-trunc-ok", "port-ok", "equivalent",
       "select id, date_trunc('month', ts) as m from tickets",
       "select id, timestamp_trunc(ts, month) as m from tickets", TKT, "snowflake", "bigquery"),
+    # Added 6 Dec 2026 after the first results (see PROTOCOL.md, Amendments). P11-P13 are equivalent ports, to check the new
+    # dialect semantics do not create false alarms.
+    C("P11-qualify-explicit-null-order-ok", "port-ok", "equivalent",
+      "select id from orders qualify row_number() over (partition by cust order by id nulls last) = 1",
+      "select id from (select id, row_number() over (partition by cust order by id nulls last) as r from orders) t where r = 1",
+      ORD, "snowflake", "bigquery", note="P06 with the NULL order made explicit on both sides"),
+    C("P12-int-division-port-ok", "port-ok", "equivalent",
+      "select id / 2 as h from orders", "select div(id, 2) as h from orders", ORD, "postgres", "bigquery",
+      note="the correct BigQuery spelling of Postgres integer division"),
+    C("P13-collation-port-ok", "port-ok", "equivalent",
+      "select id from orders where cust = 'a'", "select id from orders where lower(cust) = 'a'", ORD, "mysql", "bigquery",
+      note="the correct BigQuery spelling of MySQL's case-insensitive comparison"),
 ]

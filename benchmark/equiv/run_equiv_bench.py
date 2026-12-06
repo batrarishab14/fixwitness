@@ -18,9 +18,14 @@ def _numsig(t):
 
 def baselines(c):
     """B1: outputs equal on the typical-rows input. B2: row count and numeric column sums equal on it."""
+    from fixwitness import semantics
     t = typical(c["schema"])
-    o = sqlequiv._run(c["old"], c["old_dialect"], c["schema"], t)
-    n = sqlequiv._run(c["new"], c["new_dialect"], c["schema"], t)
+    semantics.ENABLED = False  # baselines only translate; dialect semantics are fixwitness' addition
+    try:
+        o = sqlequiv._run(c["old"], c["old_dialect"], c["schema"], t)
+        n = sqlequiv._run(c["new"], c["new_dialect"], c["schema"], t)
+    finally:
+        semantics.ENABLED = True
     if o[0] != "ok" or n[0] != "ok":
         return "error", "error"
     b1 = "different" if sqlequiv.compare(o, n, False) else "equivalent"

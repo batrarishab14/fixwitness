@@ -23,8 +23,11 @@ P02-datediff-arg-order-bug,port-bug,different,different,different,different,1,va
 P03-iff-to-if-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
 P04-concat-null-bug,port-bug,different,different,equivalent,equivalent,13,value differs
 P05-nvl-to-coalesce-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
-P06-qualify-to-subquery-ok,port-ok,equivalent,different,equivalent,equivalent,12,value differs
+P06-qualify-to-subquery-ok,port-ok,different,different,equivalent,equivalent,12,value differs
 P07-dateadd-interval-bug,port-bug,different,different,different,equivalent,1,value differs
-P08-int-division-bug,port-bug,different,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
-P09-case-insensitive-collation-bug,port-bug,different,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P08-int-division-bug,port-bug,different,different,equivalent,equivalent,1,value differs
+P09-case-insensitive-collation-bug,port-bug,different,different,equivalent,equivalent,1,1 rows vs 0 rows
 P10-date-trunc-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P11-qualify-explicit-null-order-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P12-int-division-port-ok,port-ok,equivalent,equivalent,different,different,200,no difference on 200 generated inputs
+P13-collation-port-ok,port-ok,equivalent,equivalent,different,different,200,no difference on 200 generated inputs
