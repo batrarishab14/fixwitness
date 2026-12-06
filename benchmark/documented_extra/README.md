@@ -1,0 +1,37 @@
+# More documented cases (E01-E13), run once with no tuning
+
+Run: `python benchmark/documented_extra/run.py` (SQL via `sqlequiv`, 200 inputs, seed 1337; about 3 minutes).
+Cases and labels are in `cases_sql.py`, committed before the first run (see git history). Nothing in `src/` was changed for this
+set, and `benchmark/realrepo/holdout.csv` was not read. Same generator and settings as market23.
+Each bug case has a control `c` (a correct rewrite of the same fix, expected `equivalent`).
+
+## Result (`results.csv`)
+| | Count |
+|---|---|
+| New documented cases that are an old/new code pair | 13 |
+| Caught | 7 of 13 |
+| Controls wrongly flagged | 0 of 12 |
+
+Caught: E01 OR-alias join fan-out, E02 `>=` vs `>` boundary, E03 NULL sum on empty input, E10 overlapping promotion ranges,
+E11 LEFT JOIN turned inner by WHERE, E12 incremental filter drops late rows, E13 `= NULL`.
+Missed: E04, E05, E06, E07 (Oracle empty string is NULL), E08 (footfall summed per sales line), E09 (`SUM(DISTINCT)` offered as a fix).
+
+Root causes, from reading `src/fixwitness/sqlequiv.py` (not tested by a fix, because fixing on this set would stop it being a fresh set):
+- E04-E07: the text pool is `[None, a, A, b, " a", "a ", ab, x]` and has no empty string, so `''` vs NULL never differs. One cause, four cases from one source.
+- E08, E09: most likely the two tables never share a (store, day) key often enough for the fan-out to show; not confirmed.
+
+## Combined with market23 (`benchmark/market23`)
+Cases that can be written as an old/new code pair ("catchable class"): market23 has 16 (15 caught, M21 not reproduced), this set has 13.
+| | Caught | Of |
+|---|---|---|
+| market23 | 15 | 16 |
+| documented_extra | 7 | 13 |
+| **Both** | **22** | **29 (76%)** |
+
+Read this number with its limits:
+- 22 of 29 clears 75%, but market23's 15 of 16 came after fixing the generator on those same 23 cases, so it is a dev-set rate. Only the 7 of 13 here (54%) is untouched by tuning.
+- 4 of the 6 misses here share one cause and one source; counted by source rather than by case the new set is 10 sources.
+- Cases written by us: all 29 SQL pairs are our own rendering of what a source described (the sources rarely give the SQL). Labels follow the source text. Same author as the tool.
+- Source types: ISSUE (a bug report in a tracker): E02, E03. WRITEUP (practitioner migration or post-mortem): E01, E04-E07, E11. TUTORIAL (worked example, demo data, not an incident): E08-E10, E12, E13. E03 is a simplified rendering of the dbt-utils macro; the issue does not show its SQL.
+- Out-of-scope cases found in the same search (10, `OUT_OF_SCOPE` in `cases_sql.py`) are not counted: config or materialization changes, clock- or engine-dependent behaviour, Python code, parse errors, and one issue with no SQL.
+- Controls are small, so "0 false alarms" is 0 of 12 here and 0 of 12 in market23.
