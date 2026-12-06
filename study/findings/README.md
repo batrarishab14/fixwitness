@@ -13,4 +13,11 @@ Scripts in `scan_scripts/`. Counts are from the runs on 2026-12-06.
 - String functions vs Python as oracle: pandas arrow/object/python-backed `str` (about 60 methods), polars and duckdb (about 55). Only differences were already reported upstream (ß/İ casing, `isdigit` on ½, `\w`/`\d` ASCII-only regex, duckdb `trim` default, empty-pattern `replace`) or documented behaviour.
 - Cross-engine convention differences (rounding half-even vs away, integer division, NaN join keys, cumsum skipna) are documented, not bugs.
 
-Not covered: datetime/timezone handling, decimals, parquet round trips, sqlglot transpilation to engines other than DuckDB and SQLite.
+### Round 2 (2026-12-06, same versions): nothing new
+- Decimal add/sub/mul/round, duckdb vs Python `decimal` and polars (3,000 random values, 5 operations): only differences were polars keeping the left operand's scale on multiply and a 28-digit precision limit in my oracle, both by design.
+- Parquet timestamp round trips (pandas, polars; ms/us; years 1 to 9999): only difference was ms units truncating microseconds, by design.
+- Dates (duckdb vs polars vs Python, 4,000 dates spanning years 5 to 9990): ISO weekday/week/year, ordinal day, quarter, epoch days, truncation, add months with end-of-month clamping, datediff/date_sub months, strftime: 0 real differences. Polars `offset_by` raises for the whole column if any result leaves year 1 to 9999, which is an error, not a wrong value.
+- Window functions, duckdb vs sqlite (up to 6,000 generated queries, 18 functions, 6 frame types, NULL-heavy data): 0 differences once NULL ordering is explicit. With default ordering they differ (sqlite NULLs first, duckdb last), which is documented.
+- polars vs duckdb joins on NaN/NULL keys, 2,000 random pairs: 0 differences. pandas with arrow-backed nulls matches null keys to each other (documented pandas behaviour), so row counts differ from SQL.
+
+Not covered: sqlglot transpilation to engines other than DuckDB and SQLite, PySpark (not installed here), timezone conversions beyond finding 02.
