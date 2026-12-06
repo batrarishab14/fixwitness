@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .adapter import Table, Unrepresentable, register
-from .generate import generate_inputs
+from .generate import generate_inputs, source_literals
 
 INDEX_MODES = ("default", "reversed", "shuffled", "offset", "duplicate")
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+pandas\b", re.M)
@@ -173,6 +173,7 @@ class PandasAdapter:
 
     def load(self, path: str, side: str) -> _Artifact:
         file, func = _split(path)
+        self._literals = list(dict.fromkeys(list(getattr(self, "_literals", [])) + source_literals(file)))
         spec = importlib.util.spec_from_file_location(f"fw_pandas_{side}_{abs(hash(file))}", file)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -200,7 +201,7 @@ class PandasAdapter:
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        return generate_inputs(schema, sample, n)
+        return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         frames = [to_frame(t, self.schema, artifact.index_mode) for t in inputs]

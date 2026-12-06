@@ -48,11 +48,29 @@ def _literal_values(literals) -> list:
     return out
 
 
+def source_literals(path: str) -> list:
+    """Numeric constants written in a Python source file (for boundary values around them)."""
+    import ast
+    try:
+        tree = ast.parse(open(path, encoding="utf-8").read())
+    except (OSError, SyntaxError, ValueError):
+        return []
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            if abs(node.value) < 2**31 and node.value not in out:
+                out.append(node.value)
+    return out[:20]
+
+
 def _column_pool(kind: str, sample_values: list, literals=()) -> list:
     if kind not in KINDS:
         raise ValueError(f"unknown kind {kind!r}; expected one of {', '.join(KINDS)}")
     pool = list(_VALUES[kind])
-    extra = _literal_values(literals) if kind in ("int", "float", "decimal") else []
+    lits = literals
+    if kind == "int":  # a fractional literal cannot be an int value
+        lits = [int(v) for v in literals if isinstance(v, int) or (isinstance(v, float) and v.is_integer())]
+    extra = _literal_values(lits) if kind in ("int", "float", "decimal") else []
     for v in list(sample_values) + extra:
         if v not in pool:
             pool.append(v)
@@ -91,6 +109,10 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
     # Repeated key: the first column repeats with different values elsewhere, so
     # per-key logic (last-wins, groupby, dedupe) is exercised.
     tables.append(_repeated_key_table(cols, pools))
+    # The group key is often not the first column: repeat each string column as a key too.
+    for c in cols[1:]:
+        if schema[c] == "str":
+            tables.append(_repeated_key_table(cols, pools, c))
     return tables
 
 
@@ -114,15 +136,15 @@ def _ordered_table(cols: list, schema: dict, pools: dict, rows: int) -> Table:
     return Table(cols, out)
 
 
-def _repeated_key_table(cols: list, pools: dict) -> Table:
-    """The first column is a key repeated across rows with different other values."""
-    key = cols[0]
+def _repeated_key_table(cols: list, pools: dict, key: str | None = None) -> Table:
+    """One column is a key repeated across rows with different other values."""
+    key = key or cols[0]
     out = []
     for key_value in pools[key][:3]:
         for j in range(3):
-            row = [key_value]
-            for c in cols[1:]:
+            row = []
+            for c in cols:
                 pool = pools[c]
-                row.append(pool[(j + 1) % len(pool)])
+                row.append(key_value if c == key else pool[(j + 1) % len(pool)])
             out.append(tuple(row))
     return Table(cols, out)

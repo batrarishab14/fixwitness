@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .adapter import Table, register
-from .generate import generate_inputs
+from .generate import generate_inputs, source_literals
 from .pandas_adapter import _pick, _split
 
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
@@ -103,6 +103,7 @@ class PolarsAdapter:
 
     def load(self, path: str, side: str) -> _Artifact:
         file, func = _split(path)
+        self._literals = list(dict.fromkeys(list(getattr(self, "_literals", [])) + source_literals(file)))
         spec = importlib.util.spec_from_file_location(f"fw_polars_{side}_{abs(hash(file))}", file)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -121,7 +122,7 @@ class PolarsAdapter:
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        return generate_inputs(schema, sample, n)
+        return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         frames = [to_frame(t, self.schema) for t in inputs]
