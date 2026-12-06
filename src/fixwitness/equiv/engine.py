@@ -13,6 +13,7 @@ Result verdicts:
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -49,6 +50,22 @@ def parse_schema(spec) -> dict:
         if kind not in KINDS:
             raise EquivError(f"column {col!r}: unknown kind {kind!r}; expected one of {', '.join(KINDS)}")
     return schema
+
+
+_SCHEMA_COMMENT = re.compile(r"^\s*(?:--|#|//)\s*schema\s*:\s*(.+?)\s*$", re.IGNORECASE)
+
+
+def schema_from_comment(path) -> str | None:
+    """The value of a `-- schema: id=int,name=str` comment (also `#` and `//`) in a file's first 30 lines."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for _, line in zip(range(30), fh):
+                m = _SCHEMA_COMMENT.match(line)
+                if m:
+                    return m.group(1)
+    except (OSError, UnicodeDecodeError):
+        pass
+    return None
 
 
 def read_sample(path: str) -> Table:
@@ -138,12 +155,18 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
         sample = read_sample(sample_path) if sample_path else None
         sch = parse_schema(schema) if schema else {}
+        if not sch:
+            hint = schema_from_comment(after_file)
+            if hint:
+                sch = parse_schema(hint)
         if not sch and hasattr(adapter, "infer_schema"):
             sch = parse_schema(adapter.infer_schema(art_a))
         if not sch and sample is not None:
             sch = {c: "str" for c in sample.columns}
         if not sch:
-            return _inconclusive("no input schema: pass schema (e.g. 'id=int,name=str') or a sample CSV",
+            return _inconclusive("the input columns could not be inferred. Fix: pass --schema \"id=int,name=str\" "
+                                 "(kinds: " + ", ".join(KINDS) + "), or put a comment such as "
+                                 "`-- schema: id=int,name=str` at the top of the file, or pass --sample FILE.csv",
                                  path=path, adapter=adapter.name)
 
         inputs = adapter.make_inputs(sch, sample, n)
@@ -159,7 +182,7 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             after_out.append(a)
             diffs.append(compare_tables(b, a, ordered))
 
-        proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs)
+        proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
         result = {"verdict": proof["verdict"].upper(), "adapter": adapter.name, "path": path, "base": base,
                   "inputs_checked": len(inputs), "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
