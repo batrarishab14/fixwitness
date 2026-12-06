@@ -16,7 +16,7 @@ from decimal import Decimal
 from .adapter import KINDS, Table
 
 _VALUES = {
-    "int": [None, 0, 1, -1, 2**31 - 1, -(2**31), 7, 7],  # 64-bit extremes removed: see the note in generate_inputs
+    "int": [None, 0, 1, -1, 2**31 - 1, -(2**31), 7, 7, 2**63 - 1, -(2**63)],
     "float": [None, 0.0, -0.0, 1.5, -2.25, 1e-12, 1e12, float("nan")],
     "str": [None, "", " ", "a", "A", "Ω", "null", "0"],
     "bool": [None, True, False],

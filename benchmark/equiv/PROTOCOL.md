@@ -30,3 +30,6 @@ No claim about real-world bug rates, real warehouses (SQL runs on DuckDB after s
 
 ## Disclosure
 A dry run of the SQL cases was done once before this commit, to check the runner works. No case, label or setting was changed after seeing it, so case P06 (whose `row_number()` ties are arbitrary, making both sides non-deterministic) stays as written and is scored as it comes out.
+
+## Amendments
+- **6 Dec 2026, after the first results.** (1) P06 relabelled `equivalent` -> `different`. The first run's counterexample shows the cause is not row-number ties: Snowflake sorts NULLs last on ascending order and BigQuery sorts them first, so `qualify ... order by id` picks a different row when `id` is NULL. The tool was right and the label was wrong. (2) Added P11-P13, three equivalent ports (explicit NULL order, `div()`, `lower()`), written after seeing the results and after adding dialect semantics (integer division, case-insensitive collation for MySQL and SQL Server) to the tool, to check that those changes cause no false alarms. (3) The baselines B1 and B2 keep translation-only behaviour (`semantics.ENABLED = False`), so they are unchanged. Counts before and after the amendment are both in RESULTS.md.

@@ -93,3 +93,51 @@ class PandasAdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnrepresentableInputTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            import pandas  # noqa: F401
+        except ImportError:
+            self.skipTest("pandas needed")
+
+    def test_int64_extremes_round_trip_into_a_frame(self):
+        from fixwitness.equiv.pandas_adapter import to_frame
+        from fixwitness.equiv.adapter import Table
+        df = to_frame(Table(["x"], [(2**63 - 1,), (None,), (-(2**63),)]), {"x": "int"})
+        self.assertEqual(df["x"].iloc[0], 2**63 - 1)
+        self.assertEqual(df["x"].iloc[2], -(2**63))
+
+    def test_value_pandas_cannot_hold_raises_unrepresentable(self):
+        from fixwitness.equiv.pandas_adapter import to_frame
+        from fixwitness.equiv.adapter import Table, Unrepresentable
+        with self.assertRaises(Unrepresentable):
+            to_frame(Table(["x"], [(2**70,)]), {"x": "int"})
+
+    def test_engine_skips_unrepresentable_inputs_and_counts_them(self):
+        import os, subprocess, tempfile
+        from unittest import mock
+        from fixwitness.equiv.adapter import Unrepresentable
+        from fixwitness.equiv.engine import verify_change
+        from fixwitness.equiv.pandas_adapter import PandasAdapter
+        real = PandasAdapter.run
+        def run(self, art, inputs):
+            if any(2**63 - 1 in [c for r in t.rows for c in r] for t in inputs):
+                raise Unrepresentable("test")
+            return real(self, art, inputs)
+        body = "import pandas as pd\n\ndef total(df):\n    return df.groupby('id', as_index=False)['amount'].%s()\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.getcwd()
+            os.chdir(tmp)
+            self.addCleanup(os.chdir, old)
+            for cmd in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+                subprocess.run(["git", *cmd], check=True)
+            open("t.py", "w").write(body % "sum")
+            subprocess.run(["git", "add", "."], check=True)
+            subprocess.run(["git", "commit", "-qm", "a"], check=True)
+            open("t.py", "w").write(body % "mean")
+            with mock.patch.object(PandasAdapter, "run", run):
+                r = verify_change("t.py:total", schema="id=int,amount=float")
+        self.assertEqual(r["verdict"], "FAIL", r)
+        self.assertGreaterEqual(r["inputs_skipped"], 1)
