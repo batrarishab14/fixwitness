@@ -96,6 +96,12 @@ if __name__ == "__main__":
 
 
 class UnrepresentableInputTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            import pandas  # noqa: F401
+        except ImportError:
+            self.skipTest("pandas needed")
+
     def test_int64_extremes_round_trip_into_a_frame(self):
         from fixwitness.equiv.pandas_adapter import to_frame
         from fixwitness.equiv.adapter import Table

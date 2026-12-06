@@ -2,6 +2,12 @@ import unittest
 
 from fixwitness import semantics, sqlequiv
 
+try:
+    import duckdb  # noqa: F401
+    import sqlglot  # noqa: F401
+except ImportError:
+    raise unittest.SkipTest("needs sqlglot and duckdb")
+
 ORD = {"orders": {"id": "integer", "cust": "text", "amount": "number"}}
 
 
