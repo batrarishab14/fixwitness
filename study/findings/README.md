@@ -3,6 +3,7 @@
 | # | Finding | Library | Confidence | Status |
 |---|---------|---------|-----------|--------|
 | 01 | `count_substring`/`count_substring_regex` miscount empty and anchor matches on non-ASCII; surfaces as pandas 3 `str.count` | pyarrow 18 to 26 | high | ready to file |
+| 02 | Polars time zone conversions ignore DST from year 2100 on (chrono-tz table ends 2099) | polars 2.2.0 | high (behaviour), medium (novelty) | review, then file |
 
 ## Scans that found nothing (versions: pandas 3.1.2, polars 2.2.0, duckdb 2.0.1, sqlglot 30.38.0, pyarrow 26.0.1)
 Scripts in `scan_scripts/`. Counts are from the runs on 2026-12-06.
