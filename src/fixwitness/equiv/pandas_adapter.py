@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .adapter import Table, register
+from .adapter import Table, Unrepresentable, register
 from .generate import generate_inputs
 
 INDEX_MODES = ("default", "reversed", "shuffled", "offset", "duplicate")
@@ -53,17 +53,31 @@ class _Artifact:
 
 
 def to_frame(table: Table, schema: dict | None, index_mode: str = "default"):
+    """A DataFrame for one generated table. Raises Unrepresentable when pandas cannot hold a value
+    (a date past pandas' range, an int past 64 bits); the engine then skips that input."""
     import pandas as pd
+    try:
+        return _to_frame(table, schema, index_mode, pd)
+    except (OverflowError, ValueError, TypeError) as exc:
+        raise Unrepresentable(f"{type(exc).__name__}: {exc}") from exc
+
+
+def _to_frame(table, schema, index_mode, pd):
     df = pd.DataFrame(list(table.rows), columns=list(table.columns))
     for c, kind in (schema or {}).items():
         if c not in df.columns:
             continue
+        i = list(table.columns).index(c)
+        col = [r[i] for r in table.rows]
         if kind == "timestamp":
             df[c] = pd.to_datetime(df[c], utc=True)  # naive values are read as UTC
         elif kind == "date":
             df[c] = pd.to_datetime(df[c])
         elif kind == "int":
-            df[c] = df[c].astype("Int64") if df[c].isna().any() else df[c].astype("int64")
+            # build from the exact Python ints: going through float64 loses 64-bit values
+            has_null = any(v is None for v in col)
+            arr = pd.array(col, dtype="Int64")
+            df[c] = arr if has_null else arr.to_numpy(dtype="int64")
         elif kind == "float":
             df[c] = df[c].astype("float64")
     df.index = _labels(index_mode, len(df))

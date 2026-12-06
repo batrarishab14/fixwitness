@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .adapter import ADAPTER_API_VERSION, KINDS, Table, adapters_for
+from .adapter import ADAPTER_API_VERSION, KINDS, Table, Unrepresentable, adapters_for
 from .generate import generate_inputs
 from .proof import build_proof, replay_matches, verify_digest
 from .types import compare_tables
@@ -182,21 +182,29 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
                                  path=path, adapter=adapter.name)
 
         inputs = adapter.make_inputs(sch, sample, n)
-        before_out, after_out, diffs = [], [], []
+        before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
         for i, inp in enumerate(inputs):
             try:
                 b = adapter.run(art_b, [inp])
                 a = adapter.run(art_a, [inp])
+            except Unrepresentable:
+                skipped += 1  # this stack cannot hold the input; say so, do not call it a bug
+                continue
             except Exception as exc:
                 return _inconclusive(f"a side crashed on generated input {i}: {type(exc).__name__}: {exc}",
                                      path=path, adapter=adapter.name)
+            kept.append(inp)
             before_out.append(b)
             after_out.append(a)
             diffs.append(compare_tables(b, a, ordered))
 
+        if not kept:
+            return _inconclusive(f"all {skipped} generated inputs were unrepresentable in {adapter.name}",
+                                 path=path, adapter=adapter.name)
+        inputs = kept
         proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
         result = {"verdict": proof["verdict"].upper(), "adapter": adapter.name, "path": path, "base": base,
-                  "inputs_checked": len(inputs), "proof": proof,
+                  "inputs_checked": len(inputs), "inputs_skipped": skipped, "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
                              "schema": sch, "sample_path": sample_path, "n": n, "ordered": ordered,
                              "adapter": adapter.name, "proof": proof}}
