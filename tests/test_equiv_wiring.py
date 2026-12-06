@@ -96,3 +96,46 @@ class WiringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SchemaHintTests(WiringTests):
+    """Reuses the WiringTests fixture (the inherited tests run again, which is harmless)."""
+    def test_schema_comment_is_used(self):
+        # a trailing comment on a code line is not a header hint: it must be on its own line
+        self.write("f.toy", "x + 2  # schema: x=int")
+        self.assertEqual(verify_change("f.toy")["verdict"], "INCONCLUSIVE")
+
+    def test_inconclusive_message_says_how_to_fix(self):
+        reason = verify_change("f.toy")["reason"]
+        for needle in ('--schema "id=int,name=str"', "-- schema:", "--sample"):
+            self.assertIn(needle, reason)
+
+    def test_schema_from_comment_parser(self):
+        from fixwitness.equiv.engine import schema_from_comment
+        self.write("q.sql", "-- Schema: id=int, name=str\nselect 1\n")
+        self.assertEqual(schema_from_comment("q.sql"), "id=int, name=str")
+        self.write("r.py", "# schema: a=float\n")
+        self.assertEqual(schema_from_comment("r.py"), "a=float")
+        self.write("s.sql", "select 1 -- schema: a=int\n")
+        self.assertIsNone(schema_from_comment("s.sql"))
+        self.assertIsNone(schema_from_comment("missing.sql"))
+
+
+class SqlSchemaCommentTests(unittest.TestCase):
+    def test_sql_file_with_schema_comment(self):
+        try:
+            import duckdb, sqlglot  # noqa: F401
+        except ImportError:
+            self.skipTest("duckdb and sqlglot needed")
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.getcwd()
+            os.chdir(tmp)
+            self.addCleanup(os.chdir, old)
+            for cmd in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+                subprocess.run(["git", *cmd], check=True)
+            open("q.sql", "w").write("-- schema: id=int,name=str\nselect id, upper(name) as n from t\n")
+            subprocess.run(["git", "add", "."], check=True)
+            subprocess.run(["git", "commit", "-qm", "a"], check=True)
+            open("q.sql", "w").write("-- schema: id=int,name=str\nselect id, lower(name) as n from t\n")
+            r = verify_change("q.sql")
+            self.assertEqual(r["verdict"], "FAIL", r)
