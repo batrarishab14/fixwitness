@@ -1,0 +1,31 @@
+name: tmp-equiv-check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  equiv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: sql_pass
+        continue-on-error: true
+        uses: ./
+        with: {mode: equiv, path: tmpcheck/sql_pass.sql, schema: "id=int,name=str", install: "duckdb,sqlglot", comment: "false"}
+      - id: sql_fail
+        continue-on-error: true
+        uses: ./
+        with: {mode: equiv, path: tmpcheck/sql_fail.sql, schema: "id=int,name=str", install: "duckdb,sqlglot", comment: "false"}
+      - id: pd_pass
+        continue-on-error: true
+        uses: ./
+        with: {mode: equiv, path: tmpcheck/pd_pass.py, schema: "id=int,amount=float", install: "pandas", comment: "false"}
+      - id: pd_fail
+        continue-on-error: true
+        uses: ./
+        with: {mode: equiv, path: tmpcheck/pd_fail.py, schema: "id=int,amount=float", install: "pandas", comment: "false"}
+      - name: Results
+        run: |
+          echo "sql_pass: ${{ steps.sql_pass.outcome }} verdict=${{ steps.sql_pass.outputs.verdict }}"
+          echo "sql_fail: ${{ steps.sql_fail.outcome }} verdict=${{ steps.sql_fail.outputs.verdict }}"
+          echo "pd_pass: ${{ steps.pd_pass.outcome }} verdict=${{ steps.pd_pass.outputs.verdict }}"
+          echo "pd_fail: ${{ steps.pd_fail.outcome }} verdict=${{ steps.pd_fail.outputs.verdict }}"
