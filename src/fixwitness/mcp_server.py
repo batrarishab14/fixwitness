@@ -147,6 +147,33 @@ TOOLS = [
         },
     },
     {
+        "name": "verify_change",
+        "title": "Verify old and new code are equivalent",
+        "description": (
+            "Run the old version (git base, default HEAD) and the edited file on generated inputs through the "
+            "stack adapter that claims the file (SQL, pandas, ...). PASS returns a replayable proof; FAIL returns "
+            "the smallest input where the outputs differ; INCONCLUSIVE says why nothing could be compared. "
+            "Call it after editing data code and before you propose the change."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "The edited file."},
+                "base": {"type": "string", "description": "Git revision with the old version. Default HEAD."},
+                "before_path": {"type": "string", "description": "Old version as a file, if not using git."},
+                "schema": {"type": "object", "additionalProperties": {"type": "string"},
+                           "description": "Input columns to kinds: int, float, str, bool, date, timestamp, decimal."},
+                "sample_path": {"type": "string", "description": "Sample CSV to seed generated inputs."},
+                "n": {"type": "integer", "minimum": 1, "maximum": 50},
+                "ordered": {"type": "boolean", "description": "Row order matters."},
+                "adapter": {"type": "string", "description": "Force one adapter by name."},
+                "proof_dir": {"type": "string", "description": "Where to write equiv-record.json (default .fixwitness)."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "replay_proof",
         "title": "Replay a saved proof",
         "description": "Re-run a proof.json from its recorded inputs and settings, check that the input files are "
@@ -234,6 +261,17 @@ def _prove_change(args: dict) -> dict:
     return _text_result(summary_markdown(result, skipped), structured)
 
 
+def _verify_change(args: dict) -> dict:
+    from fixwitness.equiv.engine import dump_record, summary_text, verify_change
+    res = verify_change(args["path"], args.get("base") or "HEAD", args.get("before_path"), args.get("schema"),
+                        args.get("sample_path"), args.get("n") or 3, bool(args.get("ordered")),
+                        args.get("adapter"))
+    out = dump_record(res, args.get("proof_dir") or str(Path.cwd() / ".fixwitness"))
+    structured = {k: v for k, v in res.items() if k != "record"}
+    structured["record_path"] = out
+    return _text_result(summary_text(res) + f"\nrecord: {out}", structured)
+
+
 def _replay_proof(args: dict) -> dict:
     proof = json.loads(Path(args["proof_path"]).read_text(encoding="utf-8"))
     result = replay(proof, allow_any_command=False)
@@ -244,7 +282,7 @@ def _replay_proof(args: dict) -> dict:
     return _text_result(text, result)
 
 
-HANDLERS = {"prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
+HANDLERS = {"verify_change": _verify_change, "prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
 
 
 def handle(message: dict) -> dict | None:
