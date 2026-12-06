@@ -25,6 +25,13 @@ ADAPTER_API_VERSION = 1
 KINDS = ("int", "float", "str", "bool", "date", "timestamp", "decimal")
 
 
+class Unrepresentable(Exception):
+    """Raised by `run` when this stack cannot hold the generated input (not a bug in the code under test).
+
+    The engine skips such an input and reports how many it skipped, instead of calling the check inconclusive.
+    """
+
+
 @dataclass
 class Table:
     """A small, stack-neutral table: column names and rows of plain Python values."""

@@ -162,11 +162,11 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
 
 # ---------------------------------------------------------------- running and comparing
 
-def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]]):
+def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
     from fixwitness.equiv.sql_adapter import execute
     rows = {t: [tuple(r[c] for c in schema[t]) for r in tables.get(t, [])] for t in schema}
     try:
-        return "ok", execute(sql, dialect, schema, rows)
+        return "ok", execute(sql, dialect, schema, rows, notes)
     except SqlError as exc:
         return "unreadable", str(exc)
     except Exception as exc:
@@ -237,8 +237,10 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     inputs = generate_inputs(schema, seed, max_inputs)
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     ran = both_failed = 0
+    notes: list[str] = []
+    record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
     for inp in inputs:
-        o, n = _run(old_sql, old_dialect, schema, inp.tables), _run(new_sql, new_dialect, schema, inp.tables)
+        o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
         for side, r in (("old", o), ("new", n)):
             if r[0] == "unreadable":
                 record.update(verdict="error", detail=f"the {side} query could not be read or translated: {r[1]}")

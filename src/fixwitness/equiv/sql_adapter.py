@@ -38,7 +38,8 @@ def from_core_schema(schema: dict[str, dict[str, str]]) -> dict[str, dict[str, s
     return {t: {c: _FROM_CORE[k] for c, k in cols.items()} for t, cols in schema.items()}
 
 
-def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]]) -> Table:
+def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]],
+            notes: list | None = None) -> Table:
     """Run one query on DuckDB over the given tables and return native (typed) results.
     Raises SqlError if the query cannot be read or translated, another exception if it fails to run."""
     import csv
@@ -52,7 +53,7 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
             w.writerow(["" if v is None else ("true" if v is True else "false" if v is False else v) for v in row])
         texts[t] = buf.getvalue()
     types = {t: dict(cols) for t, cols in schema.items()}
-    query = prepare(sql, "auto", dialect, "duckdb", set(schema))
+    query = prepare(sql, "auto", dialect, "duckdb", set(schema), schema, notes)
     con = _connect("duckdb")
     try:
         load_tables(con, "duckdb", texts, types)
