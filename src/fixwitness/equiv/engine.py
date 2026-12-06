@@ -68,6 +68,14 @@ def schema_from_comment(path) -> str | None:
     return None
 
 
+def split_target(path: str) -> tuple[str, str]:
+    """('file.py:func') -> ('file.py', ':func'); a plain path -> (path, ''). A Windows drive letter is not a function."""
+    file, sep, func = path.rpartition(":")
+    if sep and file and func and not (len(file) == 1 and func.startswith(("\\", "/"))):
+        return file, ":" + func
+    return path, ""
+
+
 def read_sample(path: str) -> Table:
     """Read a CSV sample with a header row. Cells stay strings; empty cells become NULL."""
     import csv
@@ -128,7 +136,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
                   adapter_name: str | None = None) -> dict:
     """Compare `path` in the working tree with its `base` version (or `before_path`)."""
     load_builtin_adapters()
-    after_file = Path(path)
+    after_name, suffix = split_target(path)
+    after_file = Path(after_name)
     if not after_file.is_file():
         raise EquivError(f"{path} is not a file")
     candidates = adapters_for(str(after_file))
@@ -140,16 +149,19 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
     with tempfile.TemporaryDirectory() as tmp:
         if before_path:
-            before_file = Path(before_path)
+            before_name, before_suffix = split_target(before_path)
+            before_file = Path(before_name)
+            suffix_b = before_suffix or suffix
         else:
+            suffix_b = suffix
             text = _git_show(after_file, base)
             if text is None:
                 return _inconclusive(f"no version of {path} at {base} in git", path=path)
             before_file = Path(tmp) / after_file.name
             before_file.write_text(text, encoding="utf-8")
         try:
-            art_b = adapter.load(str(before_file), "before")
-            art_a = adapter.load(str(after_file), "after")
+            art_b = adapter.load(str(before_file) + suffix_b, "before")
+            art_a = adapter.load(str(after_file) + suffix, "after")
         except Exception as exc:
             return _inconclusive(f"could not load code: {exc}", path=path, adapter=adapter.name)
 
