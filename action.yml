@@ -31,7 +31,7 @@ inputs:
     default: ""
   install:
     description: "Extra libraries your code needs, comma-separated: any of duckdb, dbt, sqlglot, pandas, polars, pyspark, pyarrow. fixwitness itself is installed from this Action's own checkout, not from PyPI"
-    default: "duckdb"
+    default: "duckdb,sqlglot"
   comment:
     description: "'true' posts the report as one pull-request comment, updated on every push (needs 'pull-requests: write'); 'false' turns it off"
     default: "true"
