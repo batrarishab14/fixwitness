@@ -1,0 +1,134 @@
+"""Polars adapter for the equivalence core.
+
+Artifacts are functions addressed as ``path/to/file.py:function`` taking one DataFrame (or the
+tables as keyword arguments named after the parameters) and returning a DataFrame, LazyFrame,
+Series or scalar. A module may define ``SCHEMA = {"col": "kind"}`` to say what to generate.
+
+Inputs are real Polars frames with explicit dtypes, so nulls, NaN, tz-aware datetimes and empty
+frames behave as they do in Polars. Results go back into the core's plain ``Table`` so the shared
+rules (null == NaN == NaT, float tolerance, order ignored unless asked) compare every stack alike.
+Polars is imported lazily; without it the adapter registers but ``detect`` returns False.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import inspect
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .adapter import Table, register
+from .generate import generate_inputs
+from .pandas_adapter import _pick, _split
+
+_IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
+_COL = re.compile(r"""pl\.col\(\s*["']([A-Za-z_]\w*)["']\s*\)|\[\s*["']([A-Za-z_]\w*)["']\s*\]""")
+_TIME = re.compile(r"(date|time|_at$|^ts$|_ts$|timestamp)", re.I)
+_KEYISH = re.compile(r"(^id$|_id$|name|group|key|type|status|code|city|country|category|label)", re.I)
+
+
+_KEYCALL = re.compile(r"(?:group_by|sort|unique|join|partition_by)\(([^)]*)\)")
+_STR = re.compile(r"[\"']([A-Za-z_]\w*)[\"']")
+
+
+def guess_schema(source: str) -> dict:
+    cols: dict[str, str] = {}
+    for m in _KEYCALL.finditer(source):
+        for name in _STR.findall(m.group(1)):
+            if name not in ("inner", "left", "right", "full", "outer", "first", "last", "any", "none"):
+                cols[name] = "timestamp" if _TIME.search(name) else "str" if _KEYISH.search(name) else "int"
+    for m in _COL.finditer(source):
+        name = m.group(1) or m.group(2)
+        cols[name] = "timestamp" if _TIME.search(name) else "str" if _KEYISH.search(name) else "int"
+    return cols
+
+
+@dataclass
+class _Artifact:
+    fn: object
+    name: str = ""
+
+
+def _dtype(kind: str):
+    import polars as pl
+    return {"int": pl.Int64, "float": pl.Float64, "str": pl.String, "bool": pl.Boolean,
+            "date": pl.Date, "timestamp": pl.Datetime("us", "UTC"), "decimal": pl.Decimal(38, 2)}[kind]
+
+
+def to_frame(table: Table, schema: dict | None):
+    import polars as pl
+    schema = schema or {}
+    data = {}
+    for j, c in enumerate(table.columns):
+        vals = [r[j] for r in table.rows]
+        if schema.get(c) == "timestamp":  # naive values are read as UTC, as in the pandas adapter
+            vals = [None if v is None else (v if v.tzinfo else v.replace(tzinfo=timezone.utc)) for v in vals]
+        data[c] = pl.Series(c, vals, dtype=_dtype(schema[c]) if c in schema else None, strict=False)
+    return pl.DataFrame(data)
+
+
+def to_table(result) -> Table:
+    import polars as pl
+    if isinstance(result, pl.LazyFrame):
+        result = result.collect()
+    if isinstance(result, pl.Series):
+        result = result.to_frame(result.name or "value")
+    if isinstance(result, pl.DataFrame):
+        return Table([str(c) for c in result.columns], [tuple(_py(v) for v in r) for r in result.rows()])
+    return Table(["value"], [(_py(result),)])
+
+
+def _py(v):
+    if isinstance(v, (list, tuple)):
+        return str([_py(x) for x in v])
+    if isinstance(v, dict):
+        return str({k: _py(x) for k, x in v.items()})
+    return v
+
+
+class PolarsAdapter:
+    name = "polars"
+
+    def __init__(self):
+        self.schema: dict = {}
+        self._schema_hint = None
+
+    def detect(self, path: str) -> bool:
+        if importlib.util.find_spec("polars") is None:
+            return False
+        p = Path(path.split(":", 1)[0])
+        return p.suffix == ".py" and p.exists() and bool(_IMPORT.search(p.read_text(encoding="utf-8")))
+
+    def load(self, path: str, side: str) -> _Artifact:
+        file, func = _split(path)
+        spec = importlib.util.spec_from_file_location(f"fw_polars_{side}_{abs(hash(file))}", file)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self._schema_hint = getattr(mod, "SCHEMA", None)
+        return _Artifact(_pick(mod, func, file), f"{file}:{func}")
+
+    def infer_schema(self, artifact: _Artifact) -> dict:
+        """Module ``SCHEMA`` if present, else a guess from ``pl.col("x")`` / ``df["x"]`` literals
+        (heuristic: time-like names -> timestamp, key-like names -> str, others int)."""
+        if isinstance(self._schema_hint, dict) and self._schema_hint:
+            return dict(self._schema_hint)
+        try:
+            return guess_schema(inspect.getsource(artifact.fn))
+        except (OSError, TypeError):
+            return {}
+
+    def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
+        self.schema = dict(schema)
+        return generate_inputs(schema, sample, n)
+
+    def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
+        frames = [to_frame(t, self.schema) for t in inputs]
+        if len(frames) == 1:
+            return to_table(artifact.fn(frames[0]))
+        names = list(inspect.signature(artifact.fn).parameters)[: len(frames)]
+        return to_table(artifact.fn(**dict(zip(names, frames))))
+
+
+register(PolarsAdapter())
