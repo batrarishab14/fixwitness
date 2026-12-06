@@ -2,9 +2,49 @@
 
 <!-- mcp-name: io.github.batrarishab14/fixwitness -->
 
-**Did my migration or upgrade change my numbers?** fixwitness runs your old query or script and the new one on about a hundred
-edge-case inputs built from your own sample data, compares the outputs cell by cell, and shows the smallest input where they differ.
-No expected outputs and no tests needed.
+**Is my new SQL the same as my old SQL?** fixwitness is an open-source equivalence check for data code. Give it the old and the new
+version of a query (or a pandas function). It generates edge-case inputs from the table schema, so it needs no production data and no
+warehouse. It runs both versions on them and returns either a **replayable proof record** (no difference on N generated inputs) or the
+**smallest input where they differ**. Old and new may be in different SQL dialects, for a migration.
+
+## Equivalence check: copy-paste quickstart
+
+Python 3.11+. Run in any folder (about 15 seconds). Output below was produced by these exact commands on 6 Dec 2026.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
+cat > schema.sql <<'EOF2'
+create table orders (id integer, customer text, amount double);
+create table customers (customer text, region text);
+EOF2
+echo "select id from orders where customer not in (select customer from customers)" > old.sql
+echo "select o.id from orders o where not exists (select 1 from customers c where c.customer = o.customer)" > new.sql
+fixwitness sql-equiv old.sql new.sql --schema schema.sql --proof proof.json   # exit code 1: they differ
+fixwitness sql-equiv --replay proof.json                                      # re-runs the record: "reproduces: different"
+```
+
+```text
+fixwitness sql-equiv: DIFFERENT - 0 rows vs 1 rows
+smallest input found (orders.customer all NULL):
+  table orders:        -1,,2.5          (id, customer, amount)
+  table customers:     x,b
+  old result:  (no rows)         new result:  id = -1
+```
+
+`NOT IN` and `NOT EXISTS` look interchangeable and are not when the compared column has a NULL. A rewrite that is the same returns
+`EQUIVALENT - no difference on 200 generated inputs` and exit code 0 (try `left join ... where c.customer is null` as the new query).
+For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes: 0 equivalent, 1 different, 2 error.
+
+**What it is not.** `EQUIVALENT` means no difference on the generated inputs; it is not a formal proof. SQL runs on DuckDB after sqlglot
+translation, so differences that live in a warehouse's own semantics can be missed (see the benchmark). It does not compare your production tables.
+
+**Benchmark** ([benchmark/equiv/](benchmark/equiv/), protocol frozen before the run, author-written cases, labels by construction): on 29 SQL cases
+fixwitness found 13 of 15 behaviour changes and raised 1 false alarm on 14 equivalent rewrites; a check on one typical sample found 6 of 15 and a
+row-count-and-totals check found 5 of 15. The 2 misses are dialect-semantics bugs. Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
+pandas and the `fixwitness equiv` command, MCP tool and Action mode are in separate pull requests; this section covers `sql-equiv`, which is on main.
+
+The rest of this README describes the older fixwitness check for fixes to dbt models, scripts and pipelines (`fixwitness check`), which stays.
 
 ## Quick start
 

@@ -1,0 +1,30 @@
+id,kind,expected,fixwitness,B1_sample_output,B2_counts_sums,inputs_run,detail
+R01-group-by-ordinal,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R02-predicate-order,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R03-exists-to-distinct-join,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R04-having-to-subquery,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R05-cte-inline,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R06-coalesce-to-case,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R07-distinct-to-group-by,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R08-not-le-to-gt,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+R09-left-join-where-to-inner,rewrite,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+S01-not-in-vs-not-exists,subtle,different,different,equivalent,equivalent,14,0 rows vs 1 rows
+S02-count-star-vs-count-col,subtle,different,different,equivalent,equivalent,22,value differs
+S03-avg-vs-sum-over-count,subtle,different,different,equivalent,equivalent,29,value differs
+S04-filter-moved-from-on-to-where,subtle,different,different,different,different,1,1 rows vs 0 rows
+S05-union-vs-union-all,subtle,different,different,different,different,1,2 rows vs 1 rows
+S06-row-number-vs-rank,subtle,different,different,equivalent,equivalent,3,1 rows vs 2 rows
+S07-gt-vs-ge,subtle,different,different,equivalent,equivalent,24,0 rows vs 1 rows
+S08-trim-dropped,subtle,different,different,different,different,1,1 rows vs 0 rows
+S09-distinct-dropped,subtle,different,different,different,different,1,1 rows vs 2 rows
+S10-inner-join-fanout,subtle,different,different,equivalent,equivalent,21,1 rows vs 2 rows
+P01-datediff-snowflake-to-spark-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P02-datediff-arg-order-bug,port-bug,different,different,different,different,1,value differs
+P03-iff-to-if-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P04-concat-null-bug,port-bug,different,different,equivalent,equivalent,13,value differs
+P05-nvl-to-coalesce-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P06-qualify-to-subquery-ok,port-ok,equivalent,different,equivalent,equivalent,12,value differs
+P07-dateadd-interval-bug,port-bug,different,different,different,equivalent,1,value differs
+P08-int-division-bug,port-bug,different,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P09-case-insensitive-collation-bug,port-bug,different,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
+P10-date-trunc-ok,port-ok,equivalent,equivalent,equivalent,equivalent,200,no difference on 200 generated inputs
