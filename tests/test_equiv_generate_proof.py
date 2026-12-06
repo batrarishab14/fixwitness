@@ -124,3 +124,18 @@ class ProofRowOrderTests(unittest.TestCase):
         a, b = Table(["x"], [(1,), (2,)]), Table(["x"], [(2,), (1,)])
         self.assertEqual(table_digest(a), table_digest(b))
         self.assertNotEqual(table_digest(a, True), table_digest(b, True))
+
+
+def test_fractional_literal_not_put_in_int_column():
+    from fixwitness.equiv.generate import generate_inputs
+    S = {"id": "int", "amount": "float"}
+    ts = generate_inputs(S, None, 3, literals=(2.5, 13))
+    assert any(r[1] == 2.5 for t in ts for r in t.rows)
+    assert all(isinstance(r[0], int) or r[0] is None for t in ts for r in t.rows)
+
+
+def test_every_string_column_is_tried_as_repeated_key():
+    from fixwitness.equiv.generate import generate_inputs
+    S = {"id": "int", "cust": "str", "qty": "int"}
+    ts = generate_inputs(S, None, 3)
+    assert any(len(t.rows) > len({r[1] for r in t.rows}) and len({r[2] for r in t.rows}) > 1 for t in ts)

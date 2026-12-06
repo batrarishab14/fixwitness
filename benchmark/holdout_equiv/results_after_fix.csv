@@ -1,0 +1,65 @@
+id,stack,expected,verdict,detail
+HS01,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS02,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS03,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS04,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS05,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS06,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS07,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS08,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS09,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS10,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS11,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS12,sql,equivalent,equivalent,no difference on 200 generated inputs
+HS13,sql,different,different,0 rows vs 1 rows
+HS14,sql,different,different,value differs
+HS15,sql,different,different,0 rows vs 1 rows
+HS16,sql,different,different,value differs
+HS17,sql,different,different,0 rows vs 1 rows
+HS18,sql,different,different,1 rows vs 2 rows
+HS19,sql,different,different,value differs
+HS20,sql,different,different,value differs
+HS21,sql,different,different,value differs
+HS22,sql,different,different,0 rows vs 1 rows
+HS23,sql,different,different,value differs
+HS24,sql,different,different,value differs
+HP01,pandas,equivalent,equivalent,
+HP02,pandas,equivalent,equivalent,
+HP03,pandas,equivalent,equivalent,
+HP04,pandas,equivalent,equivalent,
+HP05,pandas,equivalent,equivalent,
+HP06,pandas,equivalent,equivalent,
+HP07,pandas,equivalent,equivalent,
+HP08,pandas,equivalent,equivalent,
+HP09,pandas,equivalent,equivalent,
+HP10,pandas,equivalent,equivalent,
+HP11,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[7, '0', nan, 7]], 'before': [('0', 0.0)], 'after': [('0', nan)]}"
+HP12,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[0, 'a', 1.5, -1], [1, 'a', 1.5, -1]], 'before': [(0, 'a', 1.5, -1)], 'after': [(1, 'a', 1.5, -1"
+HP13,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[1, ' ', -0.0, 1]], 'before': [], 'after': [(1, ' ', -0.0, 1)]}"
+HP14,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[None, None, None, None]], 'before': [], 'after': [(None, None, nan, None, None)]}"
+HP15,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[1, 'a', 1.5, -1]], 'before': [(-1,)], 'after': [(-0.0,)]}"
+HP16,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[2147483647, 'A', -2.25, 2147483647], [-2147483648, 'Ω', 1e-12, -2147483648], [7, 'null', 100000"
+HP17,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[7, 'null', 1000000000000.0, 7], [7, '0', nan, 7]], 'before': [(7, 'null', 1000000000000.0, 7), "
+HP18,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[-2147483648, 'Ω', 1e-12, -2147483648]], 'before': [('Ω',)], 'after': [('ω',)]}"
+HP19,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[None, '', -0.0, -1], [None, '', -0.0, -1]], 'before': [('', 1)], 'after': [('', 2)]}"
+HP20,pandas,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[-2147483648, 'Ω', 1e-12, -2147483648]], 'before': [(-2147483648, 'Ω', 1e-12, -2147483648, -4.65"
+HL01,polars,equivalent,equivalent,
+HL02,polars,equivalent,equivalent,
+HL03,polars,equivalent,equivalent,
+HL04,polars,equivalent,equivalent,
+HL05,polars,equivalent,equivalent,
+HL06,polars,equivalent,equivalent,
+HL07,polars,equivalent,equivalent,
+HL08,polars,equivalent,equivalent,
+HL09,polars,equivalent,equivalent,
+HL10,polars,equivalent,equivalent,
+HL11,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[None, None, None, None]], 'before': [], 'after': [(None, None, None, None)]}"
+HL12,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[None, None, None, None], [7, '0', nan, 7]], 'before': [(None, None, None, None), (7, '0', nan, "
+HL13,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[1, 'a', 1.5, -1]], 'before': [(-1,)], 'after': [(0,)]}"
+HL14,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[None, None, None, None]], 'before': [(None, 1)], 'after': [(None, 0)]}"
+HL15,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[None, '', -0.0, -1], [7, None, 0.0, 1], [None, '', -0.0, -1]], 'before': [(None, '', -0.0, -1),"
+HL16,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[None, None, None, None]], 'before': [(None, None, None, None, None)], 'after': []}"
+HL17,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[1, 'a', 1.5, -1]], 'before': [(1, 'a', 2.0, -1)], 'after': [(1, 'a', 1.0, -1)]}"
+HL18,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[100, '', 100, 100]], 'before': [], 'after': [(100, '', 100.0, 100)]}"
+HL19,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[1, 'a', None, -2147483648]], 'before': [(None,)], 'after': [(0.0,)]}"
+HL20,polars,different,different,"{'columns': ['id', 'cust', 'amount', 'qty'], 'rows': [[1, ' ', -0.0, 1], [-1, ' ', 1.5, -1]], 'before': [(' ', 1)], 'after': [(' ', -1)]}"

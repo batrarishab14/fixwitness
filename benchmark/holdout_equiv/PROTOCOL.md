@@ -1,0 +1,4 @@
+# Holdout 2 protocol (frozen)
+Committed BEFORE the tool was run on any of these cases. `cases.py` holds 64 cases: 24 SQL (DuckDB), 20 pandas, 20 Polars; 32 expected `equivalent`, 32 expected `different`. Labels are by engine semantics, written by an AI assistant for the tool's author (not independent; same-author caveat applies). `ordered` is per case and fixed here.
+Procedure: one run, default settings (SQL: 200 inputs, seed 1337; pandas/Polars: driver.check n=3, adapter-inferred schema given in the case). Errors count as a miss (expected different) or a false alarm (expected equivalent). Nothing dropped or relabelled after the run. A label later shown wrong is reported as such but still counted as written.
+Generator fixes are made only against a separate dev set (`dev_cases.py`) and never tuned on these cases. `benchmark/realrepo/holdout.csv` is not touched.
