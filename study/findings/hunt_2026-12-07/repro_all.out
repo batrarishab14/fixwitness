@@ -1,0 +1,43 @@
+versions: pyarrow 26.0.1 pandas 3.0.5 polars 2.2.0 duckdb 2.0.1 numpy 2.5.3
+
+## H01 pyarrow replace_substring with empty pattern (run in subprocess; expect MemoryError/OOM)
+  pyarrow: pyarrow.lib.ArrowMemoryError: realloc of size 1073741824 failed
+  python 'abc'.replace('', '-') = -a-b-c- | polars = ['-a-b-c-'] | pyarrow replace_substring_regex = ['-a-b-c-']
+
+## H02 pyarrow utf8_lpad/rpad/center with negative width
+  utf8_lpad(['a'], -1): EXC ArrowInvalid: Negative buffer resize: -3
+  utf8_rpad(['a'], -1): EXC ArrowInvalid: Negative buffer resize: -3
+  utf8_center(['a'], -1): EXC ArrowInvalid: Negative buffer resize: -3
+  python 'a'.ljust(-1) = 'a' | polars pad_start(-1) raises a clear error
+
+## H03 pyarrow round() with ndigits <= -309 returns input unchanged
+  round([1.5,123.0], -308): [0.0, 0.0]
+  round([1.5,123.0], -309): [1.5, 123.0]
+  round([1.5,123.0], -400): [1.5, 123.0]
+  python round(1.5, -400) = 0.0 | duckdb round(1.5,-400) = [(0.0,)]
+
+## H04 pyarrow treats -0.0 and 0.0 as distinct in hashing kernels, equal() says equal
+  equal(0.0,-0.0): True
+  unique: [0.0, -0.0]
+  is_in(value_set=[0.0]): [True, False]
+  group_by sum: [{'x': 0.0, 'v_sum': 1}, {'x': -0.0, 'v_sum': 2}]
+  polars unique / group_by: ([0.0], [{'x': 0.0, 'v': 3}])
+  pandas unique / groupby: ([0.0], {0.0: 3})
+  duckdb count(distinct): [(1,)]
+
+## H05 pandas/numpy round(decimals) overflows to inf for large finite floats
+  pandas Series([1e308]).round(2): [inf]
+  numpy np.round(1e308, 2): inf
+  python round(1e308,2) = 1e+308 | polars = [1e+308] | duckdb = [(1e+308,)]
+
+## H06 duckdb sign(NaN) returns 0
+  duckdb sign('nan'::double) = [(0,)] | polars = [nan] | pyarrow = [nan] | numpy = nan
+
+## H07 rolling sum/mean: overflow to inf poisons every later window with NaN (pandas and polars)
+  polars rolling_sum(2) = [None, inf, nan, nan, nan]
+  pandas rolling(2).sum() = [nan, inf, nan, nan, nan]
+  duckdb frame sum        = [1e+308, inf, 0.0, -1e+308, 3.0]
+  two-term float sum (numpy)= [None, inf, 0.0, -1e+308, 3.0]
+
+## H08 two-digit year pivot: polars maps %y 69 -> 2069, python/pandas/duckdb -> 1969
+  python = 1969-01-01 | pandas = [datetime.date(1969, 1, 1)] | duckdb = [(datetime.date(1969, 1, 1),)] | polars = [datetime.date(2069, 1, 1)]
