@@ -511,6 +511,17 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
     return {"equivalent": 0, "different": 1}.get(record["verdict"], 2)
 
 
+def cmd_schema_diff(args: argparse.Namespace) -> int:
+    import json as _json
+    from fixwitness import schemadiff
+    found = schemadiff.diff_manifests(args.old, args.new)
+    if args.json:
+        print(_json.dumps([f.__dict__ for f in found], indent=2))
+    else:
+        print(schemadiff.render(found))
+    return 1 if schemadiff.verdict(found) == "different" else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fixwitness",
                                      description="See what a change to SQL, dbt or DataFrame code does to the data: the original and the changed version run on hundreds of edge-case inputs built from your sample, and every difference comes with the smallest input that shows it.")
@@ -556,6 +567,12 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--replay", help="re-run a record written by --proof")
     eq.add_argument("--json", action="store_true")
     eq.set_defaults(func=cmd_sql_equiv)
+
+    sd = sub.add_parser("schema-diff", help="dbt manifests old vs new: output columns, materialization, schema and incremental config")
+    sd.add_argument("old", help="the old manifest.json")
+    sd.add_argument("new", help="the new manifest.json")
+    sd.add_argument("--json", action="store_true")
+    sd.set_defaults(func=cmd_schema_diff)
 
     init = sub.add_parser("init", help="detect settings and save them to fixwitness.toml")
     _selection_args(init)
