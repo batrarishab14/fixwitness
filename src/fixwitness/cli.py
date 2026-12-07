@@ -528,7 +528,8 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
     schema = sqlequiv.parse_schema(Path(args.schema).read_text(encoding="utf-8"), args.schema_dialect or sd)
     record = sqlequiv.check_equivalence(Path(args.old).read_text(encoding="utf-8"), Path(args.new).read_text(encoding="utf-8"),
                                         schema, args.old_dialect or sd, args.new_dialect or sd, args.max_cases or 200,
-                                        args.seed if args.seed is not None else 1337, args.ordered)
+                                        args.seed if args.seed is not None else 1337, args.ordered,
+                                        sqlequiv.load_sample_rows(args.rows, schema) if args.rows else None)
     if args.proof:
         Path(args.proof).write_text(_json.dumps(record, indent=2), encoding="utf-8")
     print(_json.dumps(record, indent=2) if args.json else sqlequiv.render(record))
@@ -596,6 +597,7 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--schema-dialect", help="dialect of the schema file (default: --dialect)")
     eq.add_argument("--max-cases", type=int, help="generated inputs (default 200)")
     eq.add_argument("--seed", type=int)
+    eq.add_argument("--rows", help="your own sample rows, tried first: JSON {table: [{column: value}]} or a directory of <table>.csv")
     eq.add_argument("--ordered", action="store_true", help="row order is part of the result")
     eq.add_argument("--proof", help="write the replayable record to this file")
     eq.add_argument("--replay", help="re-run a record written by --proof")
