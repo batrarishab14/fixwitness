@@ -1,0 +1,33 @@
+id,label,verdict,source,note,detail
+U01,different,different,https://github.com/dbt-labs/dbt-utils/commit/2ecd179,NULL group keys now match,value differs
+U02,different,different,https://github.com/dbt-labs/dbt-utils/commit/d3c1e3c,unmatched groups show 0 not NULL,value differs
+U03,different,different,https://github.com/dbt-labs/dbt-utils/commit/432d3ec,both models empty must fail,value differs
+U04,different,different,https://github.com/dbt-labs/dbt-utils/commit/d1b7e87,NULL group keys match,value differs
+U06,different,different,https://github.com/dbt-labs/dbt-utils/commit/a0a10fd,both empty -> 0 not NULL,value differs
+U07,different,different,https://github.com/dbt-labs/dbt-utils/commit/a1081ea,rowcount between 2 different tables,value differs
+U12,equivalent,equivalent,https://github.com/dbt-labs/dbt-utils/commit/c15d55e,select 1 instead of * when failures not stored,no difference on 200 generated inputs
+U13,equivalent,equivalent,https://github.com/dbt-labs/dbt-utils/commit/5b36260,performance rewrite,no difference on 200 generated inputs
+U16,equivalent,equivalent,https://github.com/dbt-labs/dbt-utils/commit/b834d13,qualify star (Exasol),no difference on 200 generated inputs
+U20,different,equivalent,https://github.com/dbt-labs/dbt-utils/commit/296de1f,android-app:// prefix stripped,no difference on 200 generated inputs
+U21,different,different,https://github.com/dbt-labs/dbt-utils/commit/b752214,empty parameter value becomes NULL,value differs
+U22,different,different,https://github.com/dbt-labs/dbt-utils/commit/7871a21,week difference compared by day-of-week,value differs
+U26,different,equivalent,https://github.com/dbt-labs/dbt-utils/commit/28d55dd,single-field list: no concat,no difference on 200 generated inputs
+U31,different,different,https://github.com/dbt-labs/dbt-utils/commit/4f3d3aa,exclude is case insensitive,3 rows vs 2 rows
+E02,different,different,https://github.com/calogica/dbt-expectations/commit/9b567fc,ignore_row_if boolean logic,value differs
+E03,different,different,https://github.com/calogica/dbt-expectations/commit/51e36d3,0 as min_value,value differs
+E04,different,different,https://github.com/calogica/dbt-expectations/commit/f045ee6,between logic (or -> and),value differs
+E05,different,different,https://github.com/calogica/dbt-expectations/commit/7e82e7a,NULL join side,value differs
+E06,different,different,https://github.com/calogica/dbt-expectations/commit/6b0d84e,set logic,value differs
+E08,equivalent,equivalent,https://github.com/calogica/dbt-expectations/commit/36e0f65,show group_by columns in output,no difference on 200 generated inputs
+E09,different,different,https://github.com/calogica/dbt-expectations/commit/1dd8bd6,integer division,value differs
+U05,equivalent,equivalent,https://github.com/dbt-labs/dbt-utils/commit/15ad99d,coalesce only on displayed count columns; diff_count already null-safe (judgement label),no difference on 200 generated inputs
+U40,different,different,https://github.com/dbt-labs/dbt-utils/commit/fbe2167,except list matched as substring of its string form,"columns ['x'] vs ['i', 'x']"
+A01,different,different,https://github.com/dbt-labs/dbt-audit-helper/commit/49d3479,conflicting_values logic: one side NULL,value differs
+A02,different,different,https://github.com/dbt-labs/dbt-audit-helper/commit/d26a841,null_in_a/null_in_b exclude rows with missing primary key,value differs
+R01,equivalent,different,https://github.com/dbt-labs/dbt-utils/commit/e2f5a71,refactor mutually_exclusive_ranges,value differs
+R02,equivalent,equivalent,https://github.com/calogica/dbt-expectations/commit/4aa1387,refactor uniqueness tests,no difference on 200 generated inputs
+R06,equivalent,equivalent,https://github.com/calogica/dbt-expectations/commit/22cb54c,refactor get_select grouping,no difference on 200 generated inputs
+U50,different,different,https://github.com/dbt-labs/dbt-utils/commit/be74299,pruning with limit 1 breaks the per-group check (revert),value differs
+U51,different,different,https://github.com/dbt-labs/dbt-utils/commit/53f8352,ties on lower bound ordered by upper bound,value differs
+U52,different,different,https://github.com/dbt-labs/dbt-utils/commit/5abb160,except matched case-insensitively,"columns ['id', 'x'] vs ['x']"
+U53,equivalent,equivalent,https://github.com/dbt-labs/dbt-utils/commit/3da9568,log whole failing row instead of one column,no difference on 200 generated inputs

@@ -1,0 +1,1136 @@
+[
+ {
+  "id": "sf_nulls_asc",
+  "dialect": "snowflake",
+  "category": "null ordering",
+  "sql": "select x from (values (1),(null),(3)) t(x) order by x",
+  "expected": [
+   1,
+   3,
+   null
+  ],
+  "note": "NULL is highest: ASC puts NULL last",
+  "duckdb_sql": "SELECT x FROM (VALUES (1), (NULL), (3)) AS t(x) ORDER BY x",
+  "emulated": [
+   1,
+   3,
+   null
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_nulls_desc",
+  "dialect": "snowflake",
+  "category": "null ordering",
+  "sql": "select x from (values (1),(null),(3)) t(x) order by x desc",
+  "expected": [
+   null,
+   3,
+   1
+  ],
+  "note": "DESC puts NULL first",
+  "duckdb_sql": "SELECT x FROM (VALUES (1), (NULL), (3)) AS t(x) ORDER BY x DESC NULLS FIRST",
+  "emulated": [
+   null,
+   3,
+   1
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_nulls_asc",
+  "dialect": "bigquery",
+  "category": "null ordering",
+  "sql": "select x from unnest([1,null,3]) x order by x",
+  "expected": [
+   null,
+   1,
+   3
+  ],
+  "note": "NULL is lowest: ASC puts NULL first",
+  "duckdb_sql": "SELECT x FROM UNNEST([1, NULL, 3]) AS _t0(x) ORDER BY x NULLS FIRST",
+  "emulated": [
+   null,
+   1,
+   3
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_nulls_desc",
+  "dialect": "bigquery",
+  "category": "null ordering",
+  "sql": "select x from unnest([1,null,3]) x order by x desc",
+  "expected": [
+   3,
+   1,
+   null
+  ],
+  "note": "DESC puts NULL last",
+  "duckdb_sql": "SELECT x FROM UNNEST([1, NULL, 3]) AS _t0(x) ORDER BY x DESC",
+  "emulated": [
+   3,
+   1,
+   null
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_div_int",
+  "dialect": "snowflake",
+  "category": "integer division",
+  "sql": "select 7/2",
+  "expected": 3.5,
+  "note": "Snowflake / on integers is exact decimal, not truncating",
+  "duckdb_sql": "SELECT 7 / 2",
+  "emulated": 3.5,
+  "class": "match"
+ },
+ {
+  "id": "bq_div_int",
+  "dialect": "bigquery",
+  "category": "integer division",
+  "sql": "select 7/2",
+  "expected": 3.5,
+  "note": "BigQuery / always FLOAT64",
+  "duckdb_sql": "SELECT 7 / 2",
+  "emulated": 3.5,
+  "class": "match"
+ },
+ {
+  "id": "bq_div_fn",
+  "dialect": "bigquery",
+  "category": "integer division",
+  "sql": "select div(7,2)",
+  "expected": 3,
+  "note": "DIV truncates",
+  "duckdb_sql": "SELECT 7 // 2",
+  "emulated": 3,
+  "class": "match"
+ },
+ {
+  "id": "bq_div_fn_neg",
+  "dialect": "bigquery",
+  "category": "integer division",
+  "sql": "select div(-7,2)",
+  "expected": -3,
+  "note": "DIV truncates toward zero",
+  "duckdb_sql": "SELECT -7 // 2",
+  "emulated": -3,
+  "class": "match"
+ },
+ {
+  "id": "sf_div_zero",
+  "dialect": "snowflake",
+  "category": "integer division",
+  "sql": "select 1/0",
+  "expected": "ERR",
+  "note": "error 100051 division by zero",
+  "duckdb_sql": "SELECT 1 / 0",
+  "emulated": Infinity,
+  "class": "differs"
+ },
+ {
+  "id": "bq_div_zero",
+  "dialect": "bigquery",
+  "category": "integer division",
+  "sql": "select 1/0",
+  "expected": "ERR",
+  "note": "division by zero error",
+  "duckdb_sql": "SELECT 1 / 0",
+  "emulated": Infinity,
+  "class": "differs"
+ },
+ {
+  "id": "sf_div0",
+  "dialect": "snowflake",
+  "category": "integer division",
+  "sql": "select div0(1,0)",
+  "expected": 0,
+  "note": "DIV0 returns 0",
+  "duckdb_sql": "SELECT CASE WHEN 0 = 0 AND NOT 1 IS NULL THEN 0 ELSE 1 / 0 END",
+  "emulated": 0.0,
+  "class": "match"
+ },
+ {
+  "id": "bq_safe_divide",
+  "dialect": "bigquery",
+  "category": "integer division",
+  "sql": "select safe_divide(1,0)",
+  "expected": null,
+  "note": "SAFE_DIVIDE returns NULL",
+  "duckdb_sql": "SELECT CASE WHEN 0 <> 0 THEN 1 / 0 ELSE NULL END",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "bq_mod_neg",
+  "dialect": "bigquery",
+  "category": "integer division",
+  "sql": "select mod(-7,3)",
+  "expected": -1,
+  "note": "sign follows dividend",
+  "duckdb_sql": "SELECT -7 % 3",
+  "emulated": -1,
+  "class": "match"
+ },
+ {
+  "id": "sf_mod_neg",
+  "dialect": "snowflake",
+  "category": "integer division",
+  "sql": "select mod(-7,3)",
+  "expected": -1,
+  "note": "sign follows dividend",
+  "duckdb_sql": "SELECT -7 % 3",
+  "emulated": -1,
+  "class": "match"
+ },
+ {
+  "id": "sf_round_half",
+  "dialect": "snowflake",
+  "category": "rounding",
+  "sql": "select round(2.5), round(-2.5), round(0.5)",
+  "expected": [
+   3,
+   -3,
+   1
+  ],
+  "note": "half away from zero",
+  "duckdb_sql": "SELECT ROUND(2.5), ROUND(-2.5), ROUND(0.5)",
+  "emulated": [
+   "3",
+   "-3",
+   "1"
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_round_half",
+  "dialect": "bigquery",
+  "category": "rounding",
+  "sql": "select round(2.5), round(-2.5), round(0.5)",
+  "expected": [
+   3,
+   -3,
+   1
+  ],
+  "note": "half away from zero",
+  "duckdb_sql": "SELECT ROUND(2.5), ROUND(-2.5), ROUND(0.5)",
+  "emulated": [
+   "3",
+   "-3",
+   "1"
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_cast_half",
+  "dialect": "snowflake",
+  "category": "rounding",
+  "sql": "select cast(2.5 as int), cast(-2.5 as int), cast(3.5 as int)",
+  "expected": [
+   3,
+   -3,
+   4
+  ],
+  "note": "cast to integer rounds half away from zero",
+  "duckdb_sql": "SELECT CAST(2.5 AS INT), CAST(-2.5 AS INT), CAST(3.5 AS INT)",
+  "emulated": [
+   3,
+   -3,
+   4
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_cast_half",
+  "dialect": "bigquery",
+  "category": "rounding",
+  "sql": "select cast(2.5 as int64), cast(-2.5 as int64), cast(3.5 as int64)",
+  "expected": [
+   3,
+   -3,
+   4
+  ],
+  "note": "cast FLOAT64 to INT64 rounds half away from zero",
+  "duckdb_sql": "SELECT CAST(2.5 AS BIGINT), CAST(-2.5 AS BIGINT), CAST(3.5 AS BIGINT)",
+  "emulated": [
+   3,
+   -3,
+   4
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_round_float",
+  "dialect": "bigquery",
+  "category": "rounding",
+  "sql": "select round(1.005, 2)",
+  "expected": 1.0,
+  "note": "1.005 is FLOAT64 so binary 1.00499999...; rounds to 1.0",
+  "duckdb_sql": "SELECT ROUND(1.005, 2)",
+  "emulated": "1.01",
+  "class": "differs"
+ },
+ {
+  "id": "sf_round_decimal",
+  "dialect": "snowflake",
+  "category": "rounding",
+  "sql": "select round(1.005, 2)",
+  "expected": 1.01,
+  "note": "1.005 is NUMBER(4,3), exact; rounds to 1.01",
+  "duckdb_sql": "SELECT ROUND(1.005, 2)",
+  "emulated": "1.01",
+  "class": "match"
+ },
+ {
+  "id": "bq_trunc_neg",
+  "dialect": "bigquery",
+  "category": "rounding",
+  "sql": "select trunc(-2.7)",
+  "expected": -2.0,
+  "note": "toward zero",
+  "duckdb_sql": "SELECT TRUNC(-2.7)",
+  "emulated": "-2",
+  "class": "match"
+ },
+ {
+  "id": "sf_floor_neg",
+  "dialect": "snowflake",
+  "category": "rounding",
+  "sql": "select floor(-2.5), ceil(-2.5)",
+  "expected": [
+   -3,
+   -2
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT FLOOR(-2.5), CEIL(-2.5)",
+  "emulated": [
+   "-3",
+   "-2"
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_concat_null",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select concat('a', null)",
+  "expected": null,
+  "note": "CONCAT with NULL returns NULL",
+  "duckdb_sql": "SELECT 'a' || NULL",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "bq_concat_null",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select concat('a', null)",
+  "expected": null,
+  "note": "CONCAT with NULL returns NULL",
+  "duckdb_sql": "SELECT 'a' || NULL",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "sf_pipe_null",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select 'a' || null",
+  "expected": null,
+  "note": "",
+  "duckdb_sql": "SELECT 'a' || NULL",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "sf_concat_ws_null",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select concat_ws(',', 'a', null, 'b')",
+  "expected": null,
+  "note": "CONCAT_WS returns NULL if any argument is NULL (Snowflake docs)",
+  "duckdb_sql": "SELECT CASE WHEN ',' IS NULL OR 'a' IS NULL OR NULL IS NULL OR 'b' IS NULL THEN NULL ELSE CONCAT_WS(',', 'a', NULL, 'b') END",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "sf_substr_zero",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select substr('abcd', 0, 2)",
+  "expected": "ab",
+  "note": "start 0 is treated as 1",
+  "duckdb_sql": "SELECT SUBSTRING('abcd', CASE WHEN 0 = 0 THEN 1 ELSE 0 END, CASE WHEN 2 < 0 THEN 0 ELSE 2 END)",
+  "emulated": "ab",
+  "class": "match"
+ },
+ {
+  "id": "bq_substr_zero",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select substr('abcd', 0, 2)",
+  "expected": "ab",
+  "note": "position 0 is treated as 1",
+  "duckdb_sql": "SELECT SUBSTRING('abcd', 0, 2)",
+  "emulated": "a",
+  "class": "differs"
+ },
+ {
+  "id": "sf_substr_neg",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select substr('abcd', -2)",
+  "expected": "cd",
+  "note": "",
+  "duckdb_sql": "SELECT SUBSTRING('abcd', CASE WHEN -2 = 0 THEN 1 ELSE -2 END)",
+  "emulated": "cd",
+  "class": "match"
+ },
+ {
+  "id": "bq_substr_neg",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select substr('abcd', -2)",
+  "expected": "cd",
+  "note": "",
+  "duckdb_sql": "SELECT SUBSTRING('abcd', -2)",
+  "emulated": "cd",
+  "class": "match"
+ },
+ {
+  "id": "sf_split_part_oob",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select split_part('a,b', ',', 3)",
+  "expected": "",
+  "note": "out of range gives empty string",
+  "duckdb_sql": "SELECT CASE WHEN ',' = '' THEN (CASE WHEN (CASE WHEN 3 = 0 THEN 1 ELSE 3 END) = 1 OR (CASE WHEN 3 = 0 THEN 1 ELSE 3 END) = -1 THEN 'a,b' ELSE '' END) ELSE SPLIT_PART('a,b', ',', (CASE WHEN 3 = 0 THEN 1 ELSE 3 END)) END",
+  "emulated": "",
+  "class": "match"
+ },
+ {
+  "id": "sf_split_part_neg",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select split_part('a,b,c', ',', -1)",
+  "expected": "c",
+  "note": "negative counts from the end",
+  "duckdb_sql": "SELECT CASE WHEN ',' = '' THEN (CASE WHEN (CASE WHEN -1 = 0 THEN 1 ELSE -1 END) = 1 OR (CASE WHEN -1 = 0 THEN 1 ELSE -1 END) = -1 THEN 'a,b,c' ELSE '' END) ELSE SPLIT_PART('a,b,c', ',', (CASE WHEN -1 = 0 THEN 1 ELSE -1 END)) END",
+  "emulated": "c",
+  "class": "match"
+ },
+ {
+  "id": "sf_initcap",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select initcap('hello wORLD-foo')",
+  "expected": "Hello World-Foo",
+  "note": "delimiters include hyphen",
+  "duckdb_sql": "SELECT ARRAY_TO_STRING(CASE WHEN REGEXP_MATCHES(LEFT('hello wORLD-foo', 1), '[' || (' \t\n\r\f' || CHR(11) || '!?@\"\\^#$&~_,.:;+\\\\\\-*%/|\\\\\\[\\\\\\](){}<>') || ']') THEN LIST_TRANSFORM(REGEXP_EXTRACT_ALL('hello wORLD-foo', '([' || (' \t\n\r\f' || CHR(11) || '!?@\"\\^#$&~_,.:;+\\\\\\-*%/|\\\\\\[\\\\\\](){}<>') || ']+|[^' || (' \t\n\r\f' || CHR(11) || '!?@\"\\^#$&~_,.:;+\\\\\\-*%/|\\\\\\[\\\\\\](){}<>') || ']+)'), LAMBDA seg, idx : CASE WHEN idx % 2 = 0 THEN UPPER(LEFT(seg, 1)) || LOWER(SUBSTRING(seg, 2)) ELSE seg END) ELSE LIST_TRANSFORM(REGEXP_EXTRACT_ALL('hello wORLD-foo', '([' || (' \t\n\r\f' || CHR(11) || '!?@\"\\^#$&~_,.:;+\\\\\\-*%/|\\\\\\[\\\\\\](){}<>') || ']+|[^' || (' \t\n\r\f' || CHR(11) || '!?@\"\\^#$&~_,.:;+\\\\\\-*%/|\\\\\\[\\\\\\](){}<>') || ']+)'), LAMBDA seg, idx : CASE WHEN idx % 2 = 1 THEN UPPER(LEFT(seg, 1)) || LOWER(SUBSTRING(seg, 2)) ELSE seg END) END, '')",
+  "emulated": "Hello World-Foo",
+  "class": "match"
+ },
+ {
+  "id": "sf_len_empty",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select length(''), length(null)",
+  "expected": [
+   0,
+   null
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT LENGTH(''), CASE TYPEOF(NULL) WHEN 'BLOB' THEN OCTET_LENGTH(CAST(NULL AS BLOB)) ELSE LENGTH(CAST(NULL AS TEXT)) END",
+  "emulated": [
+   0,
+   null
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_lpad_trunc",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select lpad('abc', 2, 'x')",
+  "expected": "ab",
+  "note": "truncates to length",
+  "duckdb_sql": "SELECT LPAD('abc', 2, 'x')",
+  "emulated": "ab",
+  "class": "match"
+ },
+ {
+  "id": "bq_lpad_trunc",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select lpad('abc', 2, 'x')",
+  "expected": "ab",
+  "note": "truncates to length",
+  "duckdb_sql": "SELECT LPAD('abc', 2, 'x')",
+  "emulated": "ab",
+  "class": "match"
+ },
+ {
+  "id": "sf_charindex",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select charindex('b', 'abc'), charindex('z', 'abc')",
+  "expected": [
+   2,
+   0
+  ],
+  "note": "1-based, 0 if absent",
+  "duckdb_sql": "SELECT STRPOS('abc', 'b'), STRPOS('abc', 'z')",
+  "emulated": [
+   2,
+   0
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_strpos",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select strpos('abc','b'), strpos('abc','z')",
+  "expected": [
+   2,
+   0
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT STRPOS('abc', 'b'), STRPOS('abc', 'z')",
+  "emulated": [
+   2,
+   0
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_regexp_contains",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select regexp_contains('abc','b')",
+  "expected": true,
+  "note": "unanchored",
+  "duckdb_sql": "SELECT REGEXP_MATCHES('abc', 'b')",
+  "emulated": true,
+  "class": "match"
+ },
+ {
+  "id": "sf_regexp_like",
+  "dialect": "snowflake",
+  "category": "string functions",
+  "sql": "select regexp_like('abc','b')",
+  "expected": false,
+  "note": "implicitly anchored",
+  "duckdb_sql": "SELECT REGEXP_FULL_MATCH('abc', 'b')",
+  "emulated": false,
+  "class": "match"
+ },
+ {
+  "id": "bq_reverse",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select reverse('abc')",
+  "expected": "cba",
+  "note": "",
+  "duckdb_sql": "SELECT REVERSE('abc')",
+  "emulated": "cba",
+  "class": "match"
+ },
+ {
+  "id": "bq_split_empty",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select array_length(split('', ','))",
+  "expected": 1,
+  "note": "splitting '' gives one empty element",
+  "duckdb_sql": "SELECT ARRAY_LENGTH(STR_SPLIT('', ','))",
+  "emulated": 1,
+  "class": "match"
+ },
+ {
+  "id": "bq_replace_empty_pat",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select replace('abc', '', 'x')",
+  "expected": "abc",
+  "note": "empty pattern: no change",
+  "duckdb_sql": "SELECT REPLACE('abc', '', 'x')",
+  "emulated": "abc",
+  "class": "match"
+ },
+ {
+  "id": "bq_starts_with",
+  "dialect": "bigquery",
+  "category": "string functions",
+  "sql": "select starts_with('abc','ab')",
+  "expected": true,
+  "note": "",
+  "duckdb_sql": "SELECT STARTS_WITH('abc', 'ab')",
+  "emulated": true,
+  "class": "match"
+ },
+ {
+  "id": "sf_eq_case",
+  "dialect": "snowflake",
+  "category": "case sensitivity",
+  "sql": "select 'a' = 'A'",
+  "expected": false,
+  "note": "default collation is case-sensitive",
+  "duckdb_sql": "SELECT 'a' = 'A'",
+  "emulated": false,
+  "class": "match"
+ },
+ {
+  "id": "bq_eq_case",
+  "dialect": "bigquery",
+  "category": "case sensitivity",
+  "sql": "select 'a' = 'A'",
+  "expected": false,
+  "note": "case-sensitive",
+  "duckdb_sql": "SELECT 'a' = 'A'",
+  "emulated": false,
+  "class": "match"
+ },
+ {
+  "id": "sf_ilike",
+  "dialect": "snowflake",
+  "category": "case sensitivity",
+  "sql": "select 'a' ilike 'A'",
+  "expected": true,
+  "note": "",
+  "duckdb_sql": "SELECT 'a' ILIKE 'A'",
+  "emulated": true,
+  "class": "match"
+ },
+ {
+  "id": "sf_lt_case",
+  "dialect": "snowflake",
+  "category": "case sensitivity",
+  "sql": "select 'a' < 'B'",
+  "expected": false,
+  "note": "binary order: uppercase before lowercase",
+  "duckdb_sql": "SELECT 'a' < 'B'",
+  "emulated": false,
+  "class": "match"
+ },
+ {
+  "id": "bq_lt_case",
+  "dialect": "bigquery",
+  "category": "case sensitivity",
+  "sql": "select 'a' < 'B'",
+  "expected": false,
+  "note": "binary order",
+  "duckdb_sql": "SELECT 'a' < 'B'",
+  "emulated": false,
+  "class": "match"
+ },
+ {
+  "id": "sf_group_case",
+  "dialect": "snowflake",
+  "category": "case sensitivity",
+  "sql": "select count(*) from (select distinct x from (values ('a'),('A')) t(x))",
+  "expected": 2,
+  "note": "",
+  "duckdb_sql": "SELECT COUNT(*) FROM (SELECT DISTINCT x FROM (VALUES ('a'), ('A')) AS t(x))",
+  "emulated": 2,
+  "class": "match"
+ },
+ {
+  "id": "sf_dayofweek",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select dayofweek(date '2026-03-01')",
+  "expected": 0,
+  "note": "0 = Sunday at default WEEK_START",
+  "duckdb_sql": "SELECT DAYOFWEEK(CAST('2026-03-01' AS DATE))",
+  "emulated": 0,
+  "class": "match"
+ },
+ {
+  "id": "bq_dayofweek",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select extract(dayofweek from date '2026-03-01')",
+  "expected": 1,
+  "note": "1 = Sunday",
+  "duckdb_sql": "SELECT (DAYOFWEEK(CAST('2026-03-01' AS DATE)) + 1)",
+  "emulated": 1,
+  "class": "match"
+ },
+ {
+  "id": "sf_trunc_week",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select date_trunc('week', date '2026-03-04')",
+  "expected": "2026-03-02",
+  "note": "Monday at default WEEK_START",
+  "duckdb_sql": "SELECT CAST(DATE_TRUNC('WEEK', CAST('2026-03-04' AS DATE)) AS DATE)",
+  "emulated": "2026-03-02",
+  "class": "match"
+ },
+ {
+  "id": "bq_trunc_week",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select date_trunc(date '2026-03-04', week)",
+  "expected": "2026-03-01",
+  "note": "week starts Sunday",
+  "duckdb_sql": "SELECT CAST(DATE_TRUNC('WEEK', CAST('2026-03-04' AS DATE) + INTERVAL '1' DAY) + INTERVAL '-1' DAY AS DATE)",
+  "emulated": "2026-03-01",
+  "class": "match"
+ },
+ {
+  "id": "bq_trunc_isoweek",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select date_trunc(date '2026-03-04', isoweek)",
+  "expected": "2026-03-02",
+  "note": "",
+  "duckdb_sql": "SELECT DATE_TRUNC('WEEK', CAST('2026-03-04' AS DATE))",
+  "emulated": "2026-03-02 00:00:00",
+  "class": "approximate"
+ },
+ {
+  "id": "sf_dateadd_eom",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select dateadd(month, 1, date '2026-01-31')",
+  "expected": "2026-02-28",
+  "note": "clamps to end of month",
+  "duckdb_sql": "SELECT CAST('2026-01-31' AS DATE) + INTERVAL 1 MONTH",
+  "emulated": "2026-02-28 00:00:00",
+  "class": "approximate"
+ },
+ {
+  "id": "bq_dateadd_eom",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select date_add(date '2026-01-31', interval 1 month)",
+  "expected": "2026-02-28",
+  "note": "clamps",
+  "duckdb_sql": "SELECT CAST('2026-01-31' AS DATE) + INTERVAL '1' MONTH",
+  "emulated": "2026-02-28 00:00:00",
+  "class": "approximate"
+ },
+ {
+  "id": "sf_datediff_month",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select datediff(month, date '2026-01-31', date '2026-02-01')",
+  "expected": 1,
+  "note": "counts boundaries",
+  "duckdb_sql": "SELECT DATE_DIFF('MONTH', CAST('2026-01-31' AS DATE), CAST('2026-02-01' AS DATE))",
+  "emulated": 1,
+  "class": "match"
+ },
+ {
+  "id": "bq_datediff_week",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select date_diff(date '2026-03-01', date '2026-02-28', week)",
+  "expected": 1,
+  "note": "week boundary (Sunday) crossed",
+  "duckdb_sql": "SELECT DATE_DIFF('WEEK', DATE_TRUNC('WEEK', CAST('2026-02-28' AS DATE) + INTERVAL '1' DAY), DATE_TRUNC('WEEK', CAST('2026-03-01' AS DATE) + INTERVAL '1' DAY))",
+  "emulated": 1,
+  "class": "match"
+ },
+ {
+  "id": "sf_datediff_week",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select datediff(week, date '2026-03-01', date '2026-03-02')",
+  "expected": 1,
+  "note": "week starts Monday: boundary crossed",
+  "duckdb_sql": "SELECT DATE_DIFF('WEEK', DATE_TRUNC('WEEK', CAST('2026-03-01' AS DATE)), DATE_TRUNC('WEEK', CAST('2026-03-02' AS DATE)))",
+  "emulated": 1,
+  "class": "match"
+ },
+ {
+  "id": "bq_datediff_day",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select date_diff(date '2026-03-01', date '2026-02-27', day)",
+  "expected": 2,
+  "note": "",
+  "duckdb_sql": "SELECT DATE_DIFF('DAY', CAST('2026-02-27' AS DATE), CAST('2026-03-01' AS DATE))",
+  "emulated": 2,
+  "class": "match"
+ },
+ {
+  "id": "sf_datediff_day",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select datediff(day, date '2026-02-27', date '2026-03-01')",
+  "expected": 2,
+  "note": "",
+  "duckdb_sql": "SELECT DATE_DIFF('DAY', CAST('2026-02-27' AS DATE), CAST('2026-03-01' AS DATE))",
+  "emulated": 2,
+  "class": "match"
+ },
+ {
+  "id": "sf_last_day",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select last_day(date '2026-02-10')",
+  "expected": "2026-02-28",
+  "note": "",
+  "duckdb_sql": "SELECT LAST_DAY(CAST('2026-02-10' AS DATE))",
+  "emulated": "2026-02-28",
+  "class": "match"
+ },
+ {
+  "id": "bq_last_day",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select last_day(date '2026-02-10')",
+  "expected": "2026-02-28",
+  "note": "",
+  "duckdb_sql": "SELECT LAST_DAY(CAST('2026-02-10' AS DATE))",
+  "emulated": "2026-02-28",
+  "class": "match"
+ },
+ {
+  "id": "bq_parse_date",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select parse_date('%Y%m%d', '20260301')",
+  "expected": "2026-03-01",
+  "note": "",
+  "duckdb_sql": "SELECT CAST(STRPTIME('1970 ' || '20260301', '%Y ' || '%Y%m%d') AS DATE)",
+  "emulated": "2026-03-01",
+  "class": "match"
+ },
+ {
+  "id": "sf_to_date",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select to_date('03/01/2026', 'MM/DD/YYYY')",
+  "expected": "2026-03-01",
+  "note": "",
+  "duckdb_sql": "SELECT CAST(STRPTIME('03/01/2026', '%m/%d/%Y') AS DATE)",
+  "emulated": "2026-03-01",
+  "class": "match"
+ },
+ {
+  "id": "bq_format_date",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select format_date('%Y-%m', date '2026-03-01')",
+  "expected": "2026-03",
+  "note": "",
+  "duckdb_sql": "SELECT STRFTIME(CAST('2026-03-01' AS DATE), '%Y-%m')",
+  "emulated": "2026-03",
+  "class": "match"
+ },
+ {
+  "id": "sf_to_char_date",
+  "dialect": "snowflake",
+  "category": "date/time",
+  "sql": "select to_char(date '2026-03-01', 'YYYY-MM')",
+  "expected": "2026-03",
+  "note": "",
+  "duckdb_sql": "SELECT STRFTIME(CAST('2026-03-01' AS DATE), '%Y-%m')",
+  "emulated": "2026-03",
+  "class": "match"
+ },
+ {
+  "id": "bq_extract_week",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select extract(week from date '2026-03-01')",
+  "expected": 9,
+  "note": "WEEK starts Sunday; 2026-03-01 begins week 9",
+  "duckdb_sql": "SELECT EXTRACT(WEEK FROM CAST('2026-03-01' AS DATE))",
+  "emulated": 9,
+  "class": "match"
+ },
+ {
+  "id": "bq_unix_date",
+  "dialect": "bigquery",
+  "category": "date/time",
+  "sql": "select unix_date(date '1970-01-10')",
+  "expected": 9,
+  "note": "",
+  "duckdb_sql": "SELECT DATE_DIFF('DAY', CAST('1970-01-01' AS DATE), CAST('1970-01-10' AS DATE))",
+  "emulated": 9,
+  "class": "match"
+ },
+ {
+  "id": "sf_big_add",
+  "dialect": "snowflake",
+  "category": "overflow",
+  "sql": "select 9223372036854775807 + 1",
+  "expected": 9223372036854775808,
+  "note": "literals are NUMBER(38,0): no overflow",
+  "duckdb_sql": "SELECT 9223372036854775807 + 1",
+  "emulated": "ERROR (OutOfRangeException: Out of Range Error: Overflow in addition of INT64 (9223372036854775807 + 1)!)",
+  "class": "unsupported"
+ },
+ {
+  "id": "bq_big_add",
+  "dialect": "bigquery",
+  "category": "overflow",
+  "sql": "select 9223372036854775807 + 1",
+  "expected": "ERR",
+  "note": "INT64 overflow error",
+  "duckdb_sql": "SELECT 9223372036854775807 + 1",
+  "emulated": "ERROR (OutOfRangeException: Out of Range Error: Overflow in addition of INT64 (9223372036854775807 + 1)!)",
+  "class": "match"
+ },
+ {
+  "id": "sf_cast_int_big",
+  "dialect": "snowflake",
+  "category": "overflow",
+  "sql": "select cast(3000000000 as int)",
+  "expected": 3000000000,
+  "note": "INT is NUMBER(38,0)",
+  "duckdb_sql": "SELECT CAST(3000000000 AS INT)",
+  "emulated": "ERROR (ConversionException: Conversion Error: Type INT64 with value 3000000000 can't be cast because the value is out of range for the destination t)",
+  "class": "unsupported"
+ },
+ {
+  "id": "bq_cast_int_big",
+  "dialect": "bigquery",
+  "category": "overflow",
+  "sql": "select cast(3000000000 as int64)",
+  "expected": 3000000000,
+  "note": "",
+  "duckdb_sql": "SELECT CAST(3000000000 AS BIGINT)",
+  "emulated": 3000000000,
+  "class": "match"
+ },
+ {
+  "id": "bq_mul_overflow",
+  "dialect": "bigquery",
+  "category": "overflow",
+  "sql": "select 4611686018427387904 * 2",
+  "expected": "ERR",
+  "note": "INT64 overflow error",
+  "duckdb_sql": "SELECT 4611686018427387904 * 2",
+  "emulated": "ERROR (OutOfRangeException: Out of Range Error: Overflow in multiplication of INT64 (4611686018427387904 * 2)!)",
+  "class": "match"
+ },
+ {
+  "id": "bq_safe_cast",
+  "dialect": "bigquery",
+  "category": "overflow",
+  "sql": "select safe_cast('x' as int64)",
+  "expected": null,
+  "note": "NULL, not an error",
+  "duckdb_sql": "SELECT TRY_CAST('x' AS BIGINT)",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "sf_try_cast",
+  "dialect": "snowflake",
+  "category": "overflow",
+  "sql": "select try_cast('x' as int)",
+  "expected": null,
+  "note": "NULL, not an error",
+  "duckdb_sql": "SELECT TRY_CAST('x' AS INT)",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "sf_sum_big",
+  "dialect": "snowflake",
+  "category": "overflow",
+  "sql": "select sum(x) from (values (9223372036854775807),(1)) t(x)",
+  "expected": 9223372036854775808,
+  "note": "NUMBER(38) sum, no overflow",
+  "duckdb_sql": "SELECT SUM(x) FROM (VALUES (9223372036854775807), (1)) AS t(x)",
+  "emulated": 9223372036854775808,
+  "class": "match"
+ },
+ {
+  "id": "bq_sum_big",
+  "dialect": "bigquery",
+  "category": "overflow",
+  "sql": "select sum(x) from unnest([9223372036854775807, 1]) x",
+  "expected": "ERR",
+  "note": "INT64 SUM overflow error",
+  "duckdb_sql": "SELECT SUM(x) FROM UNNEST([9223372036854775807, 1]) AS _t0(x)",
+  "emulated": 9223372036854775808,
+  "class": "differs"
+ },
+ {
+  "id": "bq_cast_float_int",
+  "dialect": "bigquery",
+  "category": "overflow",
+  "sql": "select cast(1e19 as int64)",
+  "expected": "ERR",
+  "note": "out of range error",
+  "duckdb_sql": "SELECT CAST(1e19 AS BIGINT)",
+  "emulated": "ERROR (ConversionException: Conversion Error: Type DOUBLE with value 1e+19 can't be cast because the value is out of range for the destination type )",
+  "class": "match"
+ },
+ {
+  "id": "bq_array_ordinal",
+  "dialect": "bigquery",
+  "category": "arrays",
+  "sql": "select [10,20,30][ordinal(1)], [10,20,30][offset(1)]",
+  "expected": [
+   10,
+   20
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT [10, 20, 30][1], [10, 20, 30][2]",
+  "emulated": [
+   10,
+   20
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_array_oob_safe",
+  "dialect": "bigquery",
+  "category": "arrays",
+  "sql": "select [10,20,30][safe_offset(5)]",
+  "expected": null,
+  "note": "",
+  "duckdb_sql": "SELECT [10, 20, 30][6]",
+  "emulated": null,
+  "class": "match"
+ },
+ {
+  "id": "bq_array_oob",
+  "dialect": "bigquery",
+  "category": "arrays",
+  "sql": "select [10,20,30][offset(5)]",
+  "expected": "ERR",
+  "note": "",
+  "duckdb_sql": "SELECT [10, 20, 30][6]",
+  "emulated": null,
+  "class": "differs"
+ },
+ {
+  "id": "sf_array_get",
+  "dialect": "snowflake",
+  "category": "arrays",
+  "sql": "select get(array_construct(10,20,30), 0)",
+  "expected": 10,
+  "note": "0-based",
+  "duckdb_sql": "SELECT [10, 20, 30][1]",
+  "emulated": 10,
+  "class": "match"
+ },
+ {
+  "id": "sf_nvl",
+  "dialect": "snowflake",
+  "category": "null handling",
+  "sql": "select nvl(null, 5), zeroifnull(null), nullifzero(0)",
+  "expected": [
+   5,
+   0,
+   null
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT COALESCE(NULL, 5), CASE WHEN NULL IS NULL THEN 0 ELSE NULL END, CASE WHEN 0 = 0 THEN NULL ELSE 0 END",
+  "emulated": [
+   5,
+   0,
+   null
+  ],
+  "class": "match"
+ },
+ {
+  "id": "bq_ifnull",
+  "dialect": "bigquery",
+  "category": "null handling",
+  "sql": "select ifnull(null, 5), coalesce(null, null, 7)",
+  "expected": [
+   5,
+   7
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT COALESCE(NULL, 5), COALESCE(NULL, NULL, 7)",
+  "emulated": [
+   5,
+   7
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_null_eq",
+  "dialect": "snowflake",
+  "category": "null handling",
+  "sql": "select null = null, null is not distinct from null",
+  "expected": [
+   null,
+   true
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT NULL = NULL, NULL IS NOT DISTINCT FROM NULL",
+  "emulated": [
+   null,
+   true
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_count_distinct_null",
+  "dialect": "snowflake",
+  "category": "null handling",
+  "sql": "select count(distinct x), count(x), count(*) from (values (1),(null),(1)) t(x)",
+  "expected": [
+   1,
+   2,
+   3
+  ],
+  "note": "",
+  "duckdb_sql": "SELECT COUNT(DISTINCT x), COUNT(x), COUNT(*) FROM (VALUES (1), (NULL), (1)) AS t(x)",
+  "emulated": [
+   1,
+   2,
+   3
+  ],
+  "class": "match"
+ },
+ {
+  "id": "sf_avg_int",
+  "dialect": "snowflake",
+  "category": "numeric",
+  "sql": "select avg(x) from (values (1),(2)) t(x)",
+  "expected": 1.5,
+  "note": "",
+  "duckdb_sql": "SELECT AVG(x) FROM (VALUES (1), (2)) AS t(x)",
+  "emulated": 1.5,
+  "class": "match"
+ },
+ {
+  "id": "bq_avg_int",
+  "dialect": "bigquery",
+  "category": "numeric",
+  "sql": "select avg(x) from unnest([1,2]) x",
+  "expected": 1.5,
+  "note": "",
+  "duckdb_sql": "SELECT AVG(x) FROM UNNEST([1, 2]) AS _t0(x)",
+  "emulated": 1.5,
+  "class": "match"
+ },
+ {
+  "id": "bq_float_sum",
+  "dialect": "bigquery",
+  "category": "numeric",
+  "sql": "select 0.1 + 0.2 = 0.3",
+  "expected": false,
+  "note": "FLOAT64",
+  "duckdb_sql": "SELECT 0.1 + 0.2 = 0.3",
+  "emulated": true,
+  "class": "differs"
+ },
+ {
+  "id": "sf_decimal_sum",
+  "dialect": "snowflake",
+  "category": "numeric",
+  "sql": "select 0.1 + 0.2 = 0.3",
+  "expected": true,
+  "note": "NUMBER exact",
+  "duckdb_sql": "SELECT 0.1 + 0.2 = 0.3",
+  "emulated": true,
+  "class": "match"
+ }
+]
