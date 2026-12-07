@@ -50,9 +50,9 @@ def _proofs(folder: Path) -> tuple[str, list[tuple[str, dict, Path]]]:
 
 def _sentence(verdict: str, target: str, proof: dict) -> str:
     reasons = [r for r in proof.get("reasons") or [] if r]
-    diffs = [d for d in proof.get("differences", []) if d.get("kind") != "review" and d.get("explanation")]
-    if verdict in ("FAIL", "REVIEW") and diffs:
-        return diffs[0]["explanation"].rstrip(".") + "."
+    picked = _pick(proof)
+    if verdict in ("FAIL", "REVIEW") and picked and picked.get("explanation"):
+        return picked["explanation"].rstrip(".") + "."
     if reasons:
         return reasons[0][:1].upper() + reasons[0][1:].rstrip(".") + "."
     if verdict == "PASS":
@@ -60,16 +60,84 @@ def _sentence(verdict: str, target: str, proof: dict) -> str:
     return "No verdict could be reached."
 
 
-def _smallest(proof: dict, proof_path: Path) -> str | None:
-    repro = proof_path.parent / "repro"
-    if not repro.is_dir():
+def _pick(proof: dict) -> dict | None:
+    """The difference to show: prefer one reduced to its smallest input, else the first real one."""
+    real = [d for d in proof.get("differences", []) if d.get("kind") != "review"]
+    return next((d for d in real if d.get("shrunk")), real[0] if real else None)
+
+
+def _clip(text: str, lines: int = 6, width: int = 100) -> str:
+    rows = [r[:width] + ("..." if len(r) > width else "") for r in text.strip().splitlines()]
+    if len(rows) > lines:
+        rows = rows[:lines] + [f"... ({len(rows) - lines} more rows)"]
+    return "\n".join(rows) if rows else "(empty)"
+
+
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
         return None
-    for d in proof.get("differences", []):
-        if d.get("kind") != "review" and (repro / d["id"]).is_dir():
-            files = sorted(f.name for f in (repro / d["id"]).iterdir() if f.name.startswith("input"))
-            shrunk = "reduced to the rows that still show it" if d.get("shrunk") else "not reduced further"
-            return f"`{repro / d['id']}/{files[0] if files else ''}` ({shrunk})"
+
+
+def _input_text(case: Path) -> str | None:
+    """The counterexample input as readable text: each table of input.json as CSV, else the first input* file."""
+    for f in sorted(case.glob("input*")):
+        raw = _read(f)
+        if raw is None:
+            continue
+        try:
+            tables = json.loads(raw).get("tables")
+        except (ValueError, AttributeError):
+            tables = None
+        if isinstance(tables, dict) and tables:
+            return "\n".join(f"-- {name}\n{_clip(str(csv))}" for name, csv in tables.items())
+        return _clip(raw)
     return None
+
+
+def _example(proof: dict, proof_path: Path) -> list[str]:
+    """The counterexample: input, old output, new output (empty when the proof has no repro folder)."""
+    d = _pick(proof)
+    case = proof_path.parent / "repro" / d["id"] if d else None
+    if d is None or case is None or not case.is_dir():
+        return []
+    shrunk = "reduced to the rows that still show it" if d.get("shrunk") else "not reduced further"
+    out = ["", f"**Counterexample** ({shrunk}; case `{d['id']}`)"]
+    text = _input_text(case)
+    if text:
+        out += ["", "Input:", "```", text, "```"]
+    old, new = _read(case / "original.csv"), _read(case / "fix.csv")
+    if old is not None or new is not None:
+        out += ["", "| Old output (base) | New output (this PR) |", "|---|---|",
+                f"| `{_oneline(old)}` | `{_oneline(new)}` |"]
+    for line in (d.get("details") or [])[:3]:
+        out.append(f"- {line}")
+    out += ["", f"Smallest input file: `{case}/input*`"]
+    return out
+
+
+def _oneline(text: str | None) -> str:
+    if text is None:
+        return "(not recorded)"
+    rows = text.strip().splitlines()
+    if len(rows) <= 1:
+        return "(no rows)"
+    return " / ".join(r[:40] for r in rows[1:4]) + (f" / ... (+{len(rows) - 4})" if len(rows) > 4 else "")
+
+
+def _scope(proof: dict) -> list[str]:
+    b = proof.get("behavior") or {}
+    out = []
+    if b.get("valid_inputs"):
+        out.append(f"**Covered:** {b['valid_inputs']} generated inputs compared old vs new: "
+                   f"{b.get('identical', 0)} identical, {b.get('changed', 0)} changed.")
+    if proof.get("coverage"):
+        out.append(f"**Coverage:** {proof['coverage']}")
+    lim = [x for x in proof.get("limitations") or [] if "differential" in x or "outside" in x]
+    if lim:
+        out.append("**Not covered:** " + " ".join(lim))
+    return out
 
 
 def build(folder: Path, full_report: str = "") -> str:
@@ -78,20 +146,20 @@ def build(folder: Path, full_report: str = "") -> str:
     lines = [MARKER, f"## fixwitness: **{verdict}**", ""]
     worst = next((c for c in shown if c[1]["verdict"] == verdict), shown[0] if shown else None)
     if worst is None:
-        lines.append("Nothing was checked.")
+        lines.append("Nothing was checked: no SQL, dbt, DataFrame or script file changed.")
     else:
         target, proof, path = worst
         code = proof.get("reason_code")
         lines.append(f"{_sentence(verdict, target, proof)} (`{target}`" + (f", `{code}`" if code else "") + ")")
-        if proof.get("coverage"):
-            lines += ["", f"Coverage: {proof['coverage']}"]
-        small = _smallest(proof, path)
-        if small:
-            lines += ["", f"Smallest input: {small}"]
+        if len(checks) > 1:
+            lines += ["", "Checked: " + ", ".join(f"`{t}` {p['verdict']}" for t, p, _ in shown)]
         if verdict in ("FAIL", "REVIEW"):
-            lines += ["", "Reproduce: download the `fixwitness-proof` artifact of this run, then "
+            lines += _example(proof, path)
+        lines += ["", *_scope(proof)]
+        if verdict in ("FAIL", "REVIEW"):
+            lines += ["", "**Replay:** download the `fixwitness-proof` artifact of this run, then "
                           "`fixwitness replay <path>/proof.json`."]
-    lines += ["", *MEANING]
+    lines += ["", "<details><summary>What PASS, REVIEW and FAIL mean</summary>", "", *MEANING, "", "</details>"]
     if full_report:
         lines += ["", "<details><summary>Full report</summary>", "", full_report.strip(), "", "</details>"]
     return "\n".join(lines) + "\n"
