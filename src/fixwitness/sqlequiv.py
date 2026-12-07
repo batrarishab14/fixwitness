@@ -32,8 +32,12 @@ _POOLS: dict[str, list] = {
     "integer": [None, 0, 1, 2, -1, 10, 2147483647],
     "number": [None, 0.0, 1.0, 2.5, -1.5, 0.1, 100.0],
     "text": [None, "a", "A", "b", " a", "a ", "ab", "x"],
-    "date": [None, "2024-01-01", "2024-01-31", "2024-02-29", "2024-12-31", "1970-01-01"],
-    "timestamp": [None, "2024-01-01 00:00:00", "2024-01-01 23:59:59", "2024-06-15 12:30:00", "2023-12-31 23:59:59"],
+    # one date in every month and on every weekday (Sun 03-31, Sat 04-06, Fri 05-10, ...), month ends included:
+    # rewrites that only differ on a Sunday, in July or on a quarter boundary are otherwise never exercised
+    "date": [None, "2024-01-01", "2024-01-31", "2024-02-29", "2024-03-31", "2024-04-06", "2024-05-10", "2024-06-18",
+             "2024-07-15", "2024-08-21", "2024-09-30", "2024-10-01", "2024-11-15", "2024-12-31", "1970-01-01"],
+    "timestamp": [None, "2024-01-01 00:00:00", "2024-01-01 23:59:59", "2024-03-31 12:00:00", "2024-06-15 12:30:00",
+                  "2024-09-30 23:59:59", "2023-12-31 23:59:59"],
     "boolean": [None, True, False],
 }
 
@@ -127,9 +131,36 @@ def _typical(schema: dict[str, dict[str, str]], rnd: random.Random, rows: int = 
     return out
 
 
-def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200) -> list[Input]:
-    """Targeted inputs first (each kind of edge in each column), then seeded random ones."""
+_DATE_LITERAL = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+
+
+def harvest_dates(*sqls: str) -> list[str]:
+    """Dates written in the queries, plus the day before and after each: a boundary rewrite
+    (`between` vs `<`, `>=` vs `>`) only shows on exactly these days."""
+    from datetime import date, timedelta
+    out: list[str] = []
+    for sql in sqls:
+        for lit in _DATE_LITERAL.findall(sql or ""):
+            try:
+                d = date.fromisoformat(lit)
+            except ValueError:
+                continue
+            for k in (0, -1, 1):
+                v = (d + timedelta(days=k)).isoformat()
+                if v not in out:
+                    out.append(v)
+    return out
+
+
+def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
+                    dates: list[str] | None = None) -> list[Input]:
+    """Targeted inputs first (each kind of edge in each column), then seeded random ones.
+    `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
     rnd = random.Random(seed)
+    pools = dict(_POOLS)
+    if dates:
+        pools["date"] = _POOLS["date"] + [d for d in dates if d not in _POOLS["date"]]
+        pools["timestamp"] = _POOLS["timestamp"] + [f"{d} 00:00:00" for d in dates]
     base = _typical(schema, rnd)
     inputs = [Input("typical rows", base), Input("every table empty", {t: [] for t in schema})]
     for t, cols in schema.items():
@@ -139,7 +170,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         for c, k in cols.items():
             inputs.append(Input(f"{t}.{c} all NULL", {**base, t: [{**r, c: None} for r in base[t]]}))
             inputs.append(Input(f"{t}.{c} all equal (a tie)", {**base, t: [{**r, c: base[t][0][c]} for r in base[t]]}))
-            for v in _POOLS[k]:
+            for v in pools[k]:
                 if v is not None:
                     inputs.append(Input(f"{t}.{c} = {v!r} in one row", {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
             inputs.append(Input(f"{t}.{c} NULL in one row", {**base, t: [{**base[t][0], c: None}] + base[t][1:]}))
@@ -154,7 +185,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     n = 0
     while len(inputs) < max_inputs and n < max_inputs * 4:
         n += 1
-        tables = {t: [{c: rnd.choice(_POOLS[k]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
+        tables = {t: [{c: rnd.choice(pools[k]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
                   for t, cols in schema.items()}
         inputs.append(Input(f"random #{n}", tables))
     return inputs[:max_inputs]
@@ -234,7 +265,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
               "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "versions": _versions()}
-    inputs = generate_inputs(schema, seed, max_inputs)
+    inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql))
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     ran = both_failed = 0
     notes: list[str] = []
