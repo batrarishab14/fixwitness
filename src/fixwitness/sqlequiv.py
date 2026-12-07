@@ -31,7 +31,8 @@ PROOF_FORMAT = "fixwitness.equiv/1"
 _POOLS: dict[str, list] = {
     "integer": [None, 0, 1, 2, -1, 10, 2147483647],
     "number": [None, 0.0, 1.0, 2.5, -1.5, 0.1, 100.0],
-    "text": [None, "a", "A", "b", " a", "a ", "ab", "x"],
+    # "" is in the pool because Oracle (and engines that map '' to NULL) differ from the rest exactly there
+    "text": [None, "", "a", "A", "b", " a", "a ", "ab", "x"],
     # one date in every month and on every weekday (Sun 03-31, Sat 04-06, Fri 05-10, ...), month ends included:
     # rewrites that only differ on a Sunday, in July or on a quarter boundary are otherwise never exercised
     "date": [None, "2024-01-01", "2024-01-31", "2024-02-29", "2024-03-31", "2024-04-06", "2024-05-10", "2024-06-18",
@@ -112,10 +113,11 @@ def _csv(schema_cols: dict[str, str], rows: list[dict]) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(list(schema_cols))
+    empty = "\x00empty\x00"  # the empty string is written as "" so it stays distinct from NULL (a bare empty field)
     for r in rows:
-        w.writerow(["" if r[c] is None else ("true" if r[c] is True else "false" if r[c] is False else r[c])
-                    for c in schema_cols])
-    return buf.getvalue().encode("utf-8")
+        w.writerow([("" if r[c] is None else empty if r[c] == "" else
+                     "true" if r[c] is True else "false" if r[c] is False else r[c]) for c in schema_cols])
+    return buf.getvalue().replace(empty, '""').encode("utf-8")
 
 
 def bundle_of(schema: dict[str, dict[str, str]], tables: dict[str, list[dict]]) -> bytes:

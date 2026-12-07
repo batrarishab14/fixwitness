@@ -1,11 +1,10 @@
-# More documented cases (E01-E13), run once with no tuning
+# More documented cases (E01-E13): untuned run, then one dev-set fix
 
 Run: `python benchmark/documented_extra/run.py` (SQL via `sqlequiv`, 200 inputs, seed 1337; about 3 minutes).
-Cases and labels are in `cases_sql.py`, committed before the first run (see git history). Nothing in `src/` was changed for this
-set, and `benchmark/realrepo/holdout.csv` was not read. Same generator and settings as market23.
+Cases and labels are in `cases_sql.py`, committed before the first run (see git history). The first run changed nothing in `src/`; the fix below came after it.  `benchmark/realrepo/holdout.csv` was not read. Same generator and settings as market23.
 Each bug case has a control `c` (a correct rewrite of the same fix, expected `equivalent`).
 
-## Result (`results.csv`)
+## Untuned result (`results_untuned.csv`, main with PR 59)
 | | Count |
 |---|---|
 | New documented cases that are an old/new code pair | 13 |
@@ -20,7 +19,7 @@ Root causes, from reading `src/fixwitness/sqlequiv.py` (not tested by a fix, bec
 - E04-E07: the text pool is `[None, a, A, b, " a", "a ", ab, x]` and has no empty string, so `''` vs NULL never differs. One cause, four cases from one source.
 - E08, E09: most likely the two tables never share a (store, day) key often enough for the fan-out to show; not confirmed.
 
-## Combined with market23 (`benchmark/market23`)
+## Combined with market23, untuned numbers (`benchmark/market23`)
 Cases that can be written as an old/new code pair ("catchable class"): market23 has 16 (15 caught, M21 not reproduced), this set has 13.
 | | Caught | Of |
 |---|---|---|
@@ -35,3 +34,19 @@ Read this number with its limits:
 - Source types: ISSUE (a bug report in a tracker): E02, E03. WRITEUP (practitioner migration or post-mortem): E01, E04-E07, E11. TUTORIAL (worked example, demo data, not an incident): E08-E10, E12, E13. E03 is a simplified rendering of the dbt-utils macro; the issue does not show its SQL.
 - Out-of-scope cases found in the same search (10, `OUT_OF_SCOPE` in `cases_sql.py`) are not counted: config or materialization changes, clock- or engine-dependent behaviour, Python code, parse errors, and one issue with no SQL.
 - Controls are small, so "0 false alarms" is 0 of 12 here and 0 of 12 in market23.
+
+## After the empty-string fix (`results.csv`), a dev-set fix: tuned on these cases
+The misses E04-E07 (Oracle empty string is NULL) came from one gap: the text pool had no `''`, and the CSV used to load tables
+cannot tell `''` from NULL. The fix adds `''` to the text pool, loads it as `''` through a marker, and writes it as `""` in counterexamples
+(`src/fixwitness/sqlequiv.py`, `src/fixwitness/equiv/sql_adapter.py`, `tests/test_sqlequiv_empty_string.py`).
+
+| | Untuned | After fix (tuned on this set) |
+|---|---|---|
+| New set, bug variants caught | 7/13 | 11/13 |
+| New set, controls wrongly flagged | 0/12 | 0/12 |
+| market23 bug variants / controls (re-run) | 16/16, 0/12 | 16/16, 0/12 |
+| Both sets, cases caught of 29 | 22 (76%) | 26 (90%) |
+
+The 90% is not an honest estimate of future catch rate: both sets have now been used to fix the generator. The untuned
+7 of 13 (54%) and the 76% above are the numbers to quote as measured before fixing; the 90% is "after fixing what these 29 cases showed".
+Still missed: E08 and E09, the fan-out cases (cause not confirmed). Needs a fresh set to measure the fix.

@@ -38,6 +38,9 @@ def from_core_schema(schema: dict[str, dict[str, str]]) -> dict[str, dict[str, s
     return {t: {c: _FROM_CORE[k] for c, k in cols.items()} for t, cols in schema.items()}
 
 
+_EMPTY = "\u0001empty\u0001"
+
+
 def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]],
             notes: list | None = None) -> Table:
     """Run one query on DuckDB over the given tables and return native (typed) results.
@@ -50,13 +53,19 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(list(cols))
         for row in tables.get(t, []):
-            w.writerow(["" if v is None else ("true" if v is True else "false" if v is False else v) for v in row])
+            # CSV cannot tell '' from NULL, so '' goes in as a marker and is restored after loading
+            w.writerow(["" if v is None else _EMPTY if v == "" else ("true" if v is True else "false" if v is False else v)
+                        for v in row])
         texts[t] = buf.getvalue()
     types = {t: dict(cols) for t, cols in schema.items()}
     query = prepare(sql, "auto", dialect, "duckdb", set(schema), schema, notes)
     con = _connect("duckdb")
     try:
         load_tables(con, "duckdb", texts, types)
+        for t, cols in schema.items():
+            for c, k in cols.items():
+                if k in ("text", "str", "string"):
+                    con.execute(f'UPDATE "{t}" SET "{c}" = \'\' WHERE "{c}" = \'{_EMPTY}\'')
         cur = con.execute(query)
         cols = [d[0].lower() for d in (cur.description or [])]
         return Table(cols, [tuple(r) for r in cur.fetchall()])
