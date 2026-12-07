@@ -28,7 +28,7 @@ class IntegerDivisionTests(unittest.TestCase):
     def test_float_operand_is_not_rewritten(self):
         r = verdict("select amount / 2 as h from orders", "select amount / 2 as h from orders", "postgres", "bigquery")
         self.assertEqual(r["verdict"], "equivalent")
-        self.assertEqual(r["notes"], [])
+        self.assertEqual([n for n in r["notes"] if not n.startswith("dialect transfer:")], [])
 
 
 class CollationTests(unittest.TestCase):

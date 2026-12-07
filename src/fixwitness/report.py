@@ -55,7 +55,7 @@ def _answer(proof: dict, proof_file: str | None) -> list[str]:
 
 # The notes a reader must see in the terminal, not only in report.html: the ones that change how the result
 # is read, or that name a one-line fix (an install, a flag) for a first-time user.
-_VISIBLE_NOTES = ("ran ", "SQL engine: sqlite", "dbt: dbt-core", "SQL dialect auto-detected")
+_VISIBLE_NOTES = ("ran ", "SQL engine: sqlite", "dbt: dbt-core", "SQL dialect auto-detected", "dialect transfer: this verdict")
 
 
 def visible_notes(proof: dict) -> list[str]:
