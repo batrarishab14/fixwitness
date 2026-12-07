@@ -223,6 +223,30 @@ def cmd_equiv(args: argparse.Namespace) -> int:
     return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 3)
 
 
+def cmd_version_diff(args: argparse.Namespace) -> int:
+    from fixwitness.equiv.engine import parse_schema
+    from fixwitness.equiv.versiondiff import VersionDiffError, check_versions
+    try:
+        res = check_versions(args.path, parse_schema(args.schema) if args.schema else None, args.before, args.after,
+                             stack=args.stack, packages=args.stack and [args.stack], n=args.n, ordered=args.ordered)
+    except (VersionDiffError, OSError) as exc:
+        print(f"fixwitness version-diff: {exc}", file=sys.stderr)
+        return 2
+    cx = res["counterexample"]
+    if args.json:
+        print(json.dumps({"verdict": "FAIL" if cx else "PASS", "versions": res["versions"], "counterexample": cx},
+                         indent=2, default=repr))
+    else:
+        v = res["versions"]
+        pair = " -> ".join(f"{v[s].get(args.stack)} (python {v[s]['python']})" for s in ("before", "after"))
+        print(f"{args.stack} {pair}")
+        print("FAIL: same code, different output" if cx else "PASS: same code, same output on every generated input")
+        if cx:
+            print(f"  smallest input: columns {cx['columns']}, rows {cx['rows']}")
+            print(f"  before: {cx['before']}\n  after:  {cx['after']}")
+    return 1 if cx else 0
+
+
 def cmd_accept(args: argparse.Namespace) -> int:
     from fixwitness.config import append_accept
     path = Path(args.config or "fixwitness.toml")
@@ -552,6 +576,16 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--json", action="store_true")
     eq.add_argument("--replay", metavar="RECORD", help="re-run a saved equiv-record.json")
     eq.set_defaults(func=cmd_equiv)
+    vd = sub.add_parser("version-diff", help="same code under an old and a new library version: any output difference is a finding")
+    vd.add_argument("path", help="FILE.py:function taking one DataFrame")
+    vd.add_argument("--before", required=True, help='old environment, e.g. "python=3.11 pandas==1.5.3 numpy<2" ("current" = this interpreter)')
+    vd.add_argument("--after", default="current", help="new environment (default: this interpreter)")
+    vd.add_argument("--stack", choices=("pandas", "polars"), default="pandas")
+    vd.add_argument("--schema", help="input columns, e.g. 'cust=str,amount=float' (or SCHEMA = {...} in the file)")
+    vd.add_argument("--n", type=int, default=3)
+    vd.add_argument("--ordered", action="store_true")
+    vd.add_argument("--json", action="store_true")
+    vd.set_defaults(func=cmd_version_diff)
     eq = sub.add_parser("sql-equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
     eq.add_argument("old", nargs="?", help="the old query (.sql)")
     eq.add_argument("new", nargs="?", help="the new query (.sql)")
