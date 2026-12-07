@@ -36,3 +36,8 @@ Keyword-only web search (two queries); the sqlglot issue tracker could not be re
 
 ## Not bugs (looked at and dropped)
 pandas rolling/expanding treat `inf` as missing (deliberate defensive code, discussed in pandas issues); polars rolling_sum loses precision via incremental subtraction (floating-point, known class); `pc.round(2.675, 2)` gives 2.68 (scaled-multiply rounding, same in numpy, pandas, polars); merge_asof/join_asof duplicate-key tie-breaks agree between pandas and polars.
+
+## Later scans on 2026-12-07 (nothing confirmed)
+- polars `explode` drops rows with an empty list but keeps null lists; this is the documented `empty_as_null=False` default. DuckDB drops both, pandas keeps both as NaN or None. Documented difference, not a bug.
+- polars Categorical and Enum sort, min and max: no differences found on a small probe.
+- pyarrow `cast(timestamp[ms] -> timestamp[s], safe=False)` truncates toward zero before 1970: 1969-12-31 23:59:59.999 becomes 1970-01-01 00:00:00, while `cast` to date32 and pandas `floor("s")` give the floored value. Low confidence as a bug (unsafe casts may truncate by design); not reported as a finding. Not duplicate-checked.
