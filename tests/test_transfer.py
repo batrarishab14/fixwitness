@@ -3,8 +3,11 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("sqlglot")
-pytest.importorskip("duckdb")
+import unittest
+try:   # unittest discover (the main CI job) treats pytest.skip at import time as an error, so skip the unittest way
+    import sqlglot, duckdb  # noqa: F401
+except ImportError as _e:
+    raise unittest.SkipTest(f"needs sqlglot and duckdb: {_e}")
 
 from fixwitness.transfer import transfer_notes
 from fixwitness.sqlequiv import check_equivalence, render
