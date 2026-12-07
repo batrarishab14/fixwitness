@@ -109,4 +109,4 @@ Start in an empty directory with a venv active and the install line already run 
 ## Say this plainly in every post (from the benchmarks, benchmark/mutation/RESULTS.md and benchmark/dialects/RESULTS.md)
 - It reports FAIL on 60 of 68 injected mistakes (3 more only as REVIEW; plain sample test: 50; row-count-and-sums: 47) and FAIL on 1 of 22
   correct rewrites (9 more as REVIEW: they differ only on NULL, repeated-key or case edge cases the data does not contain). Read every REVIEW.
-- When your sample already contains the rows that trigger the bug, running the sample once is as good (dialect benchmark: 16 of 19 vs 15 of 19).
+- When your sample already contains the rows that trigger the bug, running the sample once is as good (dialect benchmark: 15 of 19 vs 14 of 19, re-run on sqlglot 30.8.0 / duckdb 1.5.6 on 7 Dec 2026).
