@@ -6,6 +6,13 @@ from pathlib import Path
 from fixwitness import sqlequiv as se
 
 UR = {"t": {"u": "text"}}
+try:
+    import duckdb  # noqa: F401
+    import sqlglot  # noqa: F401
+    HAVE = True
+except ImportError:
+    HAVE = False
+needs = unittest.skipUnless(HAVE, "needs sqlglot and duckdb")
 
 
 class HarvestStrings(unittest.TestCase):
@@ -28,6 +35,7 @@ class HarvestStrings(unittest.TestCase):
         self.assertIn("zz", se.harvest_strings("select ((( 'zz'"))
 
 
+@needs
 class SubstringMatch(unittest.TestCase):
     def test_msg_vs_g_is_different(self):
         old = "select nullif(split_part(split_part(u, 'g=', 2), '&', 1), '') as p from t"
@@ -46,6 +54,7 @@ class SampleRows(unittest.TestCase):
     old = "select id from t"
     new = "select id from t where length(name) <> 4 or name is null"
 
+    @needs
     def test_sample_catches_what_pool_misses(self):
         rows = {"t": [{"id": 1, "name": "Zed "}]}
         rec = se.check_equivalence(self.old, self.new, self.schema, sample_rows=rows)
