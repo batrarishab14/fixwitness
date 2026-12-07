@@ -1,0 +1,158 @@
+"""Coverage-gap report: which changed conditions the generated inputs never exercised.
+
+An `equivalent` verdict only means something about code that ran. For every condition that differs
+between the old and the new query (a WHERE or JOIN ON term, a CASE WHEN test), this module re-runs the
+condition on the same generated inputs and counts the rows on which it was true and false. A condition
+that was never true, never false, or never evaluated on any row is a gap: the check could not have seen
+a difference there. Each gap is reported with the reason. The report never changes the verdict.
+
+Not covered (listed in `not_analysed`): HAVING terms, join type changes, aggregate and projection
+changes, and conditions the probe query cannot run.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class _Atom:
+    kind: str          # where | on | case
+    expr: object
+    join_index: int | None
+    text: str
+
+
+def _from_of(select):
+    return select.args.get("from_") or select.args.get("from")
+
+
+def _strip(expr):
+    from sqlglot import exp
+    c = expr.copy()
+    for col in c.find_all(exp.Column):
+        col.set("table", None)
+    return c
+
+
+def _split_and(expr):
+    from sqlglot import exp
+    if isinstance(expr, exp.Paren) and isinstance(expr.this, exp.And):
+        return _split_and(expr.this)
+    if isinstance(expr, exp.And):
+        return _split_and(expr.this) + _split_and(expr.expression)
+    return [expr]
+
+
+def _atoms(select) -> list[_Atom]:
+    """Conditions that belong to this SELECT's own scope, in a fixed order."""
+    from sqlglot import exp
+    out: list[_Atom] = []
+    where = select.args.get("where")
+    if where is not None:
+        out += [_Atom("where", a, None, _strip(a).sql().lower()) for a in _split_and(where.this)]
+    for i, j in enumerate(select.args.get("joins") or []):
+        on = j.args.get("on")
+        if on is not None:
+            out += [_Atom("on", a, i, _strip(a).sql().lower()) for a in _split_and(on)]
+    for n in select.find_all(exp.If):
+        if n.find_ancestor(exp.Select) is select and isinstance(n.parent, exp.Case):
+            out.append(_Atom("case", n.this, None, _strip(n.this).sql().lower()))
+    return out
+
+
+def _probe(select, idx: int):
+    """A query over the same FROM/JOINs that counts rows where atom `idx` is true, false, null."""
+    from sqlglot import exp
+    s = select.copy()
+    atoms = _atoms(s)
+    a = atoms[idx]
+    joins = list(s.args.get("joins") or [])
+    if a.kind == "on":
+        j = joins[a.join_index]
+        j.set("on", None)
+        j.set("side", None)
+        j.set("kind", None)
+        joins = joins[: a.join_index + 1]
+    cond = a.expr.copy()
+    p = exp.Select()
+    if _from_of(select) is None:
+        raise ValueError("no FROM")
+    p.set("from_" if "from_" in select.args else "from", _from_of(s).copy())
+    p.set("joins", [j.copy() for j in joins])
+    # WHERE terms of a plain select are probed without the other WHERE terms, so a gap in one term is not hidden by another
+    p.set("expressions", [
+        exp.alias_(exp.Count(this=exp.Star()), "n"),
+        exp.alias_(exp.Sum(this=exp.Case(ifs=[exp.If(this=cond.copy(), true=exp.Literal.number(1))], default=exp.Literal.number(0))), "t"),
+        exp.alias_(exp.Sum(this=exp.Case(ifs=[exp.If(this=exp.Not(this=exp.Paren(this=cond.copy())), true=exp.Literal.number(1))], default=exp.Literal.number(0))), "f"),
+    ])
+    return p
+
+
+def _selects(tree):
+    from sqlglot import exp
+    return [s for s in tree.find_all(exp.Select)]
+
+
+def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, inputs) -> dict:
+    """`inputs`: list of objects with .tables ({table: rows}) as made by sqlequiv.generate_inputs."""
+    import sqlglot
+    from fixwitness.sqlequiv import _run
+    trees = {}
+    for side, sql, d in (("old", old_sql, old_dialect), ("new", new_sql, new_dialect)):
+        try:
+            trees[side] = (sqlglot.parse_one(sql.strip().rstrip(";"), read=d), d)
+        except Exception as exc:
+            return {"changed": 0, "gaps": [], "not_analysed": [f"{side} query not read for coverage: {exc}"], "inputs": len(inputs)}
+    texts = {s: {a.text for sel in _selects(t) for a in _atoms(sel)} for s, (t, _) in trees.items()}
+    other = {"old": "new", "new": "old"}
+    gaps, not_analysed, changed = [], [], 0
+    for side, (tree, dialect) in trees.items():
+        for sel in _selects(tree):
+            if _from_of(sel) is None:
+                continue
+            for idx, a in enumerate(_atoms(sel)):
+                if a.text in texts[other[side]]:
+                    continue
+                changed += 1
+                label = f"{side} query, {a.kind.upper()} {a.expr.sql(dialect=dialect)}"
+                try:
+                    probe_sql = _probe(sel, idx).sql(dialect=dialect)
+                except Exception as exc:
+                    not_analysed.append(f"{label}: {exc}")
+                    continue
+                rows = true_n = false_n = ran = 0
+                err = None
+                for inp in inputs:
+                    r = _run(probe_sql, dialect, schema, inp.tables)
+                    if r[0] != "ok":
+                        err = r[1]
+                        continue
+                    ran += 1
+                    row = r[1].rows[0] if r[1].rows else (0, 0, 0)
+                    rows += int(row[0] or 0)
+                    true_n += int(row[1] or 0)
+                    false_n += int(row[2] or 0)
+                if ran == 0:
+                    not_analysed.append(f"{label}: probe failed ({err})")
+                    continue
+                why = None
+                if rows == 0:
+                    why = "evaluated on no rows (the joined tables never produced a row for it)"
+                elif true_n == 0:
+                    why = f"never true on {rows} evaluated rows"
+                elif false_n == 0:
+                    why = f"never false on {rows} evaluated rows (it filtered nothing)"
+                if why:
+                    gaps.append({"where": label, "reason": why, "rows": rows, "true": true_n, "false": false_n})
+    return {"changed": changed, "gaps": gaps, "not_analysed": not_analysed, "inputs": len(inputs)}
+
+
+def render_gaps(cov: dict) -> list[str]:
+    if not cov or not cov.get("changed"):
+        return ["coverage: no changed WHERE/JOIN/CASE condition to measure (the change is elsewhere, e.g. aggregates or join type)."]
+    n = cov["changed"]
+    if not cov["gaps"]:
+        return [f"coverage: all {n} changed condition(s) were true and false on some generated input."]
+    lines = [f"coverage gap: {len(cov['gaps'])} of {n} changed condition(s) were not fully exercised, so a difference there could not show:"]
+    lines += [f"  - {g['where']}: {g['reason']}" for g in cov["gaps"]]
+    return lines
