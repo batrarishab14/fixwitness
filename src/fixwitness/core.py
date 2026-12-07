@@ -757,6 +757,8 @@ def _cases(plan: Plan, cfg: Config) -> list[Case]:
             cases = generate_sql_cases(tables, plan.sql["types"], cfg.columns, cfg.rows, cfg.max_cases,
                                        cfg.seed, cfg.review, plan.sql["incident_tables"], focus(plan, cols), exact)
         except ValueError as exc:
+            if os.environ.get('FIXWITNESS_TRACE'):
+                raise
             raise PlanError(str(exc)) from exc
         if links or filled:  # the tables exactly as given still run, first
             from fixwitness.sql import make_bundle

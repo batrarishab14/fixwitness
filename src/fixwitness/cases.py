@@ -116,6 +116,7 @@ CATEGORY_DESCRIPTIONS = {
                      "unquoted; reviewed instead of failed when shell-metachar or quotes is under review",
     "null-column": "every value in one column empty (NULL once loaded into SQL)",
     "duplicate-row": "a whole row repeated",
+    "orphan-key": "a foreign key that points at no row of the other table (an INNER JOIN drops the row, a LEFT JOIN keeps it)",
     "pairs": "two rows of the same group, each with an unusual value (sub-cent amounts, precision edges, "
              "another case), so the two values are combined",
     "time-edge": "times at the start and end of a day, the next midnight, a leap day, a year's last second, "
