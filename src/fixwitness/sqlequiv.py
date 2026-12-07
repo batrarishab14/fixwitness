@@ -154,6 +154,59 @@ def harvest_dates(*sqls: str) -> list[str]:
     return out
 
 
+_REGEX_META = re.compile(r"\\[dDwWsSbB]|\\(.)|\[[^\]]*\]|[\^$.*+?(){}|]|[%_]")
+
+
+def _fragments(lit: str) -> list[str]:
+    """Literal pieces of a LIKE pattern or regex (`%g=%` -> `g=`; `[?&]g=([^&]+)` -> `g=`)."""
+    pieces = _REGEX_META.sub(lambda m: m.group(1) or "\x00", lit).split("\x00")
+    return [p for p in pieces if p]
+
+
+def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> list[str]:
+    """Strings the generator should produce for text columns, built from the string literals in the queries
+    (comparison values, LIKE patterns, split/regex/replace arguments): each literal's text alone, inside other
+    text, at the end, at the start, with a different prefix (`msg=` for `g=`), and a near-miss with one character
+    changed. A rewrite that treats such a string differently only shows on exactly these values."""
+    lits: list[str] = []
+    for sql in sqls:
+        if not sql:
+            continue
+        try:
+            import sqlglot
+            from sqlglot import exp
+            trees = [sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)]
+            found = [n.this for t in trees for n in t.find_all(exp.Literal) if n.is_string]
+        except Exception:
+            found = re.findall(r"'((?:[^']|'')*)'", sql)
+        for lit in found:
+            if _DATE_LITERAL.fullmatch(lit) or not lit or len(lit) > 40:
+                continue
+            frags = _fragments(lit)
+            for frag in ([lit] if frags == [lit] else []) + frags:
+                if frag not in lits:
+                    lits.append(frag)
+    out: list[str] = []
+
+    def add(v):
+        if v not in out:
+            out.append(v)
+    for lit in lits:
+        add(lit)
+        add("x" + lit)
+        add(lit + "x")
+        add("m" + lit)  # `msg=` for `g=`: ends with the literal but does not start a new token
+        add("a=1&" + lit + "v&b=2")
+        add("?" + lit + "v")
+        add("x" + lit + "x")
+        add(lit.upper() if lit.upper() != lit else lit.lower())
+        if len(lit) > 1:
+            add(lit[:-1])
+            add(lit[1:])
+            add(lit[:-1] + ("z" if lit[-1] != "z" else "y"))
+    return out[:limit]
+
+
 def join_key_classes(schema: dict[str, dict[str, str]], *sqls: str, dialect: str | None = None) -> list[list[tuple[str, str]]]:
     """Groups of (table, column) that look like one join key: same column name and kind in two or more
     tables, plus pairs equated in a query (`a.x = b.y` across two tables)."""
@@ -252,8 +305,53 @@ def _multiplicity_inputs(schema, classes, rnd, pools) -> list[Input]:
     return out
 
 
+def load_sample_rows(path: str, schema: dict[str, dict[str, str]]) -> dict[str, list[dict]]:
+    """User sample rows: a JSON file {table: [{column: value}]} or a directory of <table>.csv files.
+    Values are checked against the schema (unknown tables/columns are an error); CSV empty fields are NULL."""
+    p = Path(path)
+    raw: dict[str, list[dict]] = {}
+    if p.is_dir():
+        for f in sorted(p.glob("*.csv")):
+            with f.open(newline="", encoding="utf-8") as fh:
+                raw[f.stem] = [{k: (v if v != "" else None) for k, v in row.items()} for row in csv.DictReader(fh)]
+    else:
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise EquivError(f"could not read sample rows from {path}: {exc}") from exc
+    return coerce_sample_rows(raw, schema)
+
+
+def coerce_sample_rows(raw: dict, schema: dict[str, dict[str, str]]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for t, rows in raw.items():
+        if t not in schema:
+            raise EquivError(f"sample rows name table {t!r}, which is not in the schema")
+        out[t] = []
+        for r in rows:
+            extra = set(r) - set(schema[t])
+            if extra:
+                raise EquivError(f"sample rows for {t} have columns not in the schema: {sorted(extra)}")
+            row = {}
+            for c, k in schema[t].items():
+                v = r.get(c)
+                try:
+                    if v is not None:
+                        v = {"integer": int, "number": float}.get(k, lambda x: x)(v)
+                        if k == "boolean" and isinstance(v, str):
+                            v = v.strip().lower() in ("true", "1", "t")
+                        elif k in ("text", "date", "timestamp"):
+                            v = str(v)
+                except (TypeError, ValueError) as exc:
+                    raise EquivError(f"sample value {v!r} in {t}.{c} is not a valid {k}") from exc
+                row[c] = v
+            out[t].append(row)
+    return out
+
+
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
-                    dates: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None) -> list[Input]:
+                    dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
+                    sample: dict[str, list[dict]] | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
     rnd = random.Random(seed)
@@ -261,8 +359,27 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     if dates:
         pools["date"] = _POOLS["date"] + [d for d in dates if d not in _POOLS["date"]]
         pools["timestamp"] = _POOLS["timestamp"] + [f"{d} 00:00:00" for d in dates]
+    extra_text = [v for v in (strings or []) if v not in _POOLS["text"]]
+    if extra_text:  # random inputs draw from these too; the one-row targeted inputs for them come last (see below)
+        pools["text"] = _POOLS["text"] + extra_text
     base = _typical(schema, rnd)
-    inputs = [Input("typical rows", base), Input("every table empty", {t: [] for t in schema})]
+    inputs = []
+    if sample:
+        # the user's own rows first, exactly as given, then with every row doubled, then each table alone
+        # (tables missing from the sample are filled from the generated base), and their values join the pools
+        full = {t: [dict(r) for r in sample.get(t, base[t])] for t in schema}
+        inputs += [Input("your sample rows", full),
+                   Input("your sample rows, every row duplicated", {t: r + [dict(x) for x in r] for t, r in full.items()})]
+        for t in sample:
+            inputs.append(Input(f"your sample rows, {t} empty", {**full, t: []}))
+        for t, rows in sample.items():
+            for c, k in schema[t].items():
+                seen_vals = [r[c] for r in rows if r.get(c) is not None]
+                for v in seen_vals:
+                    if v not in pools[k]:
+                        pools[k] = pools[k] + [v]
+        base = full
+    inputs += [Input("typical rows", base), Input("every table empty", {t: [] for t in schema})]
     classes = join_keys if join_keys is not None else join_key_classes(schema)
     if classes:
         inputs += _multiplicity_inputs(schema, classes, rnd, pools)
@@ -273,10 +390,16 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         for c, k in cols.items():
             inputs.append(Input(f"{t}.{c} all NULL", {**base, t: [{**r, c: None} for r in base[t]]}))
             inputs.append(Input(f"{t}.{c} all equal (a tie)", {**base, t: [{**r, c: base[t][0][c]} for r in base[t]]}))
-            for v in pools[k]:
+            for v in (_POOLS["text"] if k == "text" else pools[k]):
                 if v is not None:
                     inputs.append(Input(f"{t}.{c} = {v!r} in one row", {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
             inputs.append(Input(f"{t}.{c} NULL in one row", {**base, t: [{**base[t][0], c: None}] + base[t][1:]}))
+    # literals harvested from the queries: after every built-in edge, so a small --max-cases still covers those first
+    for t, cols in schema.items():
+        for c, k in cols.items():
+            if k == "text":
+                for v in extra_text:
+                    inputs.append(Input(f"{t}.{c} = {v!r} in one row", {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
     seen = {json.dumps(i.tables, sort_keys=True, default=str) for i in inputs}
     unique = []
     for i in inputs:
@@ -383,13 +506,18 @@ def _same_after_parse(old_sql: str, new_sql: str, old_dialect: str | None, new_d
 
 def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
-                      ordered: bool = False) -> dict:
+                      ordered: bool = False,
+                      sample_rows: dict[str, list[dict]] | None = None) -> dict:
     """Run both queries on generated inputs and return the proof record (see module docstring)."""
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
               "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "versions": _versions()}
+    if sample_rows:
+        sample_rows = coerce_sample_rows(sample_rows, schema)
+        record["sample_rows"] = sample_rows
     keys = join_key_classes(schema, old_sql, new_sql, dialect=old_dialect or new_dialect)
-    inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql), keys)
+    inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
+                             harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows)
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     ran = both_failed = 0
     notes: list[str] = []
@@ -455,7 +583,8 @@ def replay_proof(record: dict) -> tuple[bool, str]:
         if _sha(record[side]["sql"]) != record[side]["sha256"]:
             return False, f"the {side} SQL in the record does not match its hash"
     again = check_equivalence(record["old"]["sql"], record["new"]["sql"], record["schema"], record["old"]["dialect"],
-                              record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"])
+                              record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"],
+                              record.get("sample_rows"))
     if again["verdict"] != record["verdict"]:
         return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
     if again.get("inputs_digest") != record.get("inputs_digest"):
