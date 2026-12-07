@@ -515,6 +515,12 @@ def _build_tables(cfg: Config, work: Path, canary_dir: Path, mode: str, side_b: 
         notes.append(f"the changed SQL is written for {cfg.after_dialect} and the original for "
                      f"{cfg.dialect or engine}; each is translated to {engine} with sqlglot, so the comparison shows "
                      f"what the migration changes, including differences between the two warehouses' functions")
+    if engine != "warehouse" and not cfg.function:
+        from fixwitness.transfer import transfer_notes
+        for text_side, d in ((side_b, cfg.dialect), (side_a, cfg.after_dialect or cfg.dialect)):
+            for n in transfer_notes(_sql_texts(text_side), d):
+                if n not in notes:
+                    notes.append(n)
     outputs = None
     if folder is not None:
         outputs = _pipeline_outputs(cfg, folder, set(spec), notes)

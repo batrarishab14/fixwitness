@@ -7,13 +7,19 @@ Each bug case has a "c" control (the correct fix of the same pattern, expected `
 | | Before | After |
 |---|---|---|
 | Bug variants caught | 13/16 | 16/16 |
-| Controls wrongly flagged | 0/12 | 0/12 |
+| Controls wrongly flagged | 0/12 | 0/12 when committed; **1/12 re-run on duckdb 1.5.6 (M18c), see below** |
 | Of the 23 documented cases (one per case id) | 12 | 15 |
 
 Missed before: M05 (boundary month in two branches), M08 (quarter boundary wrong in July), M15 (`DAYOFWEEK` Sunday 0 vs 7).
 One shared root cause: the date pool had five dates (no Sunday, no March to November), so any difference that only shows on a
 particular weekday, month or boundary day was never exercised. Fix: a pool with a date in every month and on every weekday, plus
 dates written in the queries and their neighbours (`harvest_dates`). Regression test: `tests/test_sqlequiv_dates.py`.
+
+## Re-check on duckdb 1.5.6 (7 Dec 2026)
+Re-run on current main with duckdb 1.5.6, sqlglot 30.8.0: bug variants caught 16/16, **controls wrongly flagged 1/12 (M18c), not 0/12**.
+M18c is `a / b` (Spark) vs `a / nullif(b, 0)` (Snowflake), labelled equivalent. The counterexample is `b = 0.0`: DuckDB 1.5.6 returns `inf` for float
+division by zero, so the old query gives `inf` and the new one NULL. The committed `results.csv` (0/12) was produced with an older DuckDB and is unchanged.
+`duckdb` is not pinned in `pyproject.toml`, so results can move with the DuckDB version. The 0/12 figure quoted elsewhere refers to the committed CSV only.
 
 ## The 23, classified (15 caught / 1 not reproducible / 7 out of scope)
 Caught (15): M01 promo fan-out, M02 order-items double count, M03 grain, M04 union overlap, M05 boundary month, M06 units 1000x,
