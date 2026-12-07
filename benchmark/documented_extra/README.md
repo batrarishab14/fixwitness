@@ -73,6 +73,6 @@ is re-run on the generated inputs and counted true and false. "never true", "nev
 and `render` prints them under the verdict. It does not change the verdict. Not measured here: it is a report, not a catch-rate change.
 
 ## Re-check on duckdb 1.5.6 (7 Dec 2026)
-Re-run of `run.py` on current main, duckdb 1.5.6: bug variants caught **12/13, not 13/13**, controls flagged 0/12. E01 and E01c now return `error`
+Re-run of `run.py` on current main, duckdb 1.5.6: bug variants caught **12/13, not 13/13**, controls flagged 0/12 (`run.py` prints 1/12 because it counts the E01c `error` as not-equivalent; E01c was not flagged, it could not run). E01 and E01c now return `error`
 (`NotImplementedException: Cannot perform non-inner join on subquery`): DuckDB 1.5.6 cannot execute the E01 query, so it is unrunnable for every tool, not a
-detection result. The committed `results.csv` (13/13) was produced with an older DuckDB and is unchanged. The market23 re-run is 16/16 with 1/12 controls flagged (M18c), see `../market23/README.md`.
+detection result. `results.csv` was regenerated on duckdb 1.5.6 (versions recorded per row; the 13/13 file is in git history). The market23 re-run is 16/16 with 1/12 controls flagged (M18c), see `../market23/README.md`.

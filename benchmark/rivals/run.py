@@ -148,6 +148,8 @@ def main(out):
                 except Exception as e: r[t] = "error:" + type(e).__name__ + ":" + str(e)[:80].replace("\n", " ")
             rows.append(r)
             print(sname, c["id"], {k: v[:11] for k, v in r.items() if k in tools}, flush=True)
+    from importlib.metadata import version as _v
+    for r in rows: r.update(duckdb=_v("duckdb"), sqlglot=_v("sqlglot"), reladiff=_v("reladiff"), sqlmesh=_v("sqlmesh"), datacompy=_v("datacompy"))
     with open(out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
 if __name__ == "__main__":

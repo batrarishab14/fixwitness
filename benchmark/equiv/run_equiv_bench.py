@@ -1,4 +1,5 @@
 """Run the SQL equivalence benchmark. Usage: python benchmark/equiv/run_equiv_bench.py [out.csv]"""
+from importlib.metadata import version as _version
 import csv, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from fixwitness import sqlequiv
@@ -38,6 +39,7 @@ def main(out):
         rec = sqlequiv.check_equivalence(c["old"], c["new"], c["schema"], c["old_dialect"], c["new_dialect"], 200, 1337, False)
         rows.append(dict(id=c["id"], kind=c["kind"], expected=c["expected"], fixwitness=rec["verdict"], B1_sample_output=baselines(c)[0], B2_counts_sums=baselines(c)[1],
                          inputs_run=rec.get("inputs_run", ""), detail=rec.get("detail", "")[:120].replace("\n", " ")))
+    for _r in rows: _r["duckdb"] = _version("duckdb"); _r["sqlglot"] = _version("sqlglot")  # versions the numbers were measured with
     with open(out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     for r in rows: print(r["id"], r["expected"], r["fixwitness"], r["detail"][:60])

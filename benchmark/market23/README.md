@@ -18,8 +18,8 @@ dates written in the queries and their neighbours (`harvest_dates`). Regression 
 ## Re-check on duckdb 1.5.6 (7 Dec 2026)
 Re-run on current main with duckdb 1.5.6, sqlglot 30.8.0: bug variants caught 16/16, **controls wrongly flagged 1/12 (M18c), not 0/12**.
 M18c is `a / b` (Spark) vs `a / nullif(b, 0)` (Snowflake), labelled equivalent. The counterexample is `b = 0.0`: DuckDB 1.5.6 returns `inf` for float
-division by zero, so the old query gives `inf` and the new one NULL. The committed `results.csv` (0/12) was produced with an older DuckDB and is unchanged.
-`duckdb` is not pinned in `pyproject.toml`, so results can move with the DuckDB version. The 0/12 figure quoted elsewhere refers to the committed CSV only.
+division by zero, so the old query gives `inf` and the new one NULL. `results.csv` was regenerated on duckdb 1.5.6 (it now records the duckdb and sqlglot versions per row and shows 1/12; the earlier file, with 0/12 on an older DuckDB, is in git history).
+`pyproject.toml` now bounds DuckDB to `>=1.5,<1.6` and CI runs `scripts/check_benchmark_numbers.py`, which fails if a committed verdict changes.
 
 ## The 23, classified (15 caught / 1 not reproducible / 7 out of scope)
 Caught (15): M01 promo fan-out, M02 order-items double count, M03 grain, M04 union overlap, M05 boundary month, M06 units 1000x,

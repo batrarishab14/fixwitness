@@ -6,7 +6,7 @@ fw = {}
 for s in ["market23", "documented_extra", "fresh_set"]:
     for r in csv.DictReader(open(os.path.join(H, f"fixwitness_{s}.csv"))): fw[(s, r["id"])] = r["verdict"]
 for r in rows: r["fixwitness"] = fw[(r["set"], r["id"])]
-tools = [k for k in rows[0] if k not in ("set", "id", "expected")]
+tools = [k for k in rows[0] if k not in ("set", "id", "expected", "duckdb", "sqlglot", "reladiff", "sqlmesh", "datacompy")]
 def tab(sel, name):
     d = [r for r in rows if sel(r) and r["expected"] == "different"]; e = [r for r in rows if sel(r) and r["expected"] == "equivalent"]
     print(f"\n### {name}: {len(d)} bug cases, {len(e)} controls")
