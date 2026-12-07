@@ -41,7 +41,7 @@ jobs:
           java-version: "17"
       - name: Install the optional libraries
         run: |
-          python -m pip install --quiet "duckdb>=1.5,<1.6" sqlglot pyarrow pandas polars pyspark dbt-core dbt-duckdb dbt-postgres "psycopg[binary]"
+          python -m pip install --quiet "duckdb>=1.5,<1.6" sqlglot pyarrow pandas polars pyspark dbt-core dbt-duckdb dbt-postgres "psycopg[binary]" pytest
           python - <<'EOF' | tee versions.log
           import importlib, importlib.metadata as md, platform
           print("python", platform.python_version())
@@ -72,6 +72,8 @@ jobs:
             tests.test_fixwitness.LinkedKeysTests tests.test_fixwitness.DbtContractTests \
             tests.test_fixwitness.ExpectChangeTests tests.test_fixwitness.DbtWarehouseUnitTests \
             tests.test_fixwitness.UnstableOriginalTests 2>&1 | tee tests.log
+      - name: Tests written for pytest (dialect transfer notes)
+        run: python -m pytest -q tests/test_transfer.py
       - name: SQL benchmark on DuckDB
         if: always()
         run: |
@@ -124,5 +126,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --quiet -e ".[duckdb,dialects]"
+      # Exact versions the committed CSVs were measured with (their duckdb and sqlglot columns). Verdicts move with
+      # sqlglot too: on sqlglot 30.38.0 case M18c flips to equivalent (see benchmark/market23/README.md).
+      - run: python -m pip install --quiet -e . "duckdb==1.5.6" "sqlglot==30.8.0"
       - run: python scripts/check_benchmark_numbers.py
+      - name: Informational - the same check on the latest duckdb and sqlglot (may fail; shows drift)
+        continue-on-error: true
+        run: |
+          python -m pip install --quiet -U "duckdb>=1.5,<1.6" sqlglot
+          python scripts/check_benchmark_numbers.py
