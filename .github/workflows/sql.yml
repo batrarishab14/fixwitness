@@ -41,7 +41,7 @@ jobs:
           java-version: "17"
       - name: Install the optional libraries
         run: |
-          python -m pip install --quiet "duckdb>=1.5,<1.6" sqlglot pyarrow pandas polars pyspark dbt-core dbt-duckdb dbt-postgres "psycopg[binary]" pytest
+          python -m pip install --quiet "duckdb>=1.5,<1.6" sqlglot pyarrow pandas polars pyspark dbt-core dbt-duckdb dbt-postgres "psycopg[binary]"
           python - <<'EOF' | tee versions.log
           import importlib, importlib.metadata as md, platform
           print("python", platform.python_version())
@@ -55,8 +55,8 @@ jobs:
           git clone --quiet --depth 1 https://github.com/dbt-labs/jaffle_shop.git "$RUNNER_TEMP/jaffle_shop"
           git -C "$RUNNER_TEMP/jaffle_shop" log -1 --format='jaffle_shop %H' | tee -a versions.log
           echo "FIXWITNESS_DBT_PROJECT=$RUNNER_TEMP/jaffle_shop" >> "$GITHUB_ENV"
-      - name: Tests written for pytest (dialect transfer notes)
-        run: PYTHONPATH=src python -m pytest -q tests/test_transfer.py
+      - name: Dialect transfer notes tests (need sqlglot and duckdb)
+        run: PYTHONPATH=src python -m unittest -v tests.test_transfer
       - name: Tests (SQL, pipelines, dialects, DataFrames, JSON, Parquet, dbt, whole changes)
         run: |
           set -o pipefail
