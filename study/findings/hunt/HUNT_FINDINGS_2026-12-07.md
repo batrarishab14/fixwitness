@@ -59,6 +59,16 @@ Cause: macro splits on the text `y=` with no check that it starts after `?` or `
 
 `sqlglot.transpile("SELECT DATE_DIFF('month', DATE '2024-01-31', DATE '2024-02-29')", read="duckdb", write="sqlite")` gives `CAST((JULIANDAY(DATE('2024-02-29')) - JULIANDAY(DATE('2024-01-31'))) / 30.0 AS INTEGER)`. DuckDB returns 1, SQLite returns 0. For years: `DATE_DIFF('year', DATE '2023-12-31', DATE '2024-01-01')` is 1 in DuckDB and 0 in SQLite. The closed issue #8963 covers day boundaries; I did not find a title for month/year.
 
+## Postgres cross-check (added after the first run)
+
+Local Postgres 16 + dbt-postgres, same dbt-utils main (667bd8d), same models (`dbt_utils/models/urls.sql`, `misc.sql`, first probe in `macros_m1.sql.txt`):
+
+- All 20 URL rows give identical host, path and 5 parameter results on Postgres and DuckDB. So findings 2 and 3 are not DuckDB-only: they reproduce on a second engine.
+- `generate_surrogate_key(['a-','-b'])` = `generate_surrogate_key(['a','--b'])` = `78846460b65a12f8693a492a567c562e` on Postgres too (finding 1).
+- `deduplicate` on Postgres returns all 3 ids (it uses `DISTINCT ON`), so finding 4 is specific to adapters on `default__` (DuckDB here).
+- `haversine_distance(0,0,0,1,'km')` returns 0 on Postgres (integer division) and 111.26 on DuckDB. The macro comment says arguments must be float, and with float arguments both give 111.25768414660439, so this is user error by the docs, not a finding.
+- Postgres 16 and dbt-postgres only; no Snowflake/BigQuery.
+
 ## Checked and fine (no difference on any of the 4 versions)
 
 `safe_divide`, `safe_add`, `safe_subtract`, `width_bucket` (including edges 0, 10, below range, above range), `haversine_distance` km and mi (uses radius 6367.4447 km, so 111.26 km per degree, documented constant), `generate_series`, `date_spine` day/week/hour and month starting on the 31st, `deduplicate` with non-NULL columns.
