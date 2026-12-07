@@ -50,3 +50,24 @@ cannot tell `''` from NULL. The fix adds `''` to the text pool, loads it as `''`
 The 90% is not an honest estimate of future catch rate: both sets have now been used to fix the generator. The untuned
 7 of 13 (54%) and the 76% above are the numbers to quote as measured before fixing; the 90% is "after fixing what these 29 cases showed".
 Still missed: E08 and E09, the fan-out cases (cause not confirmed). Needs a fresh set to measure the fix.
+
+## Second dev-set fix: join-key multiplicity inputs (E08, E09)
+
+Cause (confirmed by reading the counterexamples): the random inputs almost never gave `sales` and `traffic` the same
+(store, day) key twice, so a join that sums `footfall` once per sales line looked the same as one that sums it once.
+Fix (`join_key_classes`, `_multiplicity_inputs` in `src/fixwitness/sqlequiv.py`): columns with the same name and kind in two
+tables, or equated in a query, are treated as a join key, and 9 extra inputs share key values with 1, 2 or 3 rows per key on each side,
+with varying and with equal non-key values. This is a dev-set fix: it was written after seeing E08 and E09 missed.
+
+| | Before (PR 59 + empty-string fix) | After |
+|---|---|---|
+| New set, bug variants caught | 11/13 | 13/13 |
+| New set, controls wrongly flagged | 0/12 | 0/12 |
+| market23 bug variants / controls (re-run) | 16/16, 0/12 | 16/16, 0/12 (`results.csv` unchanged) |
+
+Quote the untuned 7/13 (54%) as the honest number; 13/13 is after fixing on these cases. A fresh set is still needed.
+
+## Coverage-gap report (`src/fixwitness/coverage.py`)
+On an `equivalent` verdict the record gets a `coverage` entry: each WHERE, JOIN ON or CASE WHEN condition that differs between old and new
+is re-run on the generated inputs and counted true and false. "never true", "never false" and "evaluated on no rows" are listed as gaps,
+and `render` prints them under the verdict. It does not change the verdict. Not measured here: it is a report, not a catch-rate change.
