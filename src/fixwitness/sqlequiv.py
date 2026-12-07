@@ -154,8 +154,106 @@ def harvest_dates(*sqls: str) -> list[str]:
     return out
 
 
+def join_key_classes(schema: dict[str, dict[str, str]], *sqls: str, dialect: str | None = None) -> list[list[tuple[str, str]]]:
+    """Groups of (table, column) that look like one join key: same column name and kind in two or more
+    tables, plus pairs equated in a query (`a.x = b.y` across two tables)."""
+    parent: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        parent[find(a)] = find(b)
+
+    by_name: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for t, cols in schema.items():
+        for c, k in cols.items():
+            by_name.setdefault((c.lower(), k), []).append((t, c))
+    for members in by_name.values():
+        if len(members) > 1:
+            for m in members[1:]:
+                union(members[0], m)
+    try:
+        import sqlglot
+        from sqlglot import exp
+        for sql in sqls:
+            if not sql:
+                continue
+            try:
+                tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+            except Exception:
+                continue
+            aliases = {(t.alias_or_name or "").lower(): t.name for t in tree.find_all(exp.Table) if t.name}
+            low = {t.lower(): t for t in schema}
+            for eq in tree.find_all(exp.EQ):
+                l, r = eq.this, eq.expression
+                if not (isinstance(l, exp.Column) and isinstance(r, exp.Column) and l.table and r.table):
+                    continue
+                tl = low.get(aliases.get(l.table.lower(), "").lower())
+                tr = low.get(aliases.get(r.table.lower(), "").lower())
+                if not tl or not tr or tl == tr:
+                    continue
+                cl = next((c for c in schema[tl] if c.lower() == l.name.lower()), None)
+                cr = next((c for c in schema[tr] if c.lower() == r.name.lower()), None)
+                if cl and cr and schema[tl][cl] == schema[tr][cr]:
+                    union((tl, cl), (tr, cr))
+    except ImportError:
+        pass
+    groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for x in list(parent):
+        groups.setdefault(find(x), []).append(x)
+    return [sorted(g) for g in groups.values() if len({t for t, _ in g}) > 1]
+
+
+def _multiplicity_inputs(schema, classes, rnd, pools) -> list[Input]:
+    """Inputs where tables share join keys, with one or several rows per key on each side. Random small
+    pools rarely line the keys up, so a join that multiplies rows (fan-out) or a DISTINCT that hides
+    it never shows. Non-key columns are non-NULL and non-zero, either varying or all equal (a tie)."""
+    key_vals = {}
+    for g in classes:
+        vals = [v for v in pools[schema[g[0][0]][g[0][1]]] if v is not None and v != ""][:2]
+        for x in g:
+            key_vals[x] = vals
+
+    def value_pool(k):
+        return [v for v in pools[k] if v is not None and v not in ("", 0, 0.0, False)] or [v for v in pools[k] if v is not None]
+
+    tie = {(t, c): rnd.choice(value_pool(k)) for t, cols in schema.items() for c, k in cols.items()}
+
+    def build(label, per_key, ties, nkeys):
+        tables = {}
+        for t, cols in schema.items():
+            rows = []
+            for ki in range(nkeys):
+                for _ in range(per_key.get(t, 2)):
+                    row = {}
+                    for c, k in cols.items():
+                        if (t, c) in key_vals:
+                            vs = key_vals[(t, c)]
+                            row[c] = vs[min(ki, len(vs) - 1)]
+                        else:
+                            row[c] = tie[(t, c)] if ties else rnd.choice(value_pool(k))
+                    rows.append(row)
+            tables[t] = rows
+        return Input(label, tables)
+
+    names = list(schema)
+    out = [build("join keys shared, 2 rows per key in every table (fan-out)", {}, False, 1),
+           build("join keys shared, 2 keys x 2 rows, values vary", {}, False, 2),
+           build("join keys shared, 2 keys x 2 rows, equal values (tie)", {}, True, 2),
+           build("join keys shared, 2 keys x 1 row", {t: 1 for t in names}, False, 2),
+           build("join keys shared, 2 keys x 1 row, equal values (tie)", {t: 1 for t in names}, True, 2)]
+    for t in names[:4]:  # one table has many rows per key, the others one
+        out.append(build(f"join keys shared, {t} has 3 rows per key, others 1", {u: (3 if u == t else 1) for u in names}, False, 2))
+    return out
+
+
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
-                    dates: list[str] | None = None) -> list[Input]:
+                    dates: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
     rnd = random.Random(seed)
@@ -165,6 +263,9 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         pools["timestamp"] = _POOLS["timestamp"] + [f"{d} 00:00:00" for d in dates]
     base = _typical(schema, rnd)
     inputs = [Input("typical rows", base), Input("every table empty", {t: [] for t in schema})]
+    classes = join_keys if join_keys is not None else join_key_classes(schema)
+    if classes:
+        inputs += _multiplicity_inputs(schema, classes, rnd, pools)
     for t, cols in schema.items():
         inputs.append(Input(f"{t} empty", {**base, t: []}))
         inputs.append(Input(f"{t}: every row duplicated", {**base, t: base[t] + [dict(r) for r in base[t]]}))
@@ -267,7 +368,8 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
               "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "versions": _versions()}
-    inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql))
+    keys = join_key_classes(schema, old_sql, new_sql, dialect=old_dialect or new_dialect)
+    inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql), keys)
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     ran = both_failed = 0
     notes: list[str] = []
@@ -303,6 +405,11 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     else:
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=f"no difference on {ran} generated inputs")
+        try:
+            from fixwitness.coverage import coverage_gaps
+            record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, inputs)
+        except Exception as exc:  # the report is advice; it must never break the verdict
+            record["coverage"] = {"changed": 0, "gaps": [], "not_analysed": [f"coverage report failed: {type(exc).__name__}: {exc}"]}
     return record
 
 
@@ -335,5 +442,8 @@ def render(record: dict) -> str:
         lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
         lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
     elif v == "equivalent":
+        if "coverage" in record:
+            from fixwitness.coverage import render_gaps
+            lines += render_gaps(record["coverage"])
         lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness sql-equiv --replay`.")
     return "\n".join(lines)
