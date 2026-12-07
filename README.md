@@ -40,9 +40,9 @@ Snowflake and BigQuery SQL is run on DuckDB after translation, not on the wareho
 **What it is not.** `EQUIVALENT` means no difference on the generated inputs; it is not a formal proof. SQL runs on DuckDB after sqlglot
 translation, so differences that live in a warehouse's own semantics can be missed (see the benchmark). It does not compare your production tables.
 
-**Benchmark** ([benchmark/equiv/](benchmark/equiv/), protocol frozen before the run, author-written cases, labels by construction): on 29 SQL cases
-fixwitness found 13 of 15 behaviour changes and raised 1 false alarm on 14 equivalent rewrites; a check on one typical sample found 6 of 15 and a
-row-count-and-totals check found 5 of 15. The 2 misses are dialect-semantics bugs. On 13 pandas cases it found 7 of 7 and flagged 0 of 6 equivalent rewrites (simple cases; the same author wrote them). Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
+**Benchmark** ([benchmark/equiv/](benchmark/equiv/), protocol frozen before the run, author-written cases, labels by construction): on 32 SQL cases
+fixwitness found 16 of 16 behaviour changes and raised 0 false alarms on 16 equivalent rewrites (after the 6 Dec amendment, which fixed the 2 misses seen in the first run of 29 cases: 13 of 15, 1 of 14); a check on one typical sample found 6 of 16 (2 false alarms) and a
+row-count-and-totals check found 5 of 16 (2 false alarms). On 13 pandas cases it found 7 of 7 and flagged 0 of 6 equivalent rewrites (simple cases; the same author wrote them). The benchmark was amended after its first run, so 16 of 16 is not a clean holdout number. Untuned numbers on later author-written sets are lower: see [benchmark/rivals/](benchmark/rivals/README.md) (33 of 35 bug cases, 2 of 30 false alarms on 65 documented cases, duckdb 1.5.6). Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
 
 ### `fixwitness equiv`: the changed file against git (one table in, one table out)
 
