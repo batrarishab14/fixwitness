@@ -1,7 +1,12 @@
 import json
 from pathlib import Path
 
-import pytest
+import unittest
+
+try:
+    import pytest
+except ImportError:  # CI runs `python -m unittest discover`; these are pytest-style tests
+    raise unittest.SkipTest("needs pytest")
 
 pytest.importorskip("sqlglot")
 pytest.importorskip("duckdb")
