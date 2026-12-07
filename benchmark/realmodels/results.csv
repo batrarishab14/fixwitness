@@ -1,0 +1,92 @@
+project,model,edit,label,verdict,reason_code,seconds,why
+jaffle-shop,customers,keywords_upper,E,PASS,NO_DIFFERENCE,19.0,
+jaffle-shop,customers,on_operands_swapped,E,PASS,NO_DIFFERENCE,19.0,
+jaffle-shop,customers,ctes_reordered,E,PASS,NO_DIFFERENCE,19.1,
+jaffle-shop,customers,cte_renamed,E,PASS,NO_DIFFERENCE,19.7,
+jaffle-shop,customers,final_select_wrapped,E,PASS,NO_DIFFERENCE,19.7,
+jaffle-shop,customers,left_to_inner_join,B,FAIL,SAMPLE_DIFFERS,46.8,the fix changes output on 30 valid inputs
+jaffle-shop,customers,count_distinct_dropped,B,FAIL,INPUT_DIFFERS,35.9,the fix changes output on 2 valid inputs
+jaffle-shop,customers,sum_to_max,B,FAIL,SAMPLE_DIFFERS,42.1,the fix changes output on 18 valid inputs
+jaffle-shop,customers,select_distinct,D,FAIL,SAMPLE_DIFFERS,36.3,the fix changes output on 36 valid inputs
+jaffle-shop,locations,keywords_upper,E,PASS,NO_DIFFERENCE,5.2,
+jaffle-shop,locations,final_select_wrapped,E,PASS,NO_DIFFERENCE,7.1,
+jaffle-shop,locations,select_distinct,D,FAIL,SAMPLE_DIFFERS,8.2,the fix changes output on 25 valid inputs
+jaffle-shop,order_items,keywords_upper,E,PASS,NO_DIFFERENCE,15.0,
+jaffle-shop,order_items,on_operands_swapped,E,PASS,NO_DIFFERENCE,14.9,
+jaffle-shop,order_items,ctes_reordered,E,PASS,NO_DIFFERENCE,21.7,
+jaffle-shop,order_items,cte_renamed,E,PASS,NO_DIFFERENCE,20.8,
+jaffle-shop,order_items,final_select_wrapped,E,PASS,NO_DIFFERENCE,21.3,
+jaffle-shop,order_items,left_to_inner_join,B,FAIL,INPUT_DIFFERS,50.8,the fix changes output on 13 valid inputs
+jaffle-shop,order_items,sum_to_max,B,FAIL,SAMPLE_DIFFERS,53.7,the fix changes output on 41 valid inputs
+jaffle-shop,order_items,select_distinct,D,FAIL,SAMPLE_DIFFERS,42.7,the fix changes output on 33 valid inputs
+jaffle-shop,orders,keywords_upper,E,PASS,NO_DIFFERENCE,11.0,
+jaffle-shop,orders,on_operands_swapped,E,PASS,NO_DIFFERENCE,18.5,
+jaffle-shop,orders,ctes_reordered,E,PASS,NO_DIFFERENCE,18.0,
+jaffle-shop,orders,cte_renamed,E,PASS,NO_DIFFERENCE,19.1,
+jaffle-shop,orders,final_select_wrapped,E,PASS,NO_DIFFERENCE,18.1,
+jaffle-shop,orders,left_to_inner_join,B,FAIL,SAMPLE_DIFFERS,44.1,the fix changes output on 25 valid inputs
+jaffle-shop,orders,count_becomes_distinct,D,FAIL,INPUT_DIFFERS,47.1,the fix changes output on 3 valid inputs
+jaffle-shop,orders,sum_to_max,B,FAIL,INPUT_DIFFERS,40.4,the fix changes output on 7 valid inputs
+jaffle-shop,orders,asc_to_desc,B,FAIL,SAMPLE_DIFFERS,44.6,the fix changes output on 28 valid inputs
+jaffle-shop,orders,gt_to_gte,B,FAIL,SAMPLE_DIFFERS,45.5,the fix changes output on 40 valid inputs
+jaffle-shop,orders,case_value_changed,B,FAIL,INPUT_DIFFERS,41.7,the fix changes output on 7 valid inputs
+jaffle-shop,orders,select_distinct,D,FAIL,SAMPLE_DIFFERS,33.6,the fix changes output on 29 valid inputs
+jaffle-shop,products,keywords_upper,E,PASS,NO_DIFFERENCE,6.8,
+jaffle-shop,products,final_select_wrapped,E,PASS,NO_DIFFERENCE,7.5,
+jaffle-shop,products,select_distinct,D,FAIL,SAMPLE_DIFFERS,9.9,the fix changes output on 28 valid inputs
+jaffle-shop,supplies,keywords_upper,E,PASS,NO_DIFFERENCE,6.1,
+jaffle-shop,supplies,final_select_wrapped,E,PASS,NO_DIFFERENCE,7.4,
+jaffle-shop,supplies,select_distinct,D,FAIL,SAMPLE_DIFFERS,8.7,the fix changes output on 26 valid inputs
+jaffle-shop,stg_customers,keywords_upper,E,PASS,NO_DIFFERENCE,18.6,
+jaffle-shop,stg_customers,cte_renamed,E,PASS,NO_DIFFERENCE,18.8,
+jaffle-shop,stg_customers,final_select_wrapped,E,PASS,NO_DIFFERENCE,20.6,
+jaffle-shop,stg_customers,select_distinct,D,FAIL,SAMPLE_DIFFERS,38.6,the fix changes output on 27 valid inputs
+jaffle-shop,stg_locations,keywords_upper,E,PASS,NO_DIFFERENCE,9.0,
+jaffle-shop,stg_locations,cte_renamed,E,PASS,NO_DIFFERENCE,9.1,
+jaffle-shop,stg_locations,final_select_wrapped,E,PASS,NO_DIFFERENCE,7.4,
+jaffle-shop,stg_locations,select_distinct,D,FAIL,SAMPLE_DIFFERS,9.9,the fix changes output on 24 valid inputs
+jaffle-shop,stg_order_items,keywords_upper,E,PASS,NO_DIFFERENCE,12.9,
+jaffle-shop,stg_order_items,cte_renamed,E,PASS,NO_DIFFERENCE,16.2,
+jaffle-shop,stg_order_items,final_select_wrapped,E,PASS,NO_DIFFERENCE,17.9,
+jaffle-shop,stg_order_items,select_distinct,D,FAIL,SAMPLE_DIFFERS,35.3,the fix changes output on 22 valid inputs
+jaffle-shop,stg_orders,keywords_upper,E,PASS,NO_DIFFERENCE,17.8,
+jaffle-shop,stg_orders,cte_renamed,E,PASS,NO_DIFFERENCE,14.2,
+jaffle-shop,stg_orders,final_select_wrapped,E,PASS,NO_DIFFERENCE,12.1,
+jaffle-shop,stg_orders,select_distinct,D,FAIL,SAMPLE_DIFFERS,35.8,the fix changes output on 34 valid inputs
+jaffle-shop,stg_products,keywords_upper,E,PASS,NO_DIFFERENCE,16.2,
+jaffle-shop,stg_products,cte_renamed,E,PASS,NO_DIFFERENCE,16.4,
+jaffle-shop,stg_products,final_select_wrapped,E,PASS,NO_DIFFERENCE,16.4,
+jaffle-shop,stg_products,select_distinct,D,FAIL,SAMPLE_DIFFERS,42.0,the fix changes output on 26 valid inputs
+jaffle-shop,stg_supplies,keywords_upper,E,PASS,NO_DIFFERENCE,15.8,
+jaffle-shop,stg_supplies,cte_renamed,E,PASS,NO_DIFFERENCE,13.5,
+jaffle-shop,stg_supplies,final_select_wrapped,E,PASS,NO_DIFFERENCE,14.3,
+jaffle-shop,stg_supplies,select_distinct,D,FAIL,SAMPLE_DIFFERS,39.2,the fix changes output on 26 valid inputs
+jaffle_shop_duckdb,customers,keywords_upper,E,PASS,NO_DIFFERENCE,8.6,
+jaffle_shop_duckdb,customers,on_operands_swapped,E,PASS,NO_DIFFERENCE,8.6,
+jaffle_shop_duckdb,customers,ctes_reordered,E,PASS,NO_DIFFERENCE,8.8,
+jaffle_shop_duckdb,customers,cte_renamed,E,PASS,NO_DIFFERENCE,9.0,
+jaffle_shop_duckdb,customers,final_select_wrapped,E,PASS,NO_DIFFERENCE,8.9,
+jaffle_shop_duckdb,customers,left_to_inner_join,E,PASS,NO_DIFFERENCE,8.9,
+jaffle_shop_duckdb,customers,count_becomes_distinct,D,PASS,NO_DIFFERENCE,18.8,
+jaffle_shop_duckdb,customers,sum_to_max,B,FAIL,INPUT_DIFFERS,38.3,the fix changes output on 14 valid inputs
+jaffle_shop_duckdb,customers,select_distinct,D,FAIL,SAMPLE_DIFFERS,28.9,the fix changes output on 32 valid inputs
+jaffle_shop_duckdb,orders,keywords_upper,E,PASS,NO_DIFFERENCE,6.0,
+jaffle_shop_duckdb,orders,on_operands_swapped,E,PASS,NO_DIFFERENCE,6.4,
+jaffle_shop_duckdb,orders,ctes_reordered,E,PASS,NO_DIFFERENCE,8.6,
+jaffle_shop_duckdb,orders,cte_renamed,E,PASS,NO_DIFFERENCE,7.9,
+jaffle_shop_duckdb,orders,final_select_wrapped,E,PASS,NO_DIFFERENCE,10.3,
+jaffle_shop_duckdb,orders,left_to_inner_join,B,FAIL,INPUT_DIFFERS,28.3,the fix changes output on 15 valid inputs
+jaffle_shop_duckdb,orders,sum_to_max,B,FAIL,INPUT_DIFFERS,36.6,the fix changes output on 5 valid inputs
+jaffle_shop_duckdb,orders,select_distinct,D,FAIL,INPUT_DIFFERS,17.1,the fix changes output on 30 valid inputs
+jaffle_shop_duckdb,stg_customers,keywords_upper,E,PASS,NO_DIFFERENCE,8.8,
+jaffle_shop_duckdb,stg_customers,cte_renamed,E,PASS,NO_DIFFERENCE,8.9,
+jaffle_shop_duckdb,stg_customers,final_select_wrapped,E,PASS,NO_DIFFERENCE,11.2,
+jaffle_shop_duckdb,stg_customers,select_distinct,D,FAIL,SAMPLE_DIFFERS,35.7,the fix changes output on 21 valid inputs
+jaffle_shop_duckdb,stg_orders,keywords_upper,E,PASS,NO_DIFFERENCE,12.0,
+jaffle_shop_duckdb,stg_orders,cte_renamed,E,PASS,NO_DIFFERENCE,10.4,
+jaffle_shop_duckdb,stg_orders,final_select_wrapped,E,PASS,NO_DIFFERENCE,9.8,
+jaffle_shop_duckdb,stg_orders,select_distinct,D,FAIL,SAMPLE_DIFFERS,30.1,the fix changes output on 21 valid inputs
+jaffle_shop_duckdb,stg_payments,keywords_upper,E,PASS,NO_DIFFERENCE,8.9,
+jaffle_shop_duckdb,stg_payments,cte_renamed,E,PASS,NO_DIFFERENCE,7.2,
+jaffle_shop_duckdb,stg_payments,final_select_wrapped,E,PASS,NO_DIFFERENCE,9.4,
+jaffle_shop_duckdb,stg_payments,select_distinct,D,FAIL,INPUT_DIFFERS,21.9,the fix changes output on 22 valid inputs

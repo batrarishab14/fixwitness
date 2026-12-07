@@ -63,9 +63,15 @@ def data_index(roots: list[Path]) -> dict[str, Path]:
             d = root / sub if sub else root
             if not d.is_dir():
                 continue
+            # Folders under a data folder count too (dbt seeds are often kept in seeds/<source>/), after the
+            # files directly in it; the root itself is not searched below its top level.
+            nested = bool(sub)
             for suffix in DATA_SUFFIXES:
-                for p in sorted(d.glob(f"*{suffix}")):
-                    if p.is_file() and not (SKIP_PARTS & set(p.parts)):
+                found = sorted(d.glob(f"*{suffix}"))
+                if nested:
+                    found += sorted(p for p in d.rglob(f"*{suffix}") if p.parent != d)
+                for p in found:
+                    if p.is_file() and not (SKIP_PARTS & set(p.relative_to(root).parts)):
                         index.setdefault(p.stem.lower(), p)
     return index
 

@@ -697,6 +697,14 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
             missing.append(f"{src}.{name}")
         else:
             spec[table] = hit
+    if not missing:
+        from fixwitness.fksample import sample_tables
+        src_tables = {t: Path(spec[t]) for t in wanted if t in spec and Path(spec[t]).is_file()}
+        if src_tables:
+            cut, cut_notes = sample_tables(src_tables, work / "dbt" / "samples")
+            spec.update({t: str(p) for t, p in cut.items()})
+            if cut_notes:
+                notes.append("dbt: " + "; ".join(cut_notes))
     if missing:
         raise PlanError(f"no sample for the dbt source(s) {', '.join(missing)}: put a CSV named after each "
                         f"table in the project's seeds/ or data/ folder, or pass --table {missing[0].split('.')[-1]}=FILE")

@@ -252,11 +252,14 @@ def _quote(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+_ISO_DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?")
+
+
 def table_types(sample: bytes) -> dict[str, str]:
     """Column kinds of one sample table: integer, number, date or text.
 
-    (Two more kinds, boolean and timestamp, come only from types a warehouse or dbt gave the table;
-    see kind_of.)"""
+    (Boolean comes only from types a warehouse or dbt gave the table, see kind_of; timestamp is also
+    read from values that all look like 2024-09-01T15:01:00.)"""
     from fixwitness.cases import parse_sample, _type
     header, data = parse_sample(sample)
     kinds = {}
@@ -267,6 +270,10 @@ def table_types(sample: bytes) -> dict[str, str]:
             present = [v for v in values if v.strip()]
             kind = "integer" if present and all(_INTEGER.fullmatch(v) for v in present) else "number"
         kinds[col] = kind if kind in ("integer", "number", "date") else "text"
+        if kinds[col] == "text":  # ISO timestamps (2024-09-01T15:01:00): date_trunc and date maths need a TIMESTAMP
+            present = [v for v in values if v.strip()]
+            if present and all(_ISO_DATETIME.fullmatch(v.strip()) for v in present):
+                kinds[col] = "timestamp"
     return kinds
 
 
@@ -830,6 +837,19 @@ def edge_value_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]],
     return out[:MAX_EDGE_CASES]
 
 
+def target_row(base: list) -> int:
+    """The row an edit goes to: the second row when there is one."""
+    return min(1, len(base) - 1)
+
+
+def orphan_value(value: str, kind: str | None) -> str:
+    """A key value that no row of the parent table has."""
+    v = value.strip()
+    if kind in ("integer", "number") and re.fullmatch(r"-?\d+", v):
+        return str(900_000_000 + abs(int(v)) % 1000)
+    return f"orphan-{v}"[:60] if v else "orphan-key"
+
+
 def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]],
                        columns: list[str] | None = None, rows: int = 3, max_cases: int = 300,
                        seed: int = 1337, review: list[str] | None = None,
@@ -875,6 +895,15 @@ def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]
         return True
 
     names = [t for t in tables if not columns or t in wanted]
+    fk_edges: dict[str, list] = {}
+    if len(tables) > 1:
+        from fixwitness.fksample import find_edges
+        parsed = {}
+        for t, data in tables.items():
+            h, d = parse_sample(data)
+            parsed[t] = (h, d)
+        for e in find_edges(parsed):
+            fk_edges.setdefault(e.child, []).append(e)
     cases = []
     own_values = set()  # cases made from the sample's own value (PAID for paid): kept first under the cap
     for t in names:
@@ -902,6 +931,16 @@ def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]
             i = header.index(col)
             extra.append(("null-column", f"{t}.{col}", "<all NULL>", [r[:i] + [""] + r[i + 1:] for r in base]))
         extra.append(("duplicate-row", t, "<first row repeated>", [base[0]] + base))
+        # A row whose key points at nothing (a payment for an order that is not in the orders table): an
+        # INNER JOIN drops it where a LEFT JOIN keeps it. The keys are found by value, as in fksample.
+        for edge in fk_edges.get(t, []):
+            i = edge.child_col
+            if wanted.get(t) and header[i] not in wanted[t]:
+                continue
+            body = [list(r) for r in base]
+            old_v = body[target_row(base)][i]
+            body[target_row(base)][i] = orphan_value(old_v, types.get(t, {}).get(header[i]))
+            extra.append(("orphan-key", f"{t}.{header[i]}", f"{body[target_row(base)][i]} (no row in {edge.parent})", body))
         # The row's own text in another case or with padding: SQL comparisons are exact, so a
         # LOWER(), UPPER() or TRIM() added to a filter or join changes which rows match.
         target = min(1, len(base) - 1)
@@ -992,7 +1031,7 @@ def generate_sql_cases(tables: dict[str, bytes], types: dict[str, dict[str, str]
         # Kinds that change which rows exist or which values are NULL, zero or flipped come before the
         # text variants (case, whitespace, quotes ...): they decide joins, counts and divisions.
         structural = {"null-column", "empty", "duplicate-row", "duplicate", "numeric-format", "flip",
-                      "time-edge", "pairs", "int-overflow", "json-shape", "new-column"}
+                      "time-edge", "pairs", "int-overflow", "json-shape", "new-column", "orphan-key"}
 
         def interleave(indexes: list[int]) -> tuple[list[int], list[int]]:
             """(structural cases, text cases), each with the kinds taking turns."""
