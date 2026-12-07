@@ -22,6 +22,7 @@ BENCH = {
 def load(path):
     path = os.path.join(ROOT, path)
     sys.path.insert(0, os.path.dirname(path))
+    sys.modules.pop("cases_sql", None)   # every benchmark has its own cases_sql.py
     sp = importlib.util.spec_from_file_location("bench_" + os.path.basename(os.path.dirname(path)), path)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); sys.path.pop(0); return m
 
