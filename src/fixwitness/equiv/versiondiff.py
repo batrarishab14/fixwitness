@@ -1,0 +1,279 @@
+"""Version-diff mode: the SAME code run under an old and a new library pin; any output difference is a finding.
+
+This catches the class "library upgrade, code unchanged" (a pandas or Polars release changes what
+the same lines return). It reuses the equivalence harness: `check` in `driver.py` compares two
+artifacts on generated inputs, shrinks a failure and builds a proof. Here both artifacts are the
+same file, and each side runs in its own virtualenv inside a worker process.
+
+An environment is described by a spec string: ``"python=3.11 pandas==1.5.3 numpy<2"``. Tokens
+other than ``python=X`` are passed to pip (or uv, when installed). Environments are cached under
+``~/.cache/fixwitness/envs`` (override with ``FIXWITNESS_ENV_DIR``). The spec ``current`` means the
+interpreter running fixwitness.
+
+Package installation needs network access to a package index; that is the only requirement.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from datetime import date, datetime, time
+from decimal import Decimal
+from pathlib import Path
+
+from .adapter import Table, Unrepresentable
+
+_SRC_ROOT = str(Path(__file__).resolve().parents[2])  # the directory holding the fixwitness package
+
+
+class VersionDiffError(Exception):
+    """The environment could not be built, or a worker died."""
+
+
+# ---- cell encoding: JSON with tags, so every value type survives the process boundary ----------
+
+def enc(v):
+    if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+        return {"$": "float", "v": repr(v)}
+    if isinstance(v, bool) or v is None or isinstance(v, (int, float, str)):
+        return v
+    if isinstance(v, datetime):
+        return {"$": "dt", "v": v.isoformat()}
+    if isinstance(v, date):
+        return {"$": "date", "v": v.isoformat()}
+    if isinstance(v, time):
+        return {"$": "time", "v": v.isoformat()}
+    if isinstance(v, Decimal):
+        return {"$": "dec", "v": str(v)}
+    if isinstance(v, bytes):
+        return {"$": "bytes", "v": v.hex()}
+    if isinstance(v, (list, tuple)):
+        return {"$": "list", "v": [enc(x) for x in v]}
+    return {"$": "repr", "v": repr(v)}
+
+
+def dec(v):
+    if not isinstance(v, dict):
+        return v
+    t, x = v["$"], v["v"]
+    return {"float": lambda: float(x), "dt": lambda: datetime.fromisoformat(x),
+            "date": lambda: date.fromisoformat(x), "time": lambda: time.fromisoformat(x),
+            "dec": lambda: Decimal(x), "bytes": lambda: bytes.fromhex(x),
+            "list": lambda: tuple(dec(i) for i in x), "repr": lambda: x}[t]()
+
+
+def table_to_json(t: Table) -> dict:
+    return {"columns": list(t.columns), "rows": [[enc(c) for c in r] for r in t.rows]}
+
+
+def table_from_json(d: dict) -> Table:
+    return Table(list(d["columns"]), [tuple(dec(c) for c in r) for r in d["rows"]])
+
+
+# ---- environments -----------------------------------------------------------------------------
+
+def parse_env_spec(spec: str) -> tuple[str | None, list[str]]:
+    """(python version or None, pip requirements)."""
+    py, reqs = None, []
+    for tok in spec.split():
+        if tok.startswith("python="):
+            py = tok.split("=", 1)[1]
+        else:
+            reqs.append(tok)
+    return py, reqs
+
+
+def _env_root() -> Path:
+    return Path(os.environ.get("FIXWITNESS_ENV_DIR") or Path.home() / ".cache" / "fixwitness" / "envs")
+
+
+def ensure_env(spec: str) -> str:
+    """Path of a Python interpreter holding exactly this spec. Builds and caches it on first use."""
+    spec = spec.strip()
+    if spec in ("", "current"):
+        return sys.executable
+    py, reqs = parse_env_spec(spec)
+    key = hashlib.sha256(" ".join([py or "", *sorted(reqs)]).encode()).hexdigest()[:16]
+    env = _env_root() / key
+    exe = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if (env / ".ok").exists() and exe.exists():
+        return str(exe)
+    if env.exists():
+        shutil.rmtree(env)
+    env.parent.mkdir(parents=True, exist_ok=True)
+    uv = shutil.which("uv")
+    try:
+        if uv:
+            subprocess.run([uv, "venv", "-q", *(["--python", py] if py else []), str(env)],
+                           check=True, capture_output=True, text=True)
+            if reqs:
+                subprocess.run([uv, "pip", "install", "-q", "--python", str(exe), *reqs],
+                               check=True, capture_output=True, text=True)
+        else:
+            if py:
+                raise VersionDiffError(f"python={py} needs uv installed (pip cannot fetch other Python versions)")
+            subprocess.run([sys.executable, "-m", "venv", str(env)], check=True, capture_output=True, text=True)
+            if reqs:
+                subprocess.run([str(exe), "-m", "pip", "install", "-q", *reqs],
+                               check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        shutil.rmtree(env, ignore_errors=True)
+        raise VersionDiffError(f"could not build environment {spec!r}: {(exc.stderr or '').strip()[-600:]}") from exc
+    (env / ".ok").write_text(spec, encoding="utf-8")
+    return str(exe)
+
+
+# ---- worker (runs inside the environment) -------------------------------------------------------
+
+WORKER = r'''
+import sys, json, os, importlib
+proto = os.fdopen(os.dup(1), "w", buffering=1)
+sys.stdout = sys.stderr  # user code that prints must not corrupt the protocol
+from fixwitness.equiv import versiondiff as vd
+from fixwitness.equiv.adapter import Unrepresentable
+
+def versions(pkgs):
+    from importlib import metadata
+    out = {"python": sys.version.split()[0]}
+    for p in pkgs:
+        try: out[p] = metadata.version(p)
+        except Exception: out[p] = None
+    return out
+
+adapter = None; art = None
+for line in sys.stdin:
+    msg = json.loads(line)
+    try:
+        if msg["op"] == "load":
+            mod = importlib.import_module("fixwitness.equiv." + msg["adapter"] + "_adapter")
+            adapter = getattr(mod, msg["adapter"].capitalize() + "Adapter")()
+            art = adapter.load(msg["path"], "after")
+            adapter.schema = msg["schema"]
+            res = {"ok": True, "versions": versions(msg["pkgs"])}
+        elif msg["op"] == "run":
+            t = vd.table_from_json(msg["table"])
+            res = {"ok": True, "table": vd.table_to_json(adapter.run(art, [t]))}
+        else:
+            break
+    except Unrepresentable as e:
+        res = {"ok": False, "kind": "unrepresentable", "error": str(e)}
+    except BaseException as e:
+        res = {"ok": False, "kind": type(e).__name__, "error": str(e)[:300]}
+    proto.write(json.dumps(res) + "\n")
+'''
+
+
+class _Worker:
+    def __init__(self, python: str):
+        env = dict(os.environ)
+        env["PYTHONPATH"] = _SRC_ROOT + os.pathsep + env.get("PYTHONPATH", "")
+        self.proc = subprocess.Popen([python, "-c", WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, text=True, env=env)
+
+    def call(self, msg: dict) -> dict:
+        try:
+            self.proc.stdin.write(json.dumps(msg) + "\n")
+            self.proc.stdin.flush()
+            line = self.proc.stdout.readline()
+        except (BrokenPipeError, OSError) as exc:
+            raise VersionDiffError(f"worker died: {exc}") from exc
+        if not line:
+            raise VersionDiffError("worker exited without an answer (import error in this environment?)")
+        return json.loads(line)
+
+    def close(self) -> None:
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=10)
+        except Exception:
+            self.proc.kill()
+
+
+class RemoteAdapter:
+    """An adapter whose "before" side runs in one environment and "after" in another, same code."""
+
+    def __init__(self, stack: str, env_before: str, env_after: str, packages=()):
+        self.name = f"{stack}-version-diff"
+        self.stack = stack
+        self.pythons = {"before": ensure_env(env_before), "after": ensure_env(env_after)}
+        self.pkgs = list(packages) or [stack, "numpy"]
+        self.workers: dict[str, _Worker] = {}
+        self.versions: dict[str, dict] = {}
+        self.schema: dict = {}
+        self.skip_empty = True
+
+    def detect(self, path: str) -> bool:
+        return False
+
+    def load(self, path: str, side: str):
+        self.close(side)
+        w = _Worker(self.pythons[side])
+        self.workers[side] = w
+        res = w.call({"op": "load", "adapter": self.stack, "path": path, "schema": self.schema, "pkgs": self.pkgs})
+        if not res["ok"]:
+            raise VersionDiffError(f"{side} environment could not load {path}: {res['kind']}: {res['error']}")
+        self.versions[side] = res["versions"]
+        return side
+
+    def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
+        from .generate import generate_inputs
+        self.schema = dict(schema)
+        tables = generate_inputs(schema, sample, n, literals=self._literals)
+        # Old library versions often cannot even build or process an empty frame; that is noise, not
+        # the behaviour change we look for, so zero-row inputs are left out (documented in the README).
+        return [t for t in tables if t.rows] if self.skip_empty else tables
+
+    def run(self, artifact, inputs: list[Table]) -> Table:
+        res = self.workers[artifact].call({"op": "run", "table": table_to_json(inputs[0])})
+        if res["ok"]:
+            return table_from_json(res["table"])
+        if res["kind"] == "unrepresentable":
+            raise Unrepresentable(res["error"])
+        raise RuntimeError(res["kind"])
+
+    def close(self, side: str | None = None) -> None:
+        for s in ([side] if side else list(self.workers)):
+            w = self.workers.pop(s, None)
+            if w:
+                w.close()
+
+
+def check_versions(path: str, schema: dict | None, env_before: str, env_after: str, stack: str = "pandas",
+                   packages=(), n: int = 3, ordered: bool = False, sample: Table | None = None) -> dict:
+    """Run ``path`` (``file.py:function``) under both environments. Returns the harness result
+    ({"proof", "counterexample"}) plus "versions" and "stack"."""
+    from . import driver
+    from .generate import source_literals
+    from .pandas_adapter import _split, guess_schema
+
+    file, func = _split(path)
+    src = Path(file).read_text(encoding="utf-8")
+    if not schema:
+        schema = _schema_constant(src) or guess_schema(src)
+    if not schema:
+        raise VersionDiffError("no schema: pass one or define SCHEMA = {...} in the file")
+    ad = RemoteAdapter(stack, env_before, env_after, packages)
+    ad._literals = path, tuple(source_literals(file))
+    ad.schema = dict(schema)
+    try:
+        res = driver.check(ad, path, path, schema, sample=sample, n=n, ordered=ordered)
+    finally:
+        ad.close()
+    res["versions"], res["stack"] = ad.versions, stack
+    return res
+
+
+def _schema_constant(src: str):
+    import ast
+    try:
+        for node in ast.parse(src).body:
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "SCHEMA" for t in node.targets):
+                return dict(ast.literal_eval(node.value))
+    except (SyntaxError, ValueError):
+        pass
+    return None
