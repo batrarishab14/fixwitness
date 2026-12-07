@@ -662,5 +662,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except (ConfigError, RunConfigError, SampleError) as exc:
+        import os as _os
+        if _os.environ.get("FIXWITNESS_TRACE"):
+            raise
         print(f"fixwitness: {exc}", file=sys.stderr)
         return 2

@@ -380,7 +380,10 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         env.pop("VIRTUAL_ENV", None)
         dbt = str(dbt_bin / "dbt")
     # --profile: a package's own dbt_project.yml may name no profile at all.
-    common = ["--project-dir", str(project), "--profiles-dir", str(profiles), "--profile", profile, "--target", adapter]
+    # --no-version-check: a project may pin require-dbt-version to a dbt that is not installed (a jaffle-shop
+    # that asks for dbt 2); fixwitness only renders and compiles, so the pin is not a reason to stop.
+    common = ["--project-dir", str(project), "--profiles-dir", str(profiles), "--profile", profile, "--target", adapter,
+              "--no-version-check"]
     flags = dict(enable or {})  # variables that switch on the models the change edited
     if flags:
         common += ["--vars", json.dumps(flags)]

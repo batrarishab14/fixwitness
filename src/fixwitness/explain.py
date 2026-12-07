@@ -194,6 +194,8 @@ def input_phrase(category: str, column: str | None, value, tables: bool) -> str:
         return f"{c} is null"
     if category == "missing-key":
         return f"a record has no {c} key"
+    if category == "orphan-key":
+        return f"a `{table}` row has {c} = {_q(value)}, a key the other table does not have" if table else f"a row has {c} = {_q(value)}"
     if category == "duplicate-row":
         return f"{_a(table)} `{table}` row appears twice" if table else "a row appears twice"
     if category == "pairs":
