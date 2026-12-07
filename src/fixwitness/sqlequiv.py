@@ -374,6 +374,10 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     ran = both_failed = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
+    from fixwitness.transfer import transfer_notes
+    for d in dict.fromkeys(x for x in (old_dialect, new_dialect) if x):
+        texts = [t for t, td in ((old_sql, old_dialect), (new_sql, new_dialect)) if td == d]
+        notes.extend(n for n in transfer_notes(texts, d) if n not in notes)
     for inp in inputs:
         o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
         for side, r in (("old", o), ("new", n)):
@@ -446,4 +450,5 @@ def render(record: dict) -> str:
             from fixwitness.coverage import render_gaps
             lines += render_gaps(record["coverage"])
         lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness sql-equiv --replay`.")
+    lines += ["note: " + n[len("dialect transfer: "):] for n in record.get("notes", []) if n.startswith("dialect transfer: ")]
     return "\n".join(lines)

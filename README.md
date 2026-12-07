@@ -35,6 +35,7 @@ smallest input found (orders.customer all NULL):
 `NOT IN` and `NOT EXISTS` look interchangeable and are not when the compared column has a NULL. A rewrite that is the same returns
 `EQUIVALENT - no difference on 200 generated inputs` and exit code 0 (try `left join ... where c.customer is null` as the new query).
 For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes: 0 equivalent, 1 different, 2 error.
+Snowflake and BigQuery SQL is run on DuckDB after translation, not on the warehouse; results carry a `dialect transfer:` note listing where that may differ. What was measured and what was not: [docs/DIALECT_COMPAT.md](docs/DIALECT_COMPAT.md).
 
 **What it is not.** `EQUIVALENT` means no difference on the generated inputs; it is not a formal proof. SQL runs on DuckDB after sqlglot
 translation, so differences that live in a warehouse's own semantics can be missed (see the benchmark). It does not compare your production tables.
