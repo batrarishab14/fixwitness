@@ -47,3 +47,16 @@ GitHub search found candidate reports (duckdb #22532 corr/regr_slope NaN vs NULL
 - #22532: `corr`/`regr_slope` on zero-variance input return NaN on 1.3.2, 1.4.5, 1.5.0, 1.5.1, 1.5.2 and 1.5.6 alike (checked directly). **Did not replay**; not a case.
 - #14414 `str_split`: no difference found by version-diff across 1.0.0 -> 1.5.6 (4 bump pairs). **Did not replay.**
 Files: `incidents/`, `run_incidents.py`. Replayable total unchanged: **1 of 3**.
+
+## Owner-pasted public reports, replayed (8 Dec 2026, one run, untuned)
+Reports are written by outsiders. The wrapper functions are ours; for polars #31401 the expressions are the reporter's own.
+| # | report | replay | fixwitness result | verdict |
+|---|---|---|---|---|
+| 1 | pola-rs/polars#31401 `map_elements` without `return_dtype` returns all nulls (regression in 1.36) | `incidents/polars_map_elements.py`, Polars 1.35.2 vs 1.36.1 and vs 2.2.0 | **Caught with generated inputs (no sample).** Input `name=" "`: before `" "`, after `null` | **DUPLICATE** (open, fix PR #31448 in review). Silent change, real, known |
+| 2 | duckdb/duckdb#29761 round(DOUBLE, n) differs 1.5.6 vs 2.0.1 (reporter's repro sent by email, not public) | `incidents/round_double.py` and `duck_round_halfway.py`, DuckDB 1.5.6 vs 2.0.1 | `round(2.675, 2)`: 1.5.6 gives 2.68, 2.0.1 gives 2.67. **Not found by generated inputs alone; found with a sample of 8 realistic prices** | **DUPLICATE (probable)** of #29761; related #29811 and PR #29843 (halfway at 2^52, open), PR #28306 "round halfway cases away from zero without std::round" (closed). Whether this is the reporter's exact case is **UNSURE** |
+| 3 | duckdb#29811 halfway at 2^52 | same file, with 2^52-scale sample values | no difference between 1.5.6 and 2.0.1 on those values | **UNSURE / did not replay** from the title |
+| 4 | pandas#63920 groupby `observed=False` NaN categorical keys | own probes from the title, 2.3.3 vs 3.0.0 | only NaN printing differences (str vs float repr); the reported bug did not replay | **UNSURE / did not replay**; reporter says fixed by PR #63961, not verified |
+| 5 | duckdb #28846 printf `%#.0f` | direct check | `'0..'` on 1.5.6 and 2.0.1 alike; not a version change | not a case |
+| 6 | duckdb #29562, #28131, #29512; polars #30823, #28941, #28617, #30299; pandas #63889, #69037, #71159 | direct probes from titles | no difference between versions in my probes (pandas 3.0 differs for `ffill(axis=1, inplace=True)` but that was not checked against #71159 further) | **UNSURE / did not replay** |
+
+**Gate count: 2 real, replayable, outside-written silent changes (polars #31401, duckdb round 2.675), plus the earlier dbt-utils case (FIXED upstream). All 3 are already known upstream; none is a NEW bug.** Caveat: counts depend on whether "already known" cases satisfy the gate.
