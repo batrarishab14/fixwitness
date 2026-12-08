@@ -14,7 +14,7 @@ jobs:
   # the optional libraries the main test job does not install.
   libraries:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150   # the job took 75-80 min on 7 Dec and hit the old 90 min limit on 8 Dec (cancelled, PR 84)
     permissions:
       contents: write   # only to save the logs to the ci-results branch on pushes
     services:
