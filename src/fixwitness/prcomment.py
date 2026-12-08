@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+from fixwitness.proofcard import card_lines  # noqa: E402
+
 MARKER = "<!-- fixwitness -->"
 
 MEANING = (
@@ -140,25 +142,50 @@ def _scope(proof: dict) -> list[str]:
     return out
 
 
-def build(folder: Path, full_report: str = "") -> str:
+def bump_kind(actor: str = "", head_ref: str = "") -> str:
+    """'Dependabot' or 'Renovate' when the pull request comes from that bot, else ''."""
+    a, r = actor.lower(), head_ref.lower()
+    if "dependabot" in a or r.startswith("dependabot/"):
+        return "Dependabot"
+    if "renovate" in a or r.startswith("renovate/"):
+        return "Renovate"
+    return ""
+
+
+def bump_note(bot: str, checked: int) -> str:
+    base = f"This is a {bot} dependency update. "
+    if checked:
+        return (base + "fixwitness compared the old and new version of the SQL, dbt or DataFrame code this pull "
+                "request changed. It did not run your code on the new library version.")
+    return (base + "No SQL, dbt or DataFrame file changed, so nothing was compared. To check what the new library "
+            "version does to your models, run `fixwitness check --dbt-upgrade OLD NEW` (dbt) or `fixwitness equiv`.")
+
+
+def build(folder: Path, full_report: str = "", bump: str = "") -> str:
     verdict, checks = _proofs(folder)
     shown = sorted(checks, key=lambda c: _ORDER.get(c[1]["verdict"], 9))
     lines = [MARKER, f"## fixwitness: **{verdict}**", ""]
     worst = next((c for c in shown if c[1]["verdict"] == verdict), shown[0] if shown else None)
     if worst is None:
         lines.append("Nothing was checked: no SQL, dbt, DataFrame or script file changed.")
+        if bump:
+            lines += ["", bump_note(bump, 0)]
     else:
         target, proof, path = worst
         code = proof.get("reason_code")
         lines.append(f"{_sentence(verdict, target, proof)} (`{target}`" + (f", `{code}`" if code else "") + ")")
+        cl = card_lines(proof, path if path.is_file() else None)
+        lines += ["", "> " + "  \n> ".join(f"Replay: `{c[8:]}`" if c.startswith("Replay: ") else c for c in cl)]
+        if bump:
+            lines += ["", bump_note(bump, len(checks))]
         if len(checks) > 1:
             lines += ["", "Checked: " + ", ".join(f"`{t}` {p['verdict']}" for t, p, _ in shown)]
         if verdict in ("FAIL", "REVIEW"):
             lines += _example(proof, path)
         lines += ["", *_scope(proof)]
-        if verdict in ("FAIL", "REVIEW"):
-            lines += ["", "**Replay:** download the `fixwitness-proof` artifact of this run, then "
-                          "`fixwitness replay <path>/proof.json`."]
+        if verdict in ("PASS", "FAIL", "REVIEW"):
+            lines += ["", "The proof file is in the `fixwitness-proof` artifact of this run; download it and run "
+                          "`fixwitness replay <path>/proof.json` to get the same result."]
     lines += ["", "<details><summary>What PASS, REVIEW and FAIL mean</summary>", "", *MEANING, "", "</details>"]
     if full_report:
         lines += ["", "<details><summary>Full report</summary>", "", full_report.strip(), "", "</details>"]
@@ -169,7 +196,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     folder = Path(argv[0] if argv else ".fixwitness")
     report = folder / "report.md"
-    text = build(folder, report.read_text(encoding="utf-8") if report.is_file() else "")
+    import os
+    bump = bump_kind(os.environ.get("GITHUB_ACTOR", ""), os.environ.get("GITHUB_HEAD_REF", ""))
+    text = build(folder, report.read_text(encoding="utf-8") if report.is_file() else "", bump)
     if len(text) > 60000:
         text = text[:60000] + "\n\n(truncated; the full report is in the job summary and the fixwitness-proof artifact)\n"
     sys.stdout.write(text)

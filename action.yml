@@ -163,7 +163,10 @@ runs:
         PR: ${{ github.event.pull_request.number }}
         REPO: ${{ github.repository }}
       run: |
-        [ -f .fixwitness/report.md ] || exit 0
+        case "${GITHUB_ACTOR:-}${GITHUB_HEAD_REF:-}" in
+          *ependabot*|*enovate*) ;;                        # a bot dependency update: say what was and was not compared
+          *) [ -f .fixwitness/report.md ] || exit 0 ;;
+        esac
         python -m fixwitness.prcomment .fixwitness > /tmp/fixwitness-comment.md
         python -c 'import json; print(json.dumps({"body": open("/tmp/fixwitness-comment.md", encoding="utf-8").read()}))' > /tmp/fixwitness-comment.json
         id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate -q '.[] | select(.body | startswith("<!-- fixwitness -->")) | .id' 2>/dev/null | tail -1)

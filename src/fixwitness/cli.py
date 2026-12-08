@@ -173,6 +173,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     proof = run_check(cfg)
     proof_path = write_outputs(proof, Path(args.out_dir))
     print(json.dumps(proof, indent=2, ensure_ascii=False) if args.json else markdown(proof, str(proof_path)))
+    if not args.json:
+        from fixwitness.proofcard import card_lines
+        print("\n".join(["", f"fixwitness {proof['verdict']}:", *("  " + c for c in card_lines(proof, proof_path))]))
     _open(args, proof_path.parent / "report.html")
     if proof["verdict"] == "REVIEW":
         return 0
