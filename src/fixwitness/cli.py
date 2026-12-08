@@ -536,6 +536,27 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
     return {"equivalent": 0, "different": 1}.get(record["verdict"], 2)
 
 
+def cmd_migrate(args: argparse.Namespace) -> int:
+    import json as _json
+    from fixwitness import migrate, sqlequiv
+    if args.replay:
+        ok, msg = migrate.replay(_json.loads(Path(args.replay).read_text(encoding="utf-8")))
+        print(("fixwitness migrate: " + msg) if ok else ("fixwitness migrate: DOES NOT REPRODUCE - " + msg))
+        return 0 if ok else 1
+    if not (args.old and args.new and args.schema and args.old_engine and args.new_engine):
+        print("fixwitness migrate: give OLD.sql NEW.sql --schema SCHEMA --old-engine E --new-engine E (or --replay proof.json)", file=sys.stderr)
+        return 2
+    schema = sqlequiv.parse_schema(Path(args.schema).read_text(encoding="utf-8"), args.schema_dialect)
+    record = migrate.check_migration(Path(args.old).read_text(encoding="utf-8"), Path(args.new).read_text(encoding="utf-8"),
+                                     schema, args.old_engine, args.new_engine, args.max_cases or 200,
+                                     args.seed if args.seed is not None else 1337, args.ordered,
+                                     sqlequiv.load_sample_rows(args.rows, schema) if args.rows else None)
+    if args.proof:
+        Path(args.proof).write_text(_json.dumps(record, indent=2, default=str), encoding="utf-8")
+    print(_json.dumps(record, indent=2, default=str) if args.json else migrate.render(record))
+    return {"equivalent": 0, "different": 1}.get(record["verdict"], 2)
+
+
 def cmd_schema_diff(args: argparse.Namespace) -> int:
     import json as _json
     from fixwitness import schemadiff
@@ -603,6 +624,22 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--replay", help="re-run a record written by --proof")
     eq.add_argument("--json", action="store_true")
     eq.set_defaults(func=cmd_sql_equiv)
+
+    mg = sub.add_parser("migrate", help="a query for engine A and its port for engine B, each run on its own engine (duckdb, sqlite, postgres)")
+    mg.add_argument("old", nargs="?", help="the query written for the old engine (.sql)")
+    mg.add_argument("new", nargs="?", help="the ported query (.sql)")
+    mg.add_argument("--schema", help="CREATE TABLE statements (.sql) or JSON {table: {column: type}}")
+    mg.add_argument("--schema-dialect", help="dialect of the schema file")
+    mg.add_argument("--old-engine", help="duckdb, sqlite or postgres run natively; any other dialect (snowflake, bigquery, spark ...) is SIMULATED on DuckDB")
+    mg.add_argument("--new-engine", help="same choices for the new query")
+    mg.add_argument("--max-cases", type=int, help="generated inputs (default 200)")
+    mg.add_argument("--seed", type=int)
+    mg.add_argument("--rows", help="your own sample rows, tried first")
+    mg.add_argument("--ordered", action="store_true", help="row order is part of the result (needed to see NULL ordering)")
+    mg.add_argument("--proof", help="write the replayable record to this file")
+    mg.add_argument("--replay", help="re-run a record written by --proof")
+    mg.add_argument("--json", action="store_true")
+    mg.set_defaults(func=cmd_migrate)
 
     sd = sub.add_parser("schema-diff", help="dbt manifests old vs new: output columns, materialization, schema and incremental config")
     sd.add_argument("old", help="the old manifest.json")
