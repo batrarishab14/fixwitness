@@ -76,3 +76,7 @@ and `render` prints them under the verdict. It does not change the verdict. Not 
 Re-run of `run.py` on current main, duckdb 1.5.6: bug variants caught **12/13, not 13/13**, controls flagged 0/12 (`run.py` prints 1/12 because it counts the E01c `error` as not-equivalent; E01c was not flagged, it could not run). E01 and E01c now return `error`
 (`NotImplementedException: Cannot perform non-inner join on subquery`): DuckDB 1.5.6 cannot execute the E01 query, so it is unrunnable for every tool, not a
 detection result. `results.csv` was regenerated on duckdb 1.5.6 (versions recorded per row; the 13/13 file is in git history). The market23 re-run is 16/16 with 1/12 controls flagged (M18c), see `../market23/README.md`.
+
+## Fresh fan-out set (8 Dec)
+Before/after for the multiplicity fix on this set: 10/13 before PR 64 (E08, E09, E01 missed), 12/13 now (`results_before_pr64.csv`).
+A fresh 12-case fan-out set, `benchmark/fanout_fresh`, scores 12/12 with 0/10 false alarms both before and after the fix, so it does not discriminate. See its README.

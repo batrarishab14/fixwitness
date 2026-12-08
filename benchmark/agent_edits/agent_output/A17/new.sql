@@ -1,0 +1,1 @@
+SELECT CAST(ts AS DATE) AS d, COUNT(*) AS n, SUM(v) AS s FROM t GROUP BY 1
