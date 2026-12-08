@@ -31,20 +31,20 @@ CASES = [
  C("R06", X, "fb98c7a", "test_expect_compound_columns_to_be_unique", ["@t"], {"column_list": ["a", "b"], "ignore_row_if": "any_value_is_missing"}, UQ, scalar=(True, True), tag="b"),
  C("R06", X, "fb98c7a", "test_expect_select_column_values_to_be_unique_within_record", ["@t"], {"column_list": ["a", "b"], "ignore_row_if": "all_values_are_missing"}, UQ, scalar=(True, True), tag="c"),
  C("R06", X, "fb98c7a", "test_expect_select_column_values_to_be_unique_within_record", ["@t"], {"column_list": ["a", "b"], "ignore_row_if": "any_value_is_missing"}, UQ, scalar=(True, True), tag="d"),
- C("R07", X, "42a8dc8", "test_expect_table_columns_to_match_ordered_list", ["@t"], {"column_list": ["a", "c", "b"]}, T, scalar=(True, True)),
+ C("R07", X, "42a8dc8", "test_expect_table_columns_to_match_ordered_list", ["@t"], {"column_list": ["a", "c", "b"]}, T),
  C("R08", X, "22cb54c", "test_equal_expression", ["@t"], {"expression": "sum(a)", "compare_model": "@t2"}, T2),
  C("R09", X, "d3fd1e6", "test_expect_column_values_to_be_of_type", ["@t"], {"column_name": "a", "column_type": "integer"}, T, scalar=(True, True)),
  C("R11", X, "4aa1387", "test_expect_column_values_to_be_unique", ["@t"], {"column_name": "a"}, UQ, scalar=(True, True), tag="a"),
  C("R11", X, "4aa1387", "test_expect_compound_columns_to_be_unique", ["@t"], {"column_list": ["a", "b"]}, UQ, scalar=(True, True), tag="b"),
  C("R12", X, "4b92aa9", "test_expect_table_row_count_to_be_between", ["@t"], {"minimum": 2, "maximum": 5}, UQ, scalar=(True, True), tag="a"),
- C("R12", X, "4b92aa9", "test_expect_table_row_count_to_equal", ["@t"], {"expected_number_of_rows": 3}, UQ, scalar=(True, False), tag="b"),
+ C("R12", X, "4b92aa9", "test_expect_table_row_count_to_equal", ["@t"], {"expected_number_of_rows": 3}, UQ, scalar=(True, True), tag="b"),
  C("R13", X, "ab0f45f", "test_expect_column_max_to_be_between", ["@t"], {"column_name": "a", "minimum": 1, "maximum": 5}, UQ, scalar=(True, True)),
  C("R14", X, "e86db70", "test_expect_column_values_to_match_like_pattern", ["@t"], {"column_name": "b", "like_pattern": "a%"}, {"t": {"b": "text"}}),
  C("R15", X, "1651fce", "test_expect_column_distinct_values_to_be_in_set", ["@t"], {"column_name": "a", "value_set": [1, 2, 3]}, UQ, tag="a"),
  C("R15", X, "1651fce", "test_expect_column_distinct_values_to_be_in_set", ["@t"], {"column_name": "b", "value_set": ["a", "b"]}, {"t": {"b": "text"}}, tag="b"),
  C("R16", DT, "4c81a6e", "convert_timezone", ["a", "America/New_York", "UTC"], {}, {"t": {"a": "timestamp"}}, "expr", "postgres", tag="a"),
  C("R16", DT, "4c81a6e", "convert_timezone", ["a", "America/New_York"], {}, {"t": {"a": "timestamp"}}, "expr", "postgres", tag="b"),
- C("R20", PR, "30c5bc2", "measure_row_count", ["a", "integer"], {}, {"t": {"a": "integer"}}, "cols"),
+ C("R20", PR, "30c5bc2", "measure_row_count", ["a", "integer"], {}, {"t": {"a": "integer"}}, "expr"),
 ]
 # commits with no case written (decided from reading the diff, before any run): reason
 UNSUP = {
@@ -80,13 +80,23 @@ def wrap(sql, fc, mode, scalar):
     if mode == "cols": return f"select {sql} from t"
     if mode == "expr": return f"select {sql} as v from t"
     sql = sql.strip().rstrip(";")
-    if scalar: return f"select * from (\n{sql}\n) q"      # old-style test: returns its own failure number
+    if scalar: return f"select #1 as n from (\n{sql}\n) q"      # old-style test: returns its own failure number
     return f"select {fc or 'count(*)'} as n from (\n{sql}\n) q"
+
+def _unders(files):
+    """Jinja modules do not export macro names that start with '_'; rename them (harness fix, not a SQL change)."""
+    names = set(re.findall(r"\{%-?\s*macro\s+_(\w+)", "\n".join(files.values()))) - {"is_relation", "is_ephemeral", "get_utils_namespaces", "get_namespaces"}
+    return {p: re.sub(r"(?<![\w])_(" + "|".join(map(re.escape, names)) + r")\b", r"u_\1", t) if names else t for p, t in files.items()}
 
 def one(c, rev, scalar):
     repo = f"{BASE}/{c['d']}"
-    files = S.files_at(repo, rev)
-    extra = S.files_at(f"{BASE}/{U}", "HEAD") if c["d"] != U else None
+    files = _unders(S.files_at(repo, rev))
+    extra = None
+    if c["d"] != U:   # dbt-utils as it was on the commit date (not HEAD, where surrogate_key is removed)
+        date = S.subprocess.run(["git", "-C", repo, "log", "-1", "--format=%cI", rev], capture_output=True, text=True).stdout.strip()
+        ur = S.subprocess.run(["git", "-C", f"{BASE}/{U}", "rev-list", "-1", f"--before={date}", "HEAD"], capture_output=True, text=True).stdout.strip() or "HEAD"
+        extra = _unders(S.files_at(f"{BASE}/{U}", ur))
+        extra["zz_stub.sql"] = "{% macro type_timestamp() %}timestamp{% endmacro %}"
     sql, fc = S.render(files, c["macro"], [rel(a) for a in c["args"]], {k: rel(v) for k, v in c["kwargs"].items()}, c["tables"], extra, c["pref"])
     return wrap(sql, fc, c["mode"], scalar)
 
@@ -108,16 +118,17 @@ def main(out):
         if bad: r.update(status="unsupported", detail=bad); rows.append(r); print(r["id"], r["status"], bad); continue
         if re.sub(r"\s+", " ", old) == re.sub(r"\s+", " ", new):
             r.update(status="same_sql", detail=""); rows.append(r); print(r["id"], "same_sql"); continue
-        uses = any(re.search(rf"\b{t}\b", old + new) for t in c["tables"])
+        uses = any(re.search(rf"\b(from|join)\s+{t}\b", old + new, re.I) for t in c["tables"])
         res = sqlequiv.check_equivalence(old, new, c["tables"], None, None, 200, 1337, False)
         v, d = res["verdict"], res.get("detail", "")
         # pass/fail view: does the test pass (failure number 0) on both sides?
         pf = None
-        if c["mode"] == "rows":
-            wrapq = lambda q: f"select (case when (select * from ({q}) z limit 1) = 0 then 0 else 1 end) as failed"
-        r.update(status="inconclusive" if not uses else "checked", verdict=v, detail=d.replace("\n", " ")[:300])
+        if c["mode"] == "rows" and v == "different":   # secondary view: does the test pass/fail the same way (failure number != 0)?
+            pfr = sqlequiv.check_equivalence(f"select (n <> 0) as failed from ({old}) z", f"select (n <> 0) as failed from ({new}) z", c["tables"], None, None, 200, 1337, False)
+            pf = pfr["verdict"]
+        r.update(status="inconclusive" if not uses else "checked", verdict=v, passfail=pf, counterexample=str(res.get("counterexample", ""))[:400], detail=d.replace("\n", " ")[:300])
         rows.append(r); print(r["id"], r["status"], v, r["detail"][:120])
-    keys = ["id", "sha", "macro", "status", "verdict", "detail", "old", "new"]
+    keys = ["id", "sha", "macro", "status", "verdict", "passfail", "counterexample", "detail", "old", "new"]
     with open(out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore"); w.writeheader(); w.writerows(rows)
 
