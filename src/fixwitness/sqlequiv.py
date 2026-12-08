@@ -484,6 +484,26 @@ def _versions() -> dict[str, str]:
     return out
 
 
+def _same_after_parse(old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> bool:
+    """True only when both queries are the same statement once comments, whitespace and keyword case are ignored.
+
+    Deliberately no simplification or rewriting (sqlglot's simplifier has produced false equivalences in other
+    tools); both queries must also be read in the same dialect, because identical text can mean different things
+    in two dialects. Any parse problem or missing sqlglot just means "not shown identical": the full check runs.
+    """
+    if (old_dialect or None) != (new_dialect or None):
+        return False
+    try:
+        import sqlglot
+        a = sqlglot.parse(old_sql, read=old_dialect)
+        b = sqlglot.parse(new_sql, read=new_dialect)
+        if len(a) != len(b) or not a or None in a or None in b:
+            return False
+        return all(x.sql(dialect=old_dialect, comments=False) == y.sql(dialect=new_dialect, comments=False) for x, y in zip(a, b))
+    except Exception:
+        return False
+
+
 def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                       ordered: bool = False,
@@ -506,6 +526,16 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     for d in dict.fromkeys(x for x in (old_dialect, new_dialect) if x):
         texts = [t for t, td in ((old_sql, old_dialect), (new_sql, new_dialect)) if td == d]
         notes.extend(n for n in transfer_notes(texts, d) if n not in notes)
+    if (_same_after_parse(old_sql, new_sql, old_dialect, new_dialect)
+            and _run(new_sql, new_dialect, schema, _typical(schema, random.Random(seed)))[0] == "ok"):  # must run on the schema
+        record.update(verdict="equivalent", inputs_run=0, static=True, inputs_digest=None,
+                      detail="identical after parsing: only comments, whitespace or keyword case differ (no inputs needed)")
+        try:
+            from fixwitness.coverage import coverage_gaps
+            record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, [])
+        except Exception as exc:
+            record["coverage"] = {"changed": 0, "gaps": [], "not_analysed": [f"coverage report failed: {type(exc).__name__}: {exc}"]}
+        return record
     for inp in inputs:
         o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
         for side, r in (("old", o), ("new", n)):
@@ -578,6 +608,9 @@ def render(record: dict) -> str:
         if "coverage" in record:
             from fixwitness.coverage import render_gaps
             lines += render_gaps(record["coverage"])
-        lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness sql-equiv --replay`.")
+        if record.get("static"):
+            lines.append("The two queries parse to the same statement, so they cannot differ on any input.")
+        else:
+            lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness sql-equiv --replay`.")
     lines += ["note: " + n[len("dialect transfer: "):] for n in record.get("notes", []) if n.startswith("dialect transfer: ")]
     return "\n".join(lines)

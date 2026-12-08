@@ -1,0 +1,98 @@
+set,id,label,verieql,verieql_s,detail
+market23,M01,different,different,0.61,
+market23,M01c,equivalent,equivalent,0.61,
+market23,M02,different,different,0.48,
+market23,M03,different,different,0.5,
+market23,M03c,equivalent,equivalent,0.45,
+market23,M04,different,different,0.43,
+market23,M04c,equivalent,equivalent,0.67,
+market23,M05,different,different,0.44,
+market23,M05c,equivalent,equivalent,0.43,
+market23,M06,different,different,0.37,
+market23,M07,different,error,0.47,NotSupportedError: Not supported feature: OVER
+market23,M07c,equivalent,error,0.38,NotSupportedError: Not supported feature: OVER
+market23,M08,different,error,0.51,NotImplementedError: {'quarter': 'D'}
+market23,M08c,equivalent,error,0.37,NotImplementedError: {'quarter': 'D'}
+market23,M12,different,error,0.37,NotSupportedError: Not supported feature: OVER
+market23,M13,different,equivalent,0.39,
+market23,M13c,equivalent,equivalent,0.45,
+market23,M14,different,error,0.6,NotSupportedError: Not supported feature: OVER
+market23,M14c,equivalent,error,0.44,NotSupportedError: Not supported feature: OVER
+market23,M15,different,error,0.5,NotImplementedError: {'dayofweek': 'D'}
+market23,M15c,equivalent,error,0.42,NotImplementedError: {'dayofweek': 'D'}
+market23,M17,different,error,0.46,UnknownColumnError: UnknownColumnError: UnknownColumnError: unknown column `Unknown attribute DAY`
+market23,M17b,different,error,0.52,UnknownColumnError: UnknownColumnError: UnknownColumnError: unknown column `Unknown attribute DAY`
+market23,M17c,equivalent,error,0.57,UnknownColumnError: UnknownColumnError: UnknownColumnError: unknown column `Unknown attribute DAY`
+market23,M18,different,error,0.44,"NotImplementedError: {'div0': ['A', 'B']}"
+market23,M18c,equivalent,equivalent,0.46,
+market23,M23,different,error,0.42,NotSupportedError: Not supported feature: EXISTS
+market23,M23c,equivalent,error,0.55,NotSupportedError: Not supported feature: EXISTS
+documented_extra,E01,different,error,0.41,"NotImplementedError: {'like': ['M__ALIASES', {'concat': [{'literal': '%'}, 'O__UID', {'literal': '%'}]}]}"
+documented_extra,E01c,equivalent,error,0.45,NotSupportedError: Not supported feature: EXISTS
+documented_extra,E02,different,different,0.48,
+documented_extra,E02c,equivalent,equivalent,0.59,
+documented_extra,E03,different,different,0.39,
+documented_extra,E03c,equivalent,equivalent,0.58,
+documented_extra,E04,different,different,0.43,
+documented_extra,E04c,equivalent,equivalent,0.6,
+documented_extra,E05,different,different,0.55,
+documented_extra,E05c,equivalent,equivalent,0.46,
+documented_extra,E06,different,different,0.46,
+documented_extra,E06c,equivalent,equivalent,0.51,
+documented_extra,E07,different,error,0.44,"NotImplementedError: {'length': {'nullif': ['TNAME', {'literal': ''}]}}"
+documented_extra,E07c,equivalent,error,0.43,"NotImplementedError: {'length': {'nullif': ['TNAME', {'literal': ''}]}}"
+documented_extra,E08,different,error,0.48,NotSupportedError: Not supported feature: EXISTS
+documented_extra,E08c,equivalent,error,0.42,NotSupportedError: Not supported feature: EXISTS
+documented_extra,E09,different,error,0.52,NotSupportedError: Not supported feature: EXISTS
+documented_extra,E10,different,error,0.52,NotSupportedError: Not supported feature: EXISTS
+documented_extra,E10c,equivalent,error,0.4,NotSupportedError: Not supported feature: EXISTS
+documented_extra,E11,different,different,0.6,
+documented_extra,E11c,equivalent,equivalent,1.28,
+documented_extra,E12,different,different,0.44,
+documented_extra,E12c,equivalent,equivalent,0.44,
+documented_extra,E13,different,different,0.4,
+documented_extra,E13c,equivalent,equivalent,0.44,
+fresh_set,F01,different,error,0.37,NotSupportedError: Not supported feature: OVER
+fresh_set,F01c,equivalent,error,0.36,NotSupportedError: Not supported feature: OVER
+fresh_set,F02,different,error,0.44,NotSupportedError: Not supported feature: OVER
+fresh_set,F02c,equivalent,error,0.48,NotSupportedError: Not supported feature: OVER
+fresh_set,F03,different,error,0.39,"ParserSyntaxError: ParserSyntaxError: cannot parse `SELECT DISTINCT D.* FROM T D NATURAL JOIN (SELECT *, ROW_NUMBER() O"
+fresh_set,F03c,equivalent,error,0.4,NotSupportedError: Not supported feature: OVER
+fresh_set,F04,different,error,0.5,"NotImplementedError: {'split_part': [{'split_part': ['U', {'literal': 'G='}, 2]}, {'literal': '&'}, 1]}"
+fresh_set,F04c,equivalent,error,0.36,"NotImplementedError: {'regexp_extract': ['U', {'literal': '[?&]G=([^&]+)'}, 1]}"
+fresh_set,F05,different,different,0.45,
+fresh_set,F05c,equivalent,different,0.45,
+fresh_set,F06,different,different,0.73,
+fresh_set,F06c,equivalent,equivalent,2.36,
+upstream_fixes,U01,different,equivalent,0.54,
+upstream_fixes,U02,different,equivalent,0.64,
+upstream_fixes,U03,different,equivalent,0.44,
+upstream_fixes,U04,different,equivalent,0.45,
+upstream_fixes,U06,different,equivalent,0.41,
+upstream_fixes,U07,different,equivalent,0.5,
+upstream_fixes,U12,equivalent,equivalent,0.38,
+upstream_fixes,U13,equivalent,equivalent,0.47,
+upstream_fixes,U16,equivalent,equivalent,0.57,
+upstream_fixes,U20,different,error,0.44,"ParserSyntaxError: ParserSyntaxError: cannot parse `SELECT TRY_CAST(SPLIT_PART(SPLIT_PART(REPLACE(REPLACE(U, 'HTTP://',"
+upstream_fixes,U21,different,error,0.44,"NotImplementedError: {'split_part': [{'split_part': ['U', {'literal': 'G='}, 2]}, {'literal': '&'}, 1]}"
+upstream_fixes,U22,different,error,0.39,IndexError: list index out of range
+upstream_fixes,U26,different,error,0.4,"NotImplementedError: {'md5': {'cast': [{'coalesce': [{'cast': ['A', {'varchar': {}}]}, {'literal': '_DBT_UTILS_SURROGATE_"
+upstream_fixes,U31,different,error,0.45,"ParserSyntaxError: ParserSyntaxError: cannot parse `SELECT         X,       CAST('ID' AS VARCHAR) AS FIELD_NAME,       "
+upstream_fixes,E02,different,different,0.38,
+upstream_fixes,E03,different,different,0.47,
+upstream_fixes,E04,different,different,0.4,
+upstream_fixes,E05,different,error,0.38,NotSupportedError: Not supported feature: Query must have a FROM clause
+upstream_fixes,E06,different,error,0.43,NotSupportedError: Not supported feature: Query must have a FROM clause
+upstream_fixes,E08,equivalent,error,0.4,NotSupportedError: Not supported feature: OVER
+upstream_fixes,E09,different,equivalent,0.64,
+upstream_fixes,U05,equivalent,equivalent,0.61,
+upstream_fixes,U40,different,different,0.38,
+upstream_fixes,A01,different,different,0.84,
+upstream_fixes,A02,different,different,0.85,
+upstream_fixes,R01,equivalent,error,0.45,NotSupportedError: Not supported feature: OVER
+upstream_fixes,R02,equivalent,equivalent,0.46,
+upstream_fixes,R06,equivalent,equivalent,0.56,
+upstream_fixes,U50,different,different,0.46,
+upstream_fixes,U51,different,error,0.33,NotSupportedError: Not supported feature: OVER
+upstream_fixes,U52,different,different,0.48,
+upstream_fixes,U53,equivalent,equivalent,0.44,
