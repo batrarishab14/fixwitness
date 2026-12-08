@@ -569,6 +569,14 @@ def cmd_schema_diff(args: argparse.Namespace) -> int:
     return 1 if schemadiff.verdict(found) == "different" else 0
 
 
+def cmd_pipeline_diff(args: argparse.Namespace) -> int:
+    import json as _json
+    from fixwitness import pipeline
+    rep = pipeline.analyze(args.old, args.new)
+    print(_json.dumps(rep.to_dict(), indent=2) if args.json else pipeline.render(rep))
+    return 1 if rep.verdict == "different" else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fixwitness",
                                      description="See what a change to SQL, dbt or DataFrame code does to the data: the original and the changed version run on hundreds of edge-case inputs built from your sample, and every difference comes with the smallest input that shows it.")
@@ -653,6 +661,13 @@ def build_parser() -> argparse.ArgumentParser:
     sd.add_argument("new", help="the new manifest.json")
     sd.add_argument("--json", action="store_true")
     sd.set_defaults(func=cmd_schema_diff)
+
+    pd_ = sub.add_parser("pipeline-diff", help="dbt manifests old vs new, whole pipeline: every changed model, what reads it, "
+                                                "schema/config changes, and what was not checked")
+    pd_.add_argument("old", help="the old manifest.json")
+    pd_.add_argument("new", help="the new manifest.json")
+    pd_.add_argument("--json", action="store_true")
+    pd_.set_defaults(func=cmd_pipeline_diff)
 
     init = sub.add_parser("init", help="detect settings and save them to fixwitness.toml")
     _selection_args(init)

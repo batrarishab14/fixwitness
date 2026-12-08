@@ -165,6 +165,11 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
     if shown or proof.get("warnings"):
         lines.append("")
 
+    pipe = (inp.get("dbt") or {}).get("pipeline")
+    if pipe:
+        from fixwitness import pipeline as _pipeline
+        lines += _pipeline.markdown(pipe)
+
     diffs = [d for d in proof["differences"] if d["kind"] != "review"][:8]
     if diffs:
         from fixwitness.explain import IMPACTS
