@@ -171,6 +171,7 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
     text, at the end, at the start, with a different prefix (`msg=` for `g=`), and a near-miss with one character
     changed. A rewrite that treats such a string differently only shows on exactly these values."""
     lits: list[str] = []
+    exact: list[str] = []
     for sql in sqls:
         if not sql:
             continue
@@ -185,6 +186,8 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             if _DATE_LITERAL.fullmatch(lit) or not lit or len(lit) > 40:
                 continue
             frags = _fragments(lit)
+            if not re.search(r"[%\[\](){}\\^$*+?|]", lit):
+                exact.append(lit)  # whole literal too: `_` and `%` are LIKE wildcards but `'credit_card'` is a plain value
             for frag in ([lit] if frags == [lit] else []) + frags:
                 if frag not in lits:
                     lits.append(frag)
@@ -193,6 +196,8 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
     def add(v):
         if v not in out:
             out.append(v)
+    for lit in exact:  # every whole literal first, so the variants below cannot push one past `limit`
+        add(lit)
     for lit in lits:
         add(lit)
         add("x" + lit)
@@ -402,6 +407,18 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if k == "text":
                 for v in extra_text:
                     inputs.append(Input(f"{t}.{c} = {v!r} in one row", {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+    # a literal in a condition and an all-NULL value column together: `sum(x) filter (where status = 'a')` and
+    # `sum(case when status = 'a' then x end)` differ from `coalesce(..., 0)` only when every matching x is NULL
+    for v in extra_text[:8]:  # whole literals come first in `strings` (see harvest_strings)
+        for t, cols in schema.items():
+            for tc, tk in cols.items():
+                if tk != "text":
+                    continue
+                matching = [{**r, tc: v} for r in base[t]]
+                for c in cols:
+                    if c != tc:
+                        inputs.append(Input(f"{t}.{tc} = {v!r} in every row, {t}.{c} all NULL",
+                                            {**base, t: [{**r, c: None} for r in matching]}))
     seen = {json.dumps(i.tables, sort_keys=True, default=str) for i in inputs}
     unique = []
     for i in inputs:
