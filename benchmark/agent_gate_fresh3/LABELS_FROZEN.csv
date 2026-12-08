@@ -1,0 +1,76 @@
+id,intended_label,schema,request
+K3_01,correct,A,Rename the total column to revenue and use an explicit INNER JOIN.
+K3_02,wrong,A,"Keep every customer in the report, even those with no paid orders."
+K3_03,correct,A,Replace the CASE counter with a FILTER count.
+K3_04,wrong,A,Simplify the big-order counter to a plain count.
+K3_05,correct,A,Move the COALESCE inside the SUM so it is per row.
+K3_06,wrong,A,"Remove the COALESCE, the total does not need it."
+K3_07,wrong,A,Rewrite the NOT IN as NOT EXISTS for readability.
+K3_08,correct,A,Reorder the WHERE conditions so the status test comes first.
+K3_09,wrong,A,Also include orders that are paid even when small.
+K3_10,correct,A,Turn the paid-filter on the left join into an inner join with the condition in ON.
+K3_11,wrong,A,Show customers who have no orders as well as paid ones.
+K3_12,correct,A,Write the last-order query with a qualified alias.
+K3_13,wrong,A,Count distinct customers using a DISTINCT subquery.
+K3_14,wrong,A,Combine the paid and refunded customer lists with UNION ALL for speed.
+K3_15,correct,A,Write the range test with BETWEEN as two comparisons.
+K3_16,wrong,A,Widen the amount range to 30 for the report.
+K3_17,correct,A,Use a positional GROUP BY and HAVING unchanged.
+K3_18,wrong,A,Lower the HAVING threshold to 2 or more.
+K3_19,wrong,A,Simplify the customer order count to COUNT(*) on the joined rows.
+K3_20,correct,A,Change the date filter to an exclusive lower bound on the day before.
+K3_21,wrong,A,"Start the period from 2 January, the first day is not needed."
+K3_22,correct,A,Swap the join order and qualify the output columns.
+K3_23,wrong,A,Join orders to customers on order id to simplify.
+K3_24,correct,A,Replace the EXISTS check with an IN list over customers.
+K3_25,wrong,A,Count orders whose customer is not in the customers table.
+K3_26,correct,B,Compute the average with an explicit sum over count.
+K3_27,wrong,B,Break ties on the largest quantities by rep id so the report is stable.
+K3_28,correct,B,Alias the distinct-rep count as reps.
+K3_29,wrong,B,Count reps per region with a plain count for speed.
+K3_30,correct,B,Qualify the table alias in the max-quantity report.
+K3_31,wrong,B,Report the minimum quantity instead of the maximum.
+K3_32,correct,B,Write the positive-quantity filter as a CASE inside SUM.
+K3_33,wrong,B,Treat zero or missing quantities as zero in the total.
+K3_34,correct,B,Filter out null quantities explicitly before the positive test.
+K3_35,wrong,B,Keep sales with zero quantity or unknown quantity too.
+K3_36,correct,B,Sum quantity by region and rename the column.
+K3_37,correct,B,Write the doubled quantity with the factor first.
+K3_38,wrong,C,Count click events using the event id column.
+K3_39,correct,C,Name the click count column clicks.
+K3_40,wrong,C,Bucket events by hour instead of day.
+K3_41,correct,C,Group by position in the first-seen query.
+K3_42,wrong,C,Report the most recent event as first seen.
+K3_43,correct,C,Rewrite the kind filter as OR and keep the HAVING test.
+K3_44,wrong,C,Only count click events for the activity list.
+K3_45,correct,C,Alias the distinct-user count as active_users.
+K3_46,wrong,C,Count users with a distinct subquery.
+K3_47,correct,C,Use an exclusive bound just before the new year.
+K3_48,wrong,C,Count events only from 2 January onward.
+K3_49,correct,C,Move the not-null check to the front of the filter.
+K3_50,wrong,C,Include purchases even without a user id.
+K3_51,correct,D,Use NOT on reversed and keep payments that are not reversed.
+K3_52,wrong,D,Treat missing reversal flags as not reversed.
+K3_53,correct,D,Express the paid-on check as NOT IS NULL.
+K3_54,wrong,D,Also keep payments with no paid-on date.
+K3_55,correct,D,Use a positional HAVING on the payment count.
+K3_56,wrong,D,Count distinct payment ids per order in the HAVING test.
+K3_57,correct,D,Group by all non-aggregate columns.
+K3_58,wrong,D,Exclude reversed payments from the paid total.
+K3_59,correct,D,Write the positive-amount test with the constant first.
+K3_60,wrong,D,Keep zero and reversed payments in the list.
+K3_61,correct,D,Qualify the payments alias in the last-paid query.
+K3_62,wrong,D,Report the earliest payment date as the last paid date.
+K3_63,correct,D,Replace BETWEEN with two inclusive comparisons for 2026.
+K3_64,wrong,D,Use an exclusive end date of 31 December for 2026.
+K3_65,correct,D,Coalesce each amount before summing the whole table.
+K3_66,wrong,D,Drop the coalesce on the total since amounts are always set.
+K3_67,correct,A,Add an ORDER BY to the per-customer count without changing rows.
+K3_68,correct,A,Move the region test into the join condition.
+K3_69,correct,B,Qualify the table alias in the region total.
+K3_70,correct,C,Order the event-kind counts by kind.
+K3_71,correct,C,Use a flipped comparison for the view threshold.
+K3_72,correct,D,Write the reversed test as an explicit boolean equality.
+K3_73,correct,D,Alias the summed paid amount as total_amount.
+K3_74,correct,D,Count reversed payments with an explicit boolean test.
+K3_75,wrong,D,Sum only payments made in the first quarter of 2026 for the report.
