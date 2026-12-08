@@ -1,0 +1,28 @@
+id,expected,check_edits,overall_ok,per_model_ok,baseline_overall_ok,got,note
+B01,DIFFERS,DIFFERS,True,True,False,int=DIFFERS;mart=DIFFERS,left join to customers turned into inner join in an intermediate model
+B02,DIFFERS,DIFFERS,True,True,True,stg_all=DIFFERS;mart=DIFFERS,union all changed to union (drops duplicate rows) in a staging model
+B03,DIFFERS,DIFFERS,True,True,False,mart=DIFFERS,count(*) changed to count(amount) in the mart
+B04,DIFFERS,DIFFERS,True,True,False,mart=DIFFERS,mart grouping changes from customer to customer and status
+B05,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=DIFFERS,staging flips a boolean flag meaning (amount > 0 becomes amount >= 0)
+B06,DIFFERS,DIFFERS,True,True,True,stg_c=DIFFERS;mart=DIFFERS,DISTINCT removed from a staging model that a mart counts
+B07,DIFFERS,DIFFERS,True,True,True,int=DIFFERS;mart=DIFFERS,join gains a second key condition (id and region)
+B08,DIFFERS,DIFFERS,True,True,False,int=DIFFERS,nullif added around a divisor
+B09,DIFFERS,DIFFERS,True,True,False,int=DIFFERS;report=SAME,"min() replaced by max() for the first order per customer, report reads it"
+B10,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=DIFFERS,date_trunc granularity changed from month to year
+B11,DIFFERS,DIFFERS,True,True,True,stg_cust=DIFFERS;mart=DIFFERS,staging trims customer region; mart joins on it (join key changes)
+B12,DIFFERS,DIFFERS,True,True,True,mart=DIFFERS;stg_orders=DIFFERS,two models edited together: staging filter widened AND mart adds a compensating filter that is not equal
+B13,DIFFERS,DIFFERS,True,True,False,int=DIFFERS;report=DIFFERS,rounding added in an intermediate model that a report sums
+B14,DIFFERS,DIFFERS,True,True,True,stg_x=DIFFERS;mart=DIFFERS,model switches its source table (raw_orders to raw_payments) in a refactor
+B15,DIFFERS,DIFFERS,True,True,False,stg_orders=DIFFERS;a=UNVERIFIED;b=UNVERIFIED,deleted staging model still read by two models
+B16,SAME,SAME,True,True,True,stg_orders=SAME;mart=SAME,control: column aliases renamed inside the model only (output names unchanged)
+B17,SAME,SAME,True,True,True,stg_orders=SAME;mart=SAME,control: != replaced by <> and keywords upper-cased
+B18,SAME,SAME,True,True,True,stg_orders=SAME;mart=SAME,control: AND conditions reordered
+B19,SAME,SAME,True,True,True,stg_orders=SAME;mart=SAME,control: between rewritten as two comparisons
+B20,SAME,SAME,True,True,True,stg_orders=SAME;mart=SAME,control: IN list rewritten as OR chain
+B21,SAME,SAME,True,True,True,int=SAME;mart=SAME,"control: CTE order swapped, same logic"
+B22,SAME,SAME,True,True,True,stg_orders=SAME;mart=SAME,control: cast syntax changed (cast(x as int) to x::int)
+B23,SAME,DIFFERS,False,False,False,stg_orders=DIFFERS;mart=SAME,"control: select list reordered in an intermediate model, mart names its columns"
+B24,SAME,SAME,True,True,True,mart=SAME,control: subquery turned into a CTE in two files
+B25,SAME,SAME,True,True,True,int=SAME;mart=SAME,control: inner join sides swapped
+B26,SAME,SAME,True,True,True,mart=SAME,control: only a SQL comment and a new unused file
+B27,SAME,SAME,True,True,True,mart=SAME,control: edit to one chain leaves a separate chain alone and equal

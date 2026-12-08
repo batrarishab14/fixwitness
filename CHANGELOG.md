@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `check_edits` (CLI `check-edits`, MCP tool `check_edits`): check a multi-file edit and every model downstream of it, models combined down to the base tables.
+- Fix: join keys are now found through subqueries and CTEs, so join fan-out is generated for combined queries.
+
 ## 0.6.0 (release prepared 8 Dec 2026; not published until the owner runs the publish workflow)
 
 **Checks the whole change, honestly.**

@@ -1,0 +1,11 @@
+commit,label,why,status,got,note
+ac0e57a,DIFFERS,count(case..) -> sum(case..): real counting fix in orders,DIFFERS,orders=DIFFERS;customers=SAME,left out (unsupported macros): metricflow_time_spine
+c003c03,SAME,blank line removed,SAME,orders=SAME;customers=SAME,left out (unsupported macros): metricflow_time_spine
+15f0b97,DIFFERS,commented where filter on ordered_at turned on in stg_orders,DIFFERS,stg_orders=DIFFERS;orders=DIFFERS;customers=SAME;order_items=SAME,left out (unsupported macros): metricflow_time_spine
+2021a64,SAME,blank line added in orders,SAME,orders=SAME;customers=SAME,left out (unsupported macros): metricflow_time_spine
+cef41c2,DIFFERS,orders gains customer_order_number column,DIFFERS,orders=DIFFERS;customers=SAME,left out (unsupported macros): metricflow_time_spine
+2447e1b,DIFFERS,fan-out fix: customers/orders/order_items/staging cents and columns change,DIFFERS,customers=DIFFERS;orders=DIFFERS;stg_orders=DIFFERS;order_items=SAME;stg_products=SAME;stg_supplies=SAME;products=SAME;supplies=SAME,left out (unsupported macros): metricflow_time_spine
+11504ae,DIFFERS,stg_orders active where ordered_at <= var removed,DIFFERS,stg_orders=DIFFERS;orders=DIFFERS;order_items=SAME;stg_locations=SAME;customers=SAME;locations=SAME,left out (unsupported macros): metricflow_time_spine
+b0b6007,SAME,blank lines only,SAME,customers=SAME;order_items=SAME;orders=SAME,left out (unsupported macros): metricflow_time_spine
+b232e30,DIFFERS,"order_items select list reordered (column order only), rest formatting",DIFFERS,order_items=DIFFERS;customers=SAME;orders=SAME,left out (unsupported macros): metricflow_time_spine
+c830af0,DIFFERS,"'linting' commit: count(case..) of 1/0 flags, is_food_item 1/0 -> boolean",DIFFERS,order_items=DIFFERS;orders=DIFFERS;stg_products=DIFFERS;products=DIFFERS;customers=SAME;stg_locations=SAME;stg_order_items=SAME;stg_orders=SAME;locations=SAME,left out (unsupported macros): metricflow_time_spine
