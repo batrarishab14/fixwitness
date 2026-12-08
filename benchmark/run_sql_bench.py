@@ -84,9 +84,11 @@ def fixwitness(meta: dict, fix: Path, engine: str, expected: bool) -> dict:
     return run_check(load_config(None, overrides))
 
 
-def run_all(engine: str) -> list[dict]:
+def run_all(engine: str, only: set[str] | None = None) -> list[dict]:
     rows = []
     for case_dir in sorted(p for p in CASES.iterdir() if p.is_dir()):
+        if only and case_dir.name.split("-", 1)[0] not in only:
+            continue   # CI runs the cases in parallel shards: --only Q01,Q02
         meta = tomllib.loads((case_dir / "case.toml").read_text(encoding="utf-8"))
         meta["dir"], meta["id"] = case_dir, case_dir.name
         for fix in sorted((case_dir / "fixes").glob("*.sql")):
@@ -138,10 +140,11 @@ def summarise(rows: list[dict], engine: str, seconds: float) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", default="auto", choices=["auto", "duckdb", "sqlite"])
+    ap.add_argument("--only", help="comma-separated case ids, e.g. Q01,Q02")
     a = ap.parse_args()
     engine = choose_engine(a.engine)
     t0 = time.time()
-    rows = run_all(engine)
+    rows = run_all(engine, set(a.only.split(",")) if a.only else None)
     suffix = "" if engine == "sqlite" else f"_{engine}"
     with (CASES / f"results{suffix}.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
