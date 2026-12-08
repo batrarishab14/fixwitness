@@ -112,14 +112,14 @@ def ensure_env(spec: str) -> str:
             subprocess.run([uv, "venv", "-q", *(["--python", py] if py else []), str(env)],
                            check=True, capture_output=True, text=True)
             if reqs:
-                subprocess.run([uv, "pip", "install", "-q", "--only-binary", ":all:", "--python", str(exe), *reqs],
+                subprocess.run([uv, "pip", "install", "-q", "--only-binary", ":all:", "--no-binary", "pyspark", "--python", str(exe), *reqs],
                                check=True, capture_output=True, text=True)
         else:
             if py:
                 raise VersionDiffError(f"python={py} needs uv installed (pip cannot fetch other Python versions)")
             subprocess.run([sys.executable, "-m", "venv", str(env)], check=True, capture_output=True, text=True)
             if reqs:
-                subprocess.run([str(exe), "-m", "pip", "install", "-q", "--only-binary", ":all:", *reqs],
+                subprocess.run([str(exe), "-m", "pip", "install", "-q", "--only-binary", ":all:", "--no-binary", "pyspark", *reqs],
                                check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as exc:
         shutil.rmtree(env, ignore_errors=True)

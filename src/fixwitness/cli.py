@@ -632,7 +632,7 @@ def build_parser() -> argparse.ArgumentParser:
     vd.add_argument("path", help="FILE.py:function taking one DataFrame")
     vd.add_argument("--before", required=True, help='old environment, e.g. "python=3.11 pandas==1.5.3 numpy<2" ("current" = this interpreter)')
     vd.add_argument("--after", default="current", help="new environment (default: this interpreter)")
-    vd.add_argument("--stack", choices=("pandas", "polars"), default="pandas")
+    vd.add_argument("--stack", choices=("pandas", "polars", "pyspark"), default="pandas")
     vd.add_argument("--schema", help="input columns, e.g. 'cust=str,amount=float' (or SCHEMA = {...} in the file)")
     vd.add_argument("--n", type=int, default=3)
     vd.add_argument("--ordered", action="store_true")
@@ -641,8 +641,8 @@ def build_parser() -> argparse.ArgumentParser:
     up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, duckdb, postgres)",
                         description="Run unedited code under an old and a new version of the library or engine, on generated inputs. "
                                     "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch.")
-    up.add_argument("stack", choices=("pandas", "polars", "duckdb", "postgres"))
-    up.add_argument("path", help="pandas/polars: FILE.py:function taking one DataFrame; duckdb/postgres: QUERY.sql")
+    up.add_argument("stack", choices=("pandas", "polars", "pyspark", "duckdb", "postgres"))
+    up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame; duckdb/postgres: QUERY.sql")
     up.add_argument("--from", dest="from_version", metavar="VERSION", help="version you run today, e.g. 1.5.3")
     up.add_argument("--to", dest="to_version", metavar="VERSION", help="version you are moving to, e.g. 2.2.3")
     up.add_argument("--from-bin", help="postgres: bin folder of the install you run today (holds initdb, pg_ctl)")

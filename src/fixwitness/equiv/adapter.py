@@ -32,6 +32,13 @@ class Unrepresentable(Exception):
     """
 
 
+class StackUnavailable(Exception):
+    """Raised by `load` when the stack cannot run here at all (e.g. PySpark without Java).
+
+    The engine reports INCONCLUSIVE with a reason starting "UNVERIFIED": nothing was run, so nothing is claimed.
+    """
+
+
 @dataclass
 class Table:
     """A small, stack-neutral table: column names and rows of plain Python values."""

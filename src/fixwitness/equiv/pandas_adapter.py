@@ -29,6 +29,14 @@ INDEX_MODES = ("default", "reversed", "shuffled", "offset", "duplicate")
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+pandas\b", re.M)
 
 
+_SPARK_IMPORT = re.compile(r"^\s*(?:from|import)\s+pyspark\b", re.M)
+
+
+def _claims(text: str) -> bool:
+    """Imports this library and not PySpark (a file that uses PySpark is the PySpark adapter's, as in `check`)."""
+    return bool(_IMPORT.search(text)) and not _SPARK_IMPORT.search(text)
+
+
 def _labels(mode: str, n: int) -> list:
     if mode == "default":
         return list(range(n))
@@ -169,7 +177,7 @@ class PandasAdapter:
 
     def detect(self, path: str) -> bool:
         p = Path(path.split(":", 1)[0])
-        return p.suffix == ".py" and p.exists() and bool(_IMPORT.search(p.read_text(encoding="utf-8")))
+        return p.suffix == ".py" and p.exists() and _claims(p.read_text(encoding="utf-8"))
 
     def load(self, path: str, side: str) -> _Artifact:
         file, func = _split(path)
