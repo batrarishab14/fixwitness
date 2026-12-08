@@ -186,7 +186,8 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             if _DATE_LITERAL.fullmatch(lit) or not lit or len(lit) > 40:
                 continue
             frags = _fragments(lit)
-            exact.append(lit)  # whole literal too: `_` and `%` are LIKE wildcards but `'credit_card'` is a plain value
+            if not re.search(r"[%\[\](){}\\^$*+?|]", lit):
+                exact.append(lit)  # whole literal too: `_` and `%` are LIKE wildcards but `'credit_card'` is a plain value
             for frag in ([lit] if frags == [lit] else []) + frags:
                 if frag not in lits:
                     lits.append(frag)
