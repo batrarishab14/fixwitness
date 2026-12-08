@@ -1,0 +1,19 @@
+DIFFERS: new.sql does not behave like old.sql.
+Why: 3 rows vs 2 rows
+Smallest input, table t:
+  id,a,b,c
+  2,,100.0,1.0
+Old result:
+  id,field_name,value
+  2,a,
+  2,b,100.0
+  2,c,1.0
+New result:
+  id,field_name,value
+  2,b,100.0
+  2,c,1.0
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_07/.fw/check-edit-sql-equiv.json
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_07/.fw/check-edit-sql-equiv.json

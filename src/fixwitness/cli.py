@@ -212,7 +212,8 @@ def cmd_equiv(args: argparse.Namespace) -> int:
         print("reproduced" if res["reproduced"] else "NOT reproduced: " + "; ".join(res["problems"]))
         return 0 if res["reproduced"] else 1
     if not args.path:
-        print("fixwitness equiv: give the changed file, or --replay RECORD", file=sys.stderr)
+        print("fixwitness equiv: give the changed file, e.g. `fixwitness equiv query.sql --schema \"id=int,name=str\"` "
+              "(compared with its last git commit), or --replay RECORD to re-run a saved result", file=sys.stderr)
         return 2
     try:
         res = verify_change(args.path, args.base, args.before, args.schema, args.sample, args.n, args.ordered,
@@ -224,6 +225,14 @@ def cmd_equiv(args: argparse.Namespace) -> int:
     print(json.dumps({k: v for k, v in res.items() if k != "record"}, indent=2, default=repr)
           if args.json else summary_text(res))
     return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 3)
+
+
+def cmd_check_edit(args: argparse.Namespace) -> int:
+    from fixwitness import checkedit
+    res = checkedit.check_edit(args.path, args.base, args.before, args.schema, args.dialect, args.ordered,
+                               args.max_cases, args.seed, args.out_dir)
+    print(json.dumps(res, indent=2, default=repr) if args.json else checkedit.render(res))
+    return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
 
 
 def cmd_version_diff(args: argparse.Namespace) -> int:
@@ -607,6 +616,18 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--json", action="store_true")
     eq.add_argument("--replay", metavar="RECORD", help="re-run a saved equiv-record.json")
     eq.set_defaults(func=cmd_equiv)
+    ce = sub.add_parser("check-edit", help="after an edit (yours or an AI agent's): same behaviour as the committed version? SAME, DIFFERS or UNVERIFIED")
+    ce.add_argument("path", help="the edited .sql or .py file (old version = git HEAD)")
+    ce.add_argument("--base", default="HEAD", help="git revision holding the old version (default HEAD)")
+    ce.add_argument("--before", help="old version as a file, instead of git")
+    ce.add_argument("--schema", help="CREATE TABLE file or JSON (SQL), or 'id=int,name=str' (pandas). Default: found next to the file")
+    ce.add_argument("--dialect", help="sqlglot dialect of the SQL (snowflake, bigquery, postgres ...)")
+    ce.add_argument("--ordered", action="store_true", help="row order is part of the result")
+    ce.add_argument("--max-cases", type=int, default=200)
+    ce.add_argument("--seed", type=int, default=1337)
+    ce.add_argument("--out-dir", default=".fixwitness", help="where to write the replayable record")
+    ce.add_argument("--json", action="store_true")
+    ce.set_defaults(func=cmd_check_edit)
     vd = sub.add_parser("version-diff", help="same code under an old and a new library version: any output difference is a finding")
     vd.add_argument("path", help="FILE.py:function taking one DataFrame")
     vd.add_argument("--before", required=True, help='old environment, e.g. "python=3.11 pandas==1.5.3 numpy<2" ("current" = this interpreter)')
@@ -726,3 +747,38 @@ def main(argv: list[str] | None = None) -> int:
             raise
         print(f"fixwitness: {exc}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("fixwitness: stopped (Ctrl-C). Nothing was changed in your files.", file=sys.stderr)
+        return 130
+    except BrokenPipeError:   # `fixwitness ... | head`
+        return 0
+    except Exception as exc:  # a stack trace is not an answer: say what failed and what to do, keep it behind FIXWITNESS_TRACE
+        import os as _os
+        if _os.environ.get("FIXWITNESS_TRACE"):
+            raise
+        print(f"fixwitness: {_friendly(exc)}", file=sys.stderr)
+        return 2
+
+
+def _friendly(exc: Exception) -> str:
+    """One or two lines for an exception that no command handled: what failed, and the next step."""
+    import json as _json
+    if isinstance(exc, FileNotFoundError):
+        return f"file not found: {exc.filename or exc}. Check the path (you are in {Path.cwd()})."
+    if isinstance(exc, (IsADirectoryError, NotADirectoryError)):
+        return f"{exc.filename or exc} is not the kind of path expected here (file vs folder). Check the path."
+    if isinstance(exc, PermissionError):
+        return f"no permission to read or write {exc.filename or exc}. Check the file's permissions."
+    if isinstance(exc, UnicodeDecodeError):
+        return "a file is not UTF-8 text (is it a binary or a spreadsheet?). Save it as UTF-8 and try again."
+    if isinstance(exc, _json.JSONDecodeError):
+        return f"a JSON file could not be read ({exc.msg} at line {exc.lineno}). Check the file is complete."
+    from fixwitness.sql import SqlError
+    if isinstance(exc, SqlError):
+        return f"{exc}"
+    return (f"unexpected {type(exc).__name__}: {exc}. This is a bug in fixwitness: re-run with FIXWITNESS_TRACE=1 "
+            "to see the stack trace and include it in an issue at https://github.com/batrarishab14/fixwitness/issues.")
+    dump_record(res, args.out_dir)
+    print(json.dumps({k: v for k, v in res.items() if k != "record"}, indent=2, default=repr)
+          if args.json else summary_text(res))
+    return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 3)

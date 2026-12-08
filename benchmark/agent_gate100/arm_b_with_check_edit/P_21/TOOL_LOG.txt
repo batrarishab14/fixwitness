@@ -1,0 +1,23 @@
+DIFFERS: new.py:f does not behave like old.py.
+Why: 0 rows vs 1 rows
+Smallest input, table input:
+  ['k', 'a', 'b']
+  [None, 0.0, ' ']
+Old result:
+  {"columns": ["k", "a", "b"], "rows": []}
+New result:
+  {"columns": ["k", "a", "b"], "rows": [[null, 0.0, " "]]}
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness equiv --replay /tmp/study/B/P_21/.fw/check-edit-equiv.json
+DIFFERS: new.py:f does not behave like old.py.
+Why: value differs
+Smallest input, table input:
+  ['k', 'a', 'b']
+  [7, 'nan', None]
+  [7, None, '']
+Old result:
+  {"columns": ["k", "a", "b"], "rows": [[7, "nan", ""]]}
+New result:
+  {"columns": ["k", "a", "b"], "rows": [[7, "nan", "nan"]]}
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness equiv --replay /tmp/study/B/P_21/.fw/check-edit-equiv.json

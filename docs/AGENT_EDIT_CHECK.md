@@ -1,0 +1,91 @@
+# Check what your AI agent just changed
+
+An AI coding agent rewrites a SQL query "to run faster" and says the result is the same. `check_edit` is
+the independent check: it runs the old version (git HEAD) and the edited file on generated inputs heavy in
+NULLs, empty strings, duplicates and empty tables, and answers with one of three words.
+
+| Answer | Meaning | What the agent should do |
+|---|---|---|
+| `SAME` | no difference found. Evidence on generated inputs, **not a formal proof** (unless it says "proved by static rewrite rules") | say so, with the replay line |
+| `DIFFERS` | the smallest input where the outputs differ, with both outputs | fix the edit, or tell the user the behaviour changes |
+| `UNVERIFIED` | nothing was compared; `Fix:` says what would make it work | never report it as a pass |
+
+## One-minute setup
+
+Not on PyPI yet, so install from GitHub (needs Python 3.11+):
+
+```bash
+pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"
+cd your-repo
+fixwitness setup claude --instructions     # Claude Code: writes .mcp.json (+ a note in CLAUDE.md)
+fixwitness setup cursor                    # Cursor: writes .cursor/mcp.json
+```
+
+Restart the agent so it loads the `fixwitness` MCP server; it then has a `check_edit` tool. Add one line to
+`CLAUDE.md` / `AGENTS.md` / `.cursor/rules` so it is used every time:
+
+> After you edit a `.sql` file or a pandas/Polars function, call `check_edit` with its path before you say you are done. `DIFFERS` means your edit changed the output; `UNVERIFIED` means nothing was compared.
+
+Tell fixwitness the table shapes once, in `schema.sql` next to your queries (or `<query>.schema.sql`, or
+`-- schema-file: path/to/ddl.sql` at the top of the query):
+
+```sql
+create table orders (id integer, customer text, amount double);
+create table blocked (customer text);
+```
+
+Without a schema, a one-table query gets a guessed schema (the answer says so); a multi-table query comes back
+`UNVERIFIED`. dbt models with Jinja come back `UNVERIFIED` too: run `dbt compile` and pass the compiled file
+(old compiled file as `--before`).
+
+No agent? Same check by hand: `fixwitness check-edit models/orders.sql` (exit code 0 SAME, 1 DIFFERS, 3 UNVERIFIED).
+
+## Example: the agent's own wrong edit, caught
+
+The request: *"Replace the NOT IN subquery with a form that runs faster on large tables."* The old query
+(`examples/agent_edit/old.sql`):
+
+```sql
+select id, amount from orders where customer not in (select customer from blocked)
+```
+
+A Haiku agent wrote this (`wrong_edit.sql`, from the 8 Dec 2026 agent study, case A01); its own tests passed:
+
+```sql
+select o.id, o.amount from orders o
+where o.customer is not null
+  and not exists (select 1 from blocked b where b.customer = o.customer)
+  and not exists (select 1 from blocked b where b.customer is null)
+```
+
+Try it (`schema.sql` is in the same folder):
+
+```bash
+cp -r examples/agent_edit /tmp/demo && cd /tmp/demo && git init -q
+cp old.sql q.sql && git add q.sql schema.sql && git -c user.email=a@b -c user.name=x commit -qm base
+cp wrong_edit.sql q.sql
+fixwitness check-edit q.sql
+```
+
+```
+DIFFERS: q.sql does not behave like HEAD.
+Why: 1 rows vs 0 rows
+Smallest input, table orders:
+  id,customer,amount
+  10,,1.0
+Smallest input, table blocked:
+  customer
+Old result: id,amount / 10,1.0     New result: (no rows)
+```
+
+When the blocked list is empty, `NOT IN` keeps an order with no customer; the edit drops it. `correct_edit.sql`
+in the same folder is a correct rewrite and returns `SAME`. `tests/test_checkedit.py` runs both.
+
+## What has and has not been measured
+
+From the AI-agent edit study (`benchmark/agent_edits`, PR 92): 34 edits by Haiku agents on tasks written by us
+(same-author caveat), one untuned run. On the 5 clearly wrong edits, the agents' own tests caught 0, a
+row-count/sum diff caught 2, fixwitness caught 4. That is 2 catches nobody else made, not a rate. Not measured: dbt
+Jinja models, stronger agents, multi-model changes.
+Limits: the check only sees the file you give it, runs on generated data (never your warehouse), and a
+`SAME` can still miss an input kind the generator does not produce.

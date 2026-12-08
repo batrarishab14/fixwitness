@@ -1,0 +1,16 @@
+$ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S3_07/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: 1 rows vs 2 rows
+Smallest input, table tbl:
+  id,grp,ts,val
+  2147483647,b,2023-12-31 23:59:59,2.5
+  2147483647,b,2023-12-31 23:59:59,2.5
+Old result:
+  id,grp,ts,running
+  2147483647,b,2023-12-31 23:59:59,10.0
+New result:
+  id,grp,ts,running
+  2147483647,b,2023-12-31 23:59:59,5.0
+  2147483647,b,2023-12-31 23:59:59,5.0
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S3_07/.fw/check-edit-sql-equiv.json

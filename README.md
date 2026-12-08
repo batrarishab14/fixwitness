@@ -5,11 +5,11 @@
 **Is my new SQL the same as my old SQL?** fixwitness is an open-source equivalence check for data code. Give it the old and the new
 version of a query (or a pandas function). It generates edge-case inputs from the table schema, so it needs no production data and no
 warehouse. It runs both versions on them and returns either a **replayable proof record** (no difference on N generated inputs) or the
-**smallest input where they differ**. Old and new may be in different SQL dialects, for a migration.
+**smallest input where they differ**. Old and new may be in different SQL dialects, for a migration. Using an AI coding agent? [Have it check its own edits](docs/AGENT_EDIT_CHECK.md) (`check_edit`, Claude Code and Cursor).
 
 ## Equivalence check: copy-paste quickstart
 
-Python 3.11+. Run in any folder (about 15 seconds). Output below was produced by these exact commands on 6 Dec 2026.
+Python 3.11+. Run in any folder (about 15 seconds). Output below was produced by these exact commands on 8 Dec 2026 (Python 3.12, duckdb 1.5.6, sqlglot 30.38).
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
@@ -27,13 +27,21 @@ fixwitness sql-equiv --replay proof.json                                      # 
 ```text
 fixwitness sql-equiv: DIFFERENT - 0 rows vs 1 rows
 smallest input found (orders.customer all NULL):
-  table orders:        -1,,2.5          (id, customer, amount)
-  table customers:     x,b
-  old result:  (no rows)         new result:  id = -1
+  table orders:
+    id,customer,amount
+    -1,,100.0
+  table customers:
+    customer,region
+    ab,ab
+  old result:
+    id
+  new result:
+    id
+    -1
 ```
 
 `NOT IN` and `NOT EXISTS` look interchangeable and are not when the compared column has a NULL. A rewrite that is the same returns
-`EQUIVALENT - no difference on 200 generated inputs` and exit code 0 (try `left join ... where c.customer is null` as the new query).
+`EQUIVALENT - no difference on 200 generated inputs` and exit code 0. Try it: `fixwitness sql-equiv new.sql left.sql --schema schema.sql`, where `left.sql` holds `select o.id from orders o left join customers c on c.customer = o.customer where c.customer is null` (a `NOT EXISTS` and an anti-join are the same; `NOT IN` is not). Run on 8 Dec 2026: `EQUIVALENT - no difference on 200 generated inputs`, exit code 0.
 For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes: 0 equivalent, 1 different, 2 error.
 Snowflake and BigQuery SQL is run on DuckDB after translation, not on the warehouse; results carry a `dialect transfer:` note listing where that may differ. What was measured and what was not: [docs/DIALECT_COMPAT.md](docs/DIALECT_COMPAT.md).
 
@@ -48,7 +56,7 @@ row-count-and-totals check found 5 of 16 (2 false alarms). On 13 pandas cases it
 
 `sql-equiv` takes two files and a full schema. `equiv` takes the changed file, finds the old version in git (`--base`, default `HEAD`) and picks the
 adapter for the file type (SQL, and pandas as `file.py:function`). The input columns come from `--schema` or a `--sample` CSV.
-Commands below were run on 6 Dec 2026 and gave this output:
+Commands below were run on 8 Dec 2026 and gave this output:
 
 ```bash
 git init -q && echo "select customer, count(*) as n from orders group by customer" > q.sql
@@ -61,7 +69,7 @@ fixwitness equiv --replay .fixwitness/equiv-record.json             # prints "re
 ```text
 FAIL: q.sql vs HEAD on 50 generated inputs (sql)
 smallest differing input (1 rows): columns ['id', 'customer', 'amount']
-  [-1, 'ab', None]
+  [-1, 'b', None]
 difference: value differs in column n: 1 -> 0
 ```
 
@@ -104,15 +112,15 @@ total tickets:  7 vs 7 -> match
 $ fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table tickets=tickets.csv \
       --dialect snowflake --after-dialect databricks
 ## fixwitness: FAIL
-**The fix changes output on 107 valid inputs.**
+**The fix changes output on 111 valid inputs.**
 For example: On the sample as given, `within_sla` for 'high' changes from 2 to 3 (and 5 more cells).
   row 1, avg_days_to_resolve: '1.7' -> '-1.7'
 $ echo $?
 1
 ```
 
-The correct rewrite (`sla_databricks_correct.sql`) gives `PASS: 110 of 110 comparable valid inputs give the same output`.
-Both outputs above were produced by running the commands in a clean virtual environment on 30 Nov 2026.
+The correct rewrite (`sla_databricks_correct.sql`) gives `PASS: 114 of 114 comparable valid inputs give the same output`.
+Both outputs above were re-run from the repository on 8 Dec 2026 (the check takes about 50 seconds on 4 cores; the numbers of inputs vary a little between versions).
 
 ```bash
 pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # PyPI release not published yet
@@ -659,7 +667,7 @@ fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table t
 | Row count (`python reconcile.py`) | 3 vs 3: match |
 | Total tickets | 7 vs 7: match |
 | fixwitness | **FAIL**: `within_sla` for 'high' changes from 2 to 3, and `avg_days_to_resolve` becomes negative (107 of 110 inputs differ) |
-| fixwitness on a correct rewrite (`sla_databricks_correct.sql`) | PASS: 110 of 110 inputs give the same output |
+| fixwitness on a correct rewrite (`sla_databricks_correct.sql`) | PASS: 114 of 114 inputs give the same output |
 
 Each side is translated with sqlglot to DuckDB and run there, so this checks the logic of the rewrite, **not the warehouses themselves**.
 Where a warehouse function is emulated imperfectly, a correct rewrite can be flagged. One known case: Databricks `count_if` over

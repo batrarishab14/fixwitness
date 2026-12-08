@@ -1,0 +1,20 @@
+DIFFERS: new.sql does not behave like old.sql.
+Why: 2 rows vs 1 rows
+Smallest input, table stg_orders:
+  order_id,customer_id,order_date
+  1,10,2024-03-31
+  1,10,2024-03-31
+Smallest input, table stg_payments:
+  payment_id,order_id,payment_method,status,amount
+Old result:
+  order_id,customer_id,order_date,total_amount,bank_transfer_amount,credit_card_amount
+  1,10,2024-03-31,0,0,0
+  1,10,2024-03-31,0,0,0
+New result:
+  order_id,customer_id,order_date,total_amount,bank_transfer_amount,credit_card_amount
+  1,10,2024-03-31,0,0,0
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_22/.fw/check-edit-sql-equiv.json
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_22/.fw/check-edit-sql-equiv.json

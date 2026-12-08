@@ -1,0 +1,14 @@
+DIFFERS: new.py:f does not behave like old.py.
+Why: 0 rows vs 1 rows
+Smallest input, table input:
+  ['k', 'v']
+  [None, 0]
+Old result:
+  {"columns": ["k", "v"], "rows": []}
+New result:
+  {"columns": ["k", "v"], "rows": [[null, 0]]}
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness equiv --replay /tmp/study/B/P_32/.fw/check-edit-equiv.json
+SAME: new.py:f behaves like old.py (sampled on generated inputs, 6 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness equiv --replay /tmp/study/B/P_32/.fw/check-edit-equiv.json

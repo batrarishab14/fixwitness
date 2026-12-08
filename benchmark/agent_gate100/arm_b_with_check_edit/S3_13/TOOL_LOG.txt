@@ -1,0 +1,4 @@
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Not exercised: {'where': 'old query, ON b.activity_date = a.activity_date + 7', 'reason': 'never true on 2700 evaluated rows', 'rows': 2700, 'true': 0, 'false': 2428}
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S3_13/.fw/check-edit-sql-equiv.json

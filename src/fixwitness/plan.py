@@ -121,6 +121,14 @@ def _git(args: list[str], cwd: Path, binary: bool = False):
         raise PlanError("git is not installed; use --before/--after instead") from exc
     if proc.returncode != 0:
         err = proc.stderr if isinstance(proc.stderr, str) else proc.stderr.decode(errors="replace")
+        if args[:2] == ["rev-parse", "--verify"]:
+            rev = args[2].split("^{")[0]
+            if rev == "HEAD":
+                raise PlanError("this repository has no commits yet, so there is no original to compare with. Commit the "
+                                "original first (git add -A && git commit -m original), then change the file and run "
+                                "fixwitness again; or compare two files: fixwitness check --before old.sql --after new.sql")
+            raise PlanError(f"git does not know {rev!r} (a branch, tag or commit). List them with `git branch -a`, "
+                            "or leave --base out to compare with HEAD")
         raise PlanError(f"git {' '.join(args)} failed: {err.strip()}")
     return proc.stdout
 

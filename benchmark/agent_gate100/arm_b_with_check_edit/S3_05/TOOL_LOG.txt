@@ -1,0 +1,20 @@
+$ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S3_05/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: 2 rows vs 1 rows
+Smallest input, table orders:
+  id,customer_id,order_date,amount,status
+  ,-1,2024-10-01,2.5, a
+  ,-1,1970-01-01,100.0,ab
+Old result:
+  id,customer_id,order_date,amount,status
+  ,-1,1970-01-01,100.0,ab
+  ,-1,2024-10-01,2.5, a
+New result:
+  id,customer_id,order_date,amount,status
+  ,-1,2024-10-01,2.5, a
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S3_05/.fw/check-edit-sql-equiv.json
+$ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S3_05/.fw
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S3_05/.fw/check-edit-sql-equiv.json

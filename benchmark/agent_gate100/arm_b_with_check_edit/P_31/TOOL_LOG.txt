@@ -1,0 +1,10 @@
+DIFFERS: new.py:f does not behave like old.py.
+Why: columns ['g', 'x', 'w'] vs ['g', 'tot', 'avg_w', 'n']
+Smallest input, table input:
+  ['g', 'x', 'w']
+Old result:
+  {"columns": ["g", "x", "w"], "rows": []}
+New result:
+  {"columns": ["g", "tot", "avg_w", "n"], "rows": []}
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness equiv --replay /tmp/study/B/P_31/.fw/check-edit-equiv.json
