@@ -42,3 +42,9 @@ changes via pipeline-diff on manifests) are checked and:
 Status after set B (Claude-written, same author, small SQL): 1 met at 15/15; 2 met on A+B controls (1/16), not on B alone (1/12);
 3 met on tested seeds; 4 met. Not shown: real projects with dbt Jinja (needs compile), pandas pipelines across files, warehouse-only
 behaviour. Independent cases (not written by us) are still missing, so the number is a floor on the machinery, not on accuracy in the wild.
+
+## Update: real commits (jaffle-shop, 8 Dec)
+10 real commits from a public dbt project (labels by Claude from the diffs before the run, single labeller). First run untuned: 2/7 changes
+caught, 3/3 controls clean, rest UNVERIFIED because of two tool bugs only real dbt SQL showed (generic-dialect writer, CTE named like its model).
+After fixing them (tuned on these cases): 7/7 and 3/3. Sets A/B unchanged. Honest scope score: about 7.5/10; the 8 needs a second real project
+and a blind label review, and the tuned 7/7 is not an untuned number.

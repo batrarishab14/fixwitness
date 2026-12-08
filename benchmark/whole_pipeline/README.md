@@ -31,3 +31,6 @@ labelling question: column order is part of the output and the tool says DIFFERS
 
 **Not shown:** dbt Jinja projects (compile first, or use pipeline-diff on manifests), pandas pipelines across files (each .py
 file is checked alone), models with the same file name in two folders (reported as not checked), warehouse-only behaviour.
+
+**Rerun after the two fixes found on real dbt SQL (see `../real_pipeline/README.md`): default DuckDB dialect for combined queries,
+CTE-scoping fix.** Set A 13/14 and 4/4 controls, set B 15/15 and 11/12: unchanged, no regressions.

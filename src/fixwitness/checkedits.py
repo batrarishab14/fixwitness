@@ -59,9 +59,39 @@ def changed_files(root: Path, base: str) -> dict[str, str]:
     return {p: s for p, s in res.items() if p.endswith((".sql", ".py")) and not _SKIP_DIRS & set(Path(p).parts)}
 
 
+def _visible_ctes(table) -> set[str]:
+    """Names of the CTEs a table reference can see (non-recursive WITH: a CTE sees only the ones before it).
+    `with orders as (select * from orders)` therefore reads the model `orders`, as dbt projects often write it."""
+    from sqlglot import exp
+    vis: set[str] = set()
+    node, child = table.parent, table
+    while node is not None:
+        w = node.args.get("with_") or node.args.get("with")
+        if isinstance(w, exp.With):
+            ctes = list(w.expressions)
+            inside = next((i for i, c in enumerate(ctes) if c is child or any(a is c for a in _ancestors(table))), None)
+            upto = ctes if inside is None else ctes[:inside]
+            vis |= {c.alias_or_name.lower() for c in upto}
+        child, node = node, node.parent
+    return vis
+
+
+def _ancestors(node):
+    node = node.parent
+    while node is not None:
+        yield node
+        node = node.parent
+
+
 def _reads(sql: str, dialect: str | None) -> set[str]:
-    from fixwitness.equiv.sql_adapter import source_tables
-    return {t.lower() for t in source_tables(sql, dialect)}
+    """Lower-cased names of the tables a query reads, CTE names excluded where a CTE is really visible."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect or "duckdb")
+    except Exception:
+        return set()
+    return {t.name.lower() for t in tree.find_all(exp.Table) if t.name and t.name.lower() not in _visible_ctes(t)}
 
 
 def _inline(sql: str, models: dict[str, str], dialect: str | None, seen: tuple = ()) -> str:
@@ -70,11 +100,11 @@ def _inline(sql: str, models: dict[str, str], dialect: str | None, seen: tuple =
     from sqlglot import exp
     if len(seen) > MAX_DEPTH:
         raise ValueError("models nested deeper than %d (cycle?)" % MAX_DEPTH)
+    dialect = dialect or "duckdb"  # the checks run on DuckDB; the generic writer breaks e.g. CURRENT_TIMESTAMP
     tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
-    ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
     for t in list(tree.find_all(exp.Table)):
         n = t.name.lower()
-        if n in models and n not in ctes:
+        if n in models and n not in _visible_ctes(t):
             if n in seen:
                 raise ValueError(f"models read each other in a cycle at {n}")
             inner = sqlglot.parse_one(_inline(models[n], models, dialect, seen + (n,)), read=dialect)
@@ -134,6 +164,7 @@ def _collect_schemas(root: Path, files: list[Path], dialect: str | None) -> tupl
 def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HEAD", dialect: str | None = None,
                 ordered: bool = False, max_cases: int = 200, seed: int = 1337, out_dir: str | None = ".fixwitness") -> dict:
     """Check every changed SQL/Python file and everything downstream of the changed SQL models. Never raises."""
+    dialect = dialect or "duckdb"  # checks run on DuckDB; pass dialect= for Snowflake/BigQuery/... SQL
     top = _git(Path(root), "rev-parse", "--show-toplevel")
     if not top:
         return {"status": "UNVERIFIED", "reason": f"{root} is not inside a git repository", "fix": "run it in a git project, or use check_edit with --before",

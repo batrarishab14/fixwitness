@@ -95,3 +95,17 @@ class CheckEdits(unittest.TestCase):
         r = handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                     "params": {"name": "check_edits", "arguments": {"root": str(self.d), "proof_dir": str(self.d / "out")}}})
         self.assertEqual(r["result"]["structuredContent"]["status"], "DIFFERS")
+
+
+@unittest.skipUnless(HAVE, "needs duckdb and sqlglot")
+class CteShadowsModelName(unittest.TestCase):
+    """dbt style: `with orders as (select * from orders)` reads the model, not itself."""
+
+    def test_cte_named_like_the_model_it_reads(self):
+        d = _repo({"schema.sql": SCHEMA, "stg_orders.sql": STG,
+                   "mart.sql": "with stg_orders as (select * from stg_orders) select customer_id, sum(amount) t from stg_orders group by customer_id"})
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "stg_orders.sql").write_text("select id, customer_id, amount from raw_orders where status <> 'x'")
+        res = checkedits.check_edits(None, str(d), out_dir=None)
+        got = {m["model"]: m["status"] for m in res["models"]}
+        self.assertEqual(got, {"stg_orders": "DIFFERS", "mart": "DIFFERS"})
