@@ -1,0 +1,1 @@
+SELECT COUNT(DISTINCT customer) + LEAST(COUNT(*) FILTER (WHERE customer IS NULL), 1) AS n FROM orders
