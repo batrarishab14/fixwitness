@@ -89,3 +89,20 @@ row-count/sum diff caught 2, fixwitness caught 4. That is 2 catches nobody else 
 Jinja models, stronger agents, multi-model changes.
 Limits: the check only sees the file you give it, runs on generated data (never your warehouse), and a
 `SAME` can still miss an input kind the generator does not produce.
+
+## Several files at once: `check_edits`
+
+When an edit touches more than one model, or one model that others read, call `check_edits` (CLI: `fixwitness check-edits`)
+instead of `check_edit`. With no path it takes every `.sql`/`.py` file changed against git HEAD, treats each `.sql` file as a
+model named by its file name, and compares old and new for every edited model **and every model downstream of an edit**, with
+the models combined down to the base tables. Each model gets SAME, DIFFERS (smallest input and both outputs) or UNVERIFIED.
+
+```bash
+fixwitness check-edits                 # everything changed against HEAD
+fixwitness check-edits models/stg_orders.sql models/mart.sql --base origin/main
+```
+
+Needs a `schema.sql` (CREATE TABLE statements) for the base tables; it never guesses a schema for combined models. Limits, printed
+with every answer: dbt Jinja is not read (compile first), dbt tests/docs/grants/hooks are not checked, readers outside the repo are
+unknown, two models with the same file name in different folders are not told apart, and SAME is evidence on generated inputs, not a
+proof. Measured on small hand-written scenarios: `benchmark/whole_pipeline/README.md`.

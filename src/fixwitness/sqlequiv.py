@@ -209,6 +209,61 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
     return out[:limit]
 
 
+def _resolve_column(col, scope, low: dict[str, str], schema, depth: int = 0):
+    """(table, column) in the schema that a Column reads, looking through subqueries and CTEs that pass it
+    along as a plain column (`select o.id from raw_orders o` read as `x.id` outside). None when it is computed."""
+    from sqlglot import exp
+    if depth > 8 or not col.table:
+        return None
+    src = scope.sources.get(col.table)
+    if src is None:
+        src = next((v for k, v in scope.sources.items() if k.lower() == col.table.lower()), None)
+    if isinstance(src, exp.Table):
+        t = low.get(src.name.lower())
+        c = next((c for c in schema.get(t, {}) if c.lower() == col.name.lower()), None) if t else None
+        return (t, c) if t and c else None
+    if src is None or not hasattr(src, "expression"):
+        return None
+    inner = src.expression
+    if not isinstance(inner, exp.Select):
+        return None
+    for proj in inner.expressions:
+        name = proj.alias_or_name
+        if name.lower() != col.name.lower():
+            continue
+        target = proj.this if isinstance(proj, exp.Alias) else proj
+        if isinstance(target, exp.Column):
+            if target.table:
+                return _resolve_column(target, src, low, schema, depth + 1)
+            only = [s2 for s2 in src.sources.values() if isinstance(s2, exp.Table)]
+            if len(src.sources) == 1 and len(only) == 1:
+                t = low.get(only[0].name.lower())
+                c = next((c for c in schema.get(t, {}) if c.lower() == target.name.lower()), None) if t else None
+                return (t, c) if t and c else None
+        return None
+    return None
+
+
+def _equated_base_columns(tree, low, schema):
+    """Pairs `a.x = b.y` where both sides trace back to columns of two different schema tables."""
+    from sqlglot import exp
+    from sqlglot.optimizer.scope import traverse_scope
+    out = []
+    try:
+        scopes = traverse_scope(tree)
+    except Exception:
+        scopes = []
+    for scope in scopes:
+        for eq in scope.find_all(exp.EQ):
+            l, r = eq.this, eq.expression
+            if not (isinstance(l, exp.Column) and isinstance(r, exp.Column) and l.table and r.table):
+                continue
+            a, b = _resolve_column(l, scope, low, schema), _resolve_column(r, scope, low, schema)
+            if a and b and a[0] != b[0]:
+                out.append((a[0], a[1], b[0], b[1]))
+    return out
+
+
 def join_key_classes(schema: dict[str, dict[str, str]], *sqls: str, dialect: str | None = None) -> list[list[tuple[str, str]]]:
     """Groups of (table, column) that look like one join key: same column name and kind in two or more
     tables, plus pairs equated in a query (`a.x = b.y` across two tables)."""
@@ -242,19 +297,9 @@ def join_key_classes(schema: dict[str, dict[str, str]], *sqls: str, dialect: str
                 tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
             except Exception:
                 continue
-            aliases = {(t.alias_or_name or "").lower(): t.name for t in tree.find_all(exp.Table) if t.name}
             low = {t.lower(): t for t in schema}
-            for eq in tree.find_all(exp.EQ):
-                l, r = eq.this, eq.expression
-                if not (isinstance(l, exp.Column) and isinstance(r, exp.Column) and l.table and r.table):
-                    continue
-                tl = low.get(aliases.get(l.table.lower(), "").lower())
-                tr = low.get(aliases.get(r.table.lower(), "").lower())
-                if not tl or not tr or tl == tr:
-                    continue
-                cl = next((c for c in schema[tl] if c.lower() == l.name.lower()), None)
-                cr = next((c for c in schema[tr] if c.lower() == r.name.lower()), None)
-                if cl and cr and schema[tl][cl] == schema[tr][cr]:
+            for tl, cl, tr, cr in _equated_base_columns(tree, low, schema):
+                if schema[tl][cl] == schema[tr][cr]:
                     union((tl, cl), (tr, cr))
     except ImportError:
         pass

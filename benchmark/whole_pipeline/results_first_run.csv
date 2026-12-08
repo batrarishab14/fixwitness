@@ -1,0 +1,19 @@
+id,expected,check_edits,overall_ok,per_model_ok,baseline_overall_ok,got,note
+W01,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=DIFFERS,staging filter widened; mart sums it
+W02,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=SAME,staging gains a column; mart selects named columns only
+W03,DIFFERS,DIFFERS,True,True,False,int_orders=DIFFERS;mart=DIFFERS,intermediate model joins payments (many per order); mart sums amount
+W04,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=SAME,staging renames amount and the mart is updated in the same edit
+W05,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=UNVERIFIED,"staging renames amount, the mart still reads the old name"
+W06,SAME,SAME,True,True,True,mart=SAME;stg_orders=SAME,"refactor across two files: CTEs instead of nesting, same logic"
+W07,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=DIFFERS,'refactor' swaps status = 'paid' for status <> 'cancelled' (NULL and other statuses behave differently)
+W08,DIFFERS,SAME,False,False,False,stg_orders=SAME;mart=SAME,staging adds a dedupe on id (keeps one row per id)
+W09,DIFFERS,DIFFERS,True,True,False,int_orders=DIFFERS;mart=DIFFERS,"intermediate drops coalesce(amount, 0); mart sums"
+W10,DIFFERS,DIFFERS,True,True,False,stg_customers=DIFFERS;mart=UNVERIFIED,a model is deleted while another still reads it
+W11,SAME,SAME,True,True,True,old_unused=SAME,control: an unused model is deleted
+W12,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;int_cust=DIFFERS;report=DIFFERS,three-level chain: staging filter reaches the report through an intermediate model
+W13,DIFFERS,DIFFERS,True,True,False,mart=DIFFERS,only the mart is edited (its filter); the model it reads is untouched
+W14,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=SAME,"staging changes the amount (x100, cents); mart only lists distinct customers"
+W15,DIFFERS,DIFFERS,True,True,True,stg_cust=DIFFERS;mart=DIFFERS,"staging lower-cases region, mart groups by region"
+W16,SAME,SAME,True,True,True,mart=SAME;stg_orders=SAME,control: comments and formatting changed in both files
+W17,SAME,UNVERIFIED,False,True,True,new_model=UNVERIFIED,control: a new unused model is added
+W18,DIFFERS,DIFFERS,True,True,False,mart_a=DIFFERS,control: edit in one mart leaves an unrelated mart alone

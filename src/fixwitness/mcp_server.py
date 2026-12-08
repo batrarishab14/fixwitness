@@ -27,7 +27,7 @@ from fixwitness.runner import RunConfigError
 SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
 INSTRUCTIONS = (
-    "After you edit a .sql file or a pandas/Polars function, call check_edit with its path before you say you are "
+    "After you edit a .sql file or a pandas/Polars function, call check_edit with its path (or check_edits after editing several files) before you say you are "
     "done: DIFFERS means your edit changed the output (show the smallest input to the user, or fix the edit); "
     "UNVERIFIED means nothing was compared, so do not call it safe. "
     "After you edit code to fix a security finding or to repair a failing pipeline, and before you propose, "
@@ -68,6 +68,31 @@ TOOLS = [
                 "proof_dir": {"type": "string", "description": "Where to write the replayable record (default .fixwitness)."},
             },
             "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "check_edits",
+        "title": "Check a multi-file edit and what reads the edited models",
+        "description": (
+            "Call this after you edit SEVERAL .sql files (or one model that other models read), before you tell the "
+            "user you are done. With no paths it checks every .sql/.py file changed against git HEAD. SQL files are "
+            "treated as models named by file name; each edited model, and every model downstream of an edit, is "
+            "compared old vs new on generated inputs with the models combined down to the base tables. Per model: "
+            "SAME, DIFFERS (smallest input and both outputs) or UNVERIFIED (read 'fix'; never report it as a pass). "
+            "Needs a schema.sql with CREATE TABLE statements for the base tables. dbt Jinja: pass compiled SQL."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "paths": {"type": "array", "items": {"type": "string"}, "description": "Edited files. Default: all changed against base."},
+                "root": {"type": "string", "description": "A folder inside the git project. Default: current folder."},
+                "base": {"type": "string", "description": "Git revision with the old versions. Default HEAD."},
+                "dialect": {"type": "string"},
+                "ordered": {"type": "boolean"},
+                "max_cases": {"type": "integer", "minimum": 10, "maximum": 5000},
+                "proof_dir": {"type": "string"},
+            },
             "additionalProperties": False,
         },
     },
@@ -327,6 +352,14 @@ def _check_edit(args: dict) -> dict:
     return _text_result(checkedit.render(res), res)
 
 
+def _check_edits(args: dict) -> dict:
+    from fixwitness import checkedits
+    res = checkedits.check_edits(args.get("paths") or None, args.get("root") or ".", args.get("base") or "HEAD",
+                                 args.get("dialect"), bool(args.get("ordered")), args.get("max_cases") or 200, 1337,
+                                 args.get("proof_dir") or str(Path.cwd() / ".fixwitness"))
+    return _text_result(checkedits.render(res), res)
+
+
 def _verify_change(args: dict) -> dict:
     from fixwitness.equiv.engine import dump_record, summary_text, verify_change
     res = verify_change(args["path"], args.get("base") or "HEAD", args.get("before_path"), args.get("schema"),
@@ -357,7 +390,7 @@ def _check_upgrade(args: dict) -> dict:
     return _text_result(upgradecheck.render(res), res, is_error=res["verdict"] == "error")
 
 
-HANDLERS = {"check_edit": _check_edit, "check_upgrade": _check_upgrade, "verify_change": _verify_change, "prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
+HANDLERS = {"check_edit": _check_edit, "check_edits": _check_edits, "check_upgrade": _check_upgrade, "verify_change": _verify_change, "prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
 
 
 def handle(message: dict) -> dict | None:
