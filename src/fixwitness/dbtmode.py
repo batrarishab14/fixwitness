@@ -142,6 +142,9 @@ def error_lines(output: str, limit: int = 4) -> list[str]:
     return [x.strip() for x in lines[-limit:]]
 
 
+_NETWORK_DOWN = re.compile(r"ConnectionError|Max retries exceeded|Name or service not known|Temporary failure in name resolution|ProxyError")
+
+
 def _run(args: list[str], project: Path, env: dict, timeout: int) -> None:
     try:
         proc = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True, timeout=timeout)
@@ -149,8 +152,17 @@ def _run(args: list[str], project: Path, env: dict, timeout: int) -> None:
         raise DbtError(f"`{' '.join(args[:2])}` took longer than {timeout}s") from None
     if proc.returncode != 0:
         out = proc.stdout + proc.stderr
+        if args[1:2] == ["deps"] and _NETWORK_DOWN.search(out):
+            raise DbtError(f"`dbt deps` could not download this project's packages in {project.name}: no network, "
+                           f"or the package hub is blocked. Run `dbt deps` once in {project} with network access, "
+                           "then run fixwitness again; it reuses the dbt_packages folder.")
+        lines = [_clean(l) for l in out.strip().splitlines()]
+        if any(l.startswith("Traceback (most recent call last)") for l in lines):
+            # a Python stack trace is noise to the reader: keep dbt's own lines and the final exception line
+            lines = [l for l in lines if l and not l.startswith(("  ", "Traceback"))][-6:]
+            out = "\n".join(lines)
         why = " / ".join(error_lines(out)) or f"exit code {proc.returncode}"
-        tail = "\n".join(_clean(l) for l in out.strip().splitlines()[-30:])
+        tail = "\n".join(lines[-30:])
         raise DbtError(f"`{' '.join(args[:2])}` failed in {project.name}: {why}\n{tail}")
 
 
