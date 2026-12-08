@@ -1,0 +1,1 @@
+SELECT x, y FROM a WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.x = a.x AND b.y = a.y)
