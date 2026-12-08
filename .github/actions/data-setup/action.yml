@@ -1,0 +1,30 @@
+name: data-setup
+description: Python 3.12, Java 17 and the optional libraries (same versions for every shard of the data workflow), plus the jaffle_shop dbt project.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+    - name: Install the optional libraries
+      shell: bash
+      run: |
+        python -m pip install --quiet "duckdb>=1.5,<1.6" sqlglot pyarrow pandas polars pyspark dbt-core dbt-duckdb dbt-postgres "psycopg[binary]"
+        python - <<'EOF' | tee versions.log
+        import importlib, importlib.metadata as md, platform
+        print("python", platform.python_version())
+        for m in ("duckdb", "sqlglot", "pyarrow", "pandas", "polars", "pyspark"):
+            print(m, importlib.import_module(m).__version__)
+        for d in ("dbt-core", "dbt-duckdb", "dbt-postgres"):
+            print(d, md.version(d))
+        EOF
+    - name: Get dbt-labs/jaffle_shop (a public dbt project with seeds and Jinja)
+      shell: bash
+      run: |
+        git clone --quiet --depth 1 https://github.com/dbt-labs/jaffle_shop.git "$RUNNER_TEMP/jaffle_shop"
+        git -C "$RUNNER_TEMP/jaffle_shop" log -1 --format='jaffle_shop %H' | tee -a versions.log
+        echo "FIXWITNESS_DBT_PROJECT=$RUNNER_TEMP/jaffle_shop" >> "$GITHUB_ENV"
