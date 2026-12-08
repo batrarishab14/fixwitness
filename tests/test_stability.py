@@ -1,5 +1,5 @@
 """Failures found by running the CLI on public dbt projects: the message must say what happened and what to do."""
-import os, stat, sys, tempfile, unittest
+import importlib.util, os, stat, sys, tempfile, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -45,6 +45,11 @@ if __name__ == "__main__":
     unittest.main()
 
 
+NEEDS_SQL = unittest.skipUnless(importlib.util.find_spec("sqlglot") and importlib.util.find_spec("duckdb"),
+                                "needs sqlglot and duckdb")
+
+
+@NEEDS_SQL
 class NoStackTraces(unittest.TestCase):
     """The CLI answers a bad path, an empty schema or a broken record in one line and exit code 2, not a stack trace."""
 
@@ -78,6 +83,7 @@ class NoStackTraces(unittest.TestCase):
         self.check("sql-equiv", "--replay", "bad.json", says="JSON file could not be read")
 
 
+@NEEDS_SQL
 class SqlEquivErrorsSayWhy(unittest.TestCase):
     def test_both_queries_failing_shows_the_first_engine_error(self):
         from fixwitness import sqlequiv
