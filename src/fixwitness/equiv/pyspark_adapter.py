@@ -168,4 +168,6 @@ class PySparkAdapter:
         return to_table(artifact.fn(**dict(zip(names, frames))))
 
 
+PysparkAdapter = PySparkAdapter  # `fixwitness upgrade pyspark` / version-diff look the class up as <stack>.capitalize() + "Adapter"
+
 register(PySparkAdapter())

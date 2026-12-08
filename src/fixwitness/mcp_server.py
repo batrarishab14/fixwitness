@@ -187,7 +187,7 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "stack": {"type": "string", "enum": ["pandas", "polars", "duckdb", "postgres"]},
+                "stack": {"type": "string", "enum": ["pandas", "polars", "pyspark", "duckdb", "postgres"]},
                 "path": {"type": "string", "description": "pandas/polars: FILE.py:function taking one DataFrame. duckdb/postgres: a .sql file."},
                 "from_version": {"type": "string", "description": "Current version, e.g. 1.5.3. For postgres: the bin folder of the current install."},
                 "to_version": {"type": "string", "description": "Version being upgraded to. For postgres: the bin folder of the new install."},

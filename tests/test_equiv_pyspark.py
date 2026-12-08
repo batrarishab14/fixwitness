@@ -41,6 +41,18 @@ class UnavailableTests(_Base):
         p.write_text("import pandas as pd\nfrom pyspark.sql import functions as F\ndef f(df):\n    return df\n")
         self.assertEqual([x.name for x in adapters_for(str(p))], ["pyspark"])
 
+    def test_upgrade_pyspark_without_java_is_unverified_not_pass(self):
+        from fixwitness import upgradecheck
+        from fixwitness.equiv.versiondiff import VersionDiffError
+        f = Path(self.tmp.name) / "m.py"
+        f.write_text("from pyspark.sql import functions as F\nSCHEMA = {'x': 'int'}\ndef f(df):\n    return df\n")
+        self.assertIn("pyspark", upgradecheck.STACKS)
+        err = VersionDiffError("before environment could not load m.py: StackUnavailable: no Java runtime found")
+        with mock.patch("fixwitness.equiv.versiondiff.check_versions", side_effect=err):
+            res = upgradecheck.run_upgrade("pyspark", f"{f}:f", before="4.0.0", after="4.0.1")
+        self.assertEqual(res["verdict"], "unverified")
+        self.assertEqual(upgradecheck.EXIT["unverified"], 2)
+
 
 @unittest.skipUnless(RUNNABLE, "pyspark and Java needed")
 class PySparkAdapterTests(_Base):
