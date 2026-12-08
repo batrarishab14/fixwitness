@@ -206,6 +206,32 @@ TOOLS = [
         },
     },
     {
+        "name": "check_upgrade",
+        "title": "Check a library or engine upgrade does not change results",
+        "description": (
+            "Run the SAME, unedited code under an old and a new version of pandas, polars, duckdb or postgres "
+            "on generated inputs. PASS = no difference on N inputs (evidence, not proof). FAIL = the upgrade "
+            "changes the output; the smallest input is returned. UNVERIFIED = nothing differed but part of the "
+            "SQL was dropped when it was read, so it cannot be called safe. ERROR = the check could not run. "
+            "Call it before you bump a pin in requirements/pyproject, or the engine a pipeline runs on. "
+            "Needs network access to install the two versions (pandas, polars, duckdb) or two PostgreSQL bin folders."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "stack": {"type": "string", "enum": ["pandas", "polars", "duckdb", "postgres"]},
+                "path": {"type": "string", "description": "pandas/polars: FILE.py:function taking one DataFrame. duckdb/postgres: a .sql file."},
+                "from_version": {"type": "string", "description": "Current version, e.g. 1.5.3. For postgres: the bin folder of the current install."},
+                "to_version": {"type": "string", "description": "Version being upgraded to. For postgres: the bin folder of the new install."},
+                "schema": {"type": "string", "description": "pandas/polars: 'col=kind,...' (or SCHEMA = {...} in the file). SQL: path of a CREATE TABLE .sql file or JSON."},
+                "dialect": {"type": "string", "description": "SQL dialect the query is written in (sqlglot name)."},
+                "extra_requirements": {"type": "string", "description": "Extra pins applied to both sides, e.g. 'numpy<2'."},
+            },
+            "required": ["stack", "path", "from_version", "to_version"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "replay_proof",
         "title": "Replay a saved proof",
         "description": "Re-run a proof.json from its recorded inputs and settings, check that the input files are "
@@ -322,7 +348,16 @@ def _replay_proof(args: dict) -> dict:
     return _text_result(text, result)
 
 
-HANDLERS = {"check_edit": _check_edit, "verify_change": _verify_change, "prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
+def _check_upgrade(args: dict) -> dict:
+    from fixwitness import upgradecheck
+    extra = args.get("extra_requirements") or ""
+    res = upgradecheck.run_upgrade(args["stack"], args["path"], before=args["from_version"], after=args["to_version"],
+                                   schema=args.get("schema"), dialect=args.get("dialect"),
+                                   extra_before=extra, extra_after=extra)
+    return _text_result(upgradecheck.render(res), res, is_error=res["verdict"] == "error")
+
+
+HANDLERS = {"check_edit": _check_edit, "check_upgrade": _check_upgrade, "verify_change": _verify_change, "prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
 
 
 def handle(message: dict) -> dict | None:

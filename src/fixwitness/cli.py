@@ -173,6 +173,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     proof = run_check(cfg)
     proof_path = write_outputs(proof, Path(args.out_dir))
     print(json.dumps(proof, indent=2, ensure_ascii=False) if args.json else markdown(proof, str(proof_path)))
+    if not args.json:
+        from fixwitness.proofcard import card_lines
+        print("\n".join(["", f"fixwitness {proof['verdict']}:", *("  " + c for c in card_lines(proof, proof_path))]))
     _open(args, proof_path.parent / "report.html")
     if proof["verdict"] == "REVIEW":
         return 0
@@ -253,6 +256,24 @@ def cmd_version_diff(args: argparse.Namespace) -> int:
             print(f"  smallest input: columns {cx['columns']}, rows {cx['rows']}")
             print(f"  before: {cx['before']}\n  after:  {cx['after']}")
     return 1 if cx else 0
+
+
+def cmd_upgrade(args: argparse.Namespace) -> int:
+    from fixwitness import upgradecheck
+    kind = args.stack
+    before, after = args.from_version, args.to_version
+    if kind == "postgres":
+        before, after = args.from_bin, args.to_bin
+    if not (before and after):
+        what = "--from-bin and --to-bin (the bin folders of the two PostgreSQL installs)" if kind == "postgres" else "--from and --to (versions)"
+        print(f"fixwitness upgrade {kind}: give {what}", file=sys.stderr)
+        return 2
+    res = upgradecheck.run_upgrade(kind, args.path, before=before, after=after, schema=args.schema, n=args.n,
+                                   ordered=args.ordered, dialect=args.dialect, seed=args.seed,
+                                   max_cases=args.max_cases, extra_before=args.with_before or args.with_both or "",
+                                   extra_after=args.with_after or args.with_both or "", python=args.python)
+    print(json.dumps(res, indent=2, default=repr) if args.json else upgradecheck.render(res))
+    return upgradecheck.EXIT[res["verdict"]]
 
 
 def cmd_accept(args: argparse.Namespace) -> int:
@@ -608,6 +629,27 @@ def build_parser() -> argparse.ArgumentParser:
     vd.add_argument("--ordered", action="store_true")
     vd.add_argument("--json", action="store_true")
     vd.set_defaults(func=cmd_version_diff)
+    up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, duckdb, postgres)",
+                        description="Run unedited code under an old and a new version of the library or engine, on generated inputs. "
+                                    "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch.")
+    up.add_argument("stack", choices=("pandas", "polars", "duckdb", "postgres"))
+    up.add_argument("path", help="pandas/polars: FILE.py:function taking one DataFrame; duckdb/postgres: QUERY.sql")
+    up.add_argument("--from", dest="from_version", metavar="VERSION", help="version you run today, e.g. 1.5.3")
+    up.add_argument("--to", dest="to_version", metavar="VERSION", help="version you are moving to, e.g. 2.2.3")
+    up.add_argument("--from-bin", help="postgres: bin folder of the install you run today (holds initdb, pg_ctl)")
+    up.add_argument("--to-bin", help="postgres: bin folder of the install you are moving to")
+    up.add_argument("--schema", help="pandas/polars: 'cust=str,amount=float' (or SCHEMA = {...} in the file); SQL: CREATE TABLE file or JSON")
+    up.add_argument("--dialect", help="SQL: dialect the query is written in (default: postgres for postgres, else DuckDB SQL)")
+    up.add_argument("--with", dest="with_both", metavar="REQ", help="extra pip requirements for both sides, e.g. 'numpy<2'")
+    up.add_argument("--with-before", metavar="REQ", help="extra pip requirements for the old side only")
+    up.add_argument("--with-after", metavar="REQ", help="extra pip requirements for the new side only")
+    up.add_argument("--python", help="Python version for both environments (needs uv), e.g. 3.11")
+    up.add_argument("--n", type=int, default=3, help="pandas/polars: generated input tables (default 3)")
+    up.add_argument("--max-cases", type=int, default=100, help="SQL: generated inputs (default 100)")
+    up.add_argument("--seed", type=int, default=1337)
+    up.add_argument("--ordered", action="store_true", help="row order matters")
+    up.add_argument("--json", action="store_true")
+    up.set_defaults(func=cmd_upgrade)
     eq = sub.add_parser("sql-equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
     eq.add_argument("old", nargs="?", help="the old query (.sql)")
     eq.add_argument("new", nargs="?", help="the new query (.sql)")

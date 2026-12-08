@@ -1,0 +1,15 @@
+case,stack,pair,source,expect_change,verdict,detail
+p01_groupby_sum_text_col.py,pandas,1.5.3->2.2.3,pandas 2.0.0 whatsnew,True,fail,the same code returns different output
+p02_value_counts_names.py,pandas,1.5.3->2.2.3,pandas 2.0.0 whatsnew,True,fail,the same code returns different output
+p03_frame_append.py,pandas,1.5.3->2.2.3,pandas 2.0.0 whatsnew (append removed),True,fail,the same code returns different output
+p04_control_filter_sort.py,pandas,1.5.3->2.2.3,control,False,pass,no difference on the generated inputs
+p05_control_merge_count.py,pandas,1.5.3->2.2.3,control,False,pass,no difference on the generated inputs
+l01_value_counts_name.py,polars,0.19.19->0.20.25,Polars 0.20.0 release notes (value_counts column renamed),True,fail,the same code returns different output
+l02_cumsum_removed.py,polars,0.20.25->1.9.0,Polars 1.0 upgrade guide,True,fail,the same code returns different output
+l03_control_filter.py,polars,0.20.25->1.9.0,control,False,pass,no difference on the generated inputs
+l04_control_group_sum.py,polars,0.20.25->1.9.0,control,False,pass,no difference on the generated inputs
+d01_int_division.sql,duckdb,0.7.1->1.1.3,DuckDB 0.8.0 release notes,True,fail,value differs
+d02_null_order.sql,duckdb,0.7.1->1.1.3,DuckDB 0.8.0 release notes (default NULL order),True,fail,value differs
+d03_implicit_varchar_cast.sql,duckdb,0.7.1->1.1.3,DuckDB 0.10.0 release notes (implicit VARCHAR casts),True,fail,the new query fails on this input and the other does not
+d04_control_sum.sql,duckdb,0.7.1->1.1.3,control,False,pass,no difference on 100 generated inputs
+d05_control_filter.sql,duckdb,0.7.1->1.1.3,control,False,pass,no difference on 100 generated inputs

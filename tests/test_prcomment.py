@@ -37,11 +37,11 @@ class Comment(unittest.TestCase):
         for word in ("**PASS**", "**REVIEW**", "**FAIL**"):
             self.assertIn(word, text)
 
-    def test_pass_shows_coverage_not_reproduce(self):
+    def test_pass_shows_coverage_and_replay(self):
         text = build(self.folder("PASS", reason_code="NO_DIFFERENCE", reasons=[], differences=[],
                                  coverage="not exercisable with this data"))
         self.assertIn("**Coverage:** not exercisable", text)
-        self.assertNotIn("Replay:", text)
+        self.assertIn("Replay: `fixwitness replay", text)
         self.assertNotIn("Counterexample", text)
 
     def test_missing_repro_files_do_not_break(self):
@@ -57,6 +57,49 @@ class Comment(unittest.TestCase):
                                  limitations=["This is differential testing, not a formal proof of equivalence."]))
         self.assertIn("10 generated inputs compared old vs new: 8 identical, 2 changed", text)
         self.assertIn("**Not covered:**", text)
+
+
+class Card(unittest.TestCase):
+    def test_pass_card_says_n_seed_replay_and_limit(self):
+        from fixwitness.proofcard import card_lines
+        p = {"verdict": "PASS", "behavior": {"valid_inputs": 47, "identical": 47, "changed": 0}, "config": {"seed": 7}}
+        c = card_lines(p, "x/proof.json", "m.sql")
+        self.assertIn("all 47 generated inputs, seed 7", c[0])
+        self.assertIn("Not a formal proof", c[1])
+        self.assertEqual(c[2], "Replay: fixwitness replay x/proof.json")
+
+    def test_fail_card_has_counts_and_replay(self):
+        from fixwitness.proofcard import card_lines
+        p = {"verdict": "FAIL", "behavior": {"valid_inputs": 47, "identical": 40, "changed": 7}, "config": {"seed": 1}}
+        c = card_lines(p, "x/proof.json")
+        self.assertIn("differs from the base version on 7 of 47", c[0])
+        self.assertTrue(c[-1].startswith("Replay:"))
+
+    def test_inconclusive_claims_nothing(self):
+        from fixwitness.proofcard import card_lines
+        c = card_lines({"verdict": "INCONCLUSIVE", "reasons": ["not exercisable"]}, "p.json")
+        self.assertEqual(len(c), 1)
+        self.assertNotIn("Replay", c[0])
+
+    def test_comment_has_card_and_bump_note(self):
+        t = Comment().folder("PASS", reason_code="NO_DIFFERENCE", reasons=[], differences=[],
+                             behavior={"valid_inputs": 10, "identical": 10, "changed": 0}, config={"seed": 3})
+        text = build(t, bump="Dependabot")
+        self.assertIn("> Same output as the base version on all 10 generated inputs, seed 3", text)
+        self.assertIn("Replay: `fixwitness replay", text)
+        self.assertIn("This is a Dependabot dependency update", text)
+        self.assertIn("did not run your code on the new library version", text)
+
+    def test_bump_with_nothing_checked_says_so(self):
+        t = Path(tempfile.mkdtemp())
+        text = build(t, bump="Renovate")
+        self.assertIn("nothing was compared", text)
+
+    def test_bump_kind(self):
+        from fixwitness.prcomment import bump_kind
+        self.assertEqual(bump_kind("dependabot[bot]", ""), "Dependabot")
+        self.assertEqual(bump_kind("x", "renovate/duckdb-1.x"), "Renovate")
+        self.assertEqual(bump_kind("alice", "fix-sql"), "")
 
 
 class ActionArtifact(unittest.TestCase):

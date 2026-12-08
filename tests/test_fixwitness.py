@@ -2725,7 +2725,7 @@ class CliAndMcpTests(TempDirTest):
         replies = [json.loads(line) for line in r.stdout.splitlines()]
         self.assertEqual([x["id"] for x in replies], [1, 2, 3, 4, 5, 6], r.stderr)
         self.assertEqual(replies[0]["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual({t["name"] for t in replies[1]["result"]["tools"]}, {"prove_fix", "prove_change", "verify_change", "check_edit", "replay_proof"})
+        self.assertEqual({t["name"] for t in replies[1]["result"]["tools"]}, {"prove_fix", "prove_change", "verify_change", "check_upgrade", "check_edit", "replay_proof"})
         call = replies[2]["result"]
         self.assertFalse(call["isError"], call)
         self.assertEqual(call["structuredContent"]["verdict"], "FAIL")
