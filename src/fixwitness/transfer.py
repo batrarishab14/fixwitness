@@ -31,6 +31,13 @@ def _rules(dialect: str):
         s = n.args.get("start")
         return not (isinstance(s, exp.Literal) and s.name.isdigit() and int(s.name) > 0)
 
+    def bq_instr(n):
+        return n.args.get("position") is not None or n.args.get("occurrence") is not None
+
+    def bq_week(n):
+        t = n.this
+        return isinstance(t, exp.WeekStart) or (isinstance(t, exp.Var) and t.name.upper() == "WEEK")
+
     common = [
         ("div", exp.Div, lambda n: not n.args.get("safe"),
          "division: a zero divisor raises an error on the warehouse but returns inf/NULL here, so a case that errors there is not reproduced",
@@ -53,6 +60,18 @@ def _rules(dialect: str):
             ("offset", exp.Bracket, bq_offset,
              "array OFFSET/ORDINAL out of range: an error on BigQuery, NULL here (use SAFE_OFFSET to make both NULL)",
              ["bq_array_oob"]),
+            # Added after the doc-sourced run (benchmark/dialect_docs/RESULTS_untuned.md): tuned on that set.
+            ("instr", exp.StrPosition, bq_instr,
+             "INSTR with a start position or occurrence: BigQuery documents INSTR('banana','an',1,2) = 4 and negative positions "
+             "searching from the end; the translation here returns a different position (2), so the result can differ silently",
+             ["B_str1", "B_str2", "B_str4", "B_str5", "B_str8"]),
+            ("mod_div_zero", (exp.Mod, exp.IntDiv), lambda n: True,
+             "MOD / DIV by zero: an error on BigQuery (documented), NULL here, so a case that errors there is not reproduced",
+             ["B_math1", "B_math6"]),
+            ("extract_week", exp.Extract, bq_week,
+             "EXTRACT(WEEK ...): BigQuery weeks start on Sunday and days before the first Sunday are week 0 (documented: 2016-01-01 is "
+             "week 0, and 2017-11-05 is week 45 for WEEK(SUNDAY)); the translation here gives 53 and 44",
+             ["B_date22", "B_date26"]),
         ]
     return common + [
         ("int_cast", exp.Cast, int_cast,
