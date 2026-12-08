@@ -2,7 +2,7 @@ import importlib.util, json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmark" / "pipeline_changes"))
 from fixwitness import pipeline
-from cases import CASES, P, m
+from pipeline_cases import CASES, P, m
 
 HAS_SQLGLOT = importlib.util.find_spec("sqlglot") is not None
 

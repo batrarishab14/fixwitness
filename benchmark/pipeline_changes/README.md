@@ -8,7 +8,7 @@ rename, seed change, contract change, materialization and incremental settings, 
 new unused model, column order, `select *`, Python model).
 
 **Who wrote them:** Claude (Sonnet 5.5), from patterns in public dbt documentation, migration guides and project changelogs
-(each named in `cases.py` as `source`), before the first run. The manifests are hand-built minimal dicts, so this measures
+(each named in `pipeline_cases.py` as `source`), before the first run. The manifests are hand-built minimal dicts, so this measures
 the rules, not real dbt output. The author also wrote the rules: same-author caveat, not an independent accuracy number.
 
 **Result (first run with sqlglot installed, untuned, one run, 8 Dec 2026):** caught 10/10, 0/6 false alarms, 16/16 cases

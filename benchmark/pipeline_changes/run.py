@@ -3,7 +3,7 @@ import csv, sys
 from pathlib import Path
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here)); sys.path.insert(0, str(here.parent.parent / "src"))
-from cases import CASES
+from pipeline_cases import CASES
 from fixwitness import pipeline
 
 rows, wrong = [], 0
