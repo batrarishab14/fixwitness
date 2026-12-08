@@ -1,0 +1,25 @@
+id,oracle,agent_tests,sample_diff,fixwitness,oracle_detail,fw_detail
+A01,different,pass,same,different,"{'orders': [[3, None, 120.0], [1, None, 1.5], [5, 'c', 0.0], [2, 'x y', 0.0], [2, 'x y', 10.0], [5, 'cancelled', 10.0], [None, 'a', None], [None, 'b', 10.0]], 'blocked': []} old={(3, 120.0): 1, (1, 1.5): 1, (5, 0.0): 1, (2, 0.0): 1, (2, 10.0): 1, (5, 10.0): 1, (None, None): 1, (None, 10.0): 1} new={",1 rows vs 0 rows
+A02,different,pass,same,different,"{'orders': [[-1, 'paid', 120.0], [5, 'b', 0.0]], 'customers': [['paid', None], ['paid', 'paid']]} old={(-1, None): 1, (5, None): 1} new={(-1, 'paid'): 1, (5, None): 1}",value differs
+A03,same,pass,same,equivalent,,no difference on 200 generated inputs
+A04,same,pass,same,equivalent,,no difference on 200 generated inputs
+A05,same,pass,same,equivalent,,no difference on 200 generated inputs
+A06,same,pass,same,equivalent,,no difference on 200 generated inputs
+A07,same,pass,same,equivalent,,no difference on 200 generated inputs
+A08,same,pass,same,equivalent,,no difference on 200 generated inputs
+A09,same,pass,same,equivalent,,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed
+A10,same,pass,same,equivalent,,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed
+A11,different,pass,different,different,"{'orders': [[None, 'a'], [100, 'x y'], [5, 'b'], [-1, 'd'], [3, None], [80, 'a'], [3, None]], 'returns': [[80, 'paid'], [None, 'a'], [100, None], [80, 'a'], [80, ''], [90, 'x y'], [1, 'c']]} old={(100,): 1, (80,): 3} new={(100,): 1, (80,): 1}",2 rows vs 1 rows
+A12,same,pass,same,equivalent,,no difference on 200 generated inputs
+A13,different,pass,different,different,"{'a': [[None, 'a'], [100, 'x y'], [5, 'b'], [-1, 'd'], [3, None], [80, 'a'], [3, None]], 'b': [[80, 'paid'], [None, 'a'], [100, None], [80, 'a'], [80, ''], [90, 'x y'], [1, 'c']]} old={(None,): 1, (80,): 1, (5,): 1, (-1,): 1, (3,): 2} new={(5,): 1, (-1,): 1, (3,): 2}",1 rows vs 0 rows
+A14,same,pass,same,equivalent,,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed
+A15,same,pass,same,equivalent,,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed
+A16,same,pass,same,equivalent,,no difference on 200 generated inputs
+A17,same,pass,same,equivalent,,proved equivalent (stage: canonical form; rules used: group-order-ordinal); no inputs needed
+A18,same,pass,same,equivalent,,no difference on 200 generated inputs
+A19,same,pass,same,equivalent,,no difference on 200 generated inputs
+A20,same,pass,same,equivalent,,no difference on 200 generated inputs
+A21,same,pass,same,equivalent,,no difference on 200 generated inputs
+A22,same,pass,same,equivalent,,no difference on 200 generated inputs
+A23,same,pass,same,equivalent,,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed
+A24,same,pass,same,equivalent,,no difference on 200 generated inputs
