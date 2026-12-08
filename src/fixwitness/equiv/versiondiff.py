@@ -112,18 +112,22 @@ def ensure_env(spec: str) -> str:
             subprocess.run([uv, "venv", "-q", *(["--python", py] if py else []), str(env)],
                            check=True, capture_output=True, text=True)
             if reqs:
-                subprocess.run([uv, "pip", "install", "-q", "--python", str(exe), *reqs],
+                subprocess.run([uv, "pip", "install", "-q", "--only-binary", ":all:", "--python", str(exe), *reqs],
                                check=True, capture_output=True, text=True)
         else:
             if py:
                 raise VersionDiffError(f"python={py} needs uv installed (pip cannot fetch other Python versions)")
             subprocess.run([sys.executable, "-m", "venv", str(env)], check=True, capture_output=True, text=True)
             if reqs:
-                subprocess.run([str(exe), "-m", "pip", "install", "-q", *reqs],
+                subprocess.run([str(exe), "-m", "pip", "install", "-q", "--only-binary", ":all:", *reqs],
                                check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as exc:
         shutil.rmtree(env, ignore_errors=True)
-        raise VersionDiffError(f"could not build environment {spec!r}: {(exc.stderr or '').strip()[-600:]}") from exc
+        tail = (exc.stderr or "").strip()[-600:]
+        hint = (" Only prebuilt wheels are installed (building from source can take an hour): an old version often has no "
+                "wheel for this Python, so try an older interpreter, e.g. --python 3.11 (needs uv)."
+                if "wheel" in tail.lower() or "no version" in tail.lower() or "no matching" in tail.lower() else "")
+        raise VersionDiffError(f"could not build environment {spec!r}: {tail}{hint}") from exc
     (env / ".ok").write_text(spec, encoding="utf-8")
     return str(exe)
 
