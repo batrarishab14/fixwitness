@@ -1,0 +1,76 @@
+id,kind,oracle,sample_diff,check_edit,check_detail,secs,oracle_detail
+K3_01,sql,same,same,DIFFERS,"columns ['region', 'total'] vs ['region', 'revenue']",0.7,valid inputs 500
+K3_02,sql,different,same,DIFFERS,0 rows vs 1 rows,1.0,"{""orders"": [], ""customers"": [[5, null, ""2024-02-03""], [null, ""paid"", null], [null, ""paid"", ""2024-03-04""], [0, ""paid"", ""2024-03-06""], [10, "" x "", ""2024-03-08""], [1, ""ab"", ""2024-03-03""]]} old={} new={(' x ', None): 1, ('ab', None): 1, (None, None): 1, ('paid', None): 1}"
+K3_03,sql,same,same,SAME,no difference on 200 generated inputs,23.0,valid inputs 500
+K3_04,sql,different,different,DIFFERS,value differs,0.9,"{""orders"": [[10, 100, 0.5, ""www.x.com"", ""2024-03-07""], [101, 2, 0.0, ""d"", ""2024-03-01""]], ""customers"": [[3, ""completed"", ""2024-02-08""], [7, ""http://x.com/p?q=1"", ""2024-01-09""], [100, ""www.x.com"", ""2024-02-05""], [null, """", ""2024-01-03""], [null, ""paid"" old={('www.x.com', 0): 1, ('d', 0): 1} new={('www.x.com', 1): 1, ('d', 1): 1}"
+K3_05,sql,same,same,SAME,no difference on 200 generated inputs,14.2,valid inputs 500
+K3_06,sql,different,same,DIFFERS,value differs,1.6,"{""orders"": [[1, 0, null, "" x "", null], [1, 0, 0.5, ""www.x.com"", null], [-1, -1, null, """", null]], ""customers"": []} old={(-1, 0.0): 1, (0, 0.5): 1} new={(-1, None): 1, (0, 0.5): 1}"
+K3_07,sql,different,different,DIFFERS,0 rows vs 1 rows,13.4,"{""orders"": [[100, null, null, null, ""2024-03-07""], [0, 10, -3.0, null, ""2024-02-03""], [null, 100, null, "" x "", ""2024-01-06""], [3, 7, 50.0, ""cancelled"", ""2024-01-05""], [0, 100, 0.5, ""refunded"", null], [null, null, null, null, ""2024-01-06""], [100, null old={(-1,): 1} new={(-1,): 1, (None,): 1}"
+K3_08,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: and-or-order, compare-flip); no inputs needed",0.1,valid inputs 500
+K3_09,sql,different,different,DIFFERS,0 rows vs 1 rows,0.8,"{""orders"": [[50, 51, 10.0, ""paid"", null], [-1, 49, null, ""http://x.com"", ""2024-02-07""], [51, 51, 0.0, ""paid"", ""2024-03-04""], [1, 0, null, ""b"", ""2024-01-04""], [50, 51, 0.0, ""cancelled"", ""2024-02-02""], [49, 50, null, ""a"", ""2024-01-05""], [2, null, 0.5,  old={} new={(50,): 1, (51,): 1}"
+K3_10,sql,same,same,SAME,no difference on 250 generated inputs,19.2,valid inputs 500
+K3_11,sql,different,different,DIFFERS,0 rows vs 1 rows,1.0,"{""orders"": [], ""customers"": [[5, null, ""2024-02-03""], [null, ""paid"", null], [null, ""paid"", ""2024-03-04""], [0, ""paid"", ""2024-03-06""], [10, "" x "", ""2024-03-08""], [1, ""ab"", ""2024-03-03""]]} old={} new={(5, None): 1, (None, None): 2, (0, None): 1, (10, None): 1, (1, None): 1}"
+K3_12,sql,same,same,SAME,no difference on 200 generated inputs,16.9,valid inputs 500
+K3_13,sql,different,different,DIFFERS,value differs,1.2,"{""orders"": [[5, null, 50.0, ""c"", ""2024-03-07""], [100, 100, 0.5, ""http://x.com/p?q=1"", ""2024-01-06""]], ""customers"": [[1, ""b"", ""2024-01-07""], [null, null, ""2024-03-04""], [5, ""http://x.com/p?q=1"", ""2024-01-07""]]} old={(1,): 1} new={(2,): 1}"
+K3_14,sql,different,different,DIFFERS,1 rows vs 2 rows,1.1,"{""orders"": [[-1, 0, 1.5, ""paid"", ""2024-01-02""], [2, 1, -3.0, ""paid"", ""2024-02-04""], [-1, 100, 120.0, ""refunded"", ""2024-03-02""], [2, 2, 50.0, ""refunded"", ""2024-01-03""], [100, 1, 10.0, ""2024-01-05"", ""2024-02-08""], [5, 10, 120.0, ""paid"", ""2024-01-09""],  old={(0,): 1, (10,): 1, (2,): 1, (1,): 1, (100,): 1} new={(0,): 2, (1,): 1, (10,): 1, (100,): 1, (2,): 1}"
+K3_15,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: between, compare-flip); no inputs needed",0.1,valid inputs 500
+K3_16,sql,same,same,SAME,no difference on 200 generated inputs,32.5,valid inputs 500
+K3_17,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: compare-flip, group-order-ordinal); no inputs needed",0.2,valid inputs 500
+K3_18,sql,different,same,DIFFERS,0 rows vs 1 rows,1.3,"{""orders"": [[3, 2, 10.0, ""https://www.example.com/a/b"", ""2024-02-07""], [2, 5, 0.0, ""a@b.com"", ""2024-02-03""], [5, 1, 120.0, ""https://www.example.com/a/b"", ""2024-01-03""], [1, 3, 10.0, ""paid"", ""2024-03-05""], [2, 7, 1.5, ""x.com/p?id=7&b=2"", ""2024-01-03""] old={} new={('https://www.example.com/a/b', 2): 1}"
+K3_19,sql,different,different,DIFFERS,value differs,0.8,"{""orders"": [], ""customers"": [[5, null, ""2024-02-03""], [null, ""ab"", null], [null, null, ""2024-01-04""], [3, ""b"", ""2024-02-01""], [2, ""ab,cd"", ""2024-02-07""], [5, ""A@b.com"", ""2024-02-05""]]} old={(None, 0): 1, (2, 0): 1, (3, 0): 1, (5, 0): 1} new={(None, 2): 1, (2, 1): 1, (3, 1): 1, (5, 2): 1}"
+K3_20,sql,same,same,SAME,no difference on 200 generated inputs,31.5,valid inputs 500
+K3_21,sql,different,different,DIFFERS,1 rows vs 0 rows,7.9,"{""orders"": [[100, null, null, ""cancelled"", ""2026-01-01""]], ""customers"": [[2, ""c"", ""2024-03-05""], [0, ""c"", ""2024-01-03""]]} old={(None, None): 1} new={}"
+K3_22,sql,same,same,SAME,no difference on 200 generated inputs,15.3,valid inputs 500
+K3_23,sql,different,different,DIFFERS,1 rows vs 0 rows,1.0,"{""orders"": [[5, null, 50.0, ""c"", ""2024-03-07""], [100, 100, 0.5, ""http://x.com/p?q=1"", ""2024-01-06""]], ""customers"": [[1, ""b"", ""2024-01-07""], [null, null, ""2024-03-04""], [5, ""http://x.com/p?q=1"", ""2024-01-07""]]} old={} new={(5, 'http://x.com/p?q=1'): 1}"
+K3_24,sql,same,same,SAME,no difference on 200 generated inputs,41.8,valid inputs 500
+K3_25,sql,different,different,DIFFERS,value differs,1.0,"{""orders"": [[1, 100, 0.5, null, ""2024-02-09""]], ""customers"": [[1, ""c"", ""2024-01-09""]]} old={(0,): 1} new={(1,): 1}"
+K3_26,sql,same,same,DIFFERS,"columns ['rep_id', 'avg(qty)'] vs ['rep_id', 'avg_qty']",0.4,valid inputs 500
+K3_27,sql,different,different,DIFFERS,value differs,0.5,"{""sales"": [[7, 0, 3, ""returned""], [4, 3, 3, ""paid""], [10, 3, 4, ""paid""], [3, 0, 100, ""A@b.com""], [10, 1, -1, "" x ""], [4, 4, 2, ""a""]]} old={(0, 100): 1, (3, 4): 1, (3, 3): 1} new={(0, 100): 1, (3, 4): 1, (0, 3): 1}"
+K3_28,sql,same,same,DIFFERS,"columns ['region', 'count(distinct rep_id)'] vs ['region', 'reps']",0.4,valid inputs 500
+K3_29,sql,different,different,DIFFERS,"columns ['region', 'count(distinct rep_id)'] vs ['region', 'count(rep_id)']",0.4,"{""sales"": [[0, 3, 1, ""b""], [null, 0, 3, null], [0, 10, 100, ""A@b.com""], [1, 10, null, ""www.x.com""], [null, 0, 100, ""b""], [5, 10, null, ""www.x.com""], [10, null, 3, "" x ""]]} old={('www.x.com', 1): 1, (None, 1): 1, ('A@b.com', 1): 1, (' x ', 0): 1, ('b', 2): 1} new={('www.x.com', 2): 1, (None, 1): 1, ('A@b.com', 1): 1, (' x ', 0): 1, ('b', 2): 1}"
+K3_30,sql,same,same,DIFFERS,"columns ['rep_id', 'max(qty)'] vs ['rep_id', 'max(s.qty)']",0.5,valid inputs 500
+K3_31,sql,different,different,DIFFERS,"columns ['rep_id', 'max(qty)'] vs ['rep_id', 'min(qty)']",0.5,"{""sales"": [[5, 3, 100, ""ab""], [5, 6, 6, ""www.x.com""], [6, 4, 6, "" x ""], [7, 3, 5, ""ab,cd""], [3, 0, 5, """"], [5, 3, 0, ""http://x.com""], [6, -1, 5, ""ab,cd""]]} old={(3, 100): 1, (4, 6): 1, (6, 6): 1} new={(4, 6): 1, (6, 6): 1}"
+K3_32,sql,same,same,DIFFERS,"columns ['region', 'sum(qty) filter (where (qty > 0))'] vs ['region', 'sum(case  when ((qty > 0)) then (qty) else null end)']",0.4,valid inputs 500
+K3_33,sql,different,same,DIFFERS,"columns ['region', 'sum(qty) filter (where (qty > 0))'] vs ['region', 'sum(case  when ((qty >= 0)) then (qty) else 0 end)']",0.5,"{""sales"": [[-1, null, 3, ""completed""], [0, 0, -1, ""cd1""]]} old={('cd1', None): 1, ('completed', 3): 1} new={('cd1', 0): 1, ('completed', 3): 1}"
+K3_34,sql,same,same,SAME,no difference on 200 generated inputs,22.8,valid inputs 500
+K3_35,sql,different,different,DIFFERS,0 rows vs 1 rows,2.0,"{""sales"": [[null, null, 2, null], [0, null, null, null], [null, null, 3, ""b""]]} old={(None,): 2} new={(None,): 2, (0,): 1}"
+K3_36,sql,same,same,DIFFERS,"columns ['region', 'sum(qty)'] vs ['region', 'total_qty']",0.6,valid inputs 500
+K3_37,sql,same,same,SAME,no difference on 200 generated inputs,15.6,valid inputs 500
+K3_38,sql,different,different,DIFFERS,"columns ['user_id', 'count_star()'] vs ['user_id', 'count(event_id)']",0.6,"{""events"": [[5, 100, ""2024-02-01 00:00:00"", ""click""], [5, null, ""2024-02-01 00:00:00"", null], [100, 100, null, null], [null, null, ""2024-01-03 01:00:00"", null], [null, null, ""2024-01-03 02:00:00"", ""click""], [null, null, ""2024-02-01 00:00:00"", null],  old={(None, 1): 1, (100, 1): 1} new={(None, 0): 1, (100, 1): 1}"
+K3_39,sql,same,same,DIFFERS,"columns ['user_id', 'count_star()'] vs ['user_id', 'clicks']",0.5,valid inputs 500
+K3_40,sql,different,different,DIFFERS,value differs,0.5,"{""events"": [[10, 1, ""2024-02-03 01:00:00"", ""ab""], [2, 1, ""2024-02-04 02:00:00"", ""day""], [10, 1, ""2024-01-04 00:00:00"", ""b""], [1, 10, ""2024-01-03 02:00:00"", ""day""], [1, -1, ""2024-02-01 01:00:00"", ""2024-01-05""]]} old={('2024-02-03 00:00:00', 1): 1, ('2024-02-01 00:00:00', 1): 1, ('2024-01-04 00:00:00', 1): 1, ('2024-02-04 00:00:00', 1): 1, ('2024-01-03 00:00:00', 1): 1} new={('2024-02-03 01:00:00', "
+K3_41,sql,same,same,SAME,proved equivalent (stage: canonical form; rules used: group-order-ordinal); no inputs needed,0.2,valid inputs 500
+K3_42,sql,different,same,DIFFERS,value differs,2.3,"{""events"": [[null, null, ""2024-02-02 00:00:00"", ""ab,cd""], [0, null, null, null], [null, null, ""2024-01-04 00:00:00"", ""placed""]]} old={(None, '2024-01-04 00:00:00'): 1} new={(None, '2024-02-02 00:00:00'): 1}"
+K3_43,sql,same,same,SAME,no difference on 200 generated inputs,30.0,valid inputs 500
+K3_44,sql,different,different,DIFFERS,1 rows vs 0 rows,5.7,"{""events"": [[1, 5, ""2024-01-03 01:00:00"", "" x ""], [5, 1, ""2024-02-04 02:00:00"", """"], [null, 3, null, null], [3, 3, ""2024-01-02 01:00:00"", ""click""], [2, 3, null, ""view""], [null, null, ""2024-02-01 02:00:00"", ""c""], [null, null, null, ""view""]]} old={(3,): 1} new={}"
+K3_45,sql,same,same,DIFFERS,columns ['count(distinct user_id)'] vs ['active_users'],0.5,valid inputs 500
+K3_46,sql,different,different,DIFFERS,columns ['count(distinct user_id)'] vs ['count_star()'],0.6,"{""events"": [[null, null, ""2024-02-02 00:00:00"", ""ab,cd""], [0, null, null, null], [null, null, ""2024-01-04 00:00:00"", ""placed""]]} old={(0,): 1} new={(1,): 1}"
+K3_47,sql,same,same,SAME,no difference on 200 generated inputs,28.6,valid inputs 500
+K3_48,sql,same,same,DIFFERS,1 rows vs 0 rows,2.2,valid inputs 500
+K3_49,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: and-or-order, compare-flip); no inputs needed",0.2,valid inputs 500
+K3_50,sql,different,different,DIFFERS,0 rows vs 1 rows,0.7,"{""events"": [[null, null, ""2024-02-02 00:00:00"", ""d""], [null, 2, null, null], [null, 3, ""2024-01-03 01:00:00"", null]]} old={} new={(None,): 2}"
+K3_51,sql,same,same,SAME,no difference on 200 generated inputs,28.3,valid inputs 500
+K3_52,sql,different,different,DIFFERS,0 rows vs 1 rows,2.9,"{""payments"": [[null, null, 0.5, null, ""2024-03-08""], [null, null, null, null, null], [null, 3, 0.0, false, null]]} old={(3, 0.0): 1} new={(None, 0.5): 1, (3, 0.0): 1}"
+K3_53,sql,same,same,SAME,proved equivalent (stage: canonical form; rules used: none); no inputs needed,0.2,valid inputs 500
+K3_54,sql,different,different,DIFFERS,1 rows vs 0 rows,0.5,"{""payments"": [[null, null, 0.5, null, ""2024-03-08""], [null, null, null, null, null], [null, 3, 0.0, false, null]]} old={(None, 0.5): 1} new={(None, None): 1, (3, 0.0): 1}"
+K3_55,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: compare-flip, group-order-ordinal); no inputs needed",0.1,valid inputs 500
+K3_56,sql,different,same,DIFFERS,1 rows vs 0 rows,0.6,"{""payments"": [[null, null, 0.5, null, ""2024-03-08""], [null, null, null, null, null], [null, 3, 0.0, false, null]]} old={(None, 2): 1} new={}"
+K3_57,sql,same,same,SAME,no difference on 200 generated inputs,14.6,valid inputs 500
+K3_58,sql,different,different,DIFFERS,1 rows vs 0 rows,0.5,"{""payments"": [[10, 5, 120.0, false, ""2024-01-08""], [2, 100, 1.5, false, ""2024-03-08""], [100, 100, -3.0, true, ""2024-01-09""], [5, 0, 1.5, true, ""2024-02-04""], [5, 10, 10.0, false, ""2024-02-09""]]} old={(0, 1.5): 1, (5, 120.0): 1, (10, 10.0): 1, (100, -1.5): 1} new={(5, 120.0): 1, (10, 10.0): 1, (100, 1.5): 1}"
+K3_59,sql,same,same,SAME,proved equivalent (stage: canonical form; rules used: compare-flip); no inputs needed,0.1,valid inputs 500
+K3_60,sql,different,different,DIFFERS,0 rows vs 1 rows,0.7,"{""payments"": [[0, 1, null, false, null], [null, null, 0.5, false, null], [null, null, null, true, null], [null, null, null, true, ""2024-03-05""]]} old={(None, 0.5): 1} new={(None, 0.5): 1, (None, None): 2}"
+K3_61,sql,same,same,SAME,no difference on 200 generated inputs,13.9,valid inputs 500
+K3_62,sql,different,same,DIFFERS,value differs,0.6,"{""payments"": [[10, 5, 120.0, false, ""2024-01-08""], [2, 100, 1.5, false, ""2024-03-08""], [100, 100, -3.0, true, ""2024-01-09""], [5, 0, 1.5, true, ""2024-02-04""], [5, 10, 10.0, false, ""2024-02-09""]]} old={(0, '2024-02-04'): 1, (5, '2024-01-08'): 1, (10, '2024-02-09'): 1, (100, '2024-03-08'): 1} new={(0, '2024-02-04'): 1, (5, '2024-01-08'): 1, (10, '2024-02-09'): 1, (100, '2024-01-09'): 1}"
+K3_63,sql,same,same,SAME,no difference on 200 generated inputs,33.9,valid inputs 500
+K3_64,sql,different,different,DIFFERS,value differs,3.6,"{""payments"": [[2027, 30, 0.5, null, ""2024-02-03""], [2027, 1, -3.0, false, ""2026-01-01""], [0, 2027, 1.5, true, ""2026-01-01""], [10, 5, -3.0, true, ""2026-12-31""], [-1, 10, 0.5, true, ""2024-01-09""]]} old={(3,): 1} new={(2,): 1}"
+K3_65,sql,different,same,DIFFERS,value differs,0.3,"{""payments"": []} old={(0.0,): 1} new={(None,): 1}"
+K3_66,sql,different,same,DIFFERS,value differs,0.3,"{""payments"": []} old={(0.0,): 1} new={(None,): 1}"
+K3_67,sql,same,same,SAME,proved equivalent (stage: canonical form; rules used: drop-order-by); no inputs needed,0.2,valid inputs 500
+K3_68,sql,same,same,SAME,no difference on 250 generated inputs,21.0,valid inputs 500
+K3_69,sql,same,same,SAME,no difference on 200 generated inputs,14.8,valid inputs 500
+K3_70,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: drop-order-by, group-order-ordinal); no inputs needed",0.2,valid inputs 500
+K3_71,sql,same,same,SAME,proved equivalent (stage: canonical form; rules used: compare-flip); no inputs needed,0.1,valid inputs 500
+K3_72,sql,same,same,SAME,no difference on 200 generated inputs,15.8,valid inputs 500
+K3_73,sql,same,same,DIFFERS,"columns ['order_id', 'sum(amount)'] vs ['order_id', 'total_amount']",0.3,valid inputs 500
+K3_74,sql,same,same,SAME,no difference on 200 generated inputs,16.7,valid inputs 500
+K3_75,sql,different,different,DIFFERS,value differs,0.5,"{""payments"": [[2, 0, 0.5, null, ""2024-02-03""], [2, 1, -3.0, false, ""2026-01-01""], [2025, 2027, 1.5, true, ""2026-01-01""], [10, 5, -3.0, true, ""2026-01-01""], [-1, 10, 0.5, true, ""2024-01-09""]]} old={(-4.5,): 1} new={(-4.0,): 1}"
