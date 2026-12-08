@@ -33,11 +33,11 @@ None of the three is **NEW**: one duplicate of a known issue, two historical reg
 - R12 (dbt-expectations 4b92aa9, `expect_table_row_count_to_equal`): old returns `abs(3 - count(*))`, new returns the number of failing rows. On an empty table 3 vs 1. The test fails or passes the same way in all 200 inputs (second check in the CSV, column `passfail` = equivalent). The failure number shown by dbt changes. I count it as display-only, not a result change.
 - R20 (dbt-profiler 30c5bc2): `row_count` changes from `numeric` to `int`. Values are equal on all inputs; the output type changes (stated in the commit message). The checker compares values, so it says equivalent.
 - R15 (dbt-expectations 1651fce): default `quote_values` flips from false to true. For integer sets: equivalent. For text sets the old default query does not run (unquoted names). That is an intended default change, listed as inconclusive.
-- R16 (dbt-date 4c81a6e): both runs render the same SQL for the Postgres branch in my rendering, so nothing can differ here; the DuckDB-capable branch is not what the commit changed.
+- R16 (dbt-date 4c81a6e): rendered through the Postgres branch (DuckDB has no `convert_timezone`); the new SQL casts the input to timestamp first, and the check finds no difference with and without a source zone (both calls render the same because the wrapper defaults the source zone).
 
 ## Limits (read before quoting)
-- **We picked the commits** (by message and small diff), the arguments and schemas, and which could not run. Selection bias: dbt packages only, mostly the same few repos. 2 of the 15 runnable commits come from the benchmark's earlier author-chosen style of simple test macros.
+- **We picked the commits** (by message and small diff), the arguments and schemas, and which could not run. Selection bias: dbt packages only, mostly the same few repos.
 - The Jinja shim is not dbt. It picks the DuckDB or default branch, so adapter-specific refactors (the real point of many commits) are not exercised. R04 is a case where the shim picked a branch to compare.
 - Dates are 2021 to 2023. The three changed-result commits are old; a refactor audit on recent AI-written edits is a different test.
 - Harness fixes made after seeing shim errors (not results): macro names starting with `_` renamed so Jinja exports them; dbt-utils loaded as of the commit date; scalar-returning old-style tests compared on their first column; the "reads a table" check made to look at `from/join`. The counterexample replays are independent of these.
-- 15 commits, 3 hits: the 95% interval for "a refactor commit silently changes results" is wide (roughly 4% to 48%).
+- 15 commits, 3 hits: the 95% interval for "a refactor commit silently changes results" is wide (roughly 7% to 45%, Wilson).
