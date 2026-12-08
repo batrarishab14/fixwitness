@@ -5,9 +5,7 @@
 **Is my new SQL the same as my old SQL?** fixwitness is an open-source equivalence check for data code. Give it the old and the new
 version of a query (or a pandas function). It generates edge-case inputs from the table schema, so it needs no production data and no
 warehouse. It runs both versions on them and returns either a **replayable proof record** (no difference on N generated inputs) or the
-**smallest input where they differ**. Old and new may be in different SQL dialects, for a migration.
-
-**Using an AI coding agent?** [Have it check its own edits](docs/AGENT_EDIT_CHECK.md): a `check_edit` tool for Claude Code and Cursor (one-minute setup, SAME / DIFFERS / UNVERIFIED).
+**smallest input where they differ**. Old and new may be in different SQL dialects, for a migration. Using an AI coding agent? [Have it check its own edits](docs/AGENT_EDIT_CHECK.md) (`check_edit`, Claude Code and Cursor).
 
 ## Equivalence check: copy-paste quickstart
 
