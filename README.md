@@ -123,6 +123,7 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | SQL moved between warehouses (Snowflake to Databricks tested in the example) | works; runs on DuckDB via sqlglot, not on real warehouses |
 | pandas to Polars rewrite (`--profile migration`) | works; small author-written benchmark, see below |
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
+| Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 8 of 8 documented release-note changes caught, 0 of 6 controls flagged, cases written by us from upstream release notes (see below); PostgreSQL only run with the same version on both sides here |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works; measured on real packages, numbers below |
 
 **Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN15_COMPARISON.md](study/RUN15_COMPARISON.md)):
@@ -696,6 +697,39 @@ other features, and I did not search the changelogs beyond what the project exer
 (`DbtUpgradeTest`) replace the installs and builds with fakes and use a harmless injected difference; **a dbt-core upgrade that
 changes numbers has not been caught on a real project yet.** The same `PASS` caveats as everywhere apply: it means no
 difference was found on the generated inputs.
+
+## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
+
+"Will bumping the pin change what my code returns?" The same, unedited code runs under the old and the new version on
+generated inputs; any output difference is reported with the smallest input.
+
+```
+fixwitness upgrade pandas   etl/revenue.py:revenue --from 1.5.3 --to 2.2.3 --python 3.11 --with 'numpy<2'
+fixwitness upgrade polars   etl/revenue.py:revenue --from 0.20.25 --to 1.9.0
+fixwitness upgrade duckdb   models/revenue.sql --schema schema.sql --from 1.1.3 --to 1.5.6
+fixwitness upgrade postgres models/revenue.sql --schema schema.sql --from-bin /usr/lib/postgresql/15/bin --to-bin /usr/lib/postgresql/16/bin
+```
+
+The answer is `PASS` (exit 0, no difference on N inputs, evidence not proof), `FAIL` (exit 1, the smallest input and both
+outputs), `UNVERIFIED` (exit 2, nothing differed but a construct was dropped when the SQL was read, so it cannot be called safe) or
+`ERROR` (exit 2, the check could not run, and why). The MCP tool is `check_upgrade`. A query with a top-level `ORDER BY`
+is compared in order. There is no proof stage in this mode. Old versions are installed as prebuilt wheels only (needs network); if one has no
+wheel for your Python, the error says to add `--python 3.11` (needs `uv`). PostgreSQL needs two installs of the server (the `bin` folders)
+and `pip install 'psycopg[binary]'`; each side runs in a throwaway local cluster.
+
+**The translation guard.** Warehouse SQL is read with sqlglot, which can silently drop a clause (the sqlglot #1902 class).
+Both sides would then run without it and look equal. `sql-equiv` (and `upgrade duckdb` with a dialect) now compare what went in with
+what came out (keywords the parser cannot print back, clause nodes and numbers that vanish in translation, opaque statements), and
+answer `unverified`, never `equivalent`, while any is found. On the 61 SQL files under `benchmark/` that read as one dialect, 0 were flagged falsely
+after two fixes to the guard (see CHANGELOG); the guard is conservative, so a harmless rewrite can still produce `unverified`.
+
+**Measured** (`benchmark/upgrade_release_notes/`, `python benchmark/upgrade_release_notes/run.py`, 8 December 2026): 14 cases,
+8 documented behaviour changes (pandas 1.5.3 to 2.2.3, Polars 0.19.19 or 0.20.25 to 1.9.0, DuckDB 0.7.1 to 1.1.3) and 6 controls.
+The cases were **written by us** (Claude, for the project owner) from changes named in the upstream release notes; nobody outside
+wrote them. First run, untuned: 6 of 8 caught, 0 of 6 controls flagged (one miss was our wrong release, one was the tool comparing
+`ORDER BY` results as unordered). After fixing the tool and our labels: 8 of 8, 0 of 6 (**tuned**, not out-of-sample; two of our
+"controls" were wrong in run 2 because DuckDB's NULL ordering really changed). PostgreSQL: only a same-install control has been run;
+no real PostgreSQL version bump has been measured.
 
 ## Limits
 

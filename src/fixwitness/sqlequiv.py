@@ -526,7 +526,11 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     for d in dict.fromkeys(x for x in (old_dialect, new_dialect) if x):
         texts = [t for t, td in ((old_sql, old_dialect), (new_sql, new_dialect)) if td == d]
         notes.extend(n for n in transfer_notes(texts, d) if n not in notes)
-    if (_same_after_parse(old_sql, new_sql, old_dialect, new_dialect)
+    from fixwitness.guard import translation_drops
+    drops = [f"{side} query: {d}" for side, q, dl in (("old", old_sql, old_dialect), ("new", new_sql, new_dialect))
+             for d in translation_drops(q, dl, "duckdb")]
+    record["translation_dropped"] = drops
+    if (not drops and _same_after_parse(old_sql, new_sql, old_dialect, new_dialect)
             and _run(new_sql, new_dialect, schema, _typical(schema, random.Random(seed)))[0] == "ok"):  # must run on the schema
         record.update(verdict="equivalent", inputs_run=0, static=True, inputs_digest=None,
                       detail="identical after parsing: only comments, whitespace or keyword case differ (no inputs needed)")
@@ -564,6 +568,10 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     if both_failed == ran:
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
                       "(a table or column missing from the schema?)")
+    elif drops:  # sqlglot lost something: "no difference" would only describe the translated queries
+        record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed,
+                      detail=f"no difference on {ran} generated inputs, but the translation to DuckDB may have dropped "
+                             "part of a query, so this is NOT evidence of equivalence: " + "; ".join(drops))
     else:
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=f"no difference on {ran} generated inputs")
@@ -604,6 +612,8 @@ def render(record: dict) -> str:
             lines.append(f"  table {t}:\n" + "\n".join("    " + l for l in text.strip().splitlines()))
         lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
         lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
+    elif v == "unverified":
+        lines.append("Run the queries on their own engine (`fixwitness migrate`) or rewrite the flagged construct, then check again.")
     elif v == "equivalent":
         if "coverage" in record:
             from fixwitness.coverage import render_gaps
