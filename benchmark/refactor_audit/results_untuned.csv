@@ -1,0 +1,980 @@
+id,sha,macro,status,verdict,passfail,counterexample,detail,old,new
+R01,2426cd5,star,same_sql,,,,,"select ""a"",
+""b"" from t","select ""a"",
+  ""b"" from t"
+R02,9a155f2,star,checked,equivalent,,,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed,"select ""a""
+ ,
+        
+
+         
+  ""b"" from t","select ""a"",
+""b"" from t"
+R03,b1f5271,test_not_null_proportion,checked,equivalent,,,no difference on 200 generated inputs,"select #1 as n from (
+with validation as (
+  select 
+    sum(case when a is null then 0 else 1 end) / cast(count(*) as numeric) as not_null_proportion
+  from t
+),
+validation_errors as (
+  select
+    not_null_proportion
+  from validation
+  where not_null_proportion < 0.5 or not_null_proportion > 1
+)
+select 
+  count(*)
+from validation_errors
+) q","select count(*) as n from (
+with validation as (
+  select
+    sum(case when a is null then 0 else 1 end) / cast(count(*) as numeric) as not_null_proportion
+  from t
+),
+validation_errors as (
+  select
+    not_null_proportion
+  from validation
+  where not_null_proportion < 0.5 or not_null_proportion > 1
+)
+select
+  *
+from validation_errors
+) q"
+R04,a17d66f,deduplicate,checked,different,,"{'label': 't.a all NULL', 'tables': {'t': 'a,b,c\n,b,2147483647\n'}, 'old_result': 'a,b,c\n', 'new_result': 'a,b,c\n,b,2147483647\n', 'why': '0 rows vs 1 rows'}",0 rows vs 1 rows,"with row_numbered as (
+        select
+            _inner.*,
+            row_number() over (
+                partition by a
+                order by b desc, c desc
+            ) as rn
+        from t as _inner
+    )
+
+    select
+        distinct data.*
+    from t as data
+    
+    natural join row_numbered
+    where row_numbered.rn = 1","select *
+    from t as tt
+    qualify
+        row_number() over (
+            partition by a
+            order by b desc, c desc
+        ) = 1"
+R06a,fb98c7a,test_expect_compound_columns_to_be_unique,same_sql,,,,,"select #1 as n from (
+with validation_errors as (
+
+    select
+        a,b
+    from t
+    where
+        1=1
+        and not (
+        a is null and 
+        b is null
+        
+    )
+    
+    group by
+        a,b
+    having count(*) > 1
+
+)
+select * from validation_errors
+) q","select #1 as n from (
+with validation_errors as (
+
+    select
+        a,b
+    from t
+    where
+        1=1
+        and 
+    not (
+        a is null and 
+        b is null
+        
+    )
+
+
+    
+    group by
+        a,b
+    having count(*) > 1
+
+)
+select * from validation_errors
+) q"
+R06b,fb98c7a,test_expect_compound_columns_to_be_unique,same_sql,,,,,"select #1 as n from (
+with validation_errors as (
+
+    select
+        a,b
+    from t
+    where
+        1=1
+        and not (
+        a is null or 
+        b is null
+        
+    )
+    
+    group by
+        a,b
+    having count(*) > 1
+
+)
+select * from validation_errors
+) q","select #1 as n from (
+with validation_errors as (
+
+    select
+        a,b
+    from t
+    where
+        1=1
+        and 
+    not (
+        a is null or 
+        b is null
+        
+    )
+
+
+    
+    group by
+        a,b
+    having count(*) > 1
+
+)
+select * from validation_errors
+) q"
+R06c,fb98c7a,test_expect_select_column_values_to_be_unique_within_record,checked,different,different,"{'label': 't.a all NULL', 'tables': {'t': 'a,b\n,1\n'}, 'old_result': 'n\n', 'new_result': 'n\n1\n', 'why': '0 rows vs 1 rows'}",0 rows vs 1 rows,"select #1 as n from (
+with column_values as (
+
+    select
+        row_number() over(order by 1) as row_index,
+        a,b
+    from t
+    where 1=1
+    
+    
+        and
+        (
+            a is not null and b is not null
+        )
+    
+
+),
+unpivot_columns as (
+
+    
+    select row_index, 'a' as column_name, a as column_value from column_values
+    union all
+    
+    select row_index, 'b' as column_name, b as column_value from column_values
+    
+    
+),
+validation_errors as (
+
+    select
+        row_index,
+        count(distinct column_value) as column_values
+    from unpivot_columns
+    group by 1
+    having count(distinct column_value) < 2
+
+)
+select * from validation_errors
+) q","select #1 as n from (
+with column_values as (
+
+    select
+        row_number() over(order by 1) as row_index,
+        a,b
+    from t
+    where
+        1=1
+        and 
+    not (
+        a is null and 
+        b is null
+        
+    )
+
+
+    
+
+),
+unpivot_columns as (
+
+    
+    select row_index, 'a' as column_name, a as column_value from column_values
+    union all
+    
+    select row_index, 'b' as column_name, b as column_value from column_values
+    
+    
+),
+validation_errors as (
+
+    select
+        row_index,
+        count(distinct column_value) as column_values
+    from unpivot_columns
+    group by 1
+    having count(distinct column_value) < 2
+
+)
+select * from validation_errors
+) q"
+R06d,fb98c7a,test_expect_select_column_values_to_be_unique_within_record,checked,different,different,"{'label': 't.a all NULL', 'tables': {'t': 'a,b\n,1\n'}, 'old_result': 'n\n1\n', 'new_result': 'n\n', 'why': '1 rows vs 0 rows'}",1 rows vs 0 rows,"select #1 as n from (
+with column_values as (
+
+    select
+        row_number() over(order by 1) as row_index,
+        a,b
+    from t
+    where 1=1
+    
+    
+        and
+        (
+            a is not null or b is not null
+        )
+    
+
+),
+unpivot_columns as (
+
+    
+    select row_index, 'a' as column_name, a as column_value from column_values
+    union all
+    
+    select row_index, 'b' as column_name, b as column_value from column_values
+    
+    
+),
+validation_errors as (
+
+    select
+        row_index,
+        count(distinct column_value) as column_values
+    from unpivot_columns
+    group by 1
+    having count(distinct column_value) < 2
+
+)
+select * from validation_errors
+) q","select #1 as n from (
+with column_values as (
+
+    select
+        row_number() over(order by 1) as row_index,
+        a,b
+    from t
+    where
+        1=1
+        and 
+    not (
+        a is null or 
+        b is null
+        
+    )
+
+
+    
+
+),
+unpivot_columns as (
+
+    
+    select row_index, 'a' as column_name, a as column_value from column_values
+    union all
+    
+    select row_index, 'b' as column_name, b as column_value from column_values
+    
+    
+),
+validation_errors as (
+
+    select
+        row_index,
+        count(distinct column_value) as column_values
+    from unpivot_columns
+    group by 1
+    having count(distinct column_value) < 2
+
+)
+select * from validation_errors
+) q"
+R07,42a8dc8,test_expect_table_columns_to_match_ordered_list,inconclusive,equivalent,,,no difference on 200 generated inputs,"select count(*) as n from (
+with relation_columns as (
+
+        
+        select
+            'A' as relation_column
+        union all
+        
+        select
+            'B' as relation_column
+        union all
+        
+        select
+            'C' as relation_column
+        
+        
+    ),
+    input_columns as (
+
+        
+        select
+            'A' as input_column
+
+        union all
+        
+        select
+            'C' as input_column
+
+        union all
+        
+        select
+            'B' as input_column
+
+        
+        
+    ),
+    relation_columns_sequence as (
+        -- (BigQuery won't let you use a window function without a ""from"" clause)
+        select
+            relation_column,
+            row_number() over() as relation_column_idx
+        from
+            relation_columns
+
+    ),
+    input_columns_sequence as (
+        -- (BigQuery won't let you use a window function without a ""from"" clause)
+        select
+            input_column,
+            row_number() over() as input_column_idx
+        from
+            input_columns
+
+    )
+    select *
+    from
+        relation_columns_sequence r
+        full outer join
+        input_columns_sequence i on r.relation_column = i.input_column and r.relation_column_idx = i.input_column_idx
+    where
+        -- catch any column in input list that is not in the sequence of table columns
+        -- or any table column that is not in the input sequence
+        r.relation_column is null or
+        i.input_column is null
+) q","select count(*) as n from (
+with relation_columns as (
+
+        
+        select
+            1 as relation_column_idx,
+            'A' as relation_column
+        union all
+        
+        select
+            2 as relation_column_idx,
+            'B' as relation_column
+        union all
+        
+        select
+            3 as relation_column_idx,
+            'C' as relation_column
+        
+        
+    ),
+    input_columns as (
+
+        
+        select
+            1 as input_column_idx,
+            'A' as input_column
+
+        union all
+        
+        select
+            2 as input_column_idx,
+            'C' as input_column
+
+        union all
+        
+        select
+            3 as input_column_idx,
+            'B' as input_column
+
+        
+        
+    )
+    select *
+    from
+        relation_columns r
+        full outer join
+        input_columns i on r.relation_column = i.input_column and r.relation_column_idx = i.input_column_idx
+    where
+        -- catch any column in input list that is not in the sequence of table columns
+        -- or any table column that is not in the input sequence
+        r.relation_column is null or
+        i.input_column is null
+) q"
+R08,22cb54c,test_equal_expression,checked,equivalent,,,no difference on 200 generated inputs,"select count(*) as n from (
+with a as (
+        
+    select
+        'col' as col_1,
+        sum(a) as expression
+    from
+        t
+    group by
+        1
+        
+
+    ),
+    b as (
+        
+    select
+        'col' as col_1,
+        sum(a) as expression
+    from
+        t2
+    group by
+        1
+        
+
+    ),
+    final as (
+
+        select
+            coalesce(a.col_1, b.col_1) as col_1,
+            
+            a.expression,
+            b.expression as compare_expression,
+            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,
+            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/
+                nullif(a.expression * 1.0, 0) as expression_difference_percent
+        from
+            a
+            full outer join
+            b on
+            a.col_1 = b.col_1 
+            )
+    -- DEBUG:
+    -- select * from final
+    select
+        
+        count(*)
+        
+    from final
+    where
+        
+        expression_difference > 0.0
+) q","select count(*) as n from (
+with a as (
+        
+    select
+        
+        sum(a) as expression
+    from
+        t
+    
+
+    ),
+    b as (
+        
+    select
+        
+        sum(a) as expression
+    from
+        t2
+    
+
+    ),
+    final as (
+
+        select
+            
+            a.expression,
+            b.expression as compare_expression,
+            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,
+            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/
+                nullif(a.expression * 1.0, 0) as expression_difference_percent
+        from
+        
+            a cross join b
+        
+    )
+    -- DEBUG:
+    -- select * from final
+    select
+        
+        count(*)
+        
+    from final
+    where
+        
+        expression_difference > 0.0
+) q"
+R09,d3fd1e6,test_expect_column_values_to_be_of_type,same_sql,,,,,"select #1 as n from (
+select 1 - 1
+) q","select #1 as n from (
+select 1 - 1
+) q"
+R11a,4aa1387,test_expect_column_values_to_be_unique,checked,equivalent,,,no difference on 200 generated inputs,"select #1 as n from (
+with column_values as (
+
+    select
+        a as column_name
+    from t
+    where 1=1
+    
+
+),
+validation_errors as (
+
+    select
+        column_name
+    from column_values
+    group by 1
+    having count(*) > 1
+
+)
+select count(*) from validation_errors
+) q","select #1 as n from (
+with validation_errors as (
+
+    select
+        a
+    from t
+    where 1=1
+    
+    group by
+        a
+    having count(*) > 1
+
+)
+select count(*) from validation_errors
+) q"
+R11b,4aa1387,test_expect_compound_columns_to_be_unique,checked,different,different,"{'label': 't.a all NULL', 'tables': {'t': 'a,b\n,10\n,10\n'}, 'old_result': 'n\n0\n', 'new_result': 'n\n1\n', 'why': 'value differs'}",value differs,"select #1 as n from (
+with column_values as (
+
+    select
+        
+md5(cast((coalesce(cast(a as varchar), '') || '-' || coalesce(cast(b as varchar), '')) as varchar))
+ as column_name
+    from t
+    where 1=1
+    
+        and 
+
+
+
+
+    (
+        a is not null and b is not null
+    )
+
+
+    
+
+),
+validation_errors as (
+
+    select
+        column_name
+    from column_values
+    group by 1
+    having count(*) > 1
+
+)
+select count(*) from validation_errors
+) q","select #1 as n from (
+with validation_errors as (
+
+    select
+        a,b
+    from t
+    where 1=1
+    
+    group by
+        a,b
+    having count(*) > 1
+
+)
+select count(*) from validation_errors
+) q"
+R12a,4b92aa9,test_expect_table_row_count_to_be_between,checked,equivalent,,,no difference on 200 generated inputs,"select #1 as n from (
+with row_count as (
+    select count(*) as cnt 
+    from t
+    
+)
+select count(*)
+from 
+    row_count
+where cnt < 2 or
+      cnt > 5
+) q","select #1 as n from (
+with column_expression as (
+ 
+    select
+        
+count(*) 
+ as column_val
+    from 
+        t
+    
+
+)
+select count(*)
+from (
+
+    select distinct
+        column_val
+    from 
+        column_expression
+    where 
+        not
+        (
+            column_val >= 2
+            and 
+            column_val <= 5
+        )
+ 
+    ) validation_errors
+) q"
+R12b,4b92aa9,test_expect_table_row_count_to_equal,checked,different,equivalent,"{'label': 'every table empty', 'tables': {'t': 'a,b\n'}, 'old_result': 'n\n3\n', 'new_result': 'n\n1\n', 'why': 'value differs'}",value differs,"select #1 as n from (
+select abs(3 - count(*)) 
+from t
+) q","select #1 as n from (
+with grouped_expression as (
+
+    select
+        
+        
+count(*) = 3
+ as expression
+    from t
+    
+
+),
+validation_errors as (
+
+    select
+        *
+    from
+        grouped_expression
+    where
+        not(expression = true)
+
+)
+
+select count(*)
+from validation_errors
+) q"
+R13,ab0f45f,test_expect_column_max_to_be_between,checked,equivalent,,,no difference on 200 generated inputs,"select #1 as n from (
+with column_aggregate as (
+ 
+    select
+        
+max(a) 
+ as column_val
+    from 
+        t
+    
+
+)
+select count(*)
+from (
+
+    select distinct
+        column_val
+    from 
+        column_aggregate
+    where 
+        not
+        (
+            column_val >= 1
+            and 
+            column_val <= 5
+        )
+ 
+    ) validation_errors
+) q","select #1 as n from (
+with column_expression as (
+ 
+    select
+        
+max(a) 
+ as column_val
+    from 
+        t
+    
+
+)
+select count(*)
+from (
+
+    select distinct
+        column_val
+    from 
+        column_expression
+    where 
+        not
+        (
+            column_val >= 1
+            and 
+            column_val <= 5
+        )
+ 
+    ) validation_errors
+) q"
+R14,e86db70,test_expect_column_values_to_match_like_pattern,same_sql,,,,,"select count(*) as n from (
+with grouped_expression as (
+
+    select
+        
+        
+b like 'a%'
+ as expression
+    from t
+    
+
+),
+validation_errors as (
+
+    select
+        *
+    from
+        grouped_expression
+    where
+        not(expression = true)
+
+)
+
+select count(*)
+from validation_errors
+) q","select count(*) as n from (
+with grouped_expression as (
+
+    select
+        
+        
+b  like 'a%'
+ as expression
+    from t
+    
+
+),
+validation_errors as (
+
+    select
+        *
+    from
+        grouped_expression
+    where
+        not(expression = true)
+
+)
+
+select count(*)
+from validation_errors
+) q"
+R15a,1651fce,test_expect_column_distinct_values_to_be_in_set,checked,equivalent,,,no difference on 200 generated inputs,"select count(*) as n from (
+with all_values as (
+
+    select distinct
+        a as value_field
+
+    from t
+    
+
+),
+set_values as (
+
+    select
+        1 as value_field
+    union all
+    select
+        2 as value_field
+    union all
+    select
+        3 as value_field
+    
+    
+
+),
+unique_set_values as (
+
+    select distinct value_field
+    from
+        set_values
+
+),
+validation_errors as (
+    -- values from the model that are not in the set
+    select
+        v.value_field
+    from
+        all_values v
+        left join
+        unique_set_values s on v.value_field = s.value_field
+    where
+        s.value_field is null
+
+)
+
+select *
+from validation_errors
+) q","select count(*) as n from (
+with all_values as (
+
+    select distinct
+        a as value_field
+
+    from t
+    
+
+),
+set_values as (
+
+    select
+        '1' as value_field
+    union all
+    select
+        '2' as value_field
+    union all
+    select
+        '3' as value_field
+    
+    
+
+),
+unique_set_values as (
+
+    select distinct value_field
+    from
+        set_values
+
+),
+validation_errors as (
+    -- values from the model that are not in the set
+    select
+        v.value_field
+    from
+        all_values v
+        left join
+        unique_set_values s on v.value_field = s.value_field
+    where
+        s.value_field is null
+
+)
+
+select *
+from validation_errors
+) q"
+R15b,1651fce,test_expect_column_distinct_values_to_be_in_set,unsupported,,,,"old query does not run on DuckDB: Binder Error: Referenced column ""a"" was not found because the FROM clause is mis","select count(*) as n from (
+with all_values as (
+
+    select distinct
+        b as value_field
+
+    from t
+    
+
+),
+set_values as (
+
+    select
+        a as value_field
+    union all
+    select
+        b as value_field
+    
+    
+
+),
+unique_set_values as (
+
+    select distinct value_field
+    from
+        set_values
+
+),
+validation_errors as (
+    -- values from the model that are not in the set
+    select
+        v.value_field
+    from
+        all_values v
+        left join
+        unique_set_values s on v.value_field = s.value_field
+    where
+        s.value_field is null
+
+)
+
+select *
+from validation_errors
+) q","select count(*) as n from (
+with all_values as (
+
+    select distinct
+        b as value_field
+
+    from t
+    
+
+),
+set_values as (
+
+    select
+        'a' as value_field
+    union all
+    select
+        'b' as value_field
+    
+    
+
+),
+unique_set_values as (
+
+    select distinct value_field
+    from
+        set_values
+
+),
+validation_errors as (
+    -- values from the model that are not in the set
+    select
+        v.value_field
+    from
+        all_values v
+        left join
+        unique_set_values s on v.value_field = s.value_field
+    where
+        s.value_field is null
+
+)
+
+select *
+from validation_errors
+) q"
+R16a,4c81a6e,convert_timezone,checked,equivalent,,,no difference on 200 generated inputs,select cast(a at time zone 'UTC' at time zone 'America/New_York' as timestamp) as v from t,"select cast(
+    cast(a as timestamp)
+        at time zone 'UTC' at time zone 'America/New_York' as timestamp
+) as v from t"
+R16b,4c81a6e,convert_timezone,checked,equivalent,,,no difference on 200 generated inputs,select cast(a at time zone 'UTC' at time zone 'America/New_York' as timestamp) as v from t,"select cast(
+    cast(a as timestamp)
+        at time zone 'UTC' at time zone 'America/New_York' as timestamp
+) as v from t"
+R20,30c5bc2,measure_row_count,checked,equivalent,,,no difference on 200 generated inputs,select cast(count(*) as numeric) as v from t,select cast(count(*) as integer) as v from t
