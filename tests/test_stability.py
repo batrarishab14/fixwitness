@@ -86,3 +86,31 @@ class SqlEquivErrorsSayWhy(unittest.TestCase):
         self.assertEqual(rec["verdict"], "error")
         self.assertIn('"y"', rec["detail"])
         self.assertIn("--dialect", rec["detail"])
+
+
+class GitMessages(unittest.TestCase):
+    def run_in(self, d, *args):
+        import subprocess
+        env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
+        return subprocess.run([sys.executable, "-m", "fixwitness", *args], cwd=d, capture_output=True, text=True, env=env, timeout=60)
+
+    def test_repository_without_commits(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            p = self.run_in(d, "check")
+            self.assertEqual(p.returncode, 2)
+            self.assertIn("no commits yet", p.stderr)
+            self.assertIn("git commit", p.stderr)
+
+    def test_unknown_base(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            Path(d, "a.sql").write_text("select 1")
+            subprocess.run(["git", "-C", d, "add", "."], check=True)
+            subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], check=True)
+            p = self.run_in(d, "check", "--base", "nosuchbranch")
+            self.assertEqual(p.returncode, 2)
+            self.assertIn("nosuchbranch", p.stderr)
+            self.assertIn("git branch -a", p.stderr)

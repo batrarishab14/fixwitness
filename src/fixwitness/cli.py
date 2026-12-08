@@ -209,7 +209,8 @@ def cmd_equiv(args: argparse.Namespace) -> int:
         print("reproduced" if res["reproduced"] else "NOT reproduced: " + "; ".join(res["problems"]))
         return 0 if res["reproduced"] else 1
     if not args.path:
-        print("fixwitness equiv: give the changed file, or --replay RECORD", file=sys.stderr)
+        print("fixwitness equiv: give the changed file, e.g. `fixwitness equiv query.sql --schema \"id=int,name=str\"` "
+              "(compared with its last git commit), or --replay RECORD to re-run a saved result", file=sys.stderr)
         return 2
     try:
         res = verify_change(args.path, args.base, args.before, args.schema, args.sample, args.n, args.ordered,
