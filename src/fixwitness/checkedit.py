@@ -153,7 +153,10 @@ def _check_equiv(path: Path, base: str, before: str | None, schema: str | None, 
         return _result("UNVERIFIED", reason=str(exc), fix="check the path and arguments")
     v = res["verdict"]
     if v == "PASS":
-        return {**_result("SAME", reason=f"no difference on {res['inputs_checked']} generated inputs",
+        crashed = res.get("inputs_old_crashed", 0)
+        note = (f"; {crashed} more generated inputs were left out because the OLD code crashes on them ({res.get('old_crash_example')})"
+                if crashed else "")
+        return {**_result("SAME", reason=f"no difference on {res['inputs_checked']} generated inputs{note}",
                           proved=False, inputs=res["inputs_checked"], evidence="sampled on generated inputs"),
                 "record": res.get("record")}
     if v == "FAIL":
@@ -204,6 +207,8 @@ def render(res: dict) -> str:
                      + (f", {res['inputs']} inputs" if res.get("inputs") else "") + ").")
         lines.append("This is " + ("a static proof that the two queries reduce to one statement." if res.get("proved")
                                    else "evidence on generated inputs, not a formal proof."))
+        if "left out" in res.get("reason", ""):
+            lines.append("Note: " + res["reason"] + ". Only the inputs the old code can run were compared.")
         if res.get("schema_note", "").startswith("schema GUESSED"):
             lines.append("Warning: " + res["schema_note"] + ".")
         for g in res.get("coverage_gaps", []):
@@ -218,7 +223,9 @@ def render(res: dict) -> str:
             v = res.get(key)
             body = v if isinstance(v, str) else json.dumps(v, default=repr)
             lines.append(f"{label}:\n" + "\n".join("  " + l for l in body.strip().splitlines()))
-        lines.append("If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.")
+        lines.append("Do not ship this edit unless the request explicitly asked for this change in output. "
+                     "If you keep it, say in your final message exactly what changed (the input above and the two outputs), "
+                     "otherwise fix the edit and call check_edit again.")
     else:
         lines.append(f"UNVERIFIED: {res['reason']}")
         if res.get("fix"):
