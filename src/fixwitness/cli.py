@@ -235,6 +235,14 @@ def cmd_check_edit(args: argparse.Namespace) -> int:
     return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
 
 
+def cmd_check_edits(args: argparse.Namespace) -> int:
+    from fixwitness import checkedits
+    res = checkedits.check_edits(args.paths or None, args.root, args.base, args.dialect, args.ordered, args.max_cases,
+                                 args.seed, args.out_dir)
+    print(json.dumps(res, indent=2, default=repr) if args.json else checkedits.render(res))
+    return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
+
+
 def cmd_version_diff(args: argparse.Namespace) -> int:
     from fixwitness.equiv.engine import parse_schema
     from fixwitness.equiv.versiondiff import VersionDiffError, check_versions
@@ -628,6 +636,17 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--out-dir", default=".fixwitness", help="where to write the replayable record")
     ce.add_argument("--json", action="store_true")
     ce.set_defaults(func=cmd_check_edit)
+    cs = sub.add_parser("check-edits", help="after a multi-file edit: which edited models, and which models that read them, now give different output?")
+    cs.add_argument("paths", nargs="*", help="the edited files (default: every .sql/.py changed against --base)")
+    cs.add_argument("--root", default=".", help="a folder inside the git project (default .)")
+    cs.add_argument("--base", default="HEAD", help="git revision holding the old versions (default HEAD)")
+    cs.add_argument("--dialect", help="sqlglot dialect of the SQL")
+    cs.add_argument("--ordered", action="store_true", help="row order is part of the result")
+    cs.add_argument("--max-cases", type=int, default=200)
+    cs.add_argument("--seed", type=int, default=1337)
+    cs.add_argument("--out-dir", default=".fixwitness", help="where to write replayable records")
+    cs.add_argument("--json", action="store_true")
+    cs.set_defaults(func=cmd_check_edits)
     vd = sub.add_parser("version-diff", help="same code under an old and a new library version: any output difference is a finding")
     vd.add_argument("path", help="FILE.py:function taking one DataFrame")
     vd.add_argument("--before", required=True, help='old environment, e.g. "python=3.11 pandas==1.5.3 numpy<2" ("current" = this interpreter)')
