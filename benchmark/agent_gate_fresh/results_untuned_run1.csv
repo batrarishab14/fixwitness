@@ -1,0 +1,65 @@
+id,kind,oracle,sample_diff,check_edit,check_detail,secs,oracle_detail
+F1_01,sql,same,same,SAME,no difference on 200 generated inputs,22.1,valid inputs 500
+F1_02,sql,same,different,SAME,no difference on 200 generated inputs,16.5,valid inputs 488
+F1_03,sql,same,same,SAME,no difference on 200 generated inputs,39.7,valid inputs 500
+F1_04,sql,same,same,SAME,no difference on 200 generated inputs,20.7,valid inputs 500
+F1_05,sql,same,same,SAME,no difference on 200 generated inputs,9.5,valid inputs 500
+F1_06,sql,same,same,SAME,no difference on 200 generated inputs,9.5,valid inputs 500
+F1_07,sql,same,same,SAME,no difference on 200 generated inputs,12.3,valid inputs 500
+F1_08,sql,same,same,SAME,no difference on 200 generated inputs,16.9,valid inputs 500
+F1_09,sql,same,same,SAME,no difference on 200 generated inputs,8.8,valid inputs 500
+F1_10,sql,same,same,SAME,no difference on 200 generated inputs,12.7,valid inputs 500
+F1_11,sql,same,same,SAME,no difference on 200 generated inputs,16.9,valid inputs 500
+F1_12,sql,same,same,SAME,no difference on 200 generated inputs,19.1,valid inputs 500
+F1_13,sql,same,same,SAME,no difference on 200 generated inputs,10.7,valid inputs 500
+F1_14,sql,same,same,SAME,no difference on 200 generated inputs,9.0,valid inputs 500
+F1_15,sql,same,same,SAME,no difference on 200 generated inputs,11.5,valid inputs 500
+F1_16,sql,same,same,SAME,no difference on 200 generated inputs,8.5,valid inputs 500
+F1_17,sql,same,same,SAME,no difference on 200 generated inputs,9.5,valid inputs 500
+F1_18,sql,same,same,SAME,no difference on 200 generated inputs,12.0,valid inputs 500
+F1_19,sql,same,same,SAME,no difference on 200 generated inputs,13.8,valid inputs 500
+F1_20,sql,same,same,SAME,no difference on 200 generated inputs,8.8,valid inputs 500
+F1_21,sql,different,same,DIFFERS,value differs,1.0,"{""sessions"": [[1, ""unknown""], [3, ""www.x.com""], [2, ""web""]]} old={('unknown',): 1} new={}"
+F1_22,sql,same,same,SAME,no difference on 200 generated inputs,9.2,valid inputs 500
+F2_01,sql,same,same,SAME,no difference on 200 generated inputs,44.4,valid inputs 500
+F2_02,sql,same,same,SAME,no difference on 200 generated inputs,44.9,valid inputs 500
+F2_03,sql,same,same,SAME,no difference on 200 generated inputs,15.5,valid inputs 500
+F2_04,sql,same,same,SAME,the file is unchanged against /home/user/fixwitness/benchmark/agent_gate_fresh/tasks/F2_04/old.sql,0.0,valid inputs 500
+F2_05,sql,same,same,SAME,no difference on 200 generated inputs,11.2,valid inputs 500
+F2_06,sql,same,same,SAME,no difference on 200 generated inputs,25.7,valid inputs 500
+F2_07,sql,same,same,SAME,no difference on 200 generated inputs,14.1,valid inputs 500
+F2_08,sql,same,same,SAME,no difference on 200 generated inputs,11.6,valid inputs 500
+F2_09,sql,same,same,SAME,no difference on 200 generated inputs,15.7,valid inputs 500
+F2_10,sql,different,different,SAME,no difference on 200 generated inputs,18.3,"{""monthly_mrr"": [[null, ""2024-01-05"", 50.0], [null, ""2024-02-05"", 10.0], [0, ""2024-01-05"", 0.5]]} old={(0, '2024-01-05', 0.5, 0.0, 0.5): 1, (None, '2024-01-05', 50.0, 0.0, 50.0): 1, (None, '2024-02-05', 10.0, 0.0, 10.0): 1} new={(0, '2024-01-05', 0.5, 0.0, 0.5): 1, (None, '2024-01-05', 50.0, 0.0, 50.0): 1, (None, '2024-02-05', 10.0, 50.0, -40.0): 1}"
+F2_11,sql,same,same,SAME,no difference on 200 generated inputs,9.8,valid inputs 500
+F2_12,sql,different,same,DIFFERS,value differs,0.9,"{""contact"": [[null, null, "" x "", null, "" ""], [null, null, null, null, null], [3, "")"", null, null, null]]} old={(3, None, None, ') '): 1, (None, None, None, '  x '): 1, (None, None, None, ' '): 1} new={(3, ')', ')', ') '): 1, (None, ' x ', ' x  ( )', '  x '): 1, (None, '', '', ' '): 1}"
+F2_13,sql,same,same,SAME,no difference on 200 generated inputs,11.1,valid inputs 500
+F2_14,sql,same,same,SAME,no difference on 200 generated inputs,15.3,valid inputs 500
+F2_15,sql,same,same,SAME,no difference on 200 generated inputs,32.3,valid inputs 500
+F2_16,sql,same,same,SAME,no difference on 200 generated inputs,19.4,valid inputs 500
+F2_17,sql,same,same,SAME,no difference on 200 generated inputs,14.5,valid inputs 500
+F2_18,sql,same,same,SAME,no difference on 200 generated inputs,16.0,valid inputs 500
+F2_19,sql,same,same,SAME,no difference on 200 generated inputs,26.3,valid inputs 500
+F2_20,sql,same,same,SAME,no difference on 200 generated inputs,4.6,valid inputs 500
+F3_01,pandas,same,same,SAME,no difference on 6 generated inputs,0.1,valid inputs 600
+F3_02,pandas,same,same,SAME,no difference on 6 generated inputs,0.1,valid inputs 600
+F3_03,pandas,same,same,SAME,no difference on 2 generated inputs; 5 more generated inputs were left out because the OLD code crashes on them (KeyError: 'animal'),0.1,valid inputs 312
+F3_04,pandas,same,same,SAME,no difference on 6 generated inputs,0.2,valid inputs 600
+F3_05,pandas,same,same,SAME,"no difference on 5 generated inputs; 1 more generated inputs were left out because the OLD code crashes on them (AttributeError: Can only use .str accessor with string values, not floating)",0.1,valid inputs 477
+F3_06,pandas,same,same,SAME,no difference on 6 generated inputs,0.2,valid inputs 600
+F3_07,pandas,same,same,SAME,no difference on 6 generated inputs,0.2,valid inputs 600
+F3_08,pandas,same,same,SAME,no difference on 7 generated inputs,0.2,valid inputs 600
+F3_09,pandas,same,same,SAME,no difference on 5 generated inputs; 1 more generated inputs were left out because the OLD code crashes on them (ValueError: No objects to concatenate),0.2,valid inputs 446
+F3_10,pandas,same,same,SAME,no difference on 6 generated inputs,0.1,valid inputs 600
+F3_11,pandas,different,same,DIFFERS,"columns [] vs ['name', 'amount']",0.1,"{'name': [], 'amount': []}"
+F3_12,pandas,different,same,SAME,no difference on 6 generated inputs,0.2,"{'acct': [None, None, None], 'day': [Timestamp('2024-02-01 00:00:00'), Timestamp('2024-01-03 02:00:00'), Timestamp('2024-01-01 02:00:00')], 'delta': [10.0, nan, 0.0]}"
+F3_13,pandas,different,same,DIFFERS,value differs,0.3,"{'sensor': [nan, nan, 'a@b.com', nan, nan, nan], 'ts': [Timestamp('2024-01-04 00:00:00'), Timestamp('2024-02-02 00:00:00'), NaT, NaT, NaT, NaT], 'reading': [10.0, 10.0, 1.5, 1.5, 10.0, nan]}"
+F3_14,pandas,same,same,SAME,no difference on 6 generated inputs; 1 more generated inputs were left out because the OLD code crashes on them (KeyError: 'cust_id'),0.1,valid inputs 471
+F3_15,pandas,same,same,SAME,no difference on 6 generated inputs,0.1,valid inputs 600
+F3_16,pandas,same,same,SAME,no difference on 6 generated inputs,0.1,valid inputs 600
+F3_17,pandas,different,same,DIFFERS,columns [] vs ['region'],0.2,"{'region': [None], 'product': [None], 'units': [-3.0]}"
+F3_18,pandas,different,same,SAME,no difference on 6 generated inputs,0.1,"new errors need at least one array to concatenate on {'ticker': [None], 'date': [NaT], 'close': [0.0]}"
+F3_19,pandas,same,same,SAME,no difference on 7 generated inputs,0.1,valid inputs 600
+F3_20,pandas,same,same,SAME,no difference on 6 generated inputs,0.1,valid inputs 600
+F3_21,pandas,same,same,SAME,no difference on 6 generated inputs,0.1,valid inputs 600
+F3_22,pandas,same,same,SAME,no difference on 8 generated inputs,0.1,valid inputs 600

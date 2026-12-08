@@ -37,11 +37,16 @@ _POOLS: dict[str, list] = {
     # one date in every month and on every weekday (Sun 03-31, Sat 04-06, Fri 05-10, ...), month ends included:
     # rewrites that only differ on a Sunday, in July or on a quarter boundary are otherwise never exercised
     "date": [None, "2024-01-01", "2024-01-31", "2024-02-29", "2024-03-31", "2024-04-06", "2024-05-10", "2024-06-18",
-             "2024-07-15", "2024-08-21", "2024-09-30", "2024-10-01", "2024-11-15", "2024-12-31", "1970-01-01"],
+             "2024-07-15", "2024-08-21", "2024-09-30", "2024-10-01", "2024-11-15", "2024-12-31", "1970-01-01",
+             # same day of the month in consecutive months (lag/self-join on `month - interval 1 month` only matches then)
+             "2024-02-01", "2024-03-01"],
     "timestamp": [None, "2024-01-01 00:00:00", "2024-01-01 23:59:59", "2024-03-31 12:00:00", "2024-06-15 12:30:00",
                   "2024-09-30 23:59:59", "2023-12-31 23:59:59"],
     "boolean": [None, True, False],
 }
+
+
+RANDOM_RESERVE = 50
 
 
 class EquivError(SqlError):
@@ -409,11 +414,18 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         if key in seen:
             seen.discard(key)
             unique.append(i)
-    inputs = unique
+    # keep room for seeded random inputs: the targeted ones alone can fill the whole budget and random tables with
+    # several rows per key and dates one month apart are what separate a window rewrite from a self-join
+    reserve = min(RANDOM_RESERVE, max_inputs // 4)
+    inputs = unique[:max(1, max_inputs - reserve)]
     n = 0
     while len(inputs) < max_inputs and n < max_inputs * 4:
         n += 1
-        tables = {t: [{c: rnd.choice(pools[k]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
+        # every other random input draws each column from a tiny sub-pool (2 to 3 values, often adjacent in the pool:
+        # consecutive months, equal keys), so ties, duplicate keys and neighbouring dates actually occur
+        small = {(t, c): rnd.sample(pools[k], min(len(pools[k]), rnd.randint(2, 3))) if n % 2 == 0 else pools[k]
+                 for t, cols in schema.items() for c, k in cols.items()}
+        tables = {t: [{c: rnd.choice(small[(t, c)]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
                   for t, cols in schema.items()}
         inputs.append(Input(f"random #{n}", tables))
     return inputs[:max_inputs]
