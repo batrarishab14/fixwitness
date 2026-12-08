@@ -10,6 +10,7 @@ be replayed exactly.
 from __future__ import annotations
 
 import math
+import random
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -103,6 +104,16 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
         rows.append(rows[0])
         tables.append(Table(cols, rows))
 
+    # Many small random tables (1 to 6 rows, values drawn from the same pools, NULL-heavy, keys repeated).
+    # The tables above are few and wide; short random ones find differences that need a particular combination
+    # of NULLs/ties/duplicates in two or three rows. Seeded, so a replay gets the same tables.
+    rng = random.Random(1337)
+    for _ in range(RANDOM_TABLES):
+        nrows = rng.randint(1, 6)
+        nullp = rng.choice((0.0, 0.25, 0.5))
+        small = {c: pools[c][: rng.randint(2, len(pools[c]))] for c in cols}   # a short pool makes keys repeat
+        rows = [tuple(None if rng.random() < nullp else rng.choice(small[c]) for c in cols) for _ in range(nrows)]
+        tables.append(Table(cols, rows))
     # Ordered, distinct time values: a sorted series where each row has a new instant.
     # Without it, a column holding one instant hides order-dependent results (pandas #59350).
     tables.append(_ordered_table(cols, schema, pools, rows=max(4, width)))
@@ -114,6 +125,9 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
         if schema[c] == "str":
             tables.append(_repeated_key_table(cols, pools, c))
     return tables
+
+
+RANDOM_TABLES = 60
 
 
 def _ordered_table(cols: list, schema: dict, pools: dict, rows: int) -> Table:
