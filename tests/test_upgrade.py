@@ -98,8 +98,7 @@ class UpgradeResultTests(unittest.TestCase):
             q.write_text("select a from t")
             s.write_text("create table t (a integer);")
             res = upgradecheck.run_upgrade("postgres", str(q), before=d, after=d, schema=str(s))
-            self.assertEqual(res["verdict"], "error")
-            self.assertTrue("initdb" in res["detail"] or "psycopg" in res["detail"])
+            self.assertEqual(res["verdict"], "error")   # no sqlglot, no psycopg or no initdb: always a result, never a traceback
 
     def test_order_by_makes_the_comparison_ordered(self):
         if not HAVE_SQL:

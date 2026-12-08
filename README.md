@@ -720,8 +720,7 @@ and `pip install 'psycopg[binary]'`; each side runs in a throwaway local cluster
 **The translation guard.** Warehouse SQL is read with sqlglot, which can silently drop a clause (the sqlglot #1902 class).
 Both sides would then run without it and look equal. `sql-equiv` (and `upgrade duckdb` with a dialect) now compare what went in with
 what came out (keywords the parser cannot print back, clause nodes and numbers that vanish in translation, opaque statements), and
-answer `unverified`, never `equivalent`, while any is found. On the 61 SQL files under `benchmark/` that read as one dialect, 0 were flagged falsely
-after two fixes to the guard (see CHANGELOG); the guard is conservative, so a harmless rewrite can still produce `unverified`.
+answer `unverified`, never `equivalent`, while any is found. The committed SQL benchmark verdicts are unchanged by the guard (`scripts/check_benchmark_numbers.py`). The guard is conservative, so a harmless rewrite can still produce `unverified`.
 
 **Measured** (`benchmark/upgrade_release_notes/`, `python benchmark/upgrade_release_notes/run.py`, 8 December 2026): 14 cases,
 8 documented behaviour changes (pandas 1.5.3 to 2.2.3, Polars 0.19.19 or 0.20.25 to 1.9.0, DuckDB 0.7.1 to 1.1.3) and 6 controls.
