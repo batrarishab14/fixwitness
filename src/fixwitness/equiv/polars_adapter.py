@@ -103,7 +103,9 @@ class PolarsAdapter:
 
     def load(self, path: str, side: str) -> _Artifact:
         file, func = _split(path)
-        self._literals = list(dict.fromkeys(list(getattr(self, "_literals", [])) + source_literals(file)))
+        # the adapter is a process-wide singleton: start a new comparison from empty, or literals from earlier files leak into this one
+        prev = [] if side == "before" else list(getattr(self, "_literals", []))
+        self._literals = list(dict.fromkeys(prev + source_literals(file)))
         spec = importlib.util.spec_from_file_location(f"fw_polars_{side}_{abs(hash(file))}", file)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
