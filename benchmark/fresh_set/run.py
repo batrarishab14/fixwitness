@@ -1,4 +1,5 @@
 """python benchmark/fresh_set/run.py [out.csv]  -- one run, default settings (200 inputs, seed 1337)."""
+from importlib.metadata import version as _version
 import csv, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from fixwitness import sqlequiv
@@ -13,6 +14,7 @@ def main(out):
         except Exception as e:
             v, d = "error", f"{type(e).__name__}: {e}"
         rows.append(dict(id=c["id"], expected=c["expected"], verdict=v, source_type=c["source_type"], detail=d.replace("\n", " ")[:140]))
+    for _r in rows: _r["duckdb"] = _version("duckdb"); _r["sqlglot"] = _version("sqlglot")  # versions the numbers were measured with
     with open(out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     dif = [r for r in rows if r["expected"] == "different"]; eq = [r for r in rows if r["expected"] == "equivalent"]

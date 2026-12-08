@@ -29,3 +29,6 @@ Sources were found by web search on 7 Dec 2026 and none overlaps market23 or doc
 4. **Frozen holdout with a recorded hash**, run once per release, number published whatever it is.
 5. **Independent reproduction**: one outside person runs the benchmark from a clean checkout and posts the numbers.
 6. **A confirmed new bug found in someone else's code and accepted by the maintainer** (parked: upstream filing is on hold).
+
+## Current-code run (7 Dec 2026, after PR 77)
+`results_untuned.csv` stays the frozen untuned run above (5 of 6; F04 missed). `results_current.csv` is the same cases on current main (duckdb 1.5.6, sqlglot 30.8.0, versions recorded per row): **6/6 caught, 1/6 controls flagged (F05c, the labelling error)**. F04 is now caught because PR 77 made the generator harvest string literals from the queries, a change made after this set was run, so 6/6 is not an untuned number. CI (`scripts/check_benchmark_numbers.py`) compares against `results_current.csv`.

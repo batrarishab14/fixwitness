@@ -9,9 +9,9 @@ Method: each Snowflake query is checked against a correct and a wrong rewrite fo
 
 | Method | Wrong rewrites caught | Correct rewrites flagged (false alarms) |
 |---|---|---|
-| fixwitness (verdict FAIL) | 15 of 19 (79%) | 4 of 19 (21%) |
+| fixwitness (verdict FAIL) | 14 of 19 (74%) | 4 of 19 (21%) |
 | Baseline: row count and totals match | 6 of 19 (32%) | 2 of 19 (11%) |
-| Baseline: run the sample once and compare | 16 of 19 (84%) | 2 of 19 (11%) |
+| Baseline: run the sample once and compare | 15 of 19 (79%) | 2 of 19 (11%) |
 
 fixwitness verdicts other than PASS or FAIL on cited cases: 1 (round_half_dbx)
 
@@ -49,7 +49,7 @@ Cells: `wrong` / `correct` as fixwitness verdict (F = FAIL, P = PASS, I = INCONC
 | regexp_anchor_dbx | databricks | regexp matching: implicit anchoring | F / P | X / . | X / . |
 | round_half_dbx | databricks | rounding (half away from zero vs half-even) | C / P | E / . | E / . |
 | week_diff_bq | bigquery | week boundaries in date differences | P / P | X / . | X / . |
-| week_trunc_bq | bigquery | date_trunc week start | F / P | . / . | X / . |
+| week_trunc_bq | bigquery | date_trunc week start | P / P | . / . | . / . |
 
 ## Per pitfall family
 
@@ -67,7 +67,7 @@ Cells: `wrong` / `correct` as fixwitness verdict (F = FAIL, P = PASS, I = INCONC
 | regexp matching: implicit anchoring | 1 | 1 | 0 | 1 | 1 |
 | rounding (half away from zero vs half-even) | 1 | 0 | 0 | 0 | 0 |
 | week boundaries in date differences | 1 | 0 | 0 | 1 | 1 |
-| date_trunc week start | 1 | 1 | 0 | 0 | 1 |
+| date_trunc week start | 1 | 0 | 0 | 0 | 0 |
 
 ## Citation-pending cases (not in the headline)
 
@@ -85,7 +85,7 @@ Cells: `wrong` / `correct` as fixwitness verdict (F = FAIL, P = PASS, I = INCONC
 
 All entries are **documented, not verified on a real warehouse**: the documented behaviour comes from the vendor page named in each row (via a search summary, see above) and is compared with what sqlglot + DuckDB returns.
 
-### Behaviour probes: 16 of 24 emulated as documented, 8 differ
+### Behaviour probes: 15 of 24 emulated as documented, 9 differ
 
 | Probe | Dialect | SQL | Documented | Emulated on DuckDB | Source |
 |---|---|---|---|---|---|
@@ -96,9 +96,10 @@ All entries are **documented, not verified on a real warehouse**: the documented
 | sf_div_by_zero_error | snowflake | `select 1/0` | ERROR | inf | [select 1/0 returns error 100051 (22012): Division by zero](https://docs.snowflake.com/en/sql-reference/functions/div0) |
 | dbx_div_by_zero_error_ansi | databricks | `select 1/0` | ERROR | inf | [DIVIDE_BY_ZERO raised under ANSI mode (default in Databricks Runtime 17.0 and above); NULL only with ANSI off](https://docs.databricks.com/aws/en/error-messages/divide-by-zero-error-class) |
 | bq_div_by_zero_error | bigquery | `select 1/0` | ERROR | inf | [division by zero returns an error; SAFE_DIVIDE returns NULL](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions) |
+| bq_date_trunc_week_sunday | bigquery | `select date_trunc(date '2017-11-08', week)` | 2017-11-05 | 2017-11-06 00:00:00 | [WEEK starts on Sunday (derived: Wednesday 2017-11-08 truncates to Sunday 2017-11-05)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions) |
 | dbx_element_at_out_of_range_ansi | databricks | `select element_at(split('a,b,c', ','), 5)` | ERROR | None | [element_at raises an error for an out-of-bounds index under ANSI mode; try_element_at returns NULL (error-class page not read in detail: ANSI default per the divide-by-zero page)](https://docs.databricks.com/aws/en/error-messages/invalid-array-index-in-element-at-error-class) |
 
-Probes that matched: sf_dayofweek_sunday, dbx_round_doc_example, dbx_datediff_doc_example, dbx_concat_ws_null, sf_concat_ws_null, sf_regexp_like_anchored, dbx_rlike_unanchored, sf_div0, bq_date_trunc_week_monday, bq_date_trunc_week_sunday, sf_date_trunc_week_monday, sf_order_nulls_default_asc, dbx_order_nulls_default_asc, bq_order_nulls_default_asc, sf_array_get_zero_based, sf_array_out_of_range_null.
+Probes that matched: sf_dayofweek_sunday, dbx_round_doc_example, dbx_datediff_doc_example, dbx_concat_ws_null, sf_concat_ws_null, sf_regexp_like_anchored, dbx_rlike_unanchored, sf_div0, bq_date_trunc_week_monday, sf_date_trunc_week_monday, sf_order_nulls_default_asc, dbx_order_nulls_default_asc, bq_order_nulls_default_asc, sf_array_get_zero_based, sf_array_out_of_range_null.
 
 ### Cases whose outcome contradicts the documented behaviour
 
@@ -114,6 +115,7 @@ A correct rewrite flagged, or a wrong rewrite not flagged, by fixwitness (cited 
 | div0_dbx | correct rewrite flagged (false alarm); fixwitness verdict FAIL | Snowflake DIV0 with a NULL numerator and a zero divisor: sqlglot emits NULL, this rewrite returns 0. Behaviour on a real Snowflake not documented in the cited page (not verified). |
 | round_half_dbx | wrong rewrite not flagged (miss); fixwitness verdict CRASH | Casts to DECIMAL because one Snowflake migration page says FLOAT ROUND may differ from the ROUND reference. bround is not a DuckDB function. |
 | week_diff_bq | wrong rewrite not flagged (miss); fixwitness verdict PASS | see probes above |
+| week_trunc_bq | wrong rewrite not flagged (miss); fixwitness verdict PASS | see probes above |
 
 ## Reproduce
 

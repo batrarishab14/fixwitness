@@ -1,4 +1,5 @@
 """Usage: python benchmark/holdout_equiv/run.py [cases_module] [out.csv]"""
+from importlib.metadata import version as _version
 import csv, importlib, os, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from fixwitness import sqlequiv
@@ -27,6 +28,7 @@ def main(mod, out):
             except Exception as e:
                 v, detail = "error", f"{type(e).__name__}: {e}"
             rows.append(dict(id=c["id"], stack=c["stack"], expected=c["expected"], verdict=v, detail=detail.replace("\n", " ")[:150]))
+    for _r in rows: _r["duckdb"] = _version("duckdb"); _r["sqlglot"] = _version("sqlglot")  # versions the numbers were measured with
     with open(out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     for st in ("sql", "pandas", "polars", None):
