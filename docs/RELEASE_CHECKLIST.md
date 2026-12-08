@@ -18,4 +18,4 @@ The PyPI distribution name is `fixwitness-data` (decided 4 Dec 2026, see `study/
    - Environment: `pypi`
 2. GitHub, repository Settings, Environments: create an environment named `pypi` (add yourself as required reviewer if you want a manual gate).
 3. GitHub, repository Settings, Pages: source branch `main`, folder `/docs`.
-4. Publish: create a GitHub release for tag `v0.6.0` (the `publish.yml` workflow uploads it to PyPI and then lists the server in the MCP Registry). Then in a clean venv: `pip install fixwitness-data && fixwitness --version && fixwitness demo`.
+4. Publish: follow docs/RELEASE_OWNER_STEPS.md (the workflow is manual only and off until the `RELEASE_ENABLED` variable is set).
