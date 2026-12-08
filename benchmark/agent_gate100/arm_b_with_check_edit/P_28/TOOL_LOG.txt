@@ -1,0 +1,35 @@
+UNVERIFIED: a side crashed on generated input 1: ValueError: Encountered all NA values
+Fix: pass schema= (for example id=int,name=str) or put `# schema: id=int,name=str` in the file
+Nothing was compared, so do not treat this as a pass.
+UNVERIFIED: a side crashed on generated input 1: ValueError: Encountered all NA values
+Fix: pass schema= (for example id=int,name=str) or put `# schema: id=int,name=str` in the file
+Nothing was compared, so do not treat this as a pass.
+old (skips all-NA groups):
+ERR ValueError Encountered all NA values
+new:
+   g    v  w
+0  a  3.0  2
+1  b  2.0  3
+2  c  NaN  5
+old on non-all-NA input:
+     v    w
+0  3.0  2.0
+1  2.0  3.0
+new on same:
+   g    v  w
+0  a  3.0  2
+1  b  2.0  3
+old:
+     v    w
+0  3.0  2.0
+1  2.0  3.0
+2  4.0  5.0
+new:
+     v  w
+0  3.0  2
+1  2.0  3
+2  4.0  5
+equal: False
+UNVERIFIED: a side crashed on generated input 1: ValueError: Encountered all NA values
+Fix: pass schema= (for example id=int,name=str) or put `# schema: id=int,name=str` in the file
+Nothing was compared, so do not treat this as a pass.

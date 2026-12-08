@@ -1,0 +1,30 @@
+DIFFERS: new.sql does not behave like old.sql.
+Why: value differs
+Smallest input, table orders:
+  order_id,customer_id,status,amount,order_date
+  2147483647,2,a,-1.5,
+Old result:
+  order_id,customer_id,amount
+  2147483647,2,-1.5
+New result:
+  order_id,customer_id,amount
+  ,2,
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_08/.fw/check-edit-sql-equiv.json
+DIFFERS: new.sql does not behave like old.sql.
+Why: value differs
+Smallest input, table orders:
+  order_id,customer_id,status,amount,order_date
+  10,1,-infinit,100.0,2024-08-21
+  10,1,x,,2024-10-01
+Old result:
+  order_id,customer_id,amount
+  10,1,
+New result:
+  order_id,customer_id,amount
+  10,1,100.0
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_08/.fw/check-edit-sql-equiv.json
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_08/.fw/check-edit-sql-equiv.json

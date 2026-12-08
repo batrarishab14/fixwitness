@@ -1,0 +1,16 @@
+DIFFERS: new.sql does not behave like old.sql.
+Why: value differs
+Smallest input, table events:
+  event_id,user_id,url,ts,score
+  10,10,xhttp://,2024-09-30 23:59:59,0.1
+Old result:
+  event_id,host
+  10,x
+New result:
+  event_id,host
+  10,xhttp:
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_11/.fw/check-edit-sql-equiv.json
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_11/.fw/check-edit-sql-equiv.json

@@ -1,0 +1,16 @@
+DIFFERS: new.py:f does not behave like old.py.
+Why: 1 rows vs 0 rows
+Smallest input, table input:
+  ['v']
+Old result:
+  {"columns": ["v", "delta"], "rows": [["nan", null]]}
+New result:
+  {"columns": ["v", "delta"], "rows": []}
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness equiv --replay /tmp/study/B/P_30/.fw/check-edit-equiv.json
+old (1, 2) {'v': [nan], 'delta': [None]}
+new (1, 2) {'v': [nan], 'delta': [nan]}
+old (2, 2) {'v': [1.0, 3.0], 'delta': [nan, 2.0]}
+new (2, 2) {'v': [1.0, 3.0], 'delta': [nan, 2.0]}
+old (1, 2) {'v': [nan], 'delta': [None]}
+new (0, 2) {'v': [], 'delta': []}
