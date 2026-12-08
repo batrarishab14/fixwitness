@@ -5,7 +5,9 @@
 
 Re-runs the SQL benchmarks with the installed duckdb and sqlglot and compares every case's verdict with the committed
 results CSV. Fails (exit 1) if any verdict differs, or if the DuckDB minor version differs from the one recorded in the CSV
-(the `duckdb` column). When a change is intended, regenerate the CSV with the benchmark's own runner and update its README.
+(the `duckdb` column).
+Not covered, on purpose: benchmark/realmodels (clones external dbt projects, hours of runtime), benchmark/rivals/formal (needs
+SQLSolver, VeriEQL and Java builds; its CSVs are a record), benchmark/mutation and benchmark/dialects (run for an hour or more). When a change is intended, regenerate the CSV with the benchmark's own runner and update its README.
 """
 import csv, importlib.util, os, sys, tempfile
 from importlib.metadata import version
@@ -16,6 +18,8 @@ BENCH = {
     "market23": ("benchmark/market23/run.py", "benchmark/market23/results.csv", "verdict"),
     "documented_extra": ("benchmark/documented_extra/run.py", "benchmark/documented_extra/results.csv", "verdict"),
     "fresh_set": ("benchmark/fresh_set/run.py", "benchmark/fresh_set/results_current.csv", "verdict"),
+    "fresh_set2": ("benchmark/fresh_set2/run.py", "benchmark/fresh_set2/results_current.csv", "verdict"),
+    "upstream_fixes": ("benchmark/upstream_fixes/run.py", "benchmark/upstream_fixes/results_current.csv", "verdict"),
     "equiv": ("benchmark/equiv/run_equiv_bench.py", "benchmark/equiv/results_sql.csv", "fixwitness"),
 }
 

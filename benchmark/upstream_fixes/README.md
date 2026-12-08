@@ -71,3 +71,6 @@ Reading it two ways: as written (label from the commit message): 21/23 caught, 1
 | U51 | different | different | yes | [53f8352](https://github.com/dbt-labs/dbt-utils/commit/53f8352) | ties on lower bound ordered by upper bound |
 | U52 | different | different | yes | [5abb160](https://github.com/dbt-labs/dbt-utils/commit/5abb160) | except matched case-insensitively |
 | U53 | equivalent | equivalent | yes | [3da9568](https://github.com/dbt-labs/dbt-utils/commit/3da9568) | log whole failing row instead of one column |
+
+## Current-code run (8 Dec 2026, duckdb 1.5.6, sqlglot 30.8.0)
+`results_untuned.csv` stays the frozen first run. `results_current.csv` (versions recorded per row) is the same 32 cases on current main: **22/23 caught, 1/9 controls flagged**; the only verdict that moved is **U20, now caught** (string-literal harvesting from PR 77, a change made after the first run, so the 22/23 is not untuned). The label-as-written misses are now U26 and the R01 control (see the relabelling note above). CI compares against `results_current.csv`.
