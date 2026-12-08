@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:   # a newer push to the same branch replaces a run still in progress
-  group: data-${{ github.ref }}
-  cancel-in-progress: true
+concurrency:   # a newer push to a pull request replaces its run in progress; runs on main are never cancelled (one group per commit)
+  group: data-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # SQL on DuckDB, warehouse dialects (sqlglot), pandas, polars, PySpark and Parquet (pyarrow):
   # the optional libraries the main test job does not install. The work used to run as one 75-95 minute job; it is now
@@ -134,22 +134,29 @@ jobs:
   libraries:
     # The gate. Same name as the old single job, so anything that looks for it keeps working.
     needs: [tests, sql-bench, complex-bench]
-    if: always()
+    if: ${{ !cancelled() }}   # when the whole run is cancelled (a newer push replaced it) this job is cancelled too, not red
     runs-on: ubuntu-latest
     permissions:
       contents: write   # only to save the logs to the ci-results branch on pushes
     steps:
       - name: Every shard must have succeeded
         run: |
-          echo "tests=${{ needs.tests.result }} sql-bench=${{ needs.sql-bench.result }} complex-bench=${{ needs.complex-bench.result }}"
-          test "${{ needs.tests.result }}" = success -a "${{ needs.sql-bench.result }}" = success -a "${{ needs.complex-bench.result }}" = success
+          t="${{ needs.tests.result }}"; s="${{ needs.sql-bench.result }}"; c="${{ needs.complex-bench.result }}"
+          echo "tests=$t sql-bench=$s complex-bench=$c"
+          if [ "$t$s$c" = successsuccesssuccess ]; then exit 0; fi
+          case "$t$s$c" in
+            *failure*) echo "FAILED: at least one shard failed" ;;
+            *cancelled*) echo "FAILED: a shard was cancelled while the run was not (timeout or manual cancel), so it did not finish" ;;
+            *) echo "FAILED: a shard did not run (skipped)" ;;
+          esac
+          exit 1
       - uses: actions/download-artifact@v4
-        if: always() && github.event_name == 'push'
+        if: ${{ !cancelled() && github.event_name == 'push' }}
         with:
           pattern: data-results-*
           path: /tmp/shards
       - name: Save the logs to the ci-results branch
-        if: always() && github.event_name == 'push'
+        if: ${{ !cancelled() && github.event_name == 'push' }}
         env:
           TOKEN: ${{ github.token }}
         run: |
