@@ -1,0 +1,31 @@
+file,commit,label,reason
+jaffle-shop,ac0e57a,DIFFERS,count changed to sum and new count columns added to output
+jaffle-shop,c003c03,SAME,only a blank line removed
+jaffle-shop,15f0b97,DIFFERS,commented-out where filter on ordered_at becomes active
+jaffle-shop,2021a64,SAME,only a blank line added
+jaffle-shop,cef41c2,DIFFERS,adds customer_order_number window column to output
+jaffle-shop,2447e1b,DIFFERS,lifetime spend source changes and lifetime_tax_paid column added
+jaffle-shop,11504ae,DIFFERS,removes active ordered_at filter from stg_orders
+jaffle-shop,b0b6007,SAME,blank line additions only
+jaffle-shop,b232e30,DIFFERS,output column order changes in order_items joined
+jaffle-shop,c830af0,DIFFERS,count of all rows replaces sum of food flags and boolean type change
+jaffle_shop,8ebbc1e,SAME,group by ordinals replaced with column names same grouping keys
+jaffle_shop,b08b27e,SAME,using joins rewritten as equivalent on clauses and group by names
+jaffle_shop,6ef3833,DIFFERS,parent joins on undefined alias o so fix changes a failing query
+jaffle_shop,90f7756,UNSURE,removes orders alias while join still uses o so both versions fail
+jaffle_shop,ce984bb,UNSURE,order_payments referenced while table aliased op so both versions fail
+jaffle_shop,4256f09,DIFFERS,references order_payments while table aliased op so query breaks
+jaffle_shop,9fba558,DIFFERS,fixes undefined alias c in payments join so query now runs
+jaffle_shop,6c3fb34,UNSURE,fixes orders join but payments join still uses undefined alias c
+jaffle_shop,c702546,DIFFERS,select uses orders prefix while table aliased o so query breaks
+jaffle_shop,650a920,UNSURE,drops customers alias but c prefixes remain so both fail
+jaffle_shop,b1c4239,DIFFERS,select prefixes customers and customer_orders while tables are aliased c and co
+jaffle_shop,06c391a,DIFFERS,fixes undefined alias o in group by so query now runs
+jaffle_shop,085cc3d,UNSURE,join fixed but group by still uses undefined alias o
+jaffle_shop,66f2a84,UNSURE,removes alias p while join still uses p so both fail
+jaffle_shop,5cfe454,DIFFERS,select uses orders prefix while table aliased o so query breaks
+jaffle_shop,8b69516,SAME,using joins rewritten as equivalent explicit on clauses
+jaffle_shop,f5f945d,SAME,comment spacing only
+jaffle_shop,c112cea,SAME,aliases added and using joins rewritten with same output names
+jaffle_shop,95d698f,DIFFERS,adds first_name and last_name columns to customers output
+jaffle_shop,51b79db,DIFFERS,removes email column from stg_customers output

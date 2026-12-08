@@ -17,21 +17,59 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "src"))
 from fixwitness import checkedits  # noqa: E402
 
-REPO = Path(os.environ.get("JAFFLE_DIR", "/tmp/real/jaffle-shop"))
-SKIP_FILES = {"metricflow_time_spine.sql"}
-# commit -> (label, why). DIFFERS = output of at least one model changes; SAME = no output change.
-LABELS = {
-    "ac0e57a": ("DIFFERS", "count(case..) -> sum(case..): real counting fix in orders"),
-    "c003c03": ("SAME", "blank line removed"),
-    "15f0b97": ("DIFFERS", "commented where filter on ordered_at turned on in stg_orders"),
-    "2021a64": ("SAME", "blank line added in orders"),
-    "cef41c2": ("DIFFERS", "orders gains customer_order_number column"),
-    "2447e1b": ("DIFFERS", "fan-out fix: customers/orders/order_items/staging cents and columns change"),
-    "11504ae": ("DIFFERS", "stg_orders active where ordered_at <= var removed"),
-    "b0b6007": ("SAME", "blank lines only"),
-    "b232e30": ("DIFFERS", "order_items select list reordered (column order only), rest formatting"),
-    "c830af0": ("DIFFERS", "'linting' commit: count(case..) of 1/0 flags, is_food_item 1/0 -> boolean"),
+PROJECTS = {
+    "jaffle_shop_new": dict(repo="/tmp/real/jaffle-shop", skip={"metricflow_time_spine.sql"}, labels={
+        "ac0e57a": ("DIFFERS", "count(case..) -> sum(case..): real counting fix in orders"),
+        "c003c03": ("SAME", "blank line removed"),
+        "15f0b97": ("DIFFERS", "commented where filter on ordered_at turned on in stg_orders"),
+        "2021a64": ("SAME", "blank line added in orders"),
+        "cef41c2": ("DIFFERS", "orders gains customer_order_number column"),
+        "2447e1b": ("DIFFERS", "fan-out fix: customers/orders/order_items/staging cents and columns change"),
+        "11504ae": ("DIFFERS", "stg_orders active where ordered_at <= var removed"),
+        "b0b6007": ("SAME", "blank lines only"),
+        "b232e30": ("DIFFERS", "order_items select list reordered (column order only), rest formatting"),
+        "c830af0": ("DIFFERS", "'linting' commit: count(case..) of 1/0 flags, is_food_item 1/0 -> boolean"),
+    }),
+    # Classic dbt-labs/jaffle_shop: EVERY commit that touched models/ after the initial one (no selection by outcome).
+    # Labels written from the diffs before the first run. Commits where either side does not bind on DuckDB are excluded
+    # by a pre-declared rule (see binds()); the intermediate alias-juggling commits default to SAME (no intended output change).
+    "jaffle_shop_classic": dict(repo="/tmp/real/jaffle_shop", skip=set(), labels={
+        "8ebbc1e": ("SAME", "group by 1 -> group by name; comment/blank line"),
+        "b08b27e": ("SAME", "using(...) -> explicit on; group by name"),
+        "6ef3833": ("SAME", "join alias cleanup"), "90f7756": ("SAME", "alias cleanup"), "ce984bb": ("SAME", "alias cleanup"),
+        "4256f09": ("SAME", "alias cleanup"), "9fba558": ("SAME", "join alias cleanup"), "6c3fb34": ("SAME", "join alias cleanup"),
+        "c702546": ("SAME", "alias cleanup"), "650a920": ("SAME", "alias cleanup"), "b1c4239": ("SAME", "alias cleanup"),
+        "06c391a": ("SAME", "group by alias cleanup"), "085cc3d": ("SAME", "join alias cleanup"), "66f2a84": ("SAME", "alias cleanup"),
+        "5cfe454": ("SAME", "alias cleanup"),
+        "8b69516": ("SAME", "using(...) -> explicit on"),
+        "f5f945d": ("SAME", "comment spacing in stg_payments"),
+        "c112cea": ("SAME", "ssms rewrite: aliases, group by names, using -> on"),
+        "95d698f": ("DIFFERS", "customers gains first_name, last_name columns"),
+        "51b79db": ("DIFFERS", "stg_customers drops email column"),
+    }),
 }
+NAME = sys.argv[1] if len(sys.argv) > 1 else "jaffle_shop_new"
+REPO = Path(os.environ.get("REPO_DIR", PROJECTS[NAME]["repo"]))
+SKIP_FILES = PROJECTS[NAME]["skip"]
+LABELS = PROJECTS[NAME]["labels"]
+
+
+def binds(models: dict, schema_ddl: str) -> bool:
+    """Pre-declared validity rule, independent of the tool: every model must create as a view on DuckDB over empty base tables."""
+    con = duckdb.connect()
+    con.execute(schema_ddl.replace(" timestamp", " timestamp"))
+    todo = dict(models)
+    while todo:
+        progressed = False
+        for k, v in list(todo.items()):
+            try:
+                con.execute(f"create view {k} as {v.strip().rstrip(';')}")
+                del todo[k]; progressed = True
+            except Exception:
+                pass
+        if not progressed:
+            return False
+    return True
 
 
 class Skip(Exception):
@@ -101,8 +139,11 @@ def main():
         try:
             old, sk1 = tree(c + "^"); new, sk2 = tree(c)
             old = {k: render(v) for k, v in old.items()}; new = {k: render(v) for k, v in new.items()}
+            ddl = schema_from_csvs(c, new)
+            if not (binds(old, ddl) and binds(new, ddl)):
+                raise Skip("a side does not bind on DuckDB (mid-refactor broken SQL), excluded by rule")
             d = Path(tempfile.mkdtemp())
-            (d / "schema.sql").write_text(schema_from_csvs(c, new))
+            (d / "schema.sql").write_text(ddl)
             for k, v in old.items(): (d / f"{k}.sql").write_text(v)
             sh(d, "init", "-q"); sh(d, "add", "."); sh(d, "commit", "-qm", "old")
             for k in set(old) - set(new): (d / f"{k}.sql").unlink()
@@ -115,13 +156,13 @@ def main():
             rec["status"] = "EXCLUDED"; rec["note"] = "render: " + str(exc)[:100]
         rows.append(rec)
         print(rec["commit"], rec["label"], rec["status"], rec["got"], rec["note"], flush=True)
-    with open(HERE / "results.csv", "w", newline="") as f:
+    with open(HERE / f"results_{NAME}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     ran = [r for r in rows if r["status"] != "EXCLUDED"]
     dif = [r for r in ran if r["label"] == "DIFFERS"]; same = [r for r in ran if r["label"] == "SAME"]
-    s = (f"real jaffle-shop commits: ran {len(ran)} of {len(rows)}; changes caught {sum(r['status']=='DIFFERS' for r in dif)}/{len(dif)}; "
+    s = (f"real {NAME} commits: ran {len(ran)} of {len(rows)}; changes caught {sum(r['status']=='DIFFERS' for r in dif)}/{len(dif)}; "
          f"controls clean {sum(r['status']=='SAME' for r in same)}/{len(same)}; controls UNVERIFIED {sum(r['status']=='UNVERIFIED' for r in same)}")
-    (HERE / "results.txt").write_text(s + "\n"); print(s)
+    (HERE / f"results_{NAME}.txt").write_text(s + "\n"); print(s)
 
 
 main()

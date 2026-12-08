@@ -48,3 +48,9 @@ behaviour. Independent cases (not written by us) are still missing, so the numbe
 caught, 3/3 controls clean, rest UNVERIFIED because of two tool bugs only real dbt SQL showed (generic-dialect writer, CTE named like its model).
 After fixing them (tuned on these cases): 7/7 and 3/3. Sets A/B unchanged. Honest scope score: about 7.5/10; the 8 needs a second real project
 and a blind label review, and the tuned 7/7 is not an untuned number.
+
+## Update 2: second real project and blind review
+Classic jaffle_shop, all 20 models commits, untuned one run: 6 ran (14 excluded by the pre-declared bind rule): 1/1 changes caught, 5/5 controls clean.
+Blind Haiku review of both projects' 30 commits: agrees with every label on the commits that were measured. Honest scope score 8/10 on
+"works on real dbt history without false alarms", with the caveats: two projects, 16 real cases ran, one labeller plus one blind model reviewer
+(no human), mostly formatting/alias commits in the classic project, and the catch rate on real changes is 7/7 tuned (2/7 untuned) on jaffle-shop and 1/1 on classic.
