@@ -389,7 +389,15 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     inputs += [Input("typical rows", base), Input("every table empty", {t: [] for t in schema})]
     classes = join_keys if join_keys is not None else join_key_classes(schema)
     if classes:
-        inputs += _multiplicity_inputs(schema, classes, rnd, pools)
+        mult = _multiplicity_inputs(schema, classes, rnd, pools)
+        inputs += mult
+        # rows that DO join, with one column NULL in every row of its table: a rewrite of `a || b` into concat(a, b), of a
+        # join into a lookup, of a filter into a join condition only differs when matched rows carry a NULL
+        for m in mult[:2]:
+            for t, cols in schema.items():
+                for c in cols:
+                    inputs.append(Input(f"{m.label}; {t}.{c} NULL in every row",
+                                        {**m.tables, t: [{**r, c: None} for r in m.tables[t]]}))
     for t, cols in schema.items():
         inputs.append(Input(f"{t} empty", {**base, t: []}))
         inputs.append(Input(f"{t}: every row duplicated", {**base, t: base[t] + [dict(r) for r in base[t]]}))
@@ -401,6 +409,14 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                 if v is not None:
                     inputs.append(Input(f"{t}.{c} = {v!r} in one row", {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
             inputs.append(Input(f"{t}.{c} NULL in one row", {**base, t: [{**base[t][0], c: None}] + base[t][1:]}))
+        # NULL in TWO columns of the same row (a filter such as `a is null and b > x` or `b > x or b is null` only misbites then),
+        # and a row that is NULL in every column
+        names = list(cols)
+        if base[t]:
+            for i, c1 in enumerate(names[:8]):
+                for c2 in names[i + 1:8]:
+                    inputs.append(Input(f"{t}.{c1} and {t}.{c2} NULL in one row", {**base, t: [{**base[t][0], c1: None, c2: None}] + base[t][1:]}))
+            inputs.append(Input(f"{t}: one row NULL in every column", {**base, t: [{c: None for c in names}] + base[t][1:]}))
     # literals harvested from the queries: after every built-in edge, so a small --max-cases still covers those first
     for t, cols in schema.items():
         for c, k in cols.items():
@@ -414,12 +430,13 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         if key in seen:
             seen.discard(key)
             unique.append(i)
-    # keep room for seeded random inputs: the targeted ones alone can fill the whole budget and random tables with
-    # several rows per key and dates one month apart are what separate a window rewrite from a self-join
+    # seeded random inputs come ON TOP of the targeted ones (never instead of them: cutting targeted inputs lost a fresh_set case).
+    # Random tables with several rows per key and dates one month apart separate a window rewrite from a self-join.
     reserve = min(RANDOM_RESERVE, max_inputs // 4)
-    inputs = unique[:max(1, max_inputs - reserve)]
+    inputs = unique[:max_inputs]
+    total = len(inputs) + reserve if len(inputs) >= max_inputs else max_inputs
     n = 0
-    while len(inputs) < max_inputs and n < max_inputs * 4:
+    while len(inputs) < total and n < total * 4:
         n += 1
         # every other random input draws each column from a tiny sub-pool (2 to 3 values, often adjacent in the pool:
         # consecutive months, equal keys), so ties, duplicate keys and neighbouring dates actually occur
@@ -428,7 +445,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         tables = {t: [{c: rnd.choice(small[(t, c)]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
                   for t, cols in schema.items()}
         inputs.append(Input(f"random #{n}", tables))
-    return inputs[:max_inputs]
+    return inputs[:total]
 
 
 # ---------------------------------------------------------------- running and comparing

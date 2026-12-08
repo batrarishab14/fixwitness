@@ -1,0 +1,65 @@
+id,kind,oracle,sample_diff,check_edit,check_detail,secs,oracle_detail
+G1_01,sql,same,same,SAME,proved equivalent (stage: canonical form; rules used: group-order-ordinal); no inputs needed,0.2,valid inputs 500
+G1_02,sql,same,same,DIFFERS,value differs,1.2,valid inputs 500
+G1_03,sql,same,different,DIFFERS,value differs,0.8,valid inputs 500
+G1_04,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: compare-flip, group-order-ordinal); no inputs needed",0.2,valid inputs 500
+G1_05,sql,same,same,SAME,no difference on 200 generated inputs,13.6,valid inputs 500
+G1_06,sql,same,same,SAME,no difference on 200 generated inputs,18.9,valid inputs 500
+G1_07,sql,same,same,SAME,no difference on 200 generated inputs,19.3,valid inputs 500
+G1_08,sql,same,same,SAME,no difference on 200 generated inputs,9.8,valid inputs 500
+G1_09,sql,same,same,SAME,no difference on 200 generated inputs,8.3,valid inputs 500
+G1_10,sql,same,same,SAME,no difference on 200 generated inputs,16.1,valid inputs 500
+G1_11,sql,same,same,SAME,no difference on 200 generated inputs,15.5,valid inputs 500
+G1_12,sql,different,same,SAME,no difference on 200 generated inputs,10.2,"{""stg_comment"": [[3, null, "" x "", 3, ""2024-02-03 00:00:00"", ""cd1""], [0, 2, null, 100, ""2024-01-02 00:00:00"", ""a@b.com""], [7, null, ""  -  "", 2, null, ""\\n""], [3, 1, null, 0, null, ""cd1""]], ""stg_user"": [[2, ""  -  "", null]]} old={(None, '  -  ', 1, None): 1} new={(None, '  -  ', 1, '  -  :  \\n'): 1}"
+G1_13,sql,same,same,SAME,the file is unchanged against /home/user/fixwitness/benchmark/agent_gate_fresh/../agent_gate_fresh2/tasks/G1_13/old.sql,0.0,valid inputs 500
+G1_14,sql,same,different,SAME,no difference on 200 generated inputs,11.7,valid inputs 244
+G1_15,sql,same,same,SAME,no difference on 200 generated inputs,11.5,valid inputs 500
+G1_16,sql,same,same,SAME,no difference on 200 generated inputs,11.7,valid inputs 500
+G1_17,sql,same,different,SAME,no difference on 200 generated inputs,28.5,valid inputs 326
+G1_18,sql,same,same,SAME,no difference on 200 generated inputs,10.6,valid inputs 500
+G1_19,sql,same,same,SAME,no difference on 200 generated inputs,9.5,valid inputs 500
+G1_20,sql,different,different,DIFFERS,0 rows vs 1 rows,0.5,"{""stg_issue"": [[null, null, ""ab"", null, 100, null], [null, null, null, null, null, 3], [0, ""placed"", null, ""cd1"", null, null]]} old={} new={(None, None, 'ab', None): 1, (None, None, None, None): 1, (0, 'placed', None, 'cd1'): 1}"
+G1_21,sql,same,same,SAME,no difference on 200 generated inputs,12.1,valid inputs 500
+G1_22,sql,different,same,DIFFERS,value differs,1.0,"{""stg_customer"": [[3, "", "", ""paid"", ""2024-01-05"", ""d"", ""2024-01-03 02:00:00"", ""2024-01-03 01:00:00"", ""2024-02-02 01:00:00"", true, false, ""2024-02-04 00:00:00""], [7, ""cancelled"", "", "", ""ab,cd"", ""paid"", ""2024-02-01 02:00:00"", ""2024-01-04 01:00:00"", ""20 old={(', ', 'cancelled', '7', 'ab,cd', None, '2024-02-01 02:00:00', '2024-02-01 02:00:00', '2024-01-04 01:00:00', '2024-02-01 00:00:00', '2024-01-03 "
+G2_01,sql,same,same,SAME,no difference on 200 generated inputs,10.3,valid inputs 500
+G2_02,sql,same,same,SAME,no difference on 200 generated inputs,12.3,valid inputs 500
+G2_03,sql,same,same,SAME,no difference on 200 generated inputs,10.4,valid inputs 500
+G2_04,sql,same,same,SAME,no difference on 200 generated inputs,14.2,valid inputs 500
+G2_05,sql,same,same,SAME,no difference on 200 generated inputs,26.8,valid inputs 500
+G2_06,sql,same,same,SAME,no difference on 200 generated inputs,20.1,valid inputs 500
+G2_07,sql,same,same,SAME,no difference on 200 generated inputs,16.5,valid inputs 500
+G2_08,sql,same,same,SAME,no difference on 200 generated inputs,12.3,valid inputs 500
+G2_09,sql,same,same,SAME,no difference on 200 generated inputs,13.1,valid inputs 500
+G2_10,sql,same,same,SAME,"proved equivalent (stage: canonical form; rules used: compare-flip, drop-order-by, group-order-ordinal); no inputs needed",0.2,valid inputs 500
+G2_11,sql,same,same,SAME,no difference on 200 generated inputs,16.0,valid inputs 500
+G2_12,sql,same,same,SAME,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed,0.1,valid inputs 500
+G2_13,sql,same,same,SAME,no difference on 200 generated inputs,17.3,valid inputs 500
+G2_14,sql,same,same,SAME,no difference on 200 generated inputs,13.0,valid inputs 500
+G2_15,sql,same,same,SAME,no difference on 200 generated inputs,8.0,valid inputs 500
+G2_16,sql,same,same,SAME,no difference on 200 generated inputs,8.6,valid inputs 500
+G2_17,sql,same,same,SAME,no difference on 200 generated inputs,14.6,valid inputs 500
+G2_18,sql,same,same,SAME,no difference on 200 generated inputs,9.7,valid inputs 500
+G2_19,sql,same,same,SAME,no difference on 200 generated inputs,19.4,valid inputs 500
+G2_20,sql,same,same,SAME,proved equivalent (stage: identical after parsing; rules used: none); no inputs needed,0.1,valid inputs 500
+G3_01,pandas,same,same,SAME,no difference on 66 generated inputs,0.5,valid inputs 600
+G3_02,pandas,same,same,SAME,no difference on 67 generated inputs,0.6,valid inputs 600
+G3_03,pandas,different,same,DIFFERS,"columns ['val', 'label'] vs ['grp', 'val', 'label']",0.7,"{'grp': ['www.x.com', 'cancelled', 'c', 'a@b.com', 'Ab Cd', 'www.x.com'], 'val': [-3.0, 10.0, 120.0, 10.0, 10.0, 120.0], 'label': ['Ab Cd', 'c', 'a@b.com', 'https://www.example.com/a/b', 'paid', 'https://www.example.com/a/b']}"
+G3_04,pandas,same,same,SAME,no difference on 66 generated inputs,0.5,valid inputs 600
+G3_05,pandas,same,same,SAME,no difference on 67 generated inputs,0.4,valid inputs 600
+G3_06,pandas,same,same,SAME,no difference on 67 generated inputs,0.8,valid inputs 600
+G3_07,pandas,same,same,SAME,no difference on 37 generated inputs; 29 more generated inputs were left out because the OLD code crashes on them (ValueError: arange: cannot compute length),0.3,valid inputs 402
+G3_08,pandas,same,same,SAME,no difference on 67 generated inputs,1.3,valid inputs 600
+G3_09,pandas,oracle_no_valid_input,different,DIFFERS,"columns ['team', 'win_pct'] vs ['__error__']",1.6,valid inputs 0
+G3_10,pandas,same,same,SAME,no difference on 66 generated inputs,0.7,valid inputs 600
+G3_11,pandas,oracle_no_valid_input,different,SAME,no difference on 68 generated inputs,1.7,valid inputs 0
+G3_12,pandas,same,same,SAME,no difference on 66 generated inputs,0.7,valid inputs 600
+G3_13,pandas,different,same,DIFFERS,value differs,0.5,"{'hour': [nan, ' x ', '2024-01-05', 'completed', 'http://x.com/p?q=1', nan, 'www.x.com', 'www.x.com', 'paid', 'd'], 'temp': [1.5, 0.0, nan, nan, 50.0, nan, nan, -3.0, nan, nan], 'humidity': [nan, nan, nan, nan, -3.0, nan, 10.0, nan, nan, nan]}"
+G3_14,pandas,same,same,SAME,no difference on 67 generated inputs,0.6,valid inputs 600
+G3_15,pandas,same,same,SAME,no difference on 66 generated inputs,0.6,valid inputs 600
+G3_16,pandas,same,same,SAME,no difference on 66 generated inputs,0.7,valid inputs 600
+G3_17,pandas,same,same,SAME,no difference on 66 generated inputs,0.5,valid inputs 600
+G3_18,pandas,same,same,SAME,no difference on 66 generated inputs,0.5,valid inputs 600
+G3_19,pandas,same,same,SAME,no difference on 66 generated inputs,0.9,valid inputs 600
+G3_20,pandas,same,same,SAME,no difference on 67 generated inputs,0.6,valid inputs 600
+G3_21,pandas,different,same,DIFFERS,"columns ['fl_date', 'dep_time', 'arr_time'] vs ['__error__']",0.7,"new errors operation 'radd' not supported for dtype 'str' with dtype 'object' on {'fl_date': [], 'dep_time': [], 'arr_time': []}"
+G3_22,pandas,same,same,SAME,no difference on 66 generated inputs,0.3,valid inputs 600

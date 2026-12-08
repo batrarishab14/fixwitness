@@ -5,7 +5,7 @@ Columns: oracle, sample_diff (row-count/sum baseline), check_edit verdict, time,
 import csv, os, re, sys, time, json, subprocess, warnings
 from concurrent.futures import ProcessPoolExecutor
 warnings.filterwarnings("ignore")
-HERE = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(os.path.dirname(HERE), "agent_gate100")
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", os.environ.get("FRESH_DIR", "agent_gate_fresh")) if os.environ.get("FRESH_DIR") else os.path.dirname(os.path.abspath(__file__)); G = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent_gate100")
 sys.path.insert(0, G)
 import run_study as rs
 _val = rs.val
@@ -37,11 +37,11 @@ def tasks():
     out = {}
     for tid in sorted(os.listdir(os.path.join(HERE, "tasks"))):
         d = os.path.join(HERE, "tasks", tid)
-        if tid.startswith("F3"):
+        if tid.startswith(("F3", "G3")):
             sch = dict(p.strip().split("=") for p in open(os.path.join(d, "SCHEMA.txt")).read().strip().split(","))
         else:
             sch = sql_schema(os.path.join(d, "schema.sql"))
-        out[tid] = dict(id=tid, d=d, e=os.path.join(HERE, "edits", tid), schema=sch, pandas=tid.startswith("F3"))
+        out[tid] = dict(id=tid, d=d, e=os.path.join(HERE, "edits", tid), schema=sch, pandas=tid.startswith(("F3", "G3")))
     return out
 
 def fw(t):
