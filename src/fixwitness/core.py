@@ -988,6 +988,9 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
 
     kept: dict[str, dict] = {}
     orig_errors: list[str] = []
+    if len(ordered) >= 50 and sys.stderr.isatty():   # a long check should not look like a hang
+        print(f"fixwitness: running {len(ordered)} generated inputs on {workers} workers; this can take a minute "
+              "(--max-cases or --time-budget make it shorter)", file=sys.stderr, flush=True)
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             done = list(pool.map(one, enumerate(ordered)))
