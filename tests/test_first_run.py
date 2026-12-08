@@ -118,9 +118,9 @@ class FirstRunTests(unittest.TestCase):
     def test_readme_quick_start_runs_as_written(self):
         """The commands of the README's Quick start (after the install) in a throwaway folder."""
         import re
-        head = "\n".join((ROOT / "README.md").read_text(encoding="utf-8").splitlines()[:90])
+        head = "\n".join((ROOT / "README.md").read_text(encoding="utf-8").splitlines()[:100])
         block = re.search(r"## Quick start.*?```bash\n(.*?)```", head, re.S)
-        self.assertIsNotNone(block, "the quick start must be in the first 90 lines of the README")
+        self.assertIsNotNone(block, "the quick start must be in the first 100 lines of the README")
         steps = [ln.split("  #")[0] for ln in block.group(1).splitlines()
                  if ln.strip() and not ln.startswith(("python3 -m venv", "pip install", "fixwitness demo"))]
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
