@@ -1,0 +1,4 @@
+$ fixwitness check-edit new.py:f --before old.py --schema "$(cat SCHEMA.txt)" --out-dir /tmp/study/B/P_11/.fw
+UNVERIFIED: a side crashed on generated input 1: ValueError: NaTType does not support strftime
+Fix: pass schema= (for example id=int,name=str) or put `# schema: id=int,name=str` in the file
+Nothing was compared, so do not treat this as a pass.

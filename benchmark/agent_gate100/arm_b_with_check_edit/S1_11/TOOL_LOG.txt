@@ -1,0 +1,14 @@
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_11/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: value differs
+Smallest input, table events:
+  id,updated_at,payload,region
+  0,2024-06-15 12:30:00,ab,a
+Old result:
+  region,most_recent,threshold
+  a,2024-06-15 12:30:00,2026-12-07 12:19:28.490914
+New result:
+  region,most_recent,threshold
+  a,2024-06-15 12:30:00,2026-12-07 12:19:28.505191
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_11/.fw/check-edit-sql-equiv.json

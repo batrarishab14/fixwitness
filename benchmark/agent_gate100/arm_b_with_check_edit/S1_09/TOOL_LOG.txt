@@ -1,0 +1,17 @@
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_09/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: 0 rows vs 1 rows
+Smallest input, table events:
+  id,updated_at,payload,region
+  ,2024-06-15 12:30:00,ab,a
+Old result:
+  id,updated_at,payload,region
+New result:
+  id,updated_at,payload,region
+  ,2024-06-15 12:30:00,ab,a
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_09/.fw/check-edit-sql-equiv.json
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_09/.fw (re-run after edit)
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_09/.fw/check-edit-sql-equiv.json

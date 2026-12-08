@@ -1,0 +1,2 @@
+create table customer_revenue_by_month (date_month date, customer_id integer, mrr double, is_active integer, first_active_month date, last_active_month date, is_first_month integer, is_last_month integer);
+create table customer_churn_month (date_month date, customer_id integer, mrr double, is_active integer, first_active_month date, last_active_month date, is_first_month integer, is_last_month integer);

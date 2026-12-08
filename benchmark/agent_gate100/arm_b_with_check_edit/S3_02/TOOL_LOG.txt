@@ -1,0 +1,19 @@
+$ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S3_02/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: 4 rows vs 2 rows
+Smallest input, table users:
+  id,email,name,created_at
+  -1,a , a,2024-06-15 12:30:00
+  -1,ab,a,2024-09-30 23:59:59
+Old result:
+  id,email,name,created_at
+  -1,a , a,2024-06-15 12:30:00
+  -1,ab,a,2024-09-30 23:59:59
+  -1,a , a,2024-06-15 12:30:00
+  -1,ab,a,2024-09-30 23:59:59
+New result:
+  id,email,name,created_at
+  -1,a , a,2024-06-15 12:30:00
+  -1,ab,a,2024-09-30 23:59:59
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S3_02/.fw/check-edit-sql-equiv.json

@@ -1,0 +1,18 @@
+DIFFERS: new.sql does not behave like old.sql.
+Why: 0 rows vs 1 rows
+Smallest input, table orders:
+  order_id,customer_id,status,amount,order_date
+  2147483647,,a,-1.5,1970-01-01
+Smallest input, table customers:
+  customer_id,name,email,country,created_at
+  2147483647,x, a,b,2024-09-30 23:59:59
+Old result:
+  customer_id,name
+New result:
+  customer_id,name
+  2147483647,x
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_09/.fw/check-edit-sql-equiv.json
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S2_09/.fw/check-edit-sql-equiv.json

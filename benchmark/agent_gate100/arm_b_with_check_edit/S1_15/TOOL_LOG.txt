@@ -1,0 +1,21 @@
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_15/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: 3 rows vs 2 rows
+Smallest input, table readings:
+  id,temp,humidity,pressure
+  2,,2147483647,1
+Old result:
+  id,metric,value
+  2,temp,
+  2,humidity,2147483647
+  2,pressure,1
+New result:
+  id,metric,value
+  2,humidity,2147483647
+  2,pressure,1
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_15/.fw/check-edit-sql-equiv.json
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_15/.fw (re-run after edit)
+SAME: new.sql behaves like old.sql (sampled on generated inputs, 200 inputs).
+This is evidence on generated inputs, not a formal proof.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_15/.fw/check-edit-sql-equiv.json

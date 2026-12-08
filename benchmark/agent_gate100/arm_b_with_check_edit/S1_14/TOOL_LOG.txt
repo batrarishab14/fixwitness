@@ -1,0 +1,11 @@
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_14/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: columns ['partition_by_col', 'lower_bound', 'upper_bound', 'next_lower_bound', 'is_last_record', 'lower_bound_less_than_upper_bound', 'upper_bound_less_than_or_equal_to_next_lower_bound'] vs ['partition_by_col', 'lower_bound', 'upper_bound', 'next_lower_bound', 'is_last_record']
+Smallest input, table subscription_periods:
+  customer_id,start_date,end_date,monthly_amount
+Old result:
+  partition_by_col,lower_bound,upper_bound,next_lower_bound,is_last_record,lower_bound_less_than_upper_bound,upper_bound_less_than_or_equal_to_next_lower_bound
+New result:
+  partition_by_col,lower_bound,upper_bound,next_lower_bound,is_last_record
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_14/.fw/check-edit-sql-equiv.json

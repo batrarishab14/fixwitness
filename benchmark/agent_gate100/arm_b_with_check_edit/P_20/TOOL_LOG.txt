@@ -1,0 +1,11 @@
+$ fixwitness check-edit new.py:f --before old.py --schema "$(cat SCHEMA.txt)" --out-dir /tmp/study/B/P_20/.fw
+DIFFERS: new.py:f does not behave like old.py.
+Why: columns ['v'] vs ['g', 'v']
+Smallest input, table input:
+  ['g', 'v']
+Old result:
+  {"columns": ["v"], "rows": []}
+New result:
+  {"columns": ["g", "v"], "rows": []}
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness equiv --replay /tmp/study/B/P_20/.fw/check-edit-equiv.json

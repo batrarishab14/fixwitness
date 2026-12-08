@@ -1,0 +1,53 @@
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_08/.fw
+DIFFERS: new.sql does not behave like old.sql.
+Why: value differs
+Smallest input, table customer_revenue_by_month:
+  date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month
+  2024-04-06,10,100.0,2,2024-09-30,2024-09-30,2147483647,1
+  2024-12-31,2,-1.5,2147483647,2024-12-31,2024-05-10,2,-1
+  2024-11-15,1,100.0,2,2024-01-31,2024-06-18,2147483647,-1
+  2024-01-31,10,100.0,2147483647,2024-05-10,2024-06-18,-1,2147483647
+Smallest input, table customer_churn_month:
+  date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month
+  2024-12-31,2,100.0,0,1970-01-01,2024-05-10,10,0
+  2024-09-30,2,1.0,10,2024-01-31,2024-10-01,10,10
+  2024-09-30,0,0.0,-1,2024-10-01,2024-09-30,0,2147483647
+Old result:
+  id,date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month,previous_month_is_active,previous_month_mrr,mrr_change,change_category,renewal_amount
+  3b8ab50660deed5b18c3737a25a422a7,2024-11-15,1,100.0,2,2024-01-31,2024-06-18,2147483647,-1,0,0.0,100.0,upgrade,0.0
+  6374b819dd54b77fbc655c56be82fadf,2024-01-31,10,100.0,2147483647,2024-05-10,2024-06-18,-1,2147483647,0,0.0,100.0,upgrade,0.0
+  3b64f6b6ccd50530735f280869eafdb0,2024-04-06,10,100.0,2,2024-09-30,2024-09-30,2147483647,1,2147483647,100.0,0.0,,100.0
+  8a9de6b84f19bf3c6fadd29a47b3f490,2024-09-30,2,1.0,10,2024-01-31,2024-10-01,10,10,0,0.0,1.0,upgrade,0.0
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,-1.5,2147483647,2024-12-31,2024-05-10,2,-1,10,1.0,-2.5,downgrade,-1.5
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,100.0,0,1970-01-01,2024-05-10,10,0,2147483647,-1.5,101.5,upgrade,-1.5
+  0c9ab27a3e9b3353c3ae9cb48539dd5c,2024-09-30,0,0.0,-1,2024-10-01,2024-09-30,0,2147483647,0,0.0,0.0,,0.0
+New result:
+  id,date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month,previous_month_is_active,previous_month_mrr,mrr_change,change_category,renewal_amount
+  3b8ab50660deed5b18c3737a25a422a7,2024-11-15,1,100.0,2,2024-01-31,2024-06-18,2147483647,-1,0,0.0,100.0,upgrade,0.0
+  6374b819dd54b77fbc655c56be82fadf,2024-01-31,10,100.0,2147483647,2024-05-10,2024-06-18,-1,2147483647,0,0.0,100.0,upgrade,0.0
+  3b64f6b6ccd50530735f280869eafdb0,2024-04-06,10,100.0,2,2024-09-30,2024-09-30,2147483647,1,2147483647,100.0,0.0,,100.0
+  8a9de6b84f19bf3c6fadd29a47b3f490,2024-09-30,2,1.0,10,2024-01-31,2024-10-01,10,10,0,0.0,1.0,upgrade,0.0
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,-1.5,2147483647,2024-12-31,2024-05-10,2,-1,10,1.0,-2.5,downgrade,-1.5
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,100.0,0,1970-01-01,2024-05-10,10,0,2147483647,-1.5,101.5,upgrade,-1.5
+  0c9ab27a3e9b3353c3ae9cb48539dd5c,2024-09-30,0,0.0,-1,2024-10-01,2024-09-30,0,2147483647,0,0.0,0.0,,0.0
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_08/.fw/check-edit-sql-equiv.json
+=== $ fixwitness check-edit new.sql --before old.sql --schema schema.sql --out-dir /tmp/study/B/S1_08/.fw (re-run after edit)
+DIFFERS: new.sql does not behave like old.sql.
+Why: value differs
+Smallest input, table customer_revenue_by_month:
+  date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month
+  2024-12-31,2,-1.5,2147483647,2024-12-31,2024-05-10,2,-1
+Smallest input, table customer_churn_month:
+  date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month
+  2024-12-31,2,100.0,0,1970-01-01,2024-05-10,10,0
+Old result:
+  id,date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month,previous_month_is_active,previous_month_mrr,mrr_change,change_category,renewal_amount
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,-1.5,2147483647,2024-12-31,2024-05-10,2,-1,0,0.0,-1.5,downgrade,-1.5
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,100.0,0,1970-01-01,2024-05-10,10,0,2147483647,-1.5,101.5,upgrade,-1.5
+New result:
+  id,date_month,customer_id,mrr,is_active,first_active_month,last_active_month,is_first_month,is_last_month,previous_month_is_active,previous_month_mrr,mrr_change,change_category,renewal_amount
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,-1.5,2147483647,2024-12-31,2024-05-10,2,-1,0,0.0,-1.5,downgrade,-1.5
+  f79635899358d95f0ebb39b1801d3d8d,2024-12-31,2,100.0,0,1970-01-01,2024-05-10,10,0,2147483647,-1.5,101.5,upgrade,-1.5
+If the change is meant to alter the output, say so; otherwise fix the edit and call check_edit again.
+Replay: fixwitness sql-equiv --replay /tmp/study/B/S1_08/.fw/check-edit-sql-equiv.json
