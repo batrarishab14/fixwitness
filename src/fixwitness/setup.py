@@ -74,6 +74,8 @@ Before you finish a change to SQL, dbt models, DataFrame code or a data job, cal
 tool of the fixwitness MCP server (or run `fixwitness check --no-attacks`). If the verdict is FAIL,
 read each finding, fix the change or explain why the difference is intended, and check again.
 Put the verdict and the proof IDs in the pull request description.
+After you edit a single `.sql` file or pandas/Polars function, call `check_edit` with its path: DIFFERS means
+your edit changed the output, UNVERIFIED means nothing was compared (do not call it safe).
 """
 
 

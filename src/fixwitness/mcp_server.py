@@ -27,6 +27,9 @@ from fixwitness.runner import RunConfigError
 SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
 INSTRUCTIONS = (
+    "After you edit a .sql file or a pandas/Polars function, call check_edit with its path before you say you are "
+    "done: DIFFERS means your edit changed the output (show the smallest input to the user, or fix the edit); "
+    "UNVERIFIED means nothing was compared, so do not call it safe. "
     "After you edit code to fix a security finding or to repair a failing pipeline, and before you propose, "
     "commit or deploy the change, call "
     "prove_fix with the path of the file you changed (the original is taken from git HEAD and the fix from "
@@ -39,6 +42,35 @@ INSTRUCTIONS = (
 _REVIEWABLE = sorted((set(CATEGORY_DESCRIPTIONS) | set(JSON_CATEGORY_DESCRIPTIONS)) - {"attack"})
 
 TOOLS = [
+    {
+        "name": "check_edit",
+        "title": "Check that your edit did not change behaviour",
+        "description": (
+            "Call this right after you edit a .sql file (or a pandas/Polars .py function) and before you tell the "
+            "user you are done. Pass only the path: the old version is git HEAD, the table schema is found in "
+            "schema.sql or <name>.schema.sql next to the file. It runs both versions on generated inputs heavy "
+            "in NULLs, empty strings, duplicates and empty tables. Returns SAME (no difference found; evidence, "
+            "not a formal proof), DIFFERS (the smallest input and both outputs: fix your edit, or tell the user "
+            "the behaviour changes) or UNVERIFIED (nothing was compared; read 'fix'; never report it as a pass). "
+            "Jinja dbt models: pass the compiled SQL."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "The file you edited."},
+                "base": {"type": "string", "description": "Git revision with the old version. Default HEAD."},
+                "before_path": {"type": "string", "description": "Old version as a file, if not using git."},
+                "schema": {"type": "string", "description": "SQL: path to CREATE TABLE statements or JSON. "
+                           "pandas: 'id=int,name=str'. Default: found next to the file."},
+                "dialect": {"type": "string", "description": "sqlglot dialect of the SQL (snowflake, bigquery ...)."},
+                "ordered": {"type": "boolean", "description": "Row order is part of the result."},
+                "max_cases": {"type": "integer", "minimum": 10, "maximum": 5000},
+                "proof_dir": {"type": "string", "description": "Where to write the replayable record (default .fixwitness)."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
     {
         "name": "prove_fix",
         "title": "Prove a fix is safe",
@@ -287,6 +319,14 @@ def _prove_change(args: dict) -> dict:
     return _text_result(summary_markdown(result, skipped), structured)
 
 
+def _check_edit(args: dict) -> dict:
+    from fixwitness import checkedit
+    res = checkedit.check_edit(args["path"], args.get("base") or "HEAD", args.get("before_path"), args.get("schema"),
+                               args.get("dialect"), bool(args.get("ordered")), args.get("max_cases") or 200, 1337,
+                               args.get("proof_dir") or str(Path.cwd() / ".fixwitness"))
+    return _text_result(checkedit.render(res), res)
+
+
 def _verify_change(args: dict) -> dict:
     from fixwitness.equiv.engine import dump_record, summary_text, verify_change
     res = verify_change(args["path"], args.get("base") or "HEAD", args.get("before_path"), args.get("schema"),
@@ -317,7 +357,7 @@ def _check_upgrade(args: dict) -> dict:
     return _text_result(upgradecheck.render(res), res, is_error=res["verdict"] == "error")
 
 
-HANDLERS = {"check_upgrade": _check_upgrade, "verify_change": _verify_change, "prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
+HANDLERS = {"check_edit": _check_edit, "check_upgrade": _check_upgrade, "verify_change": _verify_change, "prove_fix": _prove_fix, "prove_change": _prove_change, "replay_proof": _replay_proof}
 
 
 def handle(message: dict) -> dict | None:
