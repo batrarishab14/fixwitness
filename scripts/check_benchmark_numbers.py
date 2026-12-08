@@ -15,6 +15,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 BENCH = {
     "market23": ("benchmark/market23/run.py", "benchmark/market23/results.csv", "verdict"),
     "documented_extra": ("benchmark/documented_extra/run.py", "benchmark/documented_extra/results.csv", "verdict"),
+    "fanout_fresh": ("benchmark/fanout_fresh/run.py", "benchmark/fanout_fresh/results_untuned.csv", "verdict"),
     "fresh_set": ("benchmark/fresh_set/run.py", "benchmark/fresh_set/results_current.csv", "verdict"),
     "equiv": ("benchmark/equiv/run_equiv_bench.py", "benchmark/equiv/results_sql.csv", "fixwitness"),
 }
