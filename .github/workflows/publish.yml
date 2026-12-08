@@ -1,8 +1,10 @@
 # Publishes a release to PyPI, then lists it in the official MCP Registry.
 #
-# Runs when you publish a GitHub release, or by hand (Actions -> publish -> Run workflow) for an
-# existing tag. No tokens are stored: PyPI uses "trusted publishing" and the MCP Registry uses
-# GitHub OIDC.
+# MANUAL ONLY: it never runs on its own. Start it by hand (Actions -> publish -> Run workflow) with an
+# existing tag. It also does nothing unless the repository variable RELEASE_ENABLED is set to "true"
+# (Settings -> Secrets and variables -> Actions -> Variables). No tokens are stored: PyPI uses
+# "trusted publishing" and the MCP Registry uses GitHub OIDC.
+# Full click-by-click steps: docs/RELEASE_OWNER_STEPS.md
 #
 # One-time setup:
 #   1. pypi.org -> your account -> Publishing -> add a pending publisher (GitHub Actions):
@@ -11,8 +13,6 @@
 #   2. This repository -> Settings -> Environments -> New environment "pypi".
 name: publish
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -22,6 +22,7 @@ permissions:
   contents: read
 jobs:
   pypi:
+    if: vars.RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -31,14 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.tag }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Check that the tag matches the package version
         id: version
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          TAG="${{ inputs.tag }}"
           VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           test "v${VERSION}" = "${TAG}" || { echo "tag ${TAG} does not match version ${VERSION}"; exit 1; }
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
@@ -61,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.tag }}
       - name: Wait for PyPI to serve the new version
         run: |
           for i in $(seq 1 30); do
