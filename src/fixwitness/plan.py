@@ -754,9 +754,17 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
                 elif how and not adapter:
                     hint = (None, how)
     sub = dataclasses.replace(cfg, tables=spec, sql_outputs=outputs, dbt="off", engine=engine, dialect=dialect)
+    pipeline_info = None
+    if upgrade is None:  # whole-pipeline view: schema/config changes, what each change reaches, what was not checked
+        try:
+            from fixwitness import pipeline
+            pipeline_info = pipeline.analyze(manifests[0], manifests[1], compared=outputs).to_dict()
+        except Exception as exc:  # an extra view must never stop the data check
+            notes.append(f"pipeline report skipped: {exc}")
     plan = _build_tables(sub, work, canary_dir, mode, Side("original", None, d0), Side("fix", None, d1),
                          inputs | {"dbt": {"changed_models": changed, "compared": outputs, "adapter": g0.adapter,
-                                           "changed_tables": sorted(t for t in spec if reads_changed(t))}},
+                                           "changed_tables": sorted(t for t in spec if reads_changed(t)),
+                                           **({"pipeline": pipeline_info} if pipeline_info else {})}},
                          replay, notes, d0, search_roots, hint)
     plan.sql["contracts"] = g0.contracts  # the original project's tests, as rules on the inputs
     plan.replay.pop("tables", None)  # the tables are rebuilt from the project on replay

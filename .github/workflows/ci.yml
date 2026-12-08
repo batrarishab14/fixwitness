@@ -5,9 +5,9 @@ on:
   pull_request:
 permissions:
   contents: read
-concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+concurrency:   # a newer push to a pull request replaces its run in progress; runs on main are never cancelled (one group per commit)
+  group: tests-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest

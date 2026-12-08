@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (unreleased until the GitHub release is published)
+## 0.6.0 (release prepared 8 Dec 2026; not published until the owner runs the publish workflow)
 
 **Checks the whole change, honestly.**
 
@@ -16,6 +16,7 @@
 - **Dialect transfer notes and probe battery**: `dialect transfer:` notes for Snowflake and BigQuery SQL (the verdict is from DuckDB; constructs known to differ are listed with probe ids), 92 probes in `benchmark/transfer/`, and `docs/DIALECT_COMPAT.md`.
 - **Version-diff mode** (`fixwitness version-diff FILE.py:f --before "pandas==1.0.3" --after current`): the same code under an old and a new pandas or Polars pin; any output difference is reported with the smallest input. See `benchmark/version_diff/README.md`.
 - **SQL equivalence: join fan-out and coverage gaps**: generated inputs now share join keys across tables with 1, 2 or 3 rows per key (catches fan-out and `SUM(DISTINCT)` fixes), and an `equivalent` result lists changed WHERE/JOIN/CASE conditions the inputs never made true or never made false (`coverage` in the record).
+- **Whole-pipeline and schema/config report** (`fixwitness pipeline-diff OLD_MANIFEST NEW_MANIFEST`, also inside every dbt `check` report): every model added, removed or edited, the models downstream of each change, which affected models the data run did not compare, column removed / added / renamed / retyped, a downstream model that still reads a removed column, seed changes, contract changes, materialization/schema/incremental settings, and a plain list of what was NOT checked. Needs no data. Numbers and caveats: `benchmark/pipeline_changes/README.md`.
 - **Receipt fields**: every proof carries `reason_code` (`NO_DIFFERENCE`, `SAMPLE_DIFFERS`, `INPUT_DIFFERS`, `EDGE_CASE_ONLY`, `NOT_EXERCISABLE`, ...; listed in `docs/proof.schema.json`) and a `coverage` note when the sample does not exercise the change, the same from the CLI, the GitHub Action and the MCP server. They sit outside `proof_id`: older proofs replay unchanged.
 - **PR gate**: the Action's comment answers first (verdict, one sentence, smallest input, how to reproduce), REVIEW warns and exits 0, FAIL exits 1, `.fixwitness/**/proof.json` is uploaded. See `docs/ci/`. Release smoke test: `scripts/release_smoke.sh`.
 - **SQL dialect auto-detection**, always said in the report: from the dbt manifest's adapter, from the dbt profile's adapter (profiles.yml; only when every target uses the same one), or from words only one dialect has (`zeroifnull`, `safe_cast`, `select top`...). Checked first by translating the original with sqlglot; dropped, with a note, if that fails. `--dialect` wins. A failed original now names its first error and the `--dialect` fix.
