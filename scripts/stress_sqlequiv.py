@@ -9,9 +9,11 @@ codes, and errors that give no hint what to do. Needs sqlglot. Clones are only r
 import argparse, json, os, random, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import logging
 import sqlglot
 from sqlglot import exp
 
+logging.disable(logging.CRITICAL)   # sqlglot warns about every statement it cannot parse
 sys.path.insert(0, str(Path(__file__).parent))
 from stress_public import MUTATIONS, classify, run  # noqa: E402
 
@@ -28,6 +30,8 @@ def candidates(repo: Path, n: int, rng: random.Random):
         except Exception:
             continue
         if len(trees) != 1 or not isinstance(trees[0], exp.Select):
+            continue
+        if not any(t.name for t in trees[0].find_all(exp.Table)):
             continue
         out.append((f, txt, trees[0]))
         if len(out) >= n:

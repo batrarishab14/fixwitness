@@ -76,3 +76,13 @@ class NoStackTraces(unittest.TestCase):
 
     def test_broken_replay_file(self):
         self.check("sql-equiv", "--replay", "bad.json", says="JSON file could not be read")
+
+
+class SqlEquivErrorsSayWhy(unittest.TestCase):
+    def test_both_queries_failing_shows_the_first_engine_error(self):
+        from fixwitness import sqlequiv
+        schema = sqlequiv.parse_schema("create table t (x integer);")
+        rec = sqlequiv.check_equivalence("select y from t", "select y from t -- c", schema, None, None, 5, 1, False, None)
+        self.assertEqual(rec["verdict"], "error")
+        self.assertIn('"y"', rec["detail"])
+        self.assertIn("--dialect", rec["detail"])
