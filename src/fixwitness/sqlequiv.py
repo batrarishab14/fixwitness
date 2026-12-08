@@ -6,7 +6,8 @@ numbers, case and whitespace variants, joinable keys), translates each query fro
 to DuckDB with sqlglot, runs both locally and compares the results.
 
 The answer is one of:
-  equivalent  - no difference on any of the N generated inputs (a replayable record, not a formal proof)
+  equivalent  - "proved equivalent (stage, rules used)" when the optional proof stage (sqlprove.py) shows both
+                queries reduce to the same statement, else "no difference on N generated inputs" (evidence, not a proof)
   different   - the smallest input found on which the two queries return different results
   error       - a query could not be read, translated or run on every input
 
@@ -484,41 +485,17 @@ def _versions() -> dict[str, str]:
     return out
 
 
-def _same_after_parse(old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> bool:
-    """True only when both queries are the same statement once comments, whitespace and keyword case are ignored.
-
-    Deliberately no simplification or rewriting (sqlglot's simplifier has produced false equivalences in other
-    tools); both queries must also be read in the same dialect, because identical text can mean different things
-    in two dialects. Any parse problem or missing sqlglot just means "not shown identical": the full check runs.
-    """
-    if (old_dialect or None) != (new_dialect or None):
-        return False
-    try:
-        import sqlglot
-        a = sqlglot.parse(old_sql, read=old_dialect)
-        b = sqlglot.parse(new_sql, read=new_dialect)
-        if len(a) != len(b) or not a or None in a or None in b:
-            return False
-        return all(x.sql(dialect=old_dialect, comments=False) == y.sql(dialect=new_dialect, comments=False) for x, y in zip(a, b))
-    except Exception:
-        return False
-
-
 def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                       ordered: bool = False,
-                      sample_rows: dict[str, list[dict]] | None = None) -> dict:
+                      sample_rows: dict[str, list[dict]] | None = None, prove: bool = True) -> dict:
     """Run both queries on generated inputs and return the proof record (see module docstring)."""
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
-              "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "versions": _versions()}
+              "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove, "versions": _versions()}
     if sample_rows:
         sample_rows = coerce_sample_rows(sample_rows, schema)
         record["sample_rows"] = sample_rows
-    keys = join_key_classes(schema, old_sql, new_sql, dialect=old_dialect or new_dialect)
-    inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
-                             harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows)
-    record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     ran = both_failed = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
@@ -529,17 +506,26 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     from fixwitness.guard import translation_drops
     drops = [f"{side} query: {d}" for side, q, dl in (("old", old_sql, old_dialect), ("new", new_sql, new_dialect))
              for d in translation_drops(q, dl, "duckdb")]
-    record["translation_dropped"] = drops
-    if (not drops and _same_after_parse(old_sql, new_sql, old_dialect, new_dialect)
-            and _run(new_sql, new_dialect, schema, _typical(schema, random.Random(seed)))[0] == "ok"):  # must run on the schema
-        record.update(verdict="equivalent", inputs_run=0, static=True, inputs_digest=None,
-                      detail="identical after parsing: only comments, whitespace or keyword case differ (no inputs needed)")
+    record["translation_dropped"] = drops   # if sqlglot lost something, a proof about the translated text proves nothing
+    proof = None
+    if prove and not drops:
+        from fixwitness.sqlprove import prove as _prove
+        proof = _prove(old_sql, new_sql, old_dialect, new_dialect, ordered)
+    if proof and all(_run(q, d, schema, _typical(schema, random.Random(seed)))[0] == "ok"
+                     for q, d in ((old_sql, old_dialect), (new_sql, new_dialect))):  # both must run on the schema
+        rules = ", ".join(proof["rules"]) or "none"
+        record.update(verdict="equivalent", inputs_run=0, static=True, inputs_digest=None, proof=proof,
+                      detail=f"proved equivalent (stage: {proof['stage']}; rules used: {rules}); no inputs needed")
         try:
             from fixwitness.coverage import coverage_gaps
             record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, [])
         except Exception as exc:
             record["coverage"] = {"changed": 0, "gaps": [], "not_analysed": [f"coverage report failed: {type(exc).__name__}: {exc}"]}
         return record
+    keys = join_key_classes(schema, old_sql, new_sql, dialect=old_dialect or new_dialect)
+    inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
+                             harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows)
+    record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     for inp in inputs:
         o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
         for side, r in (("old", o), ("new", n)):
@@ -592,7 +578,7 @@ def replay_proof(record: dict) -> tuple[bool, str]:
             return False, f"the {side} SQL in the record does not match its hash"
     again = check_equivalence(record["old"]["sql"], record["new"]["sql"], record["schema"], record["old"]["dialect"],
                               record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"],
-                              record.get("sample_rows"))
+                              record.get("sample_rows"), record.get("prove", True))
     if again["verdict"] != record["verdict"]:
         return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
     if again.get("inputs_digest") != record.get("inputs_digest"):
@@ -619,7 +605,8 @@ def render(record: dict) -> str:
             from fixwitness.coverage import render_gaps
             lines += render_gaps(record["coverage"])
         if record.get("static"):
-            lines.append("The two queries parse to the same statement, so they cannot differ on any input.")
+            lines.append("Proved, not sampled: the two queries reduce to the same statement, so they cannot differ on any input "
+                         "(rules: " + (", ".join(record.get("proof", {}).get("rules", [])) or "parsing only") + ").")
         else:
             lines.append("This is evidence on generated inputs, not a formal proof; replay it with `fixwitness sql-equiv --replay`.")
     lines += ["note: " + n[len("dialect transfer: "):] for n in record.get("notes", []) if n.startswith("dialect transfer: ")]
