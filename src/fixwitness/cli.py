@@ -669,3 +669,38 @@ def main(argv: list[str] | None = None) -> int:
             raise
         print(f"fixwitness: {exc}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("fixwitness: stopped (Ctrl-C). Nothing was changed in your files.", file=sys.stderr)
+        return 130
+    except BrokenPipeError:   # `fixwitness ... | head`
+        return 0
+    except Exception as exc:  # a stack trace is not an answer: say what failed and what to do, keep it behind FIXWITNESS_TRACE
+        import os as _os
+        if _os.environ.get("FIXWITNESS_TRACE"):
+            raise
+        print(f"fixwitness: {_friendly(exc)}", file=sys.stderr)
+        return 2
+
+
+def _friendly(exc: Exception) -> str:
+    """One or two lines for an exception that no command handled: what failed, and the next step."""
+    import json as _json
+    if isinstance(exc, FileNotFoundError):
+        return f"file not found: {exc.filename or exc}. Check the path (you are in {Path.cwd()})."
+    if isinstance(exc, (IsADirectoryError, NotADirectoryError)):
+        return f"{exc.filename or exc} is not the kind of path expected here (file vs folder). Check the path."
+    if isinstance(exc, PermissionError):
+        return f"no permission to read or write {exc.filename or exc}. Check the file's permissions."
+    if isinstance(exc, UnicodeDecodeError):
+        return "a file is not UTF-8 text (is it a binary or a spreadsheet?). Save it as UTF-8 and try again."
+    if isinstance(exc, _json.JSONDecodeError):
+        return f"a JSON file could not be read ({exc.msg} at line {exc.lineno}). Check the file is complete."
+    from fixwitness.sql import SqlError
+    if isinstance(exc, SqlError):
+        return f"{exc}"
+    return (f"unexpected {type(exc).__name__}: {exc}. This is a bug in fixwitness: re-run with FIXWITNESS_TRACE=1 "
+            "to see the stack trace and include it in an issue at https://github.com/batrarishab14/fixwitness/issues.")
+    dump_record(res, args.out_dir)
+    print(json.dumps({k: v for k, v in res.items() if k != "record"}, indent=2, default=repr)
+          if args.json else summary_text(res))
+    return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 3)

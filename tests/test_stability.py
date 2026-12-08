@@ -43,3 +43,36 @@ class DbtFailureMessages(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoStackTraces(unittest.TestCase):
+    """The CLI answers a bad path, an empty schema or a broken record in one line and exit code 2, not a stack trace."""
+
+    def run_cli(self, *args):
+        import subprocess
+        d = tempfile.mkdtemp()
+        Path(d, "a.sql").write_text("select 1")
+        Path(d, "empty.sql").write_text("")
+        Path(d, "s.sql").write_text("create table t (x int);")
+        Path(d, "bad.json").write_text("{bad")
+        env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
+        env.pop("FIXWITNESS_TRACE", None)
+        return subprocess.run([sys.executable, "-m", "fixwitness", *args], cwd=d, capture_output=True, text=True, env=env, timeout=60)
+
+    def check(self, *args, says):
+        p = self.run_cli(*args)
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        self.assertIn(says, p.stderr)
+
+    def test_missing_file(self):
+        self.check("sql-equiv", "nope.sql", "a.sql", "--schema", "s.sql", says="file not found: nope.sql")
+
+    def test_empty_schema(self):
+        self.check("sql-equiv", "a.sql", "a.sql", "--schema", "empty.sql", says="the schema names no table")
+
+    def test_missing_replay_file(self):
+        self.check("sql-equiv", "--replay", "nope.json", says="file not found")
+
+    def test_broken_replay_file(self):
+        self.check("sql-equiv", "--replay", "bad.json", says="JSON file could not be read")
