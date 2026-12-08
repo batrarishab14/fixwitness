@@ -29,6 +29,14 @@ _TIME = re.compile(r"(date|time|_at$|^ts$|_ts$|timestamp)", re.I)
 _KEYISH = re.compile(r"(^id$|_id$|name|group|key|type|status|code|city|country|category|label)", re.I)
 
 
+_SPARK_IMPORT = re.compile(r"^\s*(?:from|import)\s+pyspark\b", re.M)
+
+
+def _claims(text: str) -> bool:
+    """Imports this library and not PySpark (a file that uses PySpark is the PySpark adapter's, as in `check`)."""
+    return bool(_IMPORT.search(text)) and not _SPARK_IMPORT.search(text)
+
+
 _KEYCALL = re.compile(r"(?:group_by|sort|unique|join|partition_by)\(([^)]*)\)")
 _STR = re.compile(r"[\"']([A-Za-z_]\w*)[\"']")
 
@@ -99,7 +107,7 @@ class PolarsAdapter:
         if importlib.util.find_spec("polars") is None:
             return False
         p = Path(path.split(":", 1)[0])
-        return p.suffix == ".py" and p.exists() and bool(_IMPORT.search(p.read_text(encoding="utf-8")))
+        return p.suffix == ".py" and p.exists() and _claims(p.read_text(encoding="utf-8"))
 
     def load(self, path: str, side: str) -> _Artifact:
         file, func = _split(path)

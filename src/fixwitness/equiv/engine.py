@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .adapter import ADAPTER_API_VERSION, KINDS, Table, Unrepresentable, adapters_for
+from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for
 from .generate import generate_inputs
 from .proof import build_proof, replay_matches, verify_digest
 from .types import compare_tables
@@ -162,6 +162,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         try:
             art_b = adapter.load(str(before_file) + suffix_b, "before")
             art_a = adapter.load(str(after_file) + suffix, "after")
+        except StackUnavailable as exc:
+            return _inconclusive(f"UNVERIFIED: {exc}", path=path, adapter=adapter.name)
         except Exception as exc:
             return _inconclusive(f"could not load code: {exc}", path=path, adapter=adapter.name)
 

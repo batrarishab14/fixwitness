@@ -35,6 +35,8 @@ jobs:
       - uses: ./.github/actions/data-setup
       - name: Dialect transfer notes tests (need sqlglot and duckdb)
         run: PYTHONPATH=src python -m unittest -v tests.test_transfer
+      - name: PySpark adapter tests (local Spark, Java 17)
+        run: PYTHONPATH=src python -m unittest -v tests.test_equiv_pyspark
       - name: Tests (SQL, pipelines, dialects, DataFrames, JSON, Parquet, dbt, whole changes)
         run: |
           set -o pipefail

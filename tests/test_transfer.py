@@ -54,16 +54,26 @@ class TransferNotes(unittest.TestCase):
         self.assertIn("note: this verdict is from bigquery SQL", render(rec))
 
     def test_probe_results_are_committed_and_consistent(self):
+        import csv
         from fixwitness import transfer
         res = json.loads((BENCH / "results.json").read_text())
-        probes = {r["id"] for r in res}
+        cls = {r["id"]: r["class"] for r in res}
+        with open(BENCH.parent / "dialect_docs" / "results_untuned.csv", newline="") as f:
+            cls.update({r["id"]: r["class"] for r in csv.DictReader(f)})  # doc-sourced cases (benchmark/dialect_docs)
         cited = set()
         for d in transfer.WAREHOUSES:
             for rule in transfer._rules(d):
                 cited.update(rule[4])
-        self.assertLessEqual(cited, probes, cited - probes)
-        cls = {r["id"]: r["class"] for r in res}
+        self.assertLessEqual(cited, set(cls), cited - set(cls))
         self.assertTrue(all(cls[p] != "match" for p in cited), {p: cls[p] for p in cited})
+
+    def test_doc_sourced_gaps_are_flagged(self):
+        from fixwitness.transfer import transfer_notes
+        for sql in ("select instr(a, 'x', 1, 2) from t", "select mod(a, b) from t", "select div(a, b) from t",
+                    "select extract(week from d) from t", "select extract(week(monday) from d) from t"):
+            with self.subTest(sql=sql):
+                self.assertGreater(len(transfer_notes([sql], "bigquery")), 1, sql)
+        self.assertEqual(len(transfer_notes(["select instr(a, 'x') from t"], "bigquery")), 1)
 
 
 if __name__ == "__main__":

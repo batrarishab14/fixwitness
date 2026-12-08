@@ -2,6 +2,8 @@
 
 fixwitness has no Snowflake or BigQuery account. SQL written for them (`--dialect snowflake`, `--dialect bigquery`, `--old-dialect` / `--new-dialect` in `sql-equiv`) is translated by sqlglot to DuckDB and run there. A verdict therefore tells you how the two queries behave **on DuckDB after translation**. This page says where that is expected to match the warehouse and where it is not.
 
+**See also:** [DIALECT_DIVERGENCES.md](DIALECT_DIVERGENCES.md), a second battery written from examples on the vendor pages themselves (186 cases) with the list of known divergences and links.
+
 **Evidence and its limits.** `python benchmark/transfer/run.py` runs 92 small probes (45 Snowflake, 47 BigQuery) through sqlglot 30.38.0 and DuckDB 2.0.1 and compares each with the result the vendor documentation gives. The documented results are the author's reading of the vendor docs from memory: the vendor pages were not fetched and nothing was run on a real warehouse. The probes were written by the same author as the tool, and 92 probes sample the function space, they do not cover it. "Verified" below means "matched the documented result in a probe", not "run on the warehouse". Full table: [benchmark/transfer/RESULTS.md](../benchmark/transfer/RESULTS.md).
 
 ## Result: 92 probes

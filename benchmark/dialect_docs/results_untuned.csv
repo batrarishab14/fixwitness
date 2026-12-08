@@ -1,0 +1,211 @@
+id,dialect,category,sql,documented,emulated,class,warned_by_note,source,sqlglot,duckdb
+S_div0,snowflake,division,"select div0(1, 2)",0.5,0.5,match,True,https://docs.snowflake.com/en/sql-reference/functions/div0,30.38.0,1.5.6
+S_div1,snowflake,division,"select div0(1, 0)",0,0.0,match,True,https://docs.snowflake.com/en/sql-reference/functions/div0,30.38.0,1.5.6
+S_div2,snowflake,division,select 1/0,ERR,inf,differs,True,https://docs.snowflake.com/en/sql-reference/functions/div0,30.38.0,1.5.6
+S_div3,snowflake,division,select 1/2,0.5,0.5,match,True,https://docs.snowflake.com/en/sql-reference/functions/div0,30.38.0,1.5.6
+S_round0,snowflake,rounding,select round(135.135),135,135,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round1,snowflake,rounding,select round(-975.975),-976,-976,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round2,snowflake,rounding,"select round(-975.975, -1)",-980,-980,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round3,snowflake,rounding,"select round(-975.975, 2)",-975.98,-975.98,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round4,snowflake,rounding,"select round(135.135, -2)",100,100,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round5,snowflake,rounding,"select round(135.135, 1)",135.1,135.1,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round6,snowflake,rounding,"select round(135.135, 3)",135.135,135.135,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round7,snowflake,rounding,"select round(135.135, null)",,None,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round8,snowflake,rounding,"select round(2.5, 0, 'HALF_TO_EVEN')",2,2.0,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round9,snowflake,rounding,"select round(-2.5, 0, 'HALF_TO_EVEN')",-2,-2.0,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round10,snowflake,rounding,"select round(2.5, 0)",3,3,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round11,snowflake,rounding,"select round(-2.5, 0)",-3,-3,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round12,snowflake,rounding,"select round(cast(1.005 as float), 2)",1.0,1.0,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round13,snowflake,rounding,"select round(cast(-1.005 as float), 2)",-1.0,-1.0,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round14,snowflake,rounding,"select round(cast(1.005 as decimal(10,3)), 2)",1.01,1.01,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_round15,snowflake,rounding,"select round(cast(-1.005 as decimal(10,3)), 2)",-1.01,-1.01,match,False,https://docs.snowflake.com/en/sql-reference/functions/round,30.38.0,1.5.6
+S_trunc0,snowflake,rounding,"select trunc(-975.975, -1)",-970,-970,match,False,https://docs.snowflake.com/en/sql-reference/functions/trunc,30.38.0,1.5.6
+S_trunc1,snowflake,rounding,"select trunc(-975.975, 0)",-975,-975,match,False,https://docs.snowflake.com/en/sql-reference/functions/trunc,30.38.0,1.5.6
+S_trunc2,snowflake,rounding,"select trunc(-975.975, 2)",-975.97,-975.97,match,False,https://docs.snowflake.com/en/sql-reference/functions/trunc,30.38.0,1.5.6
+S_trunc3,snowflake,rounding,"select trunc(135.135, -2)",100,100,match,False,https://docs.snowflake.com/en/sql-reference/functions/trunc,30.38.0,1.5.6
+S_trunc4,snowflake,rounding,"select trunc(135.135, 1)",135.1,135.1,match,False,https://docs.snowflake.com/en/sql-reference/functions/trunc,30.38.0,1.5.6
+S_trunc5,snowflake,rounding,"select trunc(135.135, null)",,None,match,False,https://docs.snowflake.com/en/sql-reference/functions/trunc,30.38.0,1.5.6
+S_trunc6,snowflake,rounding,select truncate(-975.975),-975,-975,match,False,https://docs.snowflake.com/en/sql-reference/functions/trunc,30.38.0,1.5.6
+S_mod0,snowflake,division,"select mod(3, 2)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/mod,30.38.0,1.5.6
+S_mod1,snowflake,division,"select mod(4.5, 1.2)",0.9,0.9,match,False,https://docs.snowflake.com/en/sql-reference/functions/mod,30.38.0,1.5.6
+S_mod2,snowflake,division,"select mod(-3, 2)",-1,-1,match,False,https://docs.snowflake.com/en/sql-reference/functions/mod,30.38.0,1.5.6
+S_nullifzero0,snowflake,null handling,select nullifzero(0),,None,match,False,https://docs.snowflake.com/en/sql-reference/functions/nullifzero,30.38.0,1.5.6
+S_nullifzero1,snowflake,null handling,select nullifzero(52),52,52,match,False,https://docs.snowflake.com/en/sql-reference/functions/nullifzero,30.38.0,1.5.6
+S_nullifzero2,snowflake,null handling,select nullifzero(3.14159),3.14159,3.14159,match,False,https://docs.snowflake.com/en/sql-reference/functions/nullifzero,30.38.0,1.5.6
+S_split0,snowflake,string,"select split_part('11.22.33', '.', 0)",11,11,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split1,snowflake,string,"select split_part('11.22.33', '.', 1)",11,11,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split2,snowflake,string,"select split_part('11.22.33', '.', 3)",33,33,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split3,snowflake,string,"select split_part('11.22.33', '.', 4)",,,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split4,snowflake,string,"select split_part('11.22.33', '.', -1)",33,33,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split5,snowflake,string,"select split_part('11.22.33', '.', -3)",11,11,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split6,snowflake,string,"select split_part('11.22.33', '.', -4)",,,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split7,snowflake,string,"select split_part('aaa--bbb-BBB--ccc', '--', 2)",bbb-BBB,bbb-BBB,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split8,snowflake,string,"select split_part('user@snowflake.com', '', 1)",user@snowflake.com,user@snowflake.com,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split9,snowflake,string,"select split_part('user@snowflake.com', '', 2)",,,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_split10,snowflake,string,"select split_part('user@snowflake.com', '', -2)",,,match,False,https://docs.snowflake.com/en/sql-reference/functions/split_part,30.38.0,1.5.6
+S_substr0,snowflake,string,"select substr('testing 1 2 3', 9, 3)",1 2,1 2,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr1,snowflake,string,"select substr('mystring', -1, 3)",g,g,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr2,snowflake,string,"select substr('mystring', -3, 3)",ing,ing,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr3,snowflake,string,"select substr('mystring', -3, 7)",ing,ing,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr4,snowflake,string,"select substr('mystring', -5, 3)",tri,tri,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr5,snowflake,string,"select substr('mystring', -7, 3)",yst,yst,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr6,snowflake,string,"select substr('mystring', 0, 3)",mys,mys,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr7,snowflake,string,"select substr('mystring', 0, 7)",mystrin,mystrin,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr8,snowflake,string,"select substr('mystring', 7, 3)",ng,ng,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr9,snowflake,string,"select substr('mystring', null, 3)",,None,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_substr10,snowflake,string,"select substr('mystring', 3, null)",,None,match,False,https://docs.snowflake.com/en/sql-reference/functions/substr,30.38.0,1.5.6
+S_initcap0,snowflake,string,"select initcap('this is the new Frame+work', '')",This is the new frame+work,This is the new frame+work,match,False,https://docs.snowflake.com/en/sql-reference/functions/initcap,30.38.0,1.5.6
+S_initcap1,snowflake,string,"select initcap('iqamqinterestedqinqthisqtopic', 'q')",IqAmqInterestedqInqThisqTopic,IqAmqInterestedqInqThisqTopic,match,False,https://docs.snowflake.com/en/sql-reference/functions/initcap,30.38.0,1.5.6
+S_dateadd0,snowflake,date,"select dateadd(year, 2, date '2022-05-08')",2024-05-08,2024-05-08 00:00:00,approximate,True,https://docs.snowflake.com/en/sql-reference/functions/dateadd,30.38.0,1.5.6
+S_dateadd1,snowflake,date,"select dateadd(year, -2, date '2022-05-08')",2020-05-08,2020-05-08 00:00:00,approximate,True,https://docs.snowflake.com/en/sql-reference/functions/dateadd,30.38.0,1.5.6
+S_dateadd2,snowflake,date,"select dateadd(month, 1, '2023-01-31'::date)",2023-02-28,2023-02-28 00:00:00,approximate,True,https://docs.snowflake.com/en/sql-reference/functions/dateadd,30.38.0,1.5.6
+S_dateadd3,snowflake,date,"select dateadd(month, 1, '2023-02-28'::date)",2023-03-28,2023-03-28 00:00:00,approximate,True,https://docs.snowflake.com/en/sql-reference/functions/dateadd,30.38.0,1.5.6
+S_dateadd4,snowflake,date,"select dateadd(hour, 2, '2022-04-05'::date)",2022-04-05 02:00:00,2022-04-05 02:00:00,match,True,https://docs.snowflake.com/en/sql-reference/functions/dateadd,30.38.0,1.5.6
+S_datediff0,snowflake,date,"select datediff(year, '2015-12-30'::timestamp, '2015-12-31'::timestamp)",0,0,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff1,snowflake,date,"select datediff(month, '2015-12-30'::timestamp, '2015-12-31'::timestamp)",0,0,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff2,snowflake,date,"select datediff(day, '2015-12-30'::timestamp, '2015-12-31'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff3,snowflake,date,"select datediff(year, '2015-12-31'::timestamp, '2016-01-01'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff4,snowflake,date,"select datediff(month, '2015-12-31'::timestamp, '2016-01-01'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff5,snowflake,date,"select datediff(year, '2016-01-01'::timestamp, '2017-12-31'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff6,snowflake,date,"select datediff(month, '2016-01-01'::timestamp, '2017-12-31'::timestamp)",23,23,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff7,snowflake,date,"select datediff(day, '2016-01-01'::timestamp, '2017-12-31'::timestamp)",730,730,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff8,snowflake,date,"select datediff(month, '2016-08-23'::timestamp, '2016-09-07'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff9,snowflake,date,"select datediff(day, '2016-08-23'::timestamp, '2016-09-07'::timestamp)",15,15,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff10,snowflake,date,"select datediff(hour, '2000-01-01 01:59:59'::timestamp, '2000-01-01 02:00:00'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff11,snowflake,date,"select datediff(minute, '2000-01-01 01:59:59'::timestamp, '2000-01-01 02:00:00'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff12,snowflake,date,"select datediff(second, '2000-01-01 01:59:59'::timestamp, '2000-01-01 02:00:00'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff13,snowflake,date,"select datediff(hour, '2000-01-01 01:00:00'::timestamp, '2000-01-01 01:59:00'::timestamp)",0,0,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff14,snowflake,date,"select datediff(minute, '2000-01-01 01:00:00'::timestamp, '2000-01-01 01:59:00'::timestamp)",59,59,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff15,snowflake,date,"select datediff(second, '2000-01-01 01:00:00'::timestamp, '2000-01-01 01:59:00'::timestamp)",3540,3540,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff16,snowflake,date,"select datediff(hour, '2000-01-01 01:00:59'::timestamp, '2000-01-01 02:00:00'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff17,snowflake,date,"select datediff(minute, '2000-01-01 01:00:59'::timestamp, '2000-01-01 02:00:00'::timestamp)",60,60,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff18,snowflake,date,"select datediff(second, '2000-01-01 01:00:59'::timestamp, '2000-01-01 02:00:00'::timestamp)",3541,3541,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff19,snowflake,date,"select datediff(month, '2024-11-28'::timestamp, '2024-12-05'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_datediff20,snowflake,date,"select datediff(month, '2021-01-01'::timestamp, '2021-02-28'::timestamp)",1,1,match,False,https://docs.snowflake.com/en/sql-reference/functions/datediff,30.38.0,1.5.6
+S_lastday0,snowflake,date,select last_day('2025-05-08'::date),2025-05-31,2025-05-31,match,False,https://docs.snowflake.com/en/sql-reference/functions/last_day,30.38.0,1.5.6
+S_lastday1,snowflake,date,"select last_day('2024-05-08'::date, 'year')",2024-12-31,2024-12-31,match,False,https://docs.snowflake.com/en/sql-reference/functions/last_day,30.38.0,1.5.6
+B_round0,bigquery,rounding,select round(2.0),2.0,2,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round1,bigquery,rounding,select round(2.3),2.0,2,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round2,bigquery,rounding,select round(2.8),3.0,3,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round3,bigquery,rounding,select round(2.5),3.0,3,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round4,bigquery,rounding,select round(-2.3),-2.0,-2,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round5,bigquery,rounding,select round(-2.8),-3.0,-3,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round6,bigquery,rounding,select round(-2.5),-3.0,-3,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round7,bigquery,rounding,select round(cast('inf' as float64)),inf,inf,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round8,bigquery,rounding,select round(cast('nan' as float64)),nan,nan,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round9,bigquery,rounding,"select round(123.7, -1)",120.0,120,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round10,bigquery,rounding,"select round(1.235, 2)",1.24,1.24,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round11,bigquery,rounding,"select round(numeric '2.25', 1, 'ROUND_HALF_EVEN')",2.2,2.2,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round12,bigquery,rounding,"select round(numeric '2.35', 1, 'ROUND_HALF_EVEN')",2.4,2.4,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round13,bigquery,rounding,"select round(numeric '2.251', 1, 'ROUND_HALF_EVEN')",2.3,2.3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round14,bigquery,rounding,"select round(numeric '-2.5', 0, 'ROUND_HALF_EVEN')",-2,-2.0,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round15,bigquery,rounding,"select round(numeric '2.5', 0, 'ROUND_HALF_AWAY_FROM_ZERO')",3,3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round16,bigquery,rounding,"select round(numeric '-2.5', 0, 'ROUND_HALF_AWAY_FROM_ZERO')",-3,-3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round17,bigquery,rounding,select ceil(2.3),3.0,3,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round18,bigquery,rounding,select ceil(-2.5),-2.0,-2,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round19,bigquery,rounding,select ceil(-2.8),-2.0,-2,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round20,bigquery,rounding,select floor(2.8),2.0,2,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round21,bigquery,rounding,select floor(-2.3),-3.0,-3,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_round22,bigquery,rounding,select floor(-2.5),-3.0,-3,match,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math0,bigquery,division,"select mod(25, 12)",1,1,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math1,bigquery,division,"select mod(25, 0)",ERR,None,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math2,bigquery,division,"select div(20, 4)",5,5,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math3,bigquery,division,"select div(12, -7)",-1,-1,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math4,bigquery,division,"select div(20, 3)",6,6,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math5,bigquery,division,"select div(0, 20)",0,0,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math6,bigquery,division,"select div(20, 0)",ERR,None,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math7,bigquery,division,"select safe_divide(20, 4)",5,5.0,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math8,bigquery,division,"select safe_divide(0, 20)",0,0.0,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math9,bigquery,division,"select safe_divide(20, 0)",,None,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math10,bigquery,division,"select safe_add(5, 4)",9,"ERROR (CatalogException: Catalog Error: Scalar Function with name safe_add does not exist!
+Did you mean ""date_add""?
+
+LINE 1: SELECT SAFE_ADD(5, 4)",unsupported,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math11,bigquery,division,"select safe_multiply(20, 4)",80,"ERROR (CatalogException: Catalog Error: Scalar Function with name safe_multiply does not exist!
+Did you mean ""multiply""?
+
+LINE 1: SELECT SAFE_MUL)",unsupported,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math12,bigquery,division,"select safe_subtract(5, 4)",1,"ERROR (CatalogException: Catalog Error: Scalar Function with name safe_subtract does not exist!
+Did you mean ""subtract""?
+
+LINE 1: SELECT SAFE_SUB)",unsupported,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math13,bigquery,division,"select ieee_divide(20.0, 4.0)",5.0,"ERROR (CatalogException: Catalog Error: Scalar Function with name ieee_divide does not exist!
+Did you mean ""has_sequence_privilege""?
+
+LINE 1: SEL)",unsupported,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math14,bigquery,division,"select ieee_divide(20.0, 6.0)",3.3333333333333335,"ERROR (CatalogException: Catalog Error: Scalar Function with name ieee_divide does not exist!
+Did you mean ""has_sequence_privilege""?
+
+LINE 1: SEL)",unsupported,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math15,bigquery,division,"select ieee_divide(25.0, 0.0)",inf,"ERROR (CatalogException: Catalog Error: Scalar Function with name ieee_divide does not exist!
+Did you mean ""has_sequence_privilege""?
+
+LINE 1: SEL)",unsupported,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math16,bigquery,division,"select ieee_divide(-25.0, 0.0)",-inf,"ERROR (CatalogException: Catalog Error: Scalar Function with name ieee_divide does not exist!
+Did you mean ""has_sequence_privilege""?
+
+LINE 1: SEL)",unsupported,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math17,bigquery,division,"select ieee_divide(0.0, 0.0)",nan,"ERROR (CatalogException: Catalog Error: Scalar Function with name ieee_divide does not exist!
+Did you mean ""has_sequence_privilege""?
+
+LINE 1: SEL)",unsupported,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_math18,bigquery,division,select abs(-25),25,25,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions,30.38.0,1.5.6
+B_str0,bigquery,string,"select instr('banana', 'an', 1, 1)",2,2,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str1,bigquery,string,"select instr('banana', 'an', 1, 2)",4,2,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str2,bigquery,string,"select instr('banana', 'an', 1, 3)",0,2,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str3,bigquery,string,"select instr('banana', 'an', 3, 1)",4,4,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str4,bigquery,string,"select instr('banana', 'an', -1, 1)",4,0,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str5,bigquery,string,"select instr('banana', 'an', -3, 1)",4,-3,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str6,bigquery,string,"select instr('banana', 'ann', 1, 1)",0,0,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str7,bigquery,string,"select instr('helloooo', 'oo', 1, 1)",5,5,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str8,bigquery,string,"select instr('helloooo', 'oo', 1, 2)",6,5,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str9,bigquery,string,"select concat('T.P.', ' ', 'Bar')",T.P. Bar,T.P. Bar,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str10,bigquery,string,"select concat('Summer', ' ', 1923)",Summer 1923,Summer 1923,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str11,bigquery,string,select length('абвгд'),5,5,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str12,bigquery,string,select length(cast('абвгд' as bytes)),10,"ERROR (ConversionException: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string ""абвгд"". All non-ascii characters must)",unsupported,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str13,bigquery,string,select char_length('абвгд'),5,5,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str14,bigquery,string,select initcap('Hello World-everyone!'),Hello World-Everyone!,Hello World-Everyone!,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str15,bigquery,string,"select initcap('Apples1oranges2pears', '12')",Apples1Oranges2Pears,Apples1Oranges2Pears,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str16,bigquery,string,"select left('banana', 3)",ban,ban,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str17,bigquery,string,"select repeat('abc', 3)",abcabcabc,abcabcabc,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str18,bigquery,string,"select repeat('abc', null)",,None,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str19,bigquery,string,"select repeat(null, 3)",,None,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str20,bigquery,string,select reverse('abc'),cba,cba,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str21,bigquery,string,"select lpad('b', 5, 'a')",aaaab,aaaab,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str22,bigquery,string,"select lpad('abc', 10, 'ghd')",ghdghdgabc,ghdghdgabc,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str23,bigquery,string,"select lpad('abc', 2, 'd')",ab,ab,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str24,bigquery,string,"select ltrim('***apple***', '*')",apple***,apple***,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_str25,bigquery,string,"select ltrim('xxxapplexxx', 'xyz')",applexxx,applexxx,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions,30.38.0,1.5.6
+B_date0,bigquery,date,"select date_add(date '2008-12-25', interval 5 day)",2008-12-30,2008-12-30 00:00:00,approximate,True,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date1,bigquery,date,"select date_sub(date '2008-12-25', interval 5 day)",2008-12-20,2008-12-20 00:00:00,approximate,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date2,bigquery,date,"select date_diff(date '2010-07-07', date '2008-12-25', day)",559,559,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date3,bigquery,date,"select date_diff(date '2023-11-30', date '2020-01-01', year)",3,3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date4,bigquery,date,"select date_diff(date '2023-02-01', date '2020-01-01', year)",3,3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date5,bigquery,date,"select date_diff(date '2020-01-01', date '2023-11-30', year)",-3,-3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date6,bigquery,date,"select date_diff(date '2020-01-01', date '2023-02-01', year)",-3,-3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date7,bigquery,date,"select date_diff(date '2017-10-15', date '2017-10-14', day)",1,1,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date8,bigquery,date,"select date_diff(date '2017-10-15', date '2017-10-14', week)",1,1,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date9,bigquery,date,"select date_diff(date '2017-12-30', date '2014-12-30', year)",3,3,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date10,bigquery,date,"select date_diff(date '2017-12-30', date '2014-12-30', isoyear)",2,2,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date11,bigquery,date,"select date_diff(date '2017-12-18', date '2017-12-17', week)",0,0,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date12,bigquery,date,"select date_diff(date '2017-12-18', date '2017-12-17', week(monday))",1,1,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date13,bigquery,date,"select date_diff(date '2017-12-18', date '2017-12-17', isoweek)",1,1,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date14,bigquery,date,"select date_trunc(date '2008-12-25', month)",2008-12-01,2008-12-01 00:00:00,approximate,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date15,bigquery,date,"select date_trunc(date '2017-11-05', week(monday))",2017-10-30,2017-10-30 00:00:00,approximate,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date16,bigquery,date,"select date_trunc(date '2015-06-15', isoyear)",2014-12-29,2014-12-29 00:00:00,approximate,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date17,bigquery,date,"select last_day(date '2008-11-25', month)",2008-11-30,2008-11-30,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date18,bigquery,date,"select last_day(date '2008-11-25', year)",2008-12-31,2008-12-31,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date19,bigquery,date,"select last_day(date '2008-11-10', week(sunday))",2008-11-15,2008-11-15,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date20,bigquery,date,"select last_day(date '2008-11-10', week(monday))",2008-11-16,2008-11-16,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date21,bigquery,date,select extract(day from date '2013-12-25'),25,25,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date22,bigquery,date,select extract(week(sunday) from date '2017-11-05'),45,44,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date23,bigquery,date,select extract(week(monday) from date '2017-11-05'),44,44,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date24,bigquery,date,select extract(isoyear from date '2016-01-01'),2015,2015,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date25,bigquery,date,select extract(isoweek from date '2016-01-01'),53,53,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date26,bigquery,date,select extract(week from date '2016-01-01'),0,53,differs,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date27,bigquery,date,select extract(week from date '2016-01-04'),1,1,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date28,bigquery,date,"select format_date('%x', date '2008-12-25')",12/25/08,12/25/08,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date29,bigquery,date,"select format_date('%b-%d-%Y', date '2008-12-25')",Dec-25-2008,Dec-25-2008,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date30,bigquery,date,"select format_date('%b %Y', date '2008-12-25')",Dec 2008,Dec 2008,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date31,bigquery,date,"select parse_date('%x', '12/25/08')",2008-12-25,2008-12-25,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6
+B_date32,bigquery,date,"select parse_date('%Y%m%d', '20081225')",2008-12-25,2008-12-25,match,False,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions,30.38.0,1.5.6

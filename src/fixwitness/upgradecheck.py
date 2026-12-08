@@ -23,7 +23,7 @@ import tempfile
 from pathlib import Path
 
 FORMAT = "fixwitness.upgrade/1"
-STACKS = ("pandas", "polars", "duckdb", "postgres")
+STACKS = ("pandas", "polars", "pyspark", "duckdb", "postgres")
 EXIT = {"pass": 0, "fail": 1, "unverified": 2, "error": 2}
 
 
@@ -303,11 +303,14 @@ def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | 
     if not Path(path.split(":")[0]).is_file():
         return {"format": FORMAT, "kind": kind, "verdict": "error", "detail": f"{path.split(':')[0]} is not a file"}
     try:
-        if kind in ("pandas", "polars"):
+        if kind in ("pandas", "polars", "pyspark"):
             schema_text = Path(schema).read_text(encoding="utf-8") if schema and Path(schema).is_file() else schema
             return _frame_upgrade(kind, path, schema_text, before, after, n, ordered, extra_before, extra_after, python)
         return _sql_upgrade(kind, path, schema, before, after, max_cases, seed, ordered, dialect, py=python)
     except UpgradeCheckError as exc:
+        if "StackUnavailable" in str(exc):   # e.g. PySpark without Java: nothing ran, so nothing is claimed
+            return {"format": FORMAT, "kind": kind, "path": path, "from": before, "to": after, "proof_stage": "off",
+                    "verdict": "unverified", "detail": str(exc)[:400]}
         return {"format": FORMAT, "kind": kind, "path": path, "from": before, "to": after, "proof_stage": "off",
                 "verdict": "error", "detail": str(exc)}
     except Exception as exc:   # a worker or parse failure must come back as a result, not a traceback
