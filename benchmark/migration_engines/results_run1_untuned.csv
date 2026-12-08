@@ -1,0 +1,75 @@
+id,kind,pair,mode,area,expected,verdict,category,detail,ok
+M01,naive,postgres->duckdb,executed/executed,integer division,different,different,integer vs decimal division,value differs,True
+M01,correct,postgres->duckdb,executed/executed,integer division,equivalent,equivalent,,no difference on 223 generated inputs,True
+M02,naive,postgres->duckdb,executed/executed,integer division by literal,different,different,integer vs decimal division,value differs,True
+M02,correct,postgres->duckdb,executed/executed,integer division by literal,equivalent,equivalent,,no difference on 223 generated inputs,True
+M03,naive,sqlite->duckdb,executed/executed,integer division,different,different,integer vs decimal division,value differs,True
+M03,correct,sqlite->duckdb,executed/executed,integer division,equivalent,equivalent,,no difference on 223 generated inputs,True
+M04,naive,sqlite->duckdb,executed/executed,integer division literal,different,different,integer vs decimal division,value differs,True
+M04,correct,sqlite->duckdb,executed/executed,integer division literal,equivalent,equivalent,,no difference on 223 generated inputs,True
+M05,naive,sqlite->postgres,executed/executed,division by zero,different,error,,the new query fails on ordinary rows: DivisionByZero: division by zero,False
+M05,correct,sqlite->postgres,executed/executed,division by zero,equivalent,equivalent,,no difference on 223 generated inputs,True
+M06,naive,sqlite->duckdb,executed/executed,division by zero (float),different,different,NULL handling,value differs,True
+M06,correct,sqlite->duckdb,executed/executed,division by zero (float),equivalent,equivalent,,no difference on 223 generated inputs,True
+M07,naive,postgres->sqlite,executed/executed,NULL ordering ascending,different,different,NULL ordering,value differs,True
+M07,correct,postgres->sqlite,executed/executed,NULL ordering ascending,equivalent,different,NULL ordering,value differs,False
+M08,naive,postgres->duckdb,executed/executed,NULL ordering descending,different,different,NULL ordering,value differs,True
+M08,correct,postgres->duckdb,executed/executed,NULL ordering descending,equivalent,equivalent,,no difference on 223 generated inputs,True
+M09,naive,duckdb->postgres,executed/executed,NULL ordering descending,different,different,NULL ordering,value differs,True
+M09,correct,duckdb->postgres,executed/executed,NULL ordering descending,equivalent,equivalent,,no difference on 223 generated inputs,True
+M10,naive,sqlite->duckdb,executed/executed,NULL ordering ascending,different,different,NULL ordering,value differs,True
+M10,correct,sqlite->duckdb,executed/executed,NULL ordering ascending,equivalent,different,NULL ordering,value differs,False
+M11,naive,postgres->sqlite,executed/executed,LIKE case sensitivity,different,different,row set,0 rows vs 1 rows,True
+M11,correct,postgres->sqlite,executed/executed,LIKE case sensitivity,equivalent,equivalent,,no difference on 223 generated inputs,True
+M12,naive,sqlite->duckdb,executed/executed,LIKE case sensitivity,different,different,row set,1 rows vs 0 rows,True
+M12,correct,sqlite->duckdb,executed/executed,LIKE case sensitivity,equivalent,equivalent,,no difference on 223 generated inputs,True
+M13,naive,postgres->sqlite,executed/executed,ILIKE not in SQLite,different,error,,"the new query fails on ordinary rows: OperationalError: near ""ilike"": syntax error",False
+M13,correct,postgres->sqlite,executed/executed,ILIKE not in SQLite,equivalent,equivalent,,no difference on 223 generated inputs,True
+M14,naive,postgres->duckdb,executed/executed,ROUND ties (double),different,different,rounding,value differs,True
+M14,correct,postgres->duckdb,executed/executed,ROUND ties (double),equivalent,error,,the new query fails on ordinary rows: BinderException: Binder Error: No function matches the given name and ar,False
+M15,naive,postgres->sqlite,executed/executed,ROUND ties (double),different,different,rounding,value differs,True
+M15,correct,postgres->sqlite,executed/executed,ROUND ties (double),equivalent,different,rounding,value differs,False
+M16,naive,postgres->sqlite,executed/executed,CAST float to integer,different,different,rounding,value differs,True
+M16,correct,postgres->sqlite,executed/executed,CAST float to integer,equivalent,different,rounding,value differs,False
+M17,naive,sqlite->postgres,executed/executed,CAST text to integer,different,error,,"the new query fails on ordinary rows: InvalidTextRepresentation: invalid input syntax for type integer: ""A""",False
+M17,correct,sqlite->postgres,executed/executed,CAST text to integer,equivalent,different,NULL handling,value differs,False
+M18,naive,postgres->duckdb,executed/executed,CONCAT and NULL,different,different,NULL handling,value differs,True
+M18,correct,postgres->duckdb,executed/executed,CONCAT and NULL,equivalent,equivalent,,no difference on 223 generated inputs,True
+M19,naive,duckdb->postgres,executed/executed,|| and NULL,different,different,NULL handling,value differs,True
+M19,correct,duckdb->postgres,executed/executed,|| and NULL,equivalent,equivalent,,no difference on 223 generated inputs,True
+M20,naive,sqlite->postgres,executed/executed,integer overflow,different,error,,the new query fails on ordinary rows: NumericValueOutOfRange: bigint out of range,False
+M20,correct,sqlite->postgres,executed/executed,integer overflow,equivalent,different,number,value differs,False
+M21,naive,sqlite->duckdb,executed/executed,integer overflow,different,error,,the new query fails on ordinary rows: OutOfRangeException: Out of Range Error: Overflow in addition of INT64 (,False
+M21,correct,sqlite->duckdb,executed/executed,integer overflow,equivalent,equivalent,,no difference on 223 generated inputs,True
+M22,naive,sqlite->postgres,executed/executed,month arithmetic,different,different,date/time,value differs,True
+M22,correct,sqlite->postgres,executed/executed,month arithmetic,equivalent,different,date/time,value differs,False
+M23,naive,sqlite->postgres,executed/executed,date + 1 day,different,equivalent,,no difference on 223 generated inputs,False
+M23,correct,sqlite->postgres,executed/executed,date + 1 day,equivalent,equivalent,,no difference on 223 generated inputs,True
+M24,naive,sqlite->postgres,executed/executed,week of year,different,different,text,value differs,True
+M24,correct,sqlite->postgres,executed/executed,week of year,equivalent,different,text,value differs,False
+M25,naive,sqlite->postgres,executed/executed,year extraction type,different,different,type,value differs,True
+M25,correct,sqlite->postgres,executed/executed,year extraction type,equivalent,equivalent,,no difference on 223 generated inputs,True
+M26,naive,sqlite->postgres,executed/executed,float literal arithmetic,different,different,row set,0 rows vs 1 rows,True
+M26,correct,sqlite->postgres,executed/executed,float literal arithmetic,equivalent,equivalent,,no difference on 223 generated inputs,True
+M27,naive,sqlite->postgres,executed/executed,text vs number comparison,different,error,,the new query fails on ordinary rows: UndefinedFunction: operator does not exist: text > integer LINE 1: selec,False
+M27,correct,sqlite->postgres,executed/executed,text vs number comparison,equivalent,equivalent,,no difference on 223 generated inputs,True
+M28,naive,sqlite->postgres,executed/executed,IFNULL,different,error,,"the new query fails on ordinary rows: UndefinedFunction: function ifnull(text, unknown) does not exist LINE 1:",False
+M28,correct,sqlite->postgres,executed/executed,IFNULL,equivalent,equivalent,,no difference on 223 generated inputs,True
+M29,naive,sqlite->postgres,executed/executed,IIF,different,error,,"the new query fails on ordinary rows: UndefinedFunction: function iif(boolean, unknown, unknown) does not exis",False
+M29,correct,sqlite->postgres,executed/executed,IIF,equivalent,equivalent,,no difference on 223 generated inputs,True
+M30,naive,sqlite->duckdb,executed/executed,lower() non-ASCII,different,different,text,value differs,True
+M30,correct,sqlite->duckdb,executed/executed,lower() non-ASCII,equivalent,different,text,value differs,False
+M31,naive,postgres->duckdb,executed/executed,regex operator,different,equivalent,,no difference on 223 generated inputs,False
+M31,correct,postgres->duckdb,executed/executed,regex operator,equivalent,equivalent,,no difference on 223 generated inputs,True
+M32,naive,postgres->duckdb,executed/executed,power operator,different,equivalent,,no difference on 223 generated inputs,False
+M32,correct,postgres->duckdb,executed/executed,power operator,equivalent,equivalent,,no difference on 223 generated inputs,True
+M33,naive,duckdb->postgres,executed/executed,array index base,different,different,NULL handling,value differs,True
+M33,correct,duckdb->postgres,executed/executed,array index base,equivalent,different,NULL handling,value differs,False
+M34,naive,sqlite->postgres,executed/executed,substr start 0,different,equivalent,,no difference on 223 generated inputs,False
+M34,correct,sqlite->postgres,executed/executed,substr start 0,equivalent,equivalent,,no difference on 223 generated inputs,True
+P01,plain,postgres->duckdb,executed/executed,no pitfall,equivalent,equivalent,,no difference on 223 generated inputs,True
+P02,plain,sqlite->postgres,executed/executed,no pitfall,equivalent,equivalent,,no difference on 223 generated inputs,True
+P03,plain,duckdb->sqlite,executed/executed,no pitfall,equivalent,equivalent,,no difference on 223 generated inputs,True
+P04,plain,postgres->sqlite,executed/executed,no pitfall,equivalent,equivalent,,no difference on 223 generated inputs,True
+P05,plain,sqlite->duckdb,executed/executed,no pitfall,equivalent,equivalent,,no difference on 223 generated inputs,True
+P06,plain,duckdb->postgres,executed/executed,no pitfall,equivalent,equivalent,,no difference on 223 generated inputs,True

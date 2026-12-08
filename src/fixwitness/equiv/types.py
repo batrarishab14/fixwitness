@@ -91,7 +91,9 @@ class Difference:
 
 
 def _sort_key(row):
-    return tuple(("" if c is None else repr(c)) for c in row)
+    # numbers sort by value, so 5 (one engine) and 5.0 (another) land on the same row when the order is ignored
+    return tuple(("" if c is None else repr(float(c)) if isinstance(c, (int, float, Decimal)) and not isinstance(c, bool)
+                  and c == c else repr(c)) for c in row)
 
 
 def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20) -> list[Difference]:
