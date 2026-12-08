@@ -1,0 +1,2 @@
+create table products_with_aggregates (product_id integer, source_relation text, title text, vendor text);
+create table product_order_line_aggregates (product_id integer, source_relation text, quantity_sold integer, subtotal_sold double, quantity_sold_net_refunds integer, subtotal_sold_net_refunds double, first_order_timestamp timestamp, most_recent_order_timestamp timestamp, avg_quantity_per_order_line double, product_total_discount double, product_avg_discount_per_order_line double, product_total_tax double, product_avg_tax_per_order_line double);
