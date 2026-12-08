@@ -23,3 +23,15 @@ Earlier results (`benchmark/upgrade_bumps/RESULTS.md`): pandas 1.0.3 -> 1.5.3 Na
 - Representation-only rows (NaN vs NULL) are not counted as value changes.
 - Polars 2.x and pandas 3.x showed no silent value change on these operations; that says little about untested operations.
 - Not run: dbt-core upgrades, Postgres, anything needing a warehouse account. Whole-project real repos with their own models were not tried.
+
+## Whole public dbt project: dbt-labs/jaffle_shop_duckdb (read-only clone, 8 Dec 2026)
+Command: `fixwitness check . --dbt-upgrade "<old pins>" "<new pins>"` inside a copy of the project, one run each.
+| bump | result |
+|---|---|
+| dbt-core 1.10.20 + dbt-duckdb 1.10.1, DuckDB 1.1.3 -> 1.2.2 | PASS, same output on 212 inputs |
+| same, DuckDB 1.2.2 -> 1.4.5 | PASS, 212 inputs |
+| same, DuckDB 1.4.5 -> 2.0.1 | PASS, 212 inputs |
+| dbt 1.10.20/1.10.1 -> 1.12.5/1.11.1 | PASS, 212 inputs |
+| dbt 1.8.9 -> 1.10.20, dbt 1.7.19 -> 1.8.9 | could not build: project uses newer test syntax, old dbt rejects it (loud, not a result) |
+No silent change. The project has 3 models and does not touch NULL string splitting, so this says little. Two of the newest-project runs also first hit a tool env race (parallel venv builds); re-run alone it passed.
+**Total after solid effort: 1 real case (FIXED upstream), not 3.**
