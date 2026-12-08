@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (unreleased until the GitHub release is published)
+## 0.6.0 (release prepared 8 Dec 2026; not published until the owner runs the publish workflow)
 
 **Checks the whole change, honestly.**
 
