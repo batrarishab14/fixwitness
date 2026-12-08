@@ -183,35 +183,52 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
         inputs = adapter.make_inputs(sch, sample, n)
         before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
+        crashed_before, first_crash = 0, None
         for i, inp in enumerate(inputs):
             try:
                 b = adapter.run(art_b, [inp])
-                a = adapter.run(art_a, [inp])
             except Unrepresentable:
                 skipped += 1  # this stack cannot hold the input; say so, do not call it a bug
                 continue
             except Exception as exc:
-                return _inconclusive(f"a side crashed on generated input {i}: {type(exc).__name__}: {exc}",
-                                     path=path, adapter=adapter.name)
+                # the OLD code crashes on this input (typically NULLs): no behaviour to preserve here, so leave it out
+                # of the comparison, count it, and say so in the result
+                crashed_before += 1
+                first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                continue
+            try:
+                a = adapter.run(art_a, [inp])
+            except Unrepresentable:
+                skipped += 1
+                continue
+            except Exception as exc:  # the NEW code crashes where the old one ran: that is a behaviour change
+                a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
             kept.append(inp)
             before_out.append(b)
             after_out.append(a)
             diffs.append(compare_tables(b, a, ordered))
 
+        if not kept and crashed_before:
+            return _inconclusive(f"the old code crashed on all {crashed_before} generated inputs ({first_crash})",
+                                 path=path, adapter=adapter.name)
         if not kept:
             return _inconclusive(f"all {skipped} generated inputs were unrepresentable in {adapter.name}",
                                  path=path, adapter=adapter.name)
         inputs = kept
         proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
         result = {"verdict": proof["verdict"].upper(), "adapter": adapter.name, "path": path, "base": base,
-                  "inputs_checked": len(inputs), "inputs_skipped": skipped, "proof": proof,
+                  "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before, "old_crash_example": first_crash, "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
                              "schema": sch, "sample_path": sample_path, "n": n, "ordered": ordered,
                              "adapter": adapter.name, "proof": proof}}
         if result["verdict"] == "FAIL":
             k = next(i for i, d in enumerate(diffs) if d)
             small = _shrink(art_b, art_a, adapter, inputs[k], ordered)
-            b, a = adapter.run(art_b, [small]), adapter.run(art_a, [small])
+            b = adapter.run(art_b, [small])
+            try:
+                a = adapter.run(art_a, [small])
+            except Exception as exc:
+                a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
             d0 = compare_tables(b, a, ordered)[0]
             result["counterexample"] = {
                 "input": _table_json(small), "before": _table_json(b), "after": _table_json(a),
