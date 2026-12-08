@@ -41,3 +41,9 @@ No silent change. The project has 3 models and does not touch NULL string splitt
 ## Not done
 Large public dbt projects (GitLab, Mattermost) need Snowflake/other warehouses and private data; Polars-based public repos were not found with usable single-function pipelines in the time spent. jaffle-shop-classic is the same shape as jaffle_shop_duckdb and was not run.
 **Total: 1 real case (FIXED upstream) of the 3 needed.**
+
+## Incident-report search (public issue titles, 8 Dec 2026)
+GitHub search found candidate reports (duckdb #22532 corr/regr_slope NaN vs NULL in 1.5.2, duckdb #14414 str_split('') result). Issue bodies are not readable from this environment (API access to those repos is blocked), so cases were written from titles only.
+- #22532: `corr`/`regr_slope` on zero-variance input return NaN on 1.3.2, 1.4.5, 1.5.0, 1.5.1, 1.5.2 and 1.5.6 alike (checked directly). **Did not replay**; not a case.
+- #14414 `str_split`: no difference found by version-diff across 1.0.0 -> 1.5.6 (4 bump pairs). **Did not replay.**
+Files: `incidents/`, `run_incidents.py`. Replayable total unchanged: **1 of 3**.
