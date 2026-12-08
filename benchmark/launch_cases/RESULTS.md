@@ -35,3 +35,9 @@ Command: `fixwitness check . --dbt-upgrade "<old pins>" "<new pins>"` inside a c
 | dbt 1.8.9 -> 1.10.20, dbt 1.7.19 -> 1.8.9 | could not build: project uses newer test syntax, old dbt rejects it (loud, not a result) |
 No silent change. The project has 3 models and does not touch NULL string splitting, so this says little. Two of the newest-project runs also first hit a tool env race (parallel venv builds); re-run alone it passed.
 **Total after solid effort: 1 real case (FIXED upstream), not 3.**
+
+## feature-engine 1.9.3 (public package, 16 transformers) x pandas 2.2.3 -> 2.3.3 -> 3.0.5 -> 3.1.2
+48 rows, one run, untuned: 48 same, 0 different. (`run_fe.py`, `fe/`). The first parallel run hit venv-build races; re-run serially.
+## Not done
+Large public dbt projects (GitLab, Mattermost) need Snowflake/other warehouses and private data; Polars-based public repos were not found with usable single-function pipelines in the time spent. jaffle-shop-classic is the same shape as jaffle_shop_duckdb and was not run.
+**Total: 1 real case (FIXED upstream) of the 3 needed.**
