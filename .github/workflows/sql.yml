@@ -1,7 +1,7 @@
 name: data
 on:
   push:
-    branches-ignore: [study, study-results, ci-results, debug]   # the study runs its own workflow
+    branches: [main]   # other branches run through their pull request (pull_request below): one run per change, not two
   pull_request:
   workflow_dispatch:
 permissions:
@@ -11,12 +11,12 @@ concurrency:   # a newer push to the same branch replaces a run still in progres
   cancel-in-progress: true
 jobs:
   # SQL on DuckDB, warehouse dialects (sqlglot), pandas, polars, PySpark and Parquet (pyarrow):
-  # the optional libraries the main test job does not install.
-  libraries:
+  # the optional libraries the main test job does not install. The work used to run as one 75-95 minute job; it is now
+  # split into parallel shards with the same tests, benchmarks and pinned versions (.github/actions/data-setup), and the
+  # job named `libraries` at the end is the single gate: it fails if any shard failed or did not run.
+  tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 150   # the job took 75-80 min on 7 Dec and hit the old 90 min limit on 8 Dec (cancelled, PR 84)
-    permissions:
-      contents: write   # only to save the logs to the ci-results branch on pushes
+    timeout-minutes: 60
     services:
       postgres:   # warehouse mode is tested against a real Postgres server
         image: postgres:16
@@ -32,29 +32,7 @@ jobs:
       PGPASSWORD: ci
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Install the optional libraries
-        run: |
-          python -m pip install --quiet "duckdb>=1.5,<1.6" sqlglot pyarrow pandas polars pyspark dbt-core dbt-duckdb dbt-postgres "psycopg[binary]"
-          python - <<'EOF' | tee versions.log
-          import importlib, importlib.metadata as md, platform
-          print("python", platform.python_version())
-          for m in ("duckdb", "sqlglot", "pyarrow", "pandas", "polars", "pyspark"):
-              print(m, importlib.import_module(m).__version__)
-          for d in ("dbt-core", "dbt-duckdb", "dbt-postgres"):
-              print(d, md.version(d))
-          EOF
-      - name: Get dbt-labs/jaffle_shop (a public dbt project with seeds and Jinja)
-        run: |
-          git clone --quiet --depth 1 https://github.com/dbt-labs/jaffle_shop.git "$RUNNER_TEMP/jaffle_shop"
-          git -C "$RUNNER_TEMP/jaffle_shop" log -1 --format='jaffle_shop %H' | tee -a versions.log
-          echo "FIXWITNESS_DBT_PROJECT=$RUNNER_TEMP/jaffle_shop" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/data-setup
       - name: Dialect transfer notes tests (need sqlglot and duckdb)
         run: PYTHONPATH=src python -m unittest -v tests.test_transfer
       - name: Tests (SQL, pipelines, dialects, DataFrames, JSON, Parquet, dbt, whole changes)
@@ -74,41 +52,109 @@ jobs:
             tests.test_fixwitness.LinkedKeysTests tests.test_fixwitness.DbtContractTests \
             tests.test_fixwitness.ExpectChangeTests tests.test_fixwitness.DbtWarehouseUnitTests \
             tests.test_fixwitness.UnstableOriginalTests 2>&1 | tee tests.log
-      - name: SQL benchmark on DuckDB
+      - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: data-results-tests
+          path: |
+            versions.log
+            tests.log
+  sql-bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cases: ["Q01,Q02", "Q03,Q04", "Q05,Q06"]
+    services:
+      postgres:   # warehouse mode is tested against a real Postgres server
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      FIXWITNESS_TEST_POSTGRES: postgres://ci@localhost:5432/test
+      PGPASSWORD: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/data-setup
+      - name: SQL benchmark on DuckDB (cases ${{ matrix.cases }})
         run: |
           set -o pipefail
-          python benchmark/run_sql_bench.py --engine duckdb 2>&1 | tee bench.log
+          python benchmark/run_sql_bench.py --engine duckdb --only "${{ matrix.cases }}" 2>&1 | tee bench.log
           cat benchmark/sql/RESULTS_duckdb.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Benchmark for pipelines, dialects, DataFrames, JSON and Parquet
+      - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: data-results-sql-${{ strategy.job-index }}
+          path: |
+            bench.log
+            benchmark/sql/RESULTS_duckdb.md
+            benchmark/sql/results_duckdb.csv
+  complex-bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cases: ["C01,C02", "C03,C04", "C05,C06"]
+    services:
+      postgres:   # warehouse mode is tested against a real Postgres server
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      FIXWITNESS_TEST_POSTGRES: postgres://ci@localhost:5432/test
+      PGPASSWORD: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/data-setup
+      - name: Benchmark for pipelines, dialects, DataFrames, JSON and Parquet (cases ${{ matrix.cases }})
         run: |
           set -o pipefail
-          python benchmark/run_complex_bench.py --engine duckdb 2>&1 | tee complex.log
+          python benchmark/run_complex_bench.py --engine duckdb --only "${{ matrix.cases }}" 2>&1 | tee complex.log
           cat benchmark/complex/RESULTS_duckdb.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: data-results
+          name: data-results-complex-${{ strategy.job-index }}
           path: |
-            versions.log
-            tests.log
-            bench.log
             complex.log
-            benchmark/sql/RESULTS_duckdb.md
-            benchmark/sql/results_duckdb.csv
             benchmark/complex/RESULTS_duckdb.md
             benchmark/complex/results_duckdb.csv
+  libraries:
+    # The gate. Same name as the old single job, so anything that looks for it keeps working.
+    needs: [tests, sql-bench, complex-bench]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only to save the logs to the ci-results branch on pushes
+    steps:
+      - name: Every shard must have succeeded
+        run: |
+          echo "tests=${{ needs.tests.result }} sql-bench=${{ needs.sql-bench.result }} complex-bench=${{ needs.complex-bench.result }}"
+          test "${{ needs.tests.result }}" = success -a "${{ needs.sql-bench.result }}" = success -a "${{ needs.complex-bench.result }}" = success
+      - uses: actions/download-artifact@v4
+        if: always() && github.event_name == 'push'
+        with:
+          pattern: data-results-*
+          path: /tmp/shards
       - name: Save the logs to the ci-results branch
         if: always() && github.event_name == 'push'
         env:
           TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/out
-          cp versions.log tests.log bench.log complex.log /tmp/out/ 2>/dev/null || true
-          cp benchmark/sql/RESULTS_duckdb.md benchmark/sql/results_duckdb.csv /tmp/out/ 2>/dev/null || true
-          cp benchmark/complex/RESULTS_duckdb.md /tmp/out/COMPLEX_RESULTS_duckdb.md 2>/dev/null || true
-          cp benchmark/complex/results_duckdb.csv /tmp/out/complex_results_duckdb.csv 2>/dev/null || true
+          cp -r /tmp/shards/. /tmp/out/ 2>/dev/null || true
           echo "${GITHUB_SHA} ${GITHUB_REF_NAME} $(date -u +%FT%TZ)" > /tmp/out/commit.txt
           cd /tmp/out
           git init -q
