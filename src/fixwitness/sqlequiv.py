@@ -98,7 +98,8 @@ def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, s
             if cols:
                 schema[name] = cols
     if not schema or not all(schema.values()):
-        raise EquivError("the schema names no table with columns (use CREATE TABLE statements or JSON)")
+        raise EquivError("the schema names no table with columns. Give one CREATE TABLE per table the query reads, e.g. "
+                         "`create table orders (id integer, amount double);`, or JSON like {\"orders\": {\"id\": \"int\"}}")
     return schema
 
 
@@ -522,6 +523,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
                              harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows)
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
+    first_error = ""
     for inp in inputs:
         o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
         for side, r in (("old", o), ("new", n)):
@@ -535,6 +537,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         ran += 1
         if o[0] == "error" and n[0] == "error":
             both_failed += 1
+            first_error = first_error or o[1]
         why = compare(o, n, ordered)
         if why:
             small = _shrink(schema, inp.tables, old_sql, new_sql, old_dialect, new_dialect, ordered)
@@ -549,7 +552,8 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
             return record
     if both_failed == ran:
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
-                      "(a table or column missing from the schema?)")
+                      f"(first error: {first_error}). Usual causes: a table or column missing from the schema, "
+                      "or SQL of another dialect (pass --dialect NAME)")
     else:
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=f"no difference on {ran} generated inputs")
