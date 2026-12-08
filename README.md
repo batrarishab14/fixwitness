@@ -7,6 +7,8 @@ version of a query (or a pandas function). It generates edge-case inputs from th
 warehouse. It runs both versions on them and returns either a **replayable proof record** (no difference on N generated inputs) or the
 **smallest input where they differ**. Old and new may be in different SQL dialects, for a migration.
 
+**Using an AI coding agent?** [Have it check its own edits](docs/AGENT_EDIT_CHECK.md): a `check_edit` tool for Claude Code and Cursor (one-minute setup, SAME / DIFFERS / UNVERIFIED).
+
 ## Equivalence check: copy-paste quickstart
 
 Python 3.11+. Run in any folder (about 15 seconds). Output below was produced by these exact commands on 6 Dec 2026.

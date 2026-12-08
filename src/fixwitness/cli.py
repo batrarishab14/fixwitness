@@ -223,6 +223,14 @@ def cmd_equiv(args: argparse.Namespace) -> int:
     return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 3)
 
 
+def cmd_check_edit(args: argparse.Namespace) -> int:
+    from fixwitness import checkedit
+    res = checkedit.check_edit(args.path, args.base, args.before, args.schema, args.dialect, args.ordered,
+                               args.max_cases, args.seed, args.out_dir)
+    print(json.dumps(res, indent=2, default=repr) if args.json else checkedit.render(res))
+    return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
+
+
 def cmd_version_diff(args: argparse.Namespace) -> int:
     from fixwitness.equiv.engine import parse_schema
     from fixwitness.equiv.versiondiff import VersionDiffError, check_versions
@@ -578,6 +586,18 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--json", action="store_true")
     eq.add_argument("--replay", metavar="RECORD", help="re-run a saved equiv-record.json")
     eq.set_defaults(func=cmd_equiv)
+    ce = sub.add_parser("check-edit", help="after an edit (yours or an AI agent's): same behaviour as the committed version? SAME, DIFFERS or UNVERIFIED")
+    ce.add_argument("path", help="the edited .sql or .py file (old version = git HEAD)")
+    ce.add_argument("--base", default="HEAD", help="git revision holding the old version (default HEAD)")
+    ce.add_argument("--before", help="old version as a file, instead of git")
+    ce.add_argument("--schema", help="CREATE TABLE file or JSON (SQL), or 'id=int,name=str' (pandas). Default: found next to the file")
+    ce.add_argument("--dialect", help="sqlglot dialect of the SQL (snowflake, bigquery, postgres ...)")
+    ce.add_argument("--ordered", action="store_true", help="row order is part of the result")
+    ce.add_argument("--max-cases", type=int, default=200)
+    ce.add_argument("--seed", type=int, default=1337)
+    ce.add_argument("--out-dir", default=".fixwitness", help="where to write the replayable record")
+    ce.add_argument("--json", action="store_true")
+    ce.set_defaults(func=cmd_check_edit)
     vd = sub.add_parser("version-diff", help="same code under an old and a new library version: any output difference is a finding")
     vd.add_argument("path", help="FILE.py:function taking one DataFrame")
     vd.add_argument("--before", required=True, help='old environment, e.g. "python=3.11 pandas==1.5.3 numpy<2" ("current" = this interpreter)')
