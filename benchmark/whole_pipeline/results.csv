@@ -6,7 +6,7 @@ W04,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=SAME,staging renames 
 W05,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=UNVERIFIED,"staging renames amount, the mart still reads the old name"
 W06,SAME,SAME,True,True,True,mart=SAME;stg_orders=SAME,"refactor across two files: CTEs instead of nesting, same logic"
 W07,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=DIFFERS,'refactor' swaps status = 'paid' for status <> 'cancelled' (NULL and other statuses behave differently)
-W08,DIFFERS,SAME,False,False,False,stg_orders=SAME;mart=SAME,staging adds a dedupe on id (keeps one row per id)
+W08,DIFFERS,DIFFERS,True,True,True,stg_orders=DIFFERS;mart=DIFFERS,staging adds a dedupe on id (keeps one row per id)
 W09,DIFFERS,DIFFERS,True,True,False,int_orders=DIFFERS;mart=DIFFERS,"intermediate drops coalesce(amount, 0); mart sums"
 W10,DIFFERS,DIFFERS,True,True,False,stg_customers=DIFFERS;mart=UNVERIFIED,a model is deleted while another still reads it
 W11,SAME,SAME,True,True,True,old_unused=SAME,control: an unused model is deleted

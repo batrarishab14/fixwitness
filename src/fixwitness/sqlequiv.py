@@ -518,7 +518,20 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             for v in vals:
                 boundary.append(Input(f"{t}.{c} = {v!r} in one row (boundary)",
                                       {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
-    return inputs[:total] + boundary
+    # key collision (W08: a dedupe on id keeps one row per id, which the random tables almost never exercise).
+    # One extra row repeats the first row's key with the other columns changed. Appended after the random inputs, fixed values.
+    collision = []
+    for t, cols in schema.items():
+        names = list(cols)
+        if not base.get(t) or len(names) < 2:
+            continue
+        key, r0 = names[0], base[t][0]
+        dup = {key: r0[key]}
+        for c in names[1:]:
+            alt = [v for v in pools[cols[c]] if v is not None and v != r0[c]]
+            dup[c] = alt[0] if alt else r0[c]
+        collision.append(Input(f"{t}: key {key} repeated with other values", {**base, t: base[t] + [dup]}))
+    return inputs[:total] + boundary + collision
 
 
 # ---------------------------------------------------------------- running and comparing
