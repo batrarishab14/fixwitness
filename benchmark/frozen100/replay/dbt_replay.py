@@ -7,9 +7,9 @@ fixwitness sqlequiv (200 generated inputs, seed 1337, DuckDB), same call as upst
 
 Usage: python dbt_replay.py <clones_dir> <cases.csv> <workdir> <out.json>
 """
-import csv, json, os, re, shutil, subprocess, sys
+import csv, glob, json, os, re, shutil, subprocess, sys
 CLONES, CASES, WORK, OUT = sys.argv[1:5]
-REPOS = {"dbt-utils", "dbt-audit-helper", "dbt-codegen"}
+REPOS = {"dbt-utils", "dbt-audit-helper", "dbt-codegen", "dbt-expectations", "dbt-date", "elementary", "dbt-external-tables", "dbt_github", "dbt_salesforce", "dbt-unit-testing", "automate-dv", "dbt_zendesk", "dbt_jira", "dbt_hubspot", "dbt_shopify"}
 MACRO_RE = re.compile(r"\{%-?\s*macro\s+(\w+)\s*\(")
 FW_SRC = "/tmp/work/fw/src"
 DBT_BIN = os.environ.get("DBT_BIN", "/tmp/work/venv/bin/dbt")   # dbt-core version under test
@@ -49,10 +49,15 @@ def vendor_hub_packages(proj):
         owner, pkg = nm.split("/")
         dest = os.path.join("/tmp/work/vendor", pkg)
         if not os.path.isdir(dest):
-            url = f"https://github.com/{owner}/{pkg.replace('_', '-')}.git"
-            r = subprocess.run(["git", "clone", "-q", "--depth", "1", url, dest], capture_output=True, text=True,
-                               env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
-            if r.returncode: raise RuntimeError(f"vendor {nm}: clone failed")
+            ok = False
+            cands = [pkg.replace('_', '-'), f"dbt-{pkg.replace('_', '-')}", f"dbt-{pkg.replace('_', '-').replace('-source', '')}"]
+            cands += [c.replace("hubspot-source", "hubspot-source") for c in cands]
+            for name in dict.fromkeys(cands):
+                url = f"https://github.com/{owner}/{name}.git"
+                if subprocess.run(["git", "clone", "-q", "--depth", "1", url, dest], capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).returncode == 0:
+                    ok = True; break
+            if not ok: raise RuntimeError(f"vendor {nm}: no GitHub repo found")
         out.append(f"  - local: {dest}")
     open(pf, "w").write("packages:\n" + "\n".join(out) + "\n")
 
@@ -61,6 +66,7 @@ def run_side(repo, rev, tag, case_dir, model_rel):
     shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
     subprocess.run(f"git -C {os.path.join(CLONES, repo)} archive {rev} | tar -x -C {d}", shell=True, check=True)
     proj = os.path.join(d, "integration_tests")
+    if not os.path.exists(os.path.join(proj, "dbt_project.yml")): raise RuntimeError("no integration_tests project at this commit")
     prof = os.path.join(d, "profiles"); os.makedirs(prof)
     yml = open(os.path.join(proj, "dbt_project.yml")).read()
     pj = re.search(r"^name:\s*['\"]?([\w-]+)", yml, re.M).group(1)
@@ -79,8 +85,10 @@ def run_side(repo, rev, tag, case_dir, model_rel):
             lines = [l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip()]
             hit = [l for l in lines if re.search(r"error|exception|parsing|not found|compilation", l, re.I)] or lines[-1:]
             raise RuntimeError(f"{step}: " + (hit[0][:140] if hit else "failed"))
-    rel = os.path.relpath(os.path.join(proj, model_rel), os.path.join(proj, "models"))
-    sql = open(os.path.join(proj, "target", "compiled", pj, "models", rel)).read()
+    name = os.path.splitext(os.path.basename(model_rel))[0]
+    hits = glob.glob(os.path.join(proj, "target", "compiled", "**", "models", "**", name + ".sql"), recursive=True)
+    if not hits: raise RuntimeError("compiled SQL not found for " + name)
+    sql = open(sorted(hits, key=len)[0]).read()
     sql = re.sub(r'"(?:wh|main)"\."(?:main"\.)?"?(\w+)"?', r"\1", sql)
     return sql, os.path.join(proj, "wh.duckdb")
 
@@ -101,7 +109,11 @@ def main():
             changed = [f for f in git(repo, "diff", "--name-only", parent, commit).split() if re.search(r"(^|/)macros/.*\.sql$", f)]
             macros = sorted({m for f in changed for m in MACRO_RE.findall(git(repo, "show", f"{commit}:{f}"))})
             model_rel, macro = find_model(repo, commit, macros)
-            if not model_rel: raise RuntimeError("no maintainer test model calls a changed macro")
+            if not model_rel:   # v3: a changed package model, compiled inside the integration project
+                pm = [f for f in git(repo, "diff", "--name-only", parent, commit).split()
+                      if re.search(r"(^|/)models/.*\.sql$", f) and "integration_tests" not in f]
+                if not pm: raise RuntimeError("no replayable change")
+                model_rel, macro = pm[0], "(model)"
             rec["model"], rec["macro"] = model_rel, macro
             old_sql, _ = run_side(repo, parent, "old", case_dir, model_rel)
             new_sql, duck = run_side(repo, commit, "new", case_dir, model_rel)

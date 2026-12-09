@@ -57,3 +57,14 @@ Result: **0 of 21 cases compiled on both sides**. Causes (`replay/dbt_build_stat
 
 Option for the owner: dbt-core 1.8.x, where `adapter_macro` is a warning, would cover more of the
 2019-2024 cases. That changes the pinned version, so it needs a yes.
+
+## Rule v3 replay status (9 Dec, dbt-core 1.11.17, after several driver fixes)
+
+Frozen list: `cases_v3.csv` (42 cases: 37 fix, 5 control), rule in `SELECTION_RULE_v3.md`.
+Result: **1 of 42 replayed**, that one `same_sql` (compiled old and new identical, so no
+difference reported). Failures (`replay/dbt_v3_status.json`): 11 with no integration_tests
+project at the commit; 10 with Fivetran Hub packages (`fivetran/*_source`, `fivetran_utils`)
+that have no GitHub repo under the names tried; the rest are dbt seed/compile errors and dbt deps
+errors.
+Protocol note: the driver was edited several times to fix infrastructure errors before the
+counts above. No fixwitness setting was changed, but the run is not clean "once". Stated here.
