@@ -15,3 +15,13 @@ Missed wrong edit: W13 (trunc unit YEAR vs MM), verdict INCONCLUSIVE.
 False alarms: C15 (lpad rewritten with repeat/concat), C16 (initcap rewritten with upper/substring/concat). Not investigated in this run; labels stay as frozen. Any fix would be a separate labelled tuned PR.
 
 Not covered: Postgres, MySQL, BigQuery, Snowflake and Databricks sets; blind second review; the 25-per-stack target for those stacks.
+
+## Diagnosis of the two false alarms (run once, no relabel; original numbers stand)
+
+- C15 (lpad(code, 6, '0') vs concat(repeat('0', 6 - length(code)), code)): equal on the 20-row sample (checked with DuckDB). fixwitness flags a value longer than 6 characters: Spark lpad truncates to 6 characters, my rewrite does not. Verdict: real semantic difference outside the sample. My "correct" label only held on the sample. Label note: under the strict reading (equal on every valid input) C15 should be wrong.
+- C16 (initcap vs concat(upper(substring(name,1,1)), lower(substring(name,2)))): equal on the sample (checked). fixwitness flags multi-word and padded names: initcap capitalises after spaces, my rewrite does not. Verdict: real difference outside the sample. Same label note as C15.
+- No checker bug found for either case, so no tool fix is proposed from them.
+
+## Blind review status
+
+BLIND_PAIRS.csv holds the 50 old/new pairs with no labels, shuffled. The key is kept outside the repo. No independent reviewer has run yet: the labels and author are the same, so this is not a blind review.
