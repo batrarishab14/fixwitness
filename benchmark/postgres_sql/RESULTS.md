@@ -16,3 +16,9 @@ False alarms (not diagnosed, labels stay frozen):
 - PC12: `d1 + interval '30 days'` vs `d1 + 30`. Possibly a type/emulation difference. Unverified.
 
 Not covered: MySQL, BigQuery, live Postgres, blind second review.
+
+## Diagnosis of the two false alarms (no relabel; original numbers stand)
+
+Checked with DuckDB output and Postgres semantics (run once).
+- PC08 (`id / 2` vs `trunc(id::numeric / 2)`): tool/emulation gap. sqlglot -> DuckDB keeps `/` as decimal division (1/2 = 0.5), but Postgres integer / integer truncates (1/2 = 0). The emulated "before" is therefore wrong, and the two sides are equal under real Postgres semantics. The label "correct" holds. Not a checker logic error.
+- PC12 (`d1 + interval '30 days'` vs `d1 + 30`): real type difference, not a value difference. In Postgres, date + interval returns timestamp; date + integer returns date. Same calendar day, different column type (timestamp vs date). The label "correct" is right on values only. The checker flags the type change; I'd call that a defensible flag rather than a tool bug. Label note: under a strict reading (type included) PC12 should be wrong.
