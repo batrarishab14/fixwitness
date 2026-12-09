@@ -36,3 +36,8 @@ A fresh Sonnet reviewer saw only anonymised old/new code and schemas (blind_id, 
 | pandas | 1/25 (PC05) | 0/24 | 25/25 original, 26/26 corrected with PC05 moved to wrong |
 | Polars | 2/25 (LC23, LC24) | 0/23 | 25/25 original, 27/27 corrected |
 Open: PC24 disputed (reviewer says different, we say equivalent). Its status is unresolved and counts as 0 misses in the table until settled.
+
+## PC24 settled by command (post-run relabel)
+Old `strip()` vs new `strip(" ")` on `cust = "\tab\n"`: old returns `ab`, new returns `\tab\n`. Real difference, so the label is wrong. Relabelled PC24 to `different` after the run. fixwitness returned `pass` (equivalent), so this is one MISS, not a false alarm. The original frozen label was `equivalent`, and the original false-alarm numbers stay as they were (pandas 1/25 from PC05, Polars 2/25 from LC23 and LC24).
+Corrected totals: pandas wrong caught 26/27 (PC24 missed), false alarms 0/23 correct. Polars unchanged: 27/27 caught, 0/23 false alarms.
+Open: a real miss on pandas that is not yet fixed. Any fix must be a labelled tuned fix, not part of this untuned run.
