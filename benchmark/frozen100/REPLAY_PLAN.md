@@ -43,3 +43,17 @@ and DuckDB parse errors on rendered SQL. No verdicts were run; nothing was label
 Next: stop extending the shim. Replay through real dbt (dbt-core + dbt-duckdb, the repo's
 `dbt` extra) so each test model is compiled by dbt itself at old and new commits with seeds
 loaded by `dbt seed`. Inputs stay automatic. Coverage will be counted again after that.
+
+## Real dbt attempt (9 Dec, dbt-core 1.11.17, dbt-duckdb 1.11.1)
+
+`replay/dbt_replay.py`: git archive per side, Hub packages vendored from GitHub (hub.getdbt.com is
+blocked here, so versions are not pinned), `dbt seed`, `dbt compile` of the maintainer test model.
+Result: **0 of 21 cases compiled on both sides**. Causes (`replay/dbt_build_status.json`):
+- 13 cases: no test model under integration_tests/models calls a changed macro (calls are in
+  schema.yml tests or other folders), so they are excluded by the rule as written.
+- 2019-2021 packages: dbt 1.11 raises a compilation error for `adapter_macro` (deprecated, now
+  an error), so their old side cannot compile.
+- Hub deps: vendoring works for the `local:` case; some packages still fail `dbt deps`.
+
+Option for the owner: dbt-core 1.8.x, where `adapter_macro` is a warning, would cover more of the
+2019-2024 cases. That changes the pinned version, so it needs a yes.
