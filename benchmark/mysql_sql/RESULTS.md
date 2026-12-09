@@ -16,3 +16,10 @@ False alarm MC17: LPAD rewritten with REPEAT. Same pattern as Spark C15: equal o
 Known emulation gap to expect (not separately tested here): MySQL LIKE is case-insensitive under its default collation (MW03 result is taken as reported).
 
 Not covered: BigQuery, live MySQL, blind second review.
+
+## Blind review and status (added after the run; original numbers above are unchanged)
+
+- Blind second review (PR 119, a separate thread, reviewer saw only old/new SQL): raw label agreement 42/50 on MySQL.
+- Post-run label error found by that review: one case has an author label error about NULL ordering in MySQL. Recorded here, not relabelled in cases.py.
+- Cases MW03 (case-insensitive LIKE), MW15-type hash/semantics and similar depend on real MySQL behaviour that was not tested. Labels for those depend on MySQL semantics the checker does not reproduce.
+- Status: this set is a sqlglot emulation (sqlglot to DuckDB), NOT validated on a MySQL server. Do not read the 23/25 and 1/25 numbers as MySQL accuracy.
