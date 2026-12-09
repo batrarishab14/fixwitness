@@ -31,3 +31,15 @@ Each dbt model needs ref() resolved to seed tables, and macros need the same shi
 
 Replacing the 37 uncovered cases (for example, by drawing from repos with seeds) changes the
 frozen list. That needs a new freeze and an owner decision; it is not done silently.
+
+## Build status (9 Dec, after two passes of the automatic builder)
+
+`replay/replay_frozen.py` parses the maintainer test call (ast) and maps ref() to seed CSVs.
+Result on the 21 cases in dbt-utils, audit-helper and codegen: **0 replayable**. Failures
+(`replay/build_status.json`): multi-line Jinja `{% set %}` blocks, missing macros in the
+shim (`create_source_table`, `_get_audit_helper_namespaces`), Jinja syntax the parser rejects,
+and DuckDB parse errors on rendered SQL. No verdicts were run; nothing was labelled.
+
+Next: stop extending the shim. Replay through real dbt (dbt-core + dbt-duckdb, the repo's
+`dbt` extra) so each test model is compiled by dbt itself at old and new commits with seeds
+loaded by `dbt seed`. Inputs stay automatic. Coverage will be counted again after that.
