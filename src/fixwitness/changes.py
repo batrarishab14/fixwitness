@@ -127,6 +127,10 @@ def plan_items(cfg: Config) -> tuple[list[Item], list[tuple[str, str]]]:
         if not (dbt_available() or cfg.manifest):  # rendered by fixwitness: only the models folder
             paths = project_settings(project).get("model-paths") or ["models"]
             target = project / paths[0]
+            if not target.is_dir() and (project.parent / "dbt_project.yml").is_file():
+                # an integration-test project (integration_tests/) installs the package above it: its models are there
+                if (project.parent / paths[0]).is_dir():
+                    target = project.parent / paths[0]
         items.insert(0, Item(f"{prel if prel != '.' else (root.name or '.')} (dbt project)", "dbt", {"path": str(target)}))
     return items, skipped
 
