@@ -12,6 +12,8 @@ CLONES, CASES, WORK, OUT = sys.argv[1:5]
 REPOS = {"dbt-utils", "dbt-audit-helper", "dbt-codegen"}
 MACRO_RE = re.compile(r"\{%-?\s*macro\s+(\w+)\s*\(")
 FW_SRC = "/tmp/work/fw/src"
+DBT_BIN = os.environ.get("DBT_BIN", "/tmp/work/venv/bin/dbt")   # dbt-core version under test
+DBT_VERSION = subprocess.run([DBT_BIN, "--version"], capture_output=True, text=True).stdout.split("installed:")[1].split()[0]
 sys.path.insert(0, FW_SRC)
 
 def git(repo, *a):
@@ -69,7 +71,7 @@ def run_side(repo, rev, tag, case_dir, model_rel):
     vendor_hub_packages(os.path.dirname(proj))   # the package's own packages.yml is resolved too
     env = dict(os.environ, DBT_PROFILES_DIR=prof, GIT_TERMINAL_PROMPT="0", DBT_SEND_ANONYMOUS_USAGE_STATS="false")
     def dbt(*args):
-        return subprocess.run(["/tmp/work/venv/bin/dbt", *args, "--project-dir", proj, "--profiles-dir", prof, "--no-use-colors"],
+        return subprocess.run([DBT_BIN, *args, "--project-dir", proj, "--profiles-dir", prof, "--no-use-colors"],
                               capture_output=True, text=True, env=env, cwd=proj, timeout=900)
     for step, args in (("deps", ["deps"]), ("seed", ["seed"]), ("compile", ["compile", "--select", os.path.splitext(os.path.basename(model_rel))[0]])):
         r = dbt(*args)
@@ -92,8 +94,8 @@ def main():
     rows = [r for r in csv.DictReader(open(CASES)) if r["repo"] in REPOS]
     out = []
     for r in rows:
-        c8 = r["commit"][:8]; case_dir = os.path.join(WORK, c8)
-        rec = dict(commit=r["commit"], repo=r["repo"], stratum=r["stratum"], subject=r["subject"][:70], status="", verdict="", detail="")
+        c8 = r["commit"][:8]; case_dir = os.path.join(WORK, DBT_VERSION, c8)
+        rec = dict(commit=r["commit"], repo=r["repo"], stratum=r["stratum"], subject=r["subject"][:70], status="", verdict="", detail="", dbt_core=DBT_VERSION)
         try:
             parent, commit, repo = r["parent"], r["commit"], r["repo"]
             changed = [f for f in git(repo, "diff", "--name-only", parent, commit).split() if re.search(r"(^|/)macros/.*\.sql$", f)]
