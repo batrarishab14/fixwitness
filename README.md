@@ -323,7 +323,7 @@ How the answers were captured, the labels and the evidence: [`study/`](study/REA
 
 ## Tested on real dbt packages
 
-> **Re-run on a written sample (9 Dec 2026, run once, untuned, dependencies vendored from GitHub tags, Postgres 16):** 43 of the 216 frozen candidates (shards 1, 6, 11 and 16 of 20, rule in [benchmark/realrepo/rerun_sample/RESULTS.md](benchmark/realrepo/rerun_sample/RESULTS.md)). Coverage: 25 verdicts, 17 inconclusive, 1 unreachable. Of the 11 checked in-scope bug fixes, 8 FAIL (2 match the release text clearly, 2 plausibly, 4 not yet matched); of the 6 checked in-scope refactors, 5 PASS and 1 FAIL, which is the real difference hand-read in run 5. The numbers below are from runs 5 and 15, not from this re-run.
+> **Re-run on a written sample (9 Dec 2026):** 43 of the 216 frozen candidates (shards 1, 6, 11 and 16 of 20), run once, untuned, on Postgres 16 with dbt-core 1.11.17 and dbt-postgres 1.11.0. Dependencies are git-sourced: hub packages are vendored from GitHub tags because hub.getdbt.com is blocked in the sandbox. Coverage: 25 verdicts, 17 inconclusive, 1 unreachable. Of the 8 in-scope bug FAILs, a post-run check finds 3 confirmed real changes, 1 likely real, 1 tool artifact and 3 config confounds (the commit changed integration-test config with the code). Of the 6 in-scope refactor checks, 5 PASS and 1 FAIL, the real difference hand-read in run 5. Rule, counts, the post-run table and the commands are in [benchmark/realrepo/rerun_sample/RESULTS.md](benchmark/realrepo/rerun_sample/RESULTS.md). The numbers below are from runs 5 and 15, not from this re-run.
 
 On Fivetran's public dbt packages (candidates frozen before any run, Postgres + dbt-postgres, defaults only; run 5):
 
