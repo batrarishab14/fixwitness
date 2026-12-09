@@ -1,0 +1,30 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If the file is tables as given, in `quickbooks__balance_sheet`, the output has 384 rows instead of 480; the row for '2025-05-01' is missing.",
+      "proof_id": "02368175b8dcdb4d",
+      "proof": "/tmp/rr/out/run1/runs/quickbooks_v0_17_1/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "SAMPLE_DIFFERS",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

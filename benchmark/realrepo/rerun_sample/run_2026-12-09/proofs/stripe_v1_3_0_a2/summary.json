@@ -1,0 +1,42 @@
+{
+  "verdict": "INCONCLUSIVE",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "INCONCLUSIVE",
+      "score": 0,
+      "reason": "not exercisable with this data: no input reaches what the change touched ('forever', 'once', 'repeating'), so identical output proves nothing about it; add rows that have it",
+      "proof_id": "c636ef83303830de",
+      "proof": "/tmp/rr/out/run1/runs/stripe_v1_3_0_a2/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "NOT_EXERCISABLE",
+      "coverage": "not exercisable with this data: no input reaches what the change touched ('forever', 'once', 'repeating'), so identical output proves nothing about it; add rows that have it"
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "DECISIONLOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "analyses/README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

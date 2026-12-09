@@ -1,0 +1,334 @@
+{
+  "verdict": "INCONCLUSIVE",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "INCONCLUSIVE",
+      "score": 0,
+      "reason": "not exercisable with this data: no input reaches what the change touched ('admin', 'agent', 'first_reply_time' and 1 more), so identical output proves nothing about it; add rows that have it",
+      "proof_id": "a6d44b5690a2d91a",
+      "proof": "/tmp/rr/out/run1/runs/zendesk_v0_14_0/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "NOT_EXERCISABLE",
+      "coverage": "not exercisable with this data: no input reaches what the change touched ('admin', 'agent', 'first_reply_time' and 1 more), so identical output proves nothing about it; add rows that have it"
+    },
+    {
+      "target": "dbt_packages/zendesk_source/macros/get_organization_columns.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-wnissnss/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/macros/get_ticket_columns.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-4ogmjugh/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/macros/get_user_columns.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-hvbkc6rg/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__organization.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-wbzzut_z/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__ticket.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-gf6swipa/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__ticket_comment.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-w6xiotn0/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__ticket_field_history.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-80ws0hk4/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__ticket_form_history.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-pgbarcxv/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__ticket_schedule.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-xqyq3u02/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__time_zone.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-p437r6jm/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "dbt_packages/zendesk_source/models/stg_zendesk__user.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-8_a8axos/trees/t0/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses the dbt_packages fol",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/macros/get_organization_columns.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-ijxi260_/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/macros/get_ticket_columns.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-l6ob1khk/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/macros/get_user_columns.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-iza5r4mt/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__organization.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-gmedzegi/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__ticket.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-yfrstm19/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__ticket_comment.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-nbozt5rz/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__ticket_field_history.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-irlgbqol/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__ticket_form_history.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-xovopfpu/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__ticket_schedule.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-c0ddxiiw/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__time_zone.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-pkym8g24/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    },
+    {
+      "target": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk__user.sql",
+      "kind": "sql",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt deps` could not download this project's packages in integration_tests: no network, or the package hub is blocked. Run `dbt deps` once in /tmp/fixwitness-ruap3ypq/trees/t0/integration_tests/dbt_packages/zendesk_source/integration_tests with network access, then run fixwitness again; it reuses th",
+      "proof": null,
+      "detail": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "DECISIONLOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/CHANGELOG.md",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/README.md",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/dbt_project.yml",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/docs/run_results.json",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/integration_tests/dbt_project.yml",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/models/src_zendesk.yml",
+      "why": "not code"
+    },
+    {
+      "path": "dbt_packages/zendesk_source/models/stg_zendesk.yml",
+      "why": "not code"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/run_results.json",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/CHANGELOG.md",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/README.md",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/dbt_project.yml",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/docs/run_results.json",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/integration_tests/dbt_project.yml",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/models/src_zendesk.yml",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/dbt_packages/zendesk_source/models/stg_zendesk.yml",
+      "why": "not code"
+    }
+  ]
+}

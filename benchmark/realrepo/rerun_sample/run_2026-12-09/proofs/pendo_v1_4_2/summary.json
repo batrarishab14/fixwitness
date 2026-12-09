@@ -1,0 +1,30 @@
+{
+  "verdict": "INCONCLUSIVE",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "INCONCLUSIVE",
+      "score": 0,
+      "reason": "no valid input could be compared (the original failed on all of them: fixwitness.sqlrun: query failed: UndefinedColumn: column \"count_visitors_guideSeen\" does not exist); SQL written for a warehouse needs --dialect NAME (snowflake, bigquery, ...) and sqlglot",
+      "proof_id": "12c32c0b8cd53085",
+      "proof": "/tmp/rr/out/run1/runs/pendo_v1_4_2/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "NO_COMPARABLE_INPUT",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    }
+  ]
+}

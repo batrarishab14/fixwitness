@@ -1,0 +1,31 @@
+{
+  "verdict": "INCONCLUSIVE",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "`dbt compile` failed in integration_tests: Encountered an error: / Compilation Error / Model 'model.zendesk_source.stg_zendesk__user_tag_tmp' (models/tmp/stg_zendesk__user_tag_tmp.sql) depends on a node named 'user_tag_data' which was not found / [WARNING][DeprecationsSummary]: Deprecated functional",
+      "proof": null,
+      "detail": "Running with dbt=1.11.17\nRegistered adapter: postgres=1.11.0\n[WARNING]: Deprecated functionality\nThe `source-paths` config has been renamed to `model-paths`. Please update your\n`dbt_project.yml` configuration to reflect this change.\n[WARNING]: Deprecated functionality\nThe `data-paths` config has been renamed to `seed-paths`. Please update your\n`dbt_project.yml` configuration to reflect this change.\nUnable to do partial parsing because saved manifest not found. Starting full parse.\nEncountered an error:\nCompilation Error\n  Model 'model.zendesk_source.stg_zendesk__user_tag_tmp' (models/tmp/stg_zendesk__user_tag_tmp.sql) depends on a node named 'user_tag_data' which was not found\n[WARNING][DeprecationsSummary]: Deprecated functionality\nSummary of encountered deprecations:\n- ConfigSourcePathDeprecation: 1 occurrence\n- ConfigDataPathDeprecation: 1 occurrence\nTo see all deprecation instances instead of just the first occurrence of each,\nrun command again with the `--show-all-deprecations` flag. You may also need to\nrun with `--no-partial-parse` as some deprecations are only encountered during\nparsing."
+    },
+    {
+      "target": "zendesk_source_v0_4_2 (dbt project)",
+      "kind": "dbt",
+      "verdict": "NOT CHECKED",
+      "reason_code": null,
+      "coverage": null,
+      "reason": "no sample for the dbt source(s) zendesk.ticket, zendesk.user: put a CSV named after each table in the project's seeds/ or data/ folder, or pass --table ticket=FILE",
+      "proof": null,
+      "detail": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If the file is tables as given, in `quickbooks__general_ledger`, column `transaction_id` disappears.",
+      "proof_id": "e65c756c76191b09",
+      "proof": "/tmp/rr/out/run1/runs/quickbooks_v0_5_2/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "SAMPLE_DIFFERS",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/index.html",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/run_results.json",
+      "why": "not code"
+    }
+  ]
+}

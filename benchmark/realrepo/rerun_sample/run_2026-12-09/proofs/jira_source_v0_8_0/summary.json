@@ -1,0 +1,62 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "On the sample as given, in `stg_jira__issue_field_history`, column `is_active` appears.",
+      "proof_id": "39b6db376a446318",
+      "proof": "/tmp/rr/out/run1/runs/jira_source_v0_8_0/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "SAMPLE_DIFFERS",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": ".buildkite/scripts/run_models.sh",
+      "why": "CI configuration"
+    },
+    {
+      "path": ".gitignore",
+      "why": "not code"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "LICENSE",
+      "why": "not code"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/index.html",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/run_results.json",
+      "why": "deleted: nothing to run"
+    },
+    {
+      "path": "integration_tests/.gitignore",
+      "why": "not code"
+    },
+    {
+      "path": "integration_tests/requirements.txt",
+      "why": "not code"
+    }
+  ]
+}
