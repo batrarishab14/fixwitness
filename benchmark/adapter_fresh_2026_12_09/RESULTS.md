@@ -16,3 +16,10 @@ Run: `python run_fresh.py results_untuned_run1.csv` with fixwitness at this comm
 
 Corrected: pandas caught 25/25, false alarms 1/25. Polars caught 27/27, false alarms 0/23.
 Tuned: no. Nothing was tuned; no generator or adapter code changed.
+
+## PC05 diagnosis (2026-12-09)
+PC05 is also a label error, not a false alarm. The generator puts NULLs in the `id` column. Old code `df.astype({"id": "int64"})` raises `ValueError: cannot convert NA to integer`, while new code `df` returns the frame. Old and new behave differently on NULL ids, so the correct label is `different`.
+- Corrected pandas false alarms: 0/24 correct edits (PC05 relabelled to a real difference).
+- Corrected totals: pandas caught 26/26 wrong, 0 false alarms in 24 correct; Polars caught 27/27 wrong, 0 false alarms in 23 correct.
+- Frozen label file cases_pandas_fresh.py is unchanged; the relabels are listed here only, so the original hashed labels stay auditable.
+- Blind second-reviewer label check: still NOT DONE. The re-labels above come from one reviewer (the author).
