@@ -1,0 +1,51 @@
+pair,before_sql,after_sql,ordered
+P24,"select id, ifnull(last_name, 'none') as l from t","select id, coalesce(last_name, 'none') as l from t",False
+P35,"select id, to_date(d1, 'yyyy-MM-dd') as dt from t","select id, to_date(d1, 'dd-MM-yyyy') as dt from t",False
+P14,"select id, lpad(code, 6, '0') as c from t","select id, concat(repeat('0', 6 - length(code)), code) as c from t",False
+P31,"select id, lpad(code, 6, '0') as c from t","select id, lpad(code, 4, '0') as c from t",False
+P10,select id from t where amount > 2.5,select id from t where not (amount <= 2.5),False
+P48,"select grp, min(amount) as m from t group by grp","select grp, max(amount) as m from t group by grp",False
+P11,"select id, case when amount > 2.5 then 'hi' else 'lo' end as b from t","select id, if(amount > 2.5, 'hi', 'lo') as b from t",False
+P16,"select grp, count(*) as n from t group by grp","select grp, count(*) as n from t group by 1",False
+P28,"select id, datediff(d2, d1) as n from t","select id, datediff(d1, d2) as n from t",False
+P29,"select id, coalesce(last_name, 'none') as ln from t","select id, nvl2(last_name, 'none', last_name) as ln from t",False
+P42,select id from t where amount > 2.5,select id from t where amount >= 2.5,False
+P38,select id from t where name like 'A%',select id from t where lower(name) like 'a%',False
+P30,"select id, concat_ws('-', first_name, last_name) as full from t","select id, concat(first_name, '-', last_name) as full from t",False
+P08,"select id, concat_ws('-', first_name, last_name) as full from t","select id, array_join(array(first_name, last_name), '-') as full from t",False
+P00,"select id, split(tags, ',')[0] as first_tag from t","select id, element_at(split(tags, ','), 1) as first_tag from t",False
+P46,"select id, coalesce(amount, 0) as a from t","select id, coalesce(amount, 1) as a from t",False
+P19,select id from t where grp = 'north',select id from t where grp in ('north'),False
+P12,"select grp, avg(amount) as a from t group by grp","select grp, sum(amount) / count(amount) as a from t group by grp",False
+P21,select count(*) as n from t,select count(1) as n from t,False
+P43,"select grp, count(*) as n from t group by grp","select grp, count(*) as n from t group by grp, code",False
+P47,"select id, case when amount > 2.5 then 'hi' else 'lo' end as b from t","select id, case when amount >= 2.5 then 'hi' else 'lo' end as b from t",False
+P22,"select id, amount from t order by amount desc, id","select id, amount from t order by amount desc nulls last, id",True
+P49,"select id, concat_ws(',', first_name, last_name) as n from t","select id, concat_ws(',', last_name, first_name) as n from t",False
+P07,select id from t where lower(name) like 'a%',"select id from t where startswith(lower(name), 'a')",False
+P39,"select id, instr(code, 'AB') as p from t","select id, locate('AB', code, 0) as p from t",False
+P18,"select id from t where array_contains(split(tags, ','), 'a')","select id from t where array_position(split(tags, ','), 'a') > 0",False
+P33,select count(distinct grp) as n from t,select count(distinct name) as n from t,False
+P01,"select id, coalesce(last_name, 'none') as ln from t","select id, nvl(last_name, 'none') as ln from t",False
+P40,"select grp, avg(amount) as a from t group by grp","select grp, sum(amount) / count(*) as a from t group by grp",False
+P17,select distinct grp from t,select grp from t group by grp,False
+P36,"select id, add_months(d1, 1) as nxt from t","select id, date_add(d1, 30) as nxt from t",False
+P15,"select id, initcap(name) as n from t","select id, concat(upper(substring(name, 1, 1)), lower(substring(name, 2))) as n from t",False
+P44,"select a.id, b.name from t a left join t b on b.id = a.id + 1","select a.id, b.name from t a inner join t b on b.id = a.id + 1",False
+P26,"select id, substring(name, 1, 2) as s from t","select id, substring(name, 2, 2) as s from t",False
+P27,"select id, round(amount, 0) as r from t","select id, bround(amount, 0) as r from t",False
+P05,"select id, datediff(d2, d1) as n from t","select id, datediff(to_date(d2), to_date(d1)) as n from t",False
+P02,select count(distinct grp) as n from t,select count(*) as n from (select distinct grp from t) s,False
+P13,"select id, md5(name) as h from t","select id, md5(cast(name as string)) as h from t",False
+P32,"select id, initcap(name) as n from t","select id, upper(name) as n from t",False
+P45,"select id, md5(name) as h from t","select id, sha1(name) as h from t",False
+P37,"select id, trunc(d1, 'MM') as m from t","select id, trunc(d1, 'YEAR') as m from t",False
+P23,"select id, amount from t where amount is not null","select id, amount from t where not (amount is null)",False
+P06,"select id, add_months(d1, 1) as nxt from t","select id, add_months(d1, 2 - 1) as nxt from t",False
+P34,"select id, amount from t order by amount asc nulls last, id","select id, amount from t order by amount asc, id",True
+P04,"select id, round(amount, 0) as r from t","select id, round(amount) as r from t",False
+P03,"select id, amount * 2 as x from t where amount > 2.5","with s as (select * from t) select id, amount * 2 as x from s where amount > 2.5",False
+P41,"select id from t where array_contains(split(tags, ','), 'a')","select id from t where array_contains(split(tags, ','), 'A')",False
+P25,"select id, split(tags, ',')[0] as first_tag from t","select id, split(tags, ',')[1] as first_tag from t",False
+P09,"select id, coalesce(amount, 0) as a from t","select id, ifnull(amount, 0) as a from t",False
+P20,"select a.id, b.name from t a left join t b on b.id = a.id + 1","select a.id, b.name from t a left join t b on a.id = b.id - 1",False
