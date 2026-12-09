@@ -323,7 +323,7 @@ How the answers were captured, the labels and the evidence: [`study/`](study/REA
 
 ## Tested on real dbt packages
 
-> **Status today (9 Dec 2026, no dbt installed in the sandbox):** the results below are from run 5 and run 15 and do not reproduce as written. On shard 3 of 20, all 6 candidates were "not checked": the dbt mode looked for `integration_tests/models`, which these packages don't have. A fix that uses the package's own `models/` folder is in progress (tuned). The remaining 19 shards are not re-run yet.
+> **Re-run on a written sample (9 Dec 2026, run once, untuned, dependencies vendored from GitHub tags, Postgres 16):** 43 of the 216 frozen candidates (shards 1, 6, 11 and 16 of 20, rule in [benchmark/realrepo/rerun_sample/RESULTS.md](benchmark/realrepo/rerun_sample/RESULTS.md)). Coverage: 25 verdicts, 17 inconclusive, 1 unreachable. Of the 11 checked in-scope bug fixes, 8 FAIL (2 match the release text clearly, 2 plausibly, 4 not yet matched); of the 6 checked in-scope refactors, 5 PASS and 1 FAIL, which is the real difference hand-read in run 5. The numbers below are from runs 5 and 15, not from this re-run.
 
 On Fivetran's public dbt packages (candidates frozen before any run, Postgres + dbt-postgres, defaults only; run 5):
 

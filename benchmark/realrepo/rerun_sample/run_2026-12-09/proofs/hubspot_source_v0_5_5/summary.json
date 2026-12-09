@@ -1,0 +1,26 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "On the sample as given, the fix no longer produces `stg_hubspot__deal_contact`.",
+      "proof_id": "0e22e6299b1fe3bf",
+      "proof": "/tmp/rr/out/run1/runs/hubspot_source_v0_5_5/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "SAMPLE_DIFFERS",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    }
+  ]
+}

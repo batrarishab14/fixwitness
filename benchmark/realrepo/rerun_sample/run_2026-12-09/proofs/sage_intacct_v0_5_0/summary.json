@@ -1,0 +1,38 @@
+{
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "target": "integration_tests (dbt project)",
+      "kind": "dbt",
+      "verdict": "FAIL",
+      "score": 0,
+      "reason": "If `accounttitle` is 'a; \"b\"', in `sage_intacct__general_ledger_by_period`, the output has 183 rows instead of 6; a new row for 15030 appears.",
+      "proof_id": "20fd4f4019a46df4",
+      "proof": "/tmp/rr/out/run1/runs/sage_intacct_v0_5_0/out/integration_tests_dbt_project/proof.json",
+      "reason_code": "SAMPLE_DIFFERS",
+      "coverage": null
+    }
+  ],
+  "not_checked": [
+    {
+      "path": "CHANGELOG.md",
+      "why": "documentation"
+    },
+    {
+      "path": "README.md",
+      "why": "documentation"
+    },
+    {
+      "path": "docs/catalog.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/manifest.json",
+      "why": "not code"
+    },
+    {
+      "path": "docs/run_results.json",
+      "why": "not code"
+    }
+  ]
+}
