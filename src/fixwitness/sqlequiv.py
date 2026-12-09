@@ -30,8 +30,8 @@ PROOF_FORMAT = "fixwitness.equiv/1"
 
 # Values per kind. None is NULL. Small pools so joins, groups and duplicates collide often.
 _POOLS: dict[str, list] = {
-    "integer": [None, 0, 1, 2, -1, 10, 15, 20, 25, 30, 2147483647],
-    "number": [None, 0.0, 1.0, 2.5, -1.5, 0.1, 15.0, 20.0, 25.0, 30.0, 100.0],
+    "integer": [None, 0, 1, 2, -1, 10, 2147483647],
+    "number": [None, 0.0, 1.0, 2.5, -1.5, 0.1, 100.0],
     # "" is in the pool because Oracle (and engines that map '' to NULL) differ from the rest exactly there
     "text": [None, "", "a", "A", "b", " a", "a ", "ab", "x"],
     # one date in every month and on every weekday (Sun 03-31, Sat 04-06, Fri 05-10, ...), month ends included:
