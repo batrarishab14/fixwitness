@@ -1,0 +1,117 @@
+"""Widened pandas and Polars batteries: about 90 expressions each, 3 functions of 30 per library.
+
+Each expression is evaluated on its own; a failure becomes "ERROR <type>" for every row. Output keeps input
+order and has one row per input row. Missing values are spelled NULL; floats use repr (keeps the sign of zero).
+Expressions written by us (same-author caveat). Written before any run; untuned.
+"""
+import json
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+PANDAS = [
+    "df['x'].round(1)", "df['x'].round(0)", "df['x'] // 2", "df['x'] % 3", "df['y'] / 2", "df['y'] // 2",
+    "df['y'] / 0", "df['x'] / 0", "df['y'].astype('float32')", "df['y'].astype('Int64')", "df['x'].astype(int)",
+    "df['s'].str.upper()", "df['s'].str.split(',').str[0]", "df['s'].str.len()", "df['s'].str.contains('a')",
+    "df['s'].str.replace('a', 'b', regex=False)", "df['s'].str.strip()", "df['s'].str.slice(1, 3)",
+    "df['s'].fillna('z')", "df['s'].isna()", "df['s'].str.cat(df['k'], sep='-')", "df['k'].str.zfill(5)",
+    "df.groupby('k')['x'].sum()", "df.groupby('k')['x'].mean()", "df.groupby('k')['x'].median()",
+    "df.groupby('k')['x'].quantile(0.25)", "df.groupby('k')['y'].nunique()", "df.groupby('k', dropna=False)['x'].sum()",
+    "df.groupby('k')['x'].transform('sum')", "df.groupby('k')['y'].cumcount()",
+    "df['d'].dt.month", "df['ts'].dt.floor('D')", "df['ts'].dt.tz_localize('UTC').dt.tz_convert('Europe/Berlin')",
+    "pd.to_datetime(df['s'], errors='coerce')", "df['d'] + pd.Timedelta(days=40)", "df['ts'].dt.day_name()",
+    "df['y'].rolling(2).mean()", "df['x'].rolling(2, min_periods=1).sum()", "df['x'].expanding().max()",
+    "df['x'].shift(1)", "df['x'].diff()", "df['x'].rank()", "df['x'].rank(method='dense')",
+    "df.sort_values('x')['x']", "df.sort_values('s', na_position='first')['s']", "df['x'].sort_values(ascending=False)",
+    "df['s'].value_counts(dropna=False)", "df['x'].clip(lower=0)", "df['x'].where(df['x'] > 0)",
+    "df['x'].fillna(0.0)", "df['x'].cumsum()", "df['x'].pct_change()", "df['y'].mode()", "df['x'].describe()",
+    "df['x'].corr(df['y'])", "df['x'].std()", "df['x'].var(ddof=0)", "np.sign(df['x'])", "np.floor(df['x'])",
+    "df['y'].between(1, 2)", "df['y'].isin([1, None])", "df['y'].map({1: 'one'})", "df['s'].map(str.upper)",
+    "df['x'].astype(str)", "df['x'].apply(lambda v: round(v, 2))", "df['y'].apply(lambda v: v * 0.1)",
+    "df['x'].replace(0, None)", "df.duplicated(['k'])", "df['k'].drop_duplicates()", "df['x'].nlargest(2)",
+    "df['x'].idxmax()", "df['s'].str.extract(r'([a-z]+)')[0]", "df['s'].str.findall(r'[a-z]')",
+]
+
+POLARS = [
+    "pl.col('x').round(1)", "pl.col('x').round(0)", "pl.col('x') // 2", "pl.col('x') % 3", "pl.col('y') / 2",
+    "pl.col('y') // 2", "pl.col('y') / 0", "pl.col('x') / 0", "pl.col('y').cast(pl.Float32)",
+    "pl.col('y').cast(pl.Int8)", "pl.col('x').cast(pl.Int64)", "pl.col('s').str.to_uppercase()",
+    "pl.col('s').str.split(',').list.first()", "pl.col('s').str.len_chars()", "pl.col('s').str.contains('a')",
+    "pl.col('s').str.replace('a', 'b')", "pl.col('s').str.strip_chars()", "pl.col('s').str.slice(1, 3)",
+    "pl.col('s').fill_null('z')", "pl.col('s').is_null()", "pl.col('s') + pl.col('k')", "pl.col('k').str.zfill(5)",
+    "pl.col('x').sum().over('k')", "pl.col('x').mean().over('k')", "pl.col('x').median().over('k')",
+    "pl.col('x').quantile(0.25).over('k')", "pl.col('y').n_unique().over('k')", "pl.col('y').cum_count().over('k')",
+    "pl.col('d').dt.month()", "pl.col('ts').dt.truncate('1d')", "pl.col('ts').dt.replace_time_zone('UTC').dt.convert_time_zone('Europe/Berlin')",
+    "pl.col('s').str.to_datetime(strict=False)", "pl.col('d') + pl.duration(days=40)", "pl.col('ts').dt.weekday()",
+    "pl.col('y').rolling_mean(2)", "pl.col('x').rolling_sum(2, min_samples=1)", "pl.col('x').cum_max()",
+    "pl.col('x').shift(1)", "pl.col('x').diff()", "pl.col('x').rank()", "pl.col('x').rank('dense')",
+    "pl.col('x').sort()", "pl.col('s').sort(nulls_last=False)", "pl.col('x').sort(descending=True)",
+    "pl.col('x').clip(0, None)", "pl.when(pl.col('x') > 0).then(pl.col('x'))", "pl.col('x').fill_null(0.0)",
+    "pl.col('x').cum_sum()", "pl.col('x').pct_change()", "pl.col('y').mode()", "pl.col('x').std()",
+    "pl.col('x').var(ddof=0)", "pl.col('x').sign()", "pl.col('x').floor()", "pl.col('y').is_between(1, 2)",
+    "pl.col('y').is_in([1, None])", "pl.col('y').replace({1: 10})", "pl.col('s').map_elements(str.upper, return_dtype=pl.String)",
+    "pl.col('x').cast(pl.String)", "pl.col('x').map_elements(lambda v: round(v, 2), return_dtype=pl.Float64)",
+    "pl.col('x').replace(0, None)", "pl.col('x').is_duplicated()", "pl.col('k').unique(maintain_order=True)",
+    "pl.col('x').top_k(2)", "pl.col('x').arg_max()", "pl.col('s').str.extract(r'([a-z]+)', 1)",
+    "pl.col('s').str.extract_all(r'[a-z]')", "pl.col('x').abs()", "pl.col('y').pow(2)", "pl.col('x').sqrt()",
+]
+
+TEMPLATE = '''"""Battery function {name} ({lib}, widened, {n} expressions). Generated by make_pandas_polars_wide.py; untuned."""
+{imports}
+
+SCHEMA = {{"k": "str", "x": "float", "y": "int", "s": "str", "d": "date", "ts": "timestamp"}}
+EXPRS = {exprs}
+
+
+def cell(v):
+    if v is None or (not isinstance(v, str) and v != v):
+        return "NULL"
+    return repr(v) if isinstance(v, float) else str(v)
+
+
+def f(df):
+{body}
+'''
+
+PD_BODY = '''    import numpy as np
+    out = {}
+    for i, e in enumerate(EXPRS):
+        try:
+            s = eval(e, {"df": df, "pd": pd, "np": np})
+            vals = [cell(v) for v in (s.tolist() if hasattr(s, "tolist") else list(s))]
+            if len(vals) != len(df):
+                vals = ["SHAPE %d" % len(vals)] * len(df)
+        except Exception as exc:
+            vals = ["ERROR " + type(exc).__name__] * len(df)
+        out["c%03d" % i] = vals
+    return pd.DataFrame(out, index=range(len(df)))'''
+
+PL_BODY = '''    out = {}
+    for i, e in enumerate(EXPRS):
+        try:
+            s = df.select(eval(e, {"pl": pl})).to_series()
+            vals = [cell(v) for v in s.to_list()]
+        except Exception as exc:
+            vals = ["ERROR " + type(exc).__name__] * df.height
+        out["c%03d" % i] = vals
+    return pl.DataFrame(out)'''
+
+
+def write(lib, exprs, prefix, body, imports):
+    d = HERE / f"cases_{lib}"
+    d.mkdir(parents=True, exist_ok=True)
+    for f_ in d.glob("*.py"):
+        f_.unlink()
+    fn = 0
+    for start in range(0, len(exprs), 30):
+        chunk = exprs[start:start + 30]
+        fn += 1
+        name = f"{prefix}_wide_{fn:02d}"
+        (d / f"{name}.py").write_text(TEMPLATE.format(name=name, lib=lib, n=len(chunk), imports=imports,
+                                                      exprs=json.dumps(chunk, indent=1), body=body), encoding="utf-8")
+    return fn
+
+
+if __name__ == "__main__":
+    print("pandas functions:", write("pandas", PANDAS, "pd", PD_BODY, "import pandas as pd"), "expressions:", len(PANDAS))
+    print("polars functions:", write("polars", POLARS, "pl", PL_BODY, "import polars as pl"), "expressions:", len(POLARS))

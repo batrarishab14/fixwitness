@@ -1,0 +1,34 @@
+bump,before,after,function,result,detail,seconds
+OLD_PD_2.0.3_2.1.4,2.0.3,2.1.4,pd_wide_01,same,,7.8
+OLD_PD_2.0.3_2.1.4,2.0.3,2.1.4,pd_wide_02,different,"{""rows"": [[null, null, null, "" "", null, null], ["""", 1e-12, -1, null, ""1970-01-01"", ""2024-03-31 01:30:00""]], ""diff_exprs"": [{""expr"": ""df['x'].corr(df['y'])"", ""before"": ""ERROR AttributeError"", ""after"": ""ERROR TypeError""}]}",3.0
+OLD_PD_2.0.3_2.1.4,2.0.3,2.1.4,pd_wide_03,same,,2.1
+PD_2.1.4_2.2.3,2.1.4,2.2.3,pd_wide_01,same,,3.5
+PD_2.1.4_2.2.3,2.1.4,2.2.3,pd_wide_02,same,,3.4
+PD_2.1.4_2.2.3,2.1.4,2.2.3,pd_wide_03,different,"{""rows"": [["""", null, null, """", ""1970-01-01"", ""2024-03-31 01:30:00+00:00""]], ""diff_exprs"": [{""expr"": ""df['y'].apply(lambda v: v * 0.1)"", ""before"": ""ERROR TypeError"", ""after"": ""NULL""}]}",2.2
+PD_2.2.3_2.3.3,2.2.3,2.3.3,pd_wide_01,same,,2.9
+PD_2.2.3_2.3.3,2.2.3,2.3.3,pd_wide_02,same,,2.8
+PD_2.2.3_2.3.3,2.2.3,2.3.3,pd_wide_03,same,,1.7
+PD_2.3.3_3.0.6,2.3.3,3.0.6,pd_wide_01,different,"{""rows"": [["""", 1e-12, 2147483647, null, ""9999-12-31"", null]], ""diff_exprs"": [], ""raw"": {""before"": [[""Unrepresentable""]], ""after"": [[""0.0"", ""0.0"", ""0.0"", ""1e-12"", ""1073741823.5"", ""1073741823"", ""inf"", ""inf"", ""2147483648.0"", ""2147483647"", ""0"", ""NULL"", ""NULL"", ""NULL"", ""NULL"", ""NULL"", ""NULL"", ""NULL"", ""z"", ""True"", ""NULL"", ""00000"", ""1e-12"", ""1e-12"", ""1e-12"", ""1e-12"", ""1"", ""1e-12"", ""1e-12"", ""0""]]}}",2.8
+PD_2.3.3_3.0.6,2.3.3,3.0.6,pd_wide_02,different,"{""rows"": [["""", 1e-12, 2147483647, null, ""9999-12-31"", null]], ""diff_exprs"": [], ""raw"": {""before"": [[""Unrepresentable""]], ""after"": [[""12"", ""NULL"", ""ERROR TypeError"", ""NULL"", ""10000-02-09 00:00:00"", ""NULL"", ""NULL"", ""1e-12"", ""1e-12"", ""NULL"", ""NULL"", ""1.0"", ""1.0"", ""1e-12"", ""NULL"", ""1e-12"", ""1"", ""1e-12"", ""1e-12"", ""1e-12"", ""1e-12"", ""NULL"", ""2147483647"", ""SHAPE 8"", ""ERROR TypeError"", ""ERROR TypeError"", ""ERROR TypeError"", ""1.0"", ""0.0"", ""False""]]}}",3.0
+PD_2.3.3_3.0.6,2.3.3,3.0.6,pd_wide_03,different,"{""rows"": [["""", 1e-12, 2147483647, null, ""9999-12-31"", null]], ""diff_exprs"": [], ""raw"": {""before"": [[""Unrepresentable""]], ""after"": [[""False"", ""NULL"", ""ERROR TypeError"", ""1e-12"", ""0.0"", ""214748364.70000002"", ""1e-12"", ""False"", """", ""1e-12"", ""ERROR TypeError"", ""NULL"", ""NULL""]]}}",2.0
+PD_3.0.6_3.1.2,3.0.6,3.1.2,pd_wide_01,different,"{""rows"": [["""", -0.0, 2147483647, null, null, null]], ""diff_exprs"": [{""expr"": ""df.groupby('k')['x'].sum()"", ""before"": ""0.0"", ""after"": ""-0.0""}, {""expr"": ""df.groupby('k')['x'].mean()"", ""before"": ""0.0"", ""after"": ""-0.0""}, {""expr"": ""df.groupby('k', dropna=False)['x'].sum()"", ""before"": ""0.0"", ""after"": ""-0.0""}, {""expr"": ""df.groupby('k')['x'].transform('sum')"", ""before"": ""0.0"", ""after"": ""-0.0""}]}",3.5
+PD_3.0.6_3.1.2,3.0.6,3.1.2,pd_wide_02,same,,3.5
+PD_3.0.6_3.1.2,3.0.6,3.1.2,pd_wide_03,different,"{""rows"": [["""", null, null, """", ""1970-01-01"", ""2024-03-31 01:30:00+00:00""]], ""diff_exprs"": [{""expr"": ""df['y'].apply(lambda v: v * 0.1)"", ""before"": ""NULL"", ""after"": ""ERROR TypeError""}]}",2.2
+OLD_PL_0.20.31_1.0.0,0.20.31,1.0.0,pl_wide_01,different,"{""rows"": [["""", 1e-12, 2147483647, null, ""9999-12-31"", null]], ""diff_exprs"": [{""expr"": ""pl.col('y').cast(pl.Int8)"", ""before"": ""ERROR ComputeError"", ""after"": ""ERROR InvalidOperationError""}]}",4.5
+OLD_PL_0.20.31_1.0.0,0.20.31,1.0.0,pl_wide_02,same,,1.8
+OLD_PL_0.20.31_1.0.0,0.20.31,1.0.0,pl_wide_03,same,,1.1
+OLD_PL_1.0.0_1.9.0,1.0.0,1.9.0,pl_wide_01,same,,3.7
+OLD_PL_1.0.0_1.9.0,1.0.0,1.9.0,pl_wide_02,different,"{""rows"": [[null, 1.5, 2147483647, ""a"", ""1970-01-01"", ""2024-03-31 01:30:00+00:00""]], ""diff_exprs"": [{""expr"": ""pl.col('x').sign()"", ""before"": ""1"", ""after"": ""1.0""}]}",1.9
+OLD_PL_1.0.0_1.9.0,1.0.0,1.9.0,pl_wide_03,same,,1.1
+PL_1.43.2_1.44.2,1.43.2,1.44.2,pl_wide_01,same,,2.9
+PL_1.43.2_1.44.2,1.43.2,1.44.2,pl_wide_02,same,,2.3
+PL_1.43.2_1.44.2,1.43.2,1.44.2,pl_wide_03,same,,1.7
+PL_1.44.2_2.0.0,1.44.2,2.0.0,pl_wide_01,different,"{""rows"": [[""\u03a9"", 0.0, 7, null, ""2024-02-29"", ""2024-03-31 01:30:00""]], ""diff_exprs"": [{""expr"": ""pl.col('k').str.zfill(5)"", ""before"": ""000\u03a9"", ""after"": ""0000\u03a9""}]}",2.6
+PL_1.44.2_2.0.0,1.44.2,2.0.0,pl_wide_02,different,"{""rows"": [[null, 1.5, 2147483647, ""a"", ""1970-01-01"", ""2024-03-31 01:30:00+00:00""]], ""diff_exprs"": [{""expr"": ""pl.col('s').str.to_datetime(strict=False)"", ""before"": ""ERROR ComputeError"", ""after"": ""NULL""}]}",2.1
+PL_1.44.2_2.0.0,1.44.2,2.0.0,pl_wide_03,same,,1.2
+PL_2.0.0_2.1.0,2.0.0,2.1.0,pl_wide_01,same,,2.2
+PL_2.0.0_2.1.0,2.0.0,2.1.0,pl_wide_02,same,,2.0
+PL_2.0.0_2.1.0,2.0.0,2.1.0,pl_wide_03,same,,1.3
+PL_2.1.0_2.2.0,2.1.0,2.2.0,pl_wide_01,same,,2.6
+PL_2.1.0_2.2.0,2.1.0,2.2.0,pl_wide_02,same,,2.3
+PL_2.1.0_2.2.0,2.1.0,2.2.0,pl_wide_03,same,,1.5
