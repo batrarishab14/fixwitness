@@ -507,7 +507,31 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         tables = {t: [{c: rnd.choice(small[(t, c)]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
                   for t, cols in schema.items()}
         inputs.append(Input(f"random #{n}", tables))
-    return inputs[:total]
+    # boundary values for numeric columns (K3_16: `between 10 and 20` vs `between 10 and 30` never differ on the pools above).
+    # Appended AFTER the random inputs, from fixed values and no shared RNG, so every earlier input is unchanged.
+    boundary = []
+    for t, cols in schema.items():
+        if not base.get(t):
+            continue
+        for c, k in cols.items():
+            vals = {"number": [15.0, 20.0, 25.0, 30.0], "integer": [15, 20, 25, 30]}.get(k, [])
+            for v in vals:
+                boundary.append(Input(f"{t}.{c} = {v!r} in one row (boundary)",
+                                      {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+    # key collision (W08: a dedupe on id keeps one row per id, which the random tables almost never exercise).
+    # One extra row repeats the first row's key with the other columns changed. Appended after the random inputs, fixed values.
+    collision = []
+    for t, cols in schema.items():
+        names = list(cols)
+        if not base.get(t) or len(names) < 2:
+            continue
+        key, r0 = names[0], base[t][0]
+        dup = {key: r0[key]}
+        for c in names[1:]:
+            alt = [v for v in pools[cols[c]] if v is not None and v != r0[c]]
+            dup[c] = alt[0] if alt else r0[c]
+        collision.append(Input(f"{t}: key {key} repeated with other values", {**base, t: base[t] + [dup]}))
+    return inputs[:total] + boundary + collision
 
 
 # ---------------------------------------------------------------- running and comparing

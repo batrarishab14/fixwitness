@@ -27,7 +27,7 @@ after the fixes and before the run (same-author caveat). Caught 15/15; controls 
 per-file `check_edit` baseline caught 8/15, controls 11/12. The one false alarm (B23, select list reordered in staging) is a
 labelling question: column order is part of the output and the tool says DIFFERS; it is counted as a false alarm here, not relabelled.
 
-**Known miss:** W08 (dedupe on id) - the generated inputs rarely repeat an id among rows that pass the filter.
+**W08 (dedupe on id), tuned fix:** the generated inputs rarely repeat an id, so W08 was missed. The generator now appends one key-collision input per table (first column repeated with other values), after the random inputs. Tuned on set A, after seeing W08 (set A: 14/14 caught, 18/18 per model, `results.txt`). Set B re-run: unchanged, 15/15, 11/12, 26/27.
 
 **Not shown:** dbt Jinja projects (compile first, or use pipeline-diff on manifests), pandas pipelines across files (each .py
 file is checked alone), models with the same file name in two folders (reported as not checked), warehouse-only behaviour.
