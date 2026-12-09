@@ -44,6 +44,24 @@ def _show(root: Path, commit: str, rel: str) -> str | None:
 
 CI_FOLDERS = {".github", ".buildkite", ".circleci", ".gitlab", ".azure-pipelines", ".teamcity"}
 
+def dbt_item_overrides(project: Path, dbt_ok: bool, has_tables: bool, model_paths: list[str]) -> dict:
+    """Settings for one dbt project. Without dbt, fixwitness renders the models itself: it looks at the package's own
+    models folder when the project is an integration-test project (integration_tests/ installs the package above it),
+    and uses the project's seed CSVs as sample tables unless --table was given. With dbt, the project is compiled as before."""
+    if dbt_ok:
+        return {"path": str(project)}
+    target = project / model_paths[0]
+    if not target.is_dir() and (project.parent / "dbt_project.yml").is_file() and (project.parent / model_paths[0]).is_dir():
+        target = project.parent / model_paths[0]  # the package's models, for an integration-test project
+    out = {"path": str(target)}
+    seeds = project / "seeds"
+    if not has_tables and seeds.is_dir():
+        found = {f.stem: str(f) for f in sorted(seeds.glob("*.csv"))}
+        if found:
+            out["tables"] = found
+    return out
+
+
 
 def plan_items(cfg: Config) -> tuple[list[Item], list[tuple[str, str]]]:
     """The checks to run for the working tree's changes against cfg.base (or for cfg.path only)."""
@@ -123,23 +141,10 @@ def plan_items(cfg: Config) -> tuple[list[Item], list[tuple[str, str]]]:
         items.append(Item(rel, "script", {"path": str(path)}))
     from fixwitness.dbtmode import dbt_available, project_settings
     for prel, project in sorted(projects.items()):
-        target = project
-        if not (dbt_available() or cfg.manifest):  # rendered by fixwitness: only the models folder
-            paths = project_settings(project).get("model-paths") or ["models"]
-            target = project / paths[0]
-            if not target.is_dir() and (project.parent / "dbt_project.yml").is_file():
-                # an integration-test project (integration_tests/) installs the package above it: its models are there
-                if (project.parent / paths[0]).is_dir():
-                    target = project.parent / paths[0]
-        overrides = {"path": str(target)}
-        seeds = project / "seeds"
-        if not (dbt_available() or cfg.manifest) and not cfg.tables and seeds.is_dir():
-            # no dbt here: the project's seed CSVs (named after the seeds the models read) are the sample tables. Opt-in by
-            # presence of seeds only; an explicit --table always wins.
-            found = {f.stem: str(f) for f in sorted(seeds.glob("*.csv"))}
-            if found:
-                overrides["tables"] = found
-        items.insert(0, Item(f"{prel if prel != '.' else (root.name or '.')} (dbt project)", "dbt", overrides))
+        name = f"{prel if prel != '.' else (root.name or '.')} (dbt project)"
+        overrides = dbt_item_overrides(project, dbt_available() or bool(cfg.manifest), bool(cfg.tables),
+                                       project_settings(project).get("model-paths") or ["models"])
+        items.insert(0, Item(name, "dbt", overrides))
     return items, skipped
 
 
