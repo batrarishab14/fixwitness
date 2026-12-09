@@ -507,7 +507,18 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         tables = {t: [{c: rnd.choice(small[(t, c)]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
                   for t, cols in schema.items()}
         inputs.append(Input(f"random #{n}", tables))
-    return inputs[:total]
+    # boundary values for numeric columns (K3_16: `between 10 and 20` vs `between 10 and 30` never differ on the pools above).
+    # Appended AFTER the random inputs, from fixed values and no shared RNG, so every earlier input is unchanged.
+    boundary = []
+    for t, cols in schema.items():
+        if not base.get(t):
+            continue
+        for c, k in cols.items():
+            vals = {"number": [15.0, 20.0, 25.0, 30.0], "integer": [15, 20, 25, 30]}.get(k, [])
+            for v in vals:
+                boundary.append(Input(f"{t}.{c} = {v!r} in one row (boundary)",
+                                      {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+    return inputs[:total] + boundary
 
 
 # ---------------------------------------------------------------- running and comparing
