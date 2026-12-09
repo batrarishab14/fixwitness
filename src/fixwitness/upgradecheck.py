@@ -290,8 +290,10 @@ def _frame_upgrade(stack: str, path: str, schema_text: str | None, before: str, 
     v = res["versions"]
     return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
             "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
-            "verdict": "fail" if cx else "pass", "counterexample": cx,
-            "detail": "the same code returns different output" if cx else "no difference on the generated inputs"}
+            "verdict": "fail" if cx else ("error" if res.get("all_error") else "pass"), "counterexample": cx,
+            "detail": "the same code returns different output" if cx else (
+                "the code fails on every generated input on both versions (" + (res.get("error") or "error")
+                + "), so nothing was compared" if res.get("all_error") else "no difference on the generated inputs")}
 
 
 def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | None = None, n: int = 3,

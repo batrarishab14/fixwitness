@@ -114,6 +114,11 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
         small = {c: pools[c][: rng.randint(2, len(pools[c]))] for c in cols}   # a short pool makes keys repeat
         rows = [tuple(None if rng.random() < nullp else rng.choice(small[c]) for c in cols) for _ in range(nrows)]
         tables.append(Table(cols, rows))
+    # A table whose first row holds no NULL. Row 0 of the other tables is often the NULL entry of a pool, so a
+    # value "taken from the first row" (a join or is_in needle) is NULL and tests nothing (Gate 1 C13).
+    nonnull = {c: [v for v in pools[c] if v is not None] or pools[c] for c in cols}
+    tables.append(Table(cols, [tuple(nonnull[c][(i + idx) % len(nonnull[c])] for idx, c in enumerate(cols))
+                               for i in range(width)]))
     # Ordered, distinct time values: a sorted series where each row has a new instant.
     # Without it, a column holding one instant hides order-dependent results (pandas #59350).
     tables.append(_ordered_table(cols, schema, pools, rows=max(4, width)))
