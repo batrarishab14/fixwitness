@@ -21,5 +21,5 @@ Not covered: BigQuery, live MySQL, blind second review.
 
 - Blind second review (PR 119, a separate thread, reviewer saw only old/new SQL): raw label agreement 42/50 on MySQL.
 - Post-run label error found by that review: one case has an author label error about NULL ordering in MySQL. Recorded here, not relabelled in cases.py.
-- Cases MW03 (case-insensitive LIKE), MW15-type hash/semantics and similar depend on real MySQL behaviour that was not tested. Labels for those depend on MySQL semantics the checker does not reproduce.
+- The blind review flagged three cases (B06, B12, B17 in its numbering) whose labels depend on real MySQL behaviour that was not tested here. The checker does not reproduce that behaviour.
 - Status: this set is a sqlglot emulation (sqlglot to DuckDB), NOT validated on a MySQL server. Do not read the 23/25 and 1/25 numbers as MySQL accuracy.
