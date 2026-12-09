@@ -97,7 +97,7 @@ def _sort_key(row):
 def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20) -> list[Difference]:
     """Compare two tables under the shared rules. Empty list means equivalent."""
     if before.columns != after.columns:
-        return [Difference("columns", f"columns {before.columns} vs {after.columns}")]
+        return [Difference("columns", f"output column names changed: {before.columns} -> {after.columns}")]
     if len(before.rows) != len(after.rows):
         return [Difference("row_count", f"{len(before.rows)} rows vs {len(after.rows)} rows")]
     rows_b, rows_a = list(before.rows), list(after.rows)
