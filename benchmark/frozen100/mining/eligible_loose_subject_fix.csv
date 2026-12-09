@@ -1,0 +1,52 @@
+repo,commit,date,stratum,sql_files,subject
+dbt-utils,700764ce230b2fb775b5338b6bc77a72233ea34c,2026-07-07T20:44:46+00:00,fix,1,fix(get_single_value): route 'no rows' message through log() (#1113)
+dbt-utils,8d8ffe0fa569a50f4abd2642465b3bc2e6e13478,2026-06-25T22:05:41+00:00,fix,1,fix/star-rename-casing (#1107)
+dbt-utils,8124d54bfc3af8d1aa2ea569fa4332d9d6db4be3,2026-06-18T11:40:25+02:00,control,2,feature/star-unquote-alias-rename (#1094)
+dbt-utils,e2add690b7042630b8891e171451d7c8a078622f,2026-01-09T13:31:09+00:00,fix,1,fix(recency): handle empty tables returning NULL (#1065)
+dbt-utils,855e1e2f46480f4f920fb141fb7eee01bde1080b,2025-12-09T00:18:00+00:00,fix,1,fix: Render relations to avoid including time filters in source_column_name (#1061)
+dbt-utils,423277393abcd0f3827e30bdbe5c896bfa833239,2025-09-11T13:31:54+00:00,fix,1,Fix logic to not reset the variable (#1043)
+dbt-utils,31382da621330401e5bac528ac31a4dd2dd43cdc,2025-09-02T15:56:37+00:00,fix,1,fix(date_spine): Replace ordinal with column name in BQ window function (#1040)
+dbt-utils,b1402565396b3254c43a07a04d4a973c893853e3,2023-07-08T01:11:33+00:00,fix,1,"`deduplicate` macro for Databricks now uses the `QUALIFY` clause, which fixes `NULL` columns issues from the default natural join logic (#786)"
+dbt-utils,eaa0e41b033bdf252eff0ae014ec11888f37ebff,2023-01-25T16:17:14+13:00,fix,1,fix: #755 - add whitespace control to generate_surrogate_key macro (#756)
+dbt-expectations,fc96471bbeb097baa368ee64b4daf137176b19d9,2023-03-27T15:19:42-07:00,fix,1,Fix postgres__regexp_instr not validating regex #249 (#250)
+dbt-audit-helper,3bd0ca4e9d79b7d740ad7e77384b3d03a16cf242,2026-01-20T14:14:25+13:00,fix,1,fix quick_are_queries_identical macro for BigQuery (#118)
+dbt-date,7a7cd80302e17c5e9f172a0266312bdd98f02ff1,2023-10-24T12:06:25-07:00,control,2,adding date() and datetime() short hand macros (#112)
+dbt-date,010752e461be8d181bfc5d4ad131febdc6f034b8,2023-08-22T20:32:18-07:00,fix,1,Fix dataspine interval (#109)
+dbt-date,5489168a17dcde671533b72f0f2f5a1796bd41a8,2023-08-06T13:00:41-07:00,fix,1,Fix get_base_dates for BQ (#106)
+elementary,6900117d1fc4ebfec006019be66b1d6fa837265d,2026-11-30T01:18:59+02:00,fix,1,fix: use valid T-SQL order of DISTINCT and TOP in get_test_last_invocation (#2406)
+elementary,dc970c97d5300e28012d5c8fdcdb2e4f859f7bd5,2026-10-05T19:01:25+03:00,fix,3,fix: treat `reused` status as `success`/`pass` in alert population (#2363)
+elementary,63150b9bba0af81ac6ea41cb63e7c56bf66bfc6c,2026-03-12T16:15:34+02:00,control,1,feat: add dbt-fabricspark support to elementary CLI (#2142)
+elementary,58a1d3a4091ce331a1bf5b7f0b512aa8857d0e14,2026-03-03T19:17:15+02:00,fix,1,fix: restore missing test macros in e2e dbt project (#2138)
+elementary,404708b7a896ef20c3531a05f112c189916dbc6e,2026-03-02T20:51:56+02:00,fix,1,fix: add ref() macro override for dbt-core 1.11 compatibility (#2137)
+elementary,3b870a669fa1db9d628b2bf1a3109fd6b5585761,2026-01-27T17:19:17+02:00,fix,2,fix: add ClickHouse-specific UPDATE syntax for alert status updates (#2090)
+elementary,fe9b1a0d26d79c08e7db707f00f6e4271e8d9ba1,2024-08-14T09:59:31+03:00,control,2,Ele 3533 reduce report size (#1672)
+elementary,606522267192d06920bd3826801733719e13514e,2024-07-11T15:10:19+03:00,fix,2,Ele 3382 generate report memory fixes (#1634)
+elementary,01bab69889e907395c52c95393fb116feaad5ac8,2023-12-21T09:53:03+02:00,fix,2,fix filters of source freshness alerts
+elementary,4354bf39d2aa9e8b20a9775edea9e8bcb2e6baaf,2023-11-28T10:32:48+02:00,fix,1,Ele 2079 fix pending source freshness alert schema (#1302)
+elementary,fa5594dc1bc975411f19958a0008d6237fcb899c,2023-05-31T17:00:14+03:00,control,2,refactor + remove edr_log
+elementary,997be207ca8d922b4bf71a3ab7d6b306a8e90292,2023-05-31T17:00:14+03:00,control,1,rename
+elementary,e9c8c227925ee695711e73258b41854e39276ea2,2023-01-18T18:18:57+02:00,fix,1,ELE-187 fix test runs order (#585)
+dbt-codegen,526cb1f0e8464d88b931e0249b4198039f15d641,2026-05-07T14:41:45+02:00,fix,1,Fix get_models silently returning no results on Windows (#269)
+dbt-codegen,b444bf836132d316efa0c1286eb366f30c9b941f,2024-11-20T17:42:38-07:00,fix,2,Fix quoted identifiers in the `generate_base_model` macro for BigQuery (#199)
+dbt-external-tables,c33165e5d8b2f8908571f11dfa61654109b8c5b5,2026-03-16T16:43:41+01:00,fix,1,fix: handle DEFAULT keyword in BigQuery WITH CONNECTION clause (#403)
+dbt-external-tables,9d73732b3d30f7ab9bb5460ce3aa119eec250968,2026-03-10T09:37:48+01:00,fix,1,Fix partition expression to support meta-based approach (#401)
+dbt-external-tables,bc33d377785236cfe02690a7a51656b8b902e5ec,2023-08-30T13:14:37-04:00,control,1,Support BQ CETAS's `with connection` clause (#233)
+dbt-unit-testing,1c0acee7b9975ad5c32df1a763ab0dc19a088f4b,2024-04-19T10:32:33+01:00,fix,2,Fix bigquery tests
+dbt-unit-testing,fd0b959f577035cb4eab2aeada3afa69d9ea1bf9,2024-01-17T08:47:37+00:00,fix,3,Fix issue with expect_no_rows
+dbt-unit-testing,7b7dc63884c75431f5fcc5d6f419f06227850f02,2024-01-16T10:30:56+00:00,fix,1,Fix issue with build command
+dbt-unit-testing,d4bfa655c7e7e2259459a6cd43631266e14158fc,2024-01-11T14:02:48+00:00,fix,1,Fix column transformations for Snowflake
+dbt-unit-testing,f94f500f3335acac9b7877669f5c1520aea477e8,2024-01-10T19:23:49+00:00,fix,3,Fix issue when running tests from a different package
+dbt-unit-testing,225f31c953d7b645309b3cb8b5a24fe881d7b3f0,2024-01-08T20:04:22+00:00,fix,2,Fix bug when using include_missing_columns with incremental models
+dbt-unit-testing,c7fe019424202c57ef07cd0e4c5b28fe9147d164,2023-10-20T08:59:14+01:00,fix,3,Fix README
+dbt-unit-testing,88a3c7b1994c045e28dc15c58b46e70715834319,2023-09-25T18:59:00+01:00,control,1,Code cleanup
+dbt-unit-testing,94a246af03006e546a2db88cd0b773729d0d2ab4,2023-09-25T18:28:48+01:00,fix,2,Fix including missing columns on columns with reserved names
+dbt-unit-testing,1d2bf57d3594b7234184ed94ac179f0a051245cf,2023-09-19T08:33:16+01:00,fix,2,Fix ref_cte_name
+dbt-unit-testing,c997099c3c747115e8ec6a2a8d658b2d33e7cb85,2023-08-03T16:47:51+01:00,control,4,Cleanup
+dbt-unit-testing,ec63afbc6689798a6d284bcdd4694f4c8ab78e9f,2023-07-06T17:15:23+01:00,control,2,cleanup
+dbt-unit-testing,42aaf580edaaf2c619a8ee5f2cad66d5915a8aaa,2023-07-06T17:02:39+01:00,control,1,cleanup
+dbt-unit-testing,9e6a3c6ec32347d840da4ad2e7ce9af968a5e9e5,2023-07-06T17:02:13+01:00,fix,1,"Fix bug where the running_unit_test() macro raising a ""None is not iterable"" exception if not run within a model"
+dbt-unit-testing,3bfdb45b516ebc393e43edc027ab51cb9fe5530a,2023-06-21T16:11:23+01:00,control,5,Cleanup
+dbt-unit-testing,78c6db5fa30f3a677faba293ae64b819a1619630,2023-06-21T12:04:33+01:00,control,2,Cleanup
+dbt-unit-testing,699fd6a6140d1cb5ccdd65280ca6f3380384f253,2023-06-20T12:47:53+01:00,fix,3,Fix mocks order in final sql
+dbt-unit-testing,184008e3f852f1a85c2442697633b7de5db05622,2023-06-20T12:47:53+01:00,fix,3,Fix issue with Bigquery and incremental_models
+dbt-unit-testing,6356b41114ac2019ada6d92dc6ebdd4fe3bdff6a,2023-06-20T12:47:53+01:00,control,2,cleanup
