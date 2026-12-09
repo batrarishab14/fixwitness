@@ -131,7 +131,15 @@ def plan_items(cfg: Config) -> tuple[list[Item], list[tuple[str, str]]]:
                 # an integration-test project (integration_tests/) installs the package above it: its models are there
                 if (project.parent / paths[0]).is_dir():
                     target = project.parent / paths[0]
-        items.insert(0, Item(f"{prel if prel != '.' else (root.name or '.')} (dbt project)", "dbt", {"path": str(target)}))
+        overrides = {"path": str(target)}
+        seeds = project / "seeds"
+        if not (dbt_available() or cfg.manifest) and not cfg.tables and seeds.is_dir():
+            # no dbt here: the project's seed CSVs (named after the seeds the models read) are the sample tables. Opt-in by
+            # presence of seeds only; an explicit --table always wins.
+            found = {f.stem: str(f) for f in sorted(seeds.glob("*.csv"))}
+            if found:
+                overrides["tables"] = found
+        items.insert(0, Item(f"{prel if prel != '.' else (root.name or '.')} (dbt project)", "dbt", overrides))
     return items, skipped
 
 
