@@ -1,0 +1,51 @@
+pair,before_sql,after_sql,ordered
+B01,"select id, substring(name from 1 for 2) as s from t","select id, substring(name from 2 for 2) as s from t",False
+B02,"select id, date_trunc('month', d1::timestamp) as m from t","select id, date_trunc('week', d1::timestamp) as m from t",False
+B03,"select id, extract(isodow from d1) as w from t","select id, extract(dow from d1) as w from t",False
+B04,"select id, string_to_array(tags, ',')[1] as first_tag from t","select id, string_to_array(tags, ',')[0] as first_tag from t",False
+B05,"select id, position('AB' in code) as p from t","select id, strpos(code, 'AB') as p from t",False
+B06,"select id, amount from t order by amount asc nulls first, id","select id, amount from t order by amount asc, id",True
+B07,"select id, substring(name from 1 for 2) as s from t","select id, left(name, 2) as s from t",False
+B08,"select id, to_char(d1::date, 'YYYY-MM-DD') as s from t","select id, to_char(d1, 'YYYY-MM-DD') as s from t",False
+B09,"select id, string_to_array(tags, ',')[1] as first_tag from t","select id, (string_to_array(tags, ','))[1] as first_tag from t",False
+B10,select id from t where lower(name) = 'alice',select id from t where 'alice' = lower(name),False
+B11,select count(distinct grp) as n from t,select count(grp) as n from t,False
+B12,"select id, id / 2 as h from t","select id, trunc(id::numeric / 2) as h from t",False
+B13,select id from t where name ilike 'a%',select id from t where name like 'a%',False
+B14,"select id, upper(name) as n from t","select id, upper(name::text) as n from t",False
+B15,"select id, extract(isodow from d1) as w from t","select id, extract(isodow from d1::date) as w from t",False
+B16,select id from t where name ilike 'a%',select id from t where lower(name) like 'a%',False
+B17,"select id, id / 2 as h from t","select id, id::numeric / 2 as h from t",False
+B18,"select id, to_char(d1::date, 'YYYY-MM-DD') as s from t","select id, to_char(d1::date, 'DD-MM-YYYY') as s from t",False
+B19,"select id, date_trunc('month', d1::timestamp) as m from t","select id, date_trunc('month', cast(d1 as timestamp)) as m from t",False
+B20,select id from t where amount between 2.5 and 10,select id from t where amount > 2.5 and amount < 10,False
+B21,"select id, amount from t order by amount asc, id","select id, amount from t order by amount asc nulls last, id",True
+B22,"select id, d1 + interval '30 days' as nxt from t","select id, d1 + 30 as nxt from t",False
+B23,select id from t where amount between 2.5 and 10,select id from t where amount >= 2.5 and amount <= 10,False
+B24,"select grp, min(amount) as m from t group by grp","select grp, min(amount) filter (where true) as m from t group by grp",False
+B25,"select id, initcap(name) as n from t","select id, upper(name) as n from t",False
+B26,"select grp, avg(amount) as a from t group by grp","select grp, sum(amount) / count(amount) as a from t group by grp",False
+B27,"select grp, count(*) as n from t group by grp","select grp, count(*) as n from t group by grp, code",False
+B28,select distinct grp from t,select grp from t,False
+B29,select id from t where amount > 2.5,select id from t where amount >= 2.5,False
+B30,select id from t order by id limit 5,select id from t order by id fetch first 5 rows only,True
+B31,select distinct grp from t,select grp from t group by grp,False
+B32,"select id, d1 + interval '1 month' as nxt from t","select id, d1 + 30 as nxt from t",False
+B33,"select grp, avg(amount) as a from t group by grp","select grp, sum(amount) / count(*) as a from t group by grp",False
+B34,"select id, position('AB' in code) as p from t","select id, position('AB' in code) - 1 as p from t",False
+B35,select id from t where amount > 2.5,select id from t where not (amount <= 2.5),False
+B36,"select a.id, b.name from t a left join t b on b.id = a.id + 1","select a.id, b.name from t a inner join t b on b.id = a.id + 1",False
+B37,"select id, coalesce(amount, 0) as a from t","select id, case when amount is null then 0 else amount end as a from t",False
+B38,"select id, coalesce(amount, 0) as a from t","select id, coalesce(amount, 1) as a from t",False
+B39,"select id, md5(name) as h from t","select id, sha256(name::bytea)::text as h from t",False
+B40,"select id, first_name || '-' || last_name as full from t","select id, concat(first_name, '-', last_name) as full from t",False
+B41,select id from t order by id limit 5,select id from t order by id limit 4,True
+B42,"select a.id, b.name from t a left join t b on b.id = a.id + 1","select a.id, b.name from t a left join t b on a.id = b.id - 1",False
+B43,"select id, split_part(tags, ',', 1) as f from t","select id, (string_to_array(tags, ','))[1] as f from t",False
+B44,"select id, md5(name) as h from t","select id, md5(name::text) as h from t",False
+B45,"select grp, min(amount) as m from t group by grp","select grp, max(amount) as m from t group by grp",False
+B46,select count(distinct grp) as n from t,select count(*) as n from (select distinct grp from t) s,False
+B47,"select id, first_name || '-' || last_name as full from t","select id, (first_name || '-') || last_name as full from t",False
+B48,select id from t where lower(name) = 'alice',select id from t where name = 'alice',False
+B49,"select grp, count(*) as n from t group by grp","select grp, count(*) as n from t group by 1",False
+B50,"select id, split_part(tags, ',', 1) as f from t","select id, split_part(tags, ',', 2) as f from t",False
