@@ -59,3 +59,41 @@ Scope in this run: **pandas, DuckDB, Polars only.** sqlglot and PySpark are not 
 - `study/silent_change_replays/replay_pandas_str_missing_nan.py`
 - `study/silent_change_replays/replay_duckdb_round_signed_zero.py`
 Run commands are in each file's docstring. Both were run today under both pins listed in the table.
+
+## Widened DuckDB run (9 Dec, second part)
+
+Scope: 301 DuckDB SQL expressions written by us (strings, dates, numbers, windows, NULLs and casts), grouped in 7 functions. 258 scalar expressions are evaluated per input row; 43 full-SELECT statements (joins, groups, sets) are **not covered** by this shape, because they change the row count. Harness: `benchmark/silent_change/wide/run_duckdb_wide.py`, one run, untuned.
+
+Bumps: the 4 current pairs above, plus 3 older pairs (DuckDB 0.9.2 to 0.10.3, 0.10.3 to 1.0.0, 1.0.0 to 1.1.3). Results: `benchmark/silent_change/wide/results_duckdb_wide.csv` (49 rows: 7 bumps x 7 functions).
+
+| bump | rows | same | differs | error (environment or harness) |
+|---|---|---|---|---|
+| 0.9.2 -> 0.10.3 | 7 | 1 | 0 | 6 (old side cannot be built or loaded by the harness; not a finding) |
+| 0.10.3 -> 1.0.0 | 7 | 7 | 0 | 0 |
+| 1.0.0 -> 1.1.3 | 7 | 5 | 2 | 0 |
+| 1.2.2 -> 1.3.2 | 7 | 6 | 1 | 0 |
+| 1.3.2 -> 1.4.5 | 7 | 6 | 1 | 0 |
+| 1.4.5 -> 1.5.6 | 7 | 7 | 0 | 0 |
+| 1.5.6 -> 2.0.1 | 7 | 6 | 1 | 0 |
+
+Each differing expression, checked:
+
+| bump | expression | before -> after | kind | verdict |
+|---|---|---|---|---|
+| 1.0.0 -> 1.1.3 | `y / 0`, `x / 0` | NULL -> inf | **value change, both sides return values** | **DOCUMENTED.** DuckDB 1.1.0 announcement, "IEEE-754 semantics for division by zero": "Previously, DuckDB would return `NULL` when dividing by zero ... Starting with this release, DuckDB will return `inf` instead." Source: https://duckdb.org/2024/09/09/announcing-duckdb-110 . Not silent. |
+| 1.0.0 -> 1.1.3 | `d BETWEEN DATE ... AND DATE ...` | error -> False | error becomes a value (loud before) | loud, not silent. Not checked in the release notes. |
+| 0.9.2 -> 0.10.3 | `to_days(y)` | error type changes | both raise | loud, not silent |
+| 1.2.2 -> 1.3.2 | `to_days(y)` | BinderException -> ConversionException | both raise, different error | loud, not silent |
+| 1.3.2 -> 1.4.5 | `fill(x) OVER (...)` | CatalogException -> 1.5 | function added (loud before) | loud, not silent |
+| 1.5.6 -> 2.0.1 | `mod(y, 0)` | NULL -> InvalidInputException | value becomes an error | loud, not silent. Not checked against the 2.0.0 announcement text (it does not mention it; read today). |
+
+Counts for this part: **silent value changes not documented: 0.** One value change found (division by zero), documented in the 1.1.0 announcement. Four loud changes (error to value, or error to a different error). Sign-of-zero (from the first part) did not reproduce in this shape.
+
+Note on the earlier version of this run: the first pass of this battery showed many "different" cells. They were artifacts (NULL spelled three ways; window results returned out of input order). Both were fixed before the run whose numbers are above. The fixes are in `make_duckdb_wide.py`.
+
+## Not done yet
+
+- Widened pandas and Polars batteries, and older 2-to-3-year pairs for them.
+- sqlglot and PySpark batteries (pinned, sandbox).
+- The 43 full-SELECT expressions need a separate shape (they change row count).
+- The DuckDB sign-of-zero item: the 1.4.5 and 2.0.0 announcement text does not mention it. The full changelog was not read, so it stays UNSURE.
