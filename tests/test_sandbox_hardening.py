@@ -73,7 +73,9 @@ class PythonGuard(unittest.TestCase):
         d = Path(tmp.name)
         (d / "s.py").write_text(SCRIPT.format(body=body))
         (d / "in.bundle").write_bytes(sql.make_bundle({"t": b"a\n1\n"}, {}))
-        e = dict(os.environ, **(env or {}))
+        import fixwitness
+        src = str(Path(fixwitness.__file__).resolve().parent.parent)  # the package may not be installed
+        e = dict(os.environ, PYTHONPATH=src + os.pathsep + os.environ.get("PYTHONPATH", ""), **(env or {}))
         p = subprocess.run([sys.executable, "-m", "fixwitness.pyrun", "--function", "f", "--library", "pandas",
                             str(d / "s.py"), str(d / "in.bundle"), str(d / "out.csv")],
                            capture_output=True, text=True, env=e, cwd=d, timeout=120)
