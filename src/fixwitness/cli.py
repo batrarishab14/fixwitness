@@ -657,10 +657,10 @@ def build_parser() -> argparse.ArgumentParser:
     vd.add_argument("--ordered", action="store_true")
     vd.add_argument("--json", action="store_true")
     vd.set_defaults(func=cmd_version_diff)
-    up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, duckdb, postgres)",
+    up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, numpy, duckdb, postgres)",
                         description="Run unedited code under an old and a new version of the library or engine, on generated inputs. "
                                     "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch.")
-    up.add_argument("stack", choices=("pandas", "polars", "pyspark", "duckdb", "postgres"))
+    up.add_argument("stack", choices=("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres"))
     up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame; duckdb/postgres: QUERY.sql")
     up.add_argument("--from", dest="from_version", metavar="VERSION", help="version you run today, e.g. 1.5.3")
     up.add_argument("--to", dest="to_version", metavar="VERSION", help="version you are moving to, e.g. 2.2.3")
