@@ -2,6 +2,7 @@
 
     fixwitness upgrade pandas  FILE.py:func --from 1.5.3 --to 2.2.3
     fixwitness upgrade polars  FILE.py:func --from 0.20.25 --to 1.9.0
+    fixwitness upgrade numpy   FILE.py:func --from 1.26.4 --to 2.2.6
     fixwitness upgrade duckdb  QUERY.sql --schema S --from 1.1.3 --to 1.5.6
     fixwitness upgrade postgres QUERY.sql --schema S --from-bin /usr/lib/postgresql/15/bin --to-bin /usr/lib/postgresql/16/bin
 
@@ -23,7 +24,7 @@ import tempfile
 from pathlib import Path
 
 FORMAT = "fixwitness.upgrade/1"
-STACKS = ("pandas", "polars", "pyspark", "duckdb", "postgres")
+STACKS = ("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres")
 EXIT = {"pass": 0, "fail": 1, "unverified": 2, "error": 2}
 
 
@@ -303,7 +304,7 @@ def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | 
     if not Path(path.split(":")[0]).is_file():
         return {"format": FORMAT, "kind": kind, "verdict": "error", "detail": f"{path.split(':')[0]} is not a file"}
     try:
-        if kind in ("pandas", "polars", "pyspark"):
+        if kind in ("pandas", "polars", "pyspark", "numpy"):
             schema_text = Path(schema).read_text(encoding="utf-8") if schema and Path(schema).is_file() else schema
             return _frame_upgrade(kind, path, schema_text, before, after, n, ordered, extra_before, extra_after, python)
         return _sql_upgrade(kind, path, schema, before, after, max_cases, seed, ordered, dialect, py=python)
