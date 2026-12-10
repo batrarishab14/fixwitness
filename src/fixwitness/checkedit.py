@@ -135,6 +135,9 @@ def _check_sql(path: Path, base: str, before: str | None, schema: str | None, di
         if gaps:
             out["coverage_gaps"] = [str(g) if not isinstance(g, dict) else g.get("message") or g.get("detail") or str(g)
                                     for g in gaps][:5]
+    elif v == "review":
+        out.update(_result("REVIEW", reason=rec.get("detail", ""), inputs=rec.get("inputs_run", 0),
+                           fix="give rows that exercise the query (rows=...), or read the change by hand; do not report it as safe"))
     elif v == "different":
         ce = rec["counterexample"]
         out.update(_result("DIFFERS", reason=ce["why"], input_tables=ce["tables"], old_result=ce["old_result"],

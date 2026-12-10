@@ -136,6 +136,9 @@ def _compare(name: str, old_sql: str, new_sql: str, schemas: dict, dialect: str 
         proved = bool(rec.get("static"))
         return {"status": "SAME", "proved": proved, "inputs": rec.get("inputs_run", 0),
                 "evidence": "proved by static rewrite rules" if proved else "sampled on generated inputs", "record": rec}
+    if v == "review":
+        return {"status": "REVIEW", "reason": rec.get("detail", ""), "inputs": rec.get("inputs_run", 0),
+                "fix": "give rows that exercise the query, or read the change by hand; do not report it as safe"}
     if v == "different":
         ce = rec["counterexample"]
         return {"status": "DIFFERS", "reason": ce["why"], "input_tables": ce["tables"], "old_result": ce["old_result"],
@@ -297,10 +300,11 @@ def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HE
     if not results:
         return {"status": "SAME", "base": base, "models": [], "not_checked": not_checked,
                 "reason": "no edited model has an old version to compare and no existing model is downstream of an edit (new files only)"}
-    order = {"DIFFERS": 0, "UNVERIFIED": 1, "SAME": 2}
-    results.sort(key=lambda r: (order.get(r["status"], 3), r["role"] != "edited", r["model"]))
+    order = {"DIFFERS": 0, "UNVERIFIED": 1, "REVIEW": 2, "SAME": 3}
+    results.sort(key=lambda r: (order.get(r["status"], 4), r["role"] != "edited", r["model"]))
     statuses = {r["status"] for r in results}
-    status = "DIFFERS" if "DIFFERS" in statuses else "UNVERIFIED" if "UNVERIFIED" in statuses or not results else "SAME"
+    status = ("DIFFERS" if "DIFFERS" in statuses else "UNVERIFIED" if "UNVERIFIED" in statuses or not results
+              else "REVIEW" if "REVIEW" in statuses else "SAME")
     return {"status": status, "base": base, "models": results, "not_checked": not_checked}
 
 
@@ -335,6 +339,9 @@ def render(res: dict) -> str:
                      "which models change and show the smallest input above; otherwise fix the edit and run check_edits again.")
     elif res["status"] == "UNVERIFIED":
         lines.append("Some models were not compared, so do not treat this as a pass.")
+    elif res["status"] == "REVIEW":
+        lines.append("Some models agreed only on inputs that left part of the query unexercised (zero rows or an all-NULL column): "
+                     "this is not a pass. Read the change or supply rows that exercise it.")
     else:
         lines.append("SAME is evidence on generated inputs, not a formal proof.")
     if res.get("not_checked"):

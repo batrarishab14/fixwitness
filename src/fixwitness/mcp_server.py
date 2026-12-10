@@ -51,7 +51,7 @@ TOOLS = [
             "schema.sql or <name>.schema.sql next to the file. It runs both versions on generated inputs heavy "
             "in NULLs, empty strings, duplicates and empty tables. Returns SAME (no difference found; evidence, "
             "not a formal proof), DIFFERS (the smallest input and both outputs: fix your edit, or tell the user "
-            "the behaviour changes) or UNVERIFIED (nothing was compared; read 'fix'; never report it as a pass). "
+            "the behaviour changes), REVIEW (SQL agreed only on inputs that never exercised it: zero rows or an all-NULL column; never report it as a pass), or UNVERIFIED (nothing was compared; read 'fix'; never report it as a pass). "
             "Jinja dbt models: pass the compiled SQL."
         ),
         "inputSchema": {
@@ -79,7 +79,7 @@ TOOLS = [
             "user you are done. With no paths it checks every .sql/.py file changed against git HEAD. SQL files are "
             "treated as models named by file name; each edited model, and every model downstream of an edit, is "
             "compared old vs new on generated inputs with the models combined down to the base tables. Per model: "
-            "SAME, DIFFERS (smallest input and both outputs) or UNVERIFIED (read 'fix'; never report it as a pass). "
+            "SAME, DIFFERS (smallest input and both outputs), REVIEW (SQL agreed only on inputs that left part of the query unexercised; never report it as a pass) or UNVERIFIED (read 'fix'; never report it as a pass). "
             "Needs a schema.sql with CREATE TABLE statements for the base tables. dbt Jinja: pass compiled SQL."
         ),
         "inputSchema": {
