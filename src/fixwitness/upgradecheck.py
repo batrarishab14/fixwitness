@@ -288,10 +288,48 @@ def _frame_upgrade(stack: str, path: str, schema_text: str | None, before: str, 
         raise UpgradeCheckError(str(exc)) from exc
     cx = res["counterexample"]
     v = res["versions"]
+    if cx and ordered and _same_rows_other_order(cx):
+        # Noise guard: an order-only difference counts only if the SAME version, run twice, agrees with itself.
+        # Otherwise the engine's own output order is unstable and the difference is not an upgrade change.
+        try:
+            self_res = _run_frame_pair(stack, path, schema_text, before, before, n, ordered, extra_before, extra_after, python)
+        except (VersionDiffError, OSError) as exc:
+            raise UpgradeCheckError(str(exc)) from exc
+        if self_res["counterexample"]:
+            return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
+                    "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
+                    "verdict": "unverified", "counterexample": None,
+                    "detail": "row order differs, but the same version disagrees with itself on the same inputs: "
+                              "the engine's output order is unstable, not an upgrade change (noise guard)"}
     return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
             "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
             "verdict": "fail" if cx else "pass", "counterexample": cx,
             "detail": "the same code returns different output" if cx else "no difference on the generated inputs"}
+
+
+def _same_rows_other_order(cx: dict) -> bool:
+    """True when before and after hold the same rows in a different order (a row-order-only difference)."""
+    b, a = cx.get("before"), cx.get("after")
+    if b is None or a is None or b == a:
+        return False
+    def canon(x):   # -0.0 and 0.0 are the same value here; tuples and lists are the same row shape
+        if isinstance(x, float) and x == 0.0:
+            return 0.0
+        if isinstance(x, (list, tuple)):
+            return [canon(y) for y in x]
+        return x
+    return sorted(json.dumps(canon(r), sort_keys=True, default=repr) for r in b) == \
+        sorted(json.dumps(canon(r), sort_keys=True, default=repr) for r in a)
+
+
+def _run_frame_pair(stack, path, schema_text, before, after, n, ordered, extra_before, extra_after, python):
+    from fixwitness.equiv.engine import parse_schema
+    from fixwitness.equiv.versiondiff import check_versions
+    py = f"python={python} " if python else ""
+    spec_b = f"{py}{stack}=={before} {extra_before}".strip()
+    spec_a = f"{py}{stack}=={after} {extra_after}".strip()
+    return check_versions(path, parse_schema(schema_text) if schema_text else None, spec_b, spec_a, stack=stack,
+                          packages=[stack], n=n, ordered=ordered)
 
 
 def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | None = None, n: int = 3,
