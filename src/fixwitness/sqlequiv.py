@@ -70,6 +70,47 @@ def _kind_of_type(sql_type: str) -> str:
     return "text"
 
 
+def sanitize_name(parts: list[str]) -> str:
+    """db.schema.table -> db__schema__table, so tables of one name in different schemas never collide."""
+    return "__".join(p for p in parts if p)
+
+
+def sanitize_refs(sql: str, schema: dict[str, dict[str, str]], dialect: str | None) -> str:
+    """Rewrite schema-qualified table references (a.orders, db.sch.orders) to the schema's own name for that
+    table: the sanitized `a__orders` when the schema holds it, else the bare name. The SQL is returned
+    unchanged when nothing is qualified or when sqlglot is missing or cannot read it."""
+    if "." not in sql:
+        return sql
+    try:
+        import sqlglot
+        from sqlglot import exp
+        trees = sqlglot.parse(sql, read=dialect)
+    except Exception:
+        return sql
+    low = {t.lower(): t for t in schema}
+    changed = False
+    for tree in trees:
+        if tree is None:
+            continue
+        ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+        for tbl in tree.find_all(exp.Table):
+            if not (tbl.db or tbl.catalog) or tbl.name.lower() in ctes:
+                continue
+            full = sanitize_name([tbl.catalog, tbl.db, tbl.name]).lower()
+            target = low.get(full) or low.get(tbl.name.lower())
+            if target:
+                tbl.set("catalog", None)
+                tbl.set("db", None)
+                tbl.set("this", exp.to_identifier(target))
+                changed = True
+    if not changed:
+        return sql
+    try:
+        return ";\n".join(t.sql(dialect=dialect) for t in trees if t is not None)
+    except Exception:
+        return sql
+
+
 def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, str]]:
     """{table: {column: kind}} from CREATE TABLE statements (any sqlglot dialect) or a JSON object
     {"orders": {"id": "int", "amount": "decimal(10,2)"}}."""
@@ -79,7 +120,7 @@ def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, s
             body = json.loads(stripped)
         except json.JSONDecodeError as exc:
             raise EquivError(f"schema is not valid JSON: {exc}") from exc
-        schema = {t: {c: _kind_of_type(str(ty)) for c, ty in cols.items()} for t, cols in body.items()}
+        schema = {sanitize_name(t.split(".")): {c: _kind_of_type(str(ty)) for c, ty in cols.items()} for t, cols in body.items()}
     else:
         try:
             import sqlglot
@@ -87,6 +128,7 @@ def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, s
         except ImportError as exc:
             raise EquivError("a SQL schema needs sqlglot (pip install sqlglot)") from exc
         schema = {}
+        qualified: dict[str, list[tuple[str, dict]]] = {}   # bare name -> [(sanitized name, columns)]
         try:
             trees = sqlglot.parse(stripped, read=dialect)
         except Exception as exc:
@@ -94,14 +136,22 @@ def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, s
         for tree in trees:
             if not isinstance(tree, exp.Create) or not isinstance(tree.this, exp.Schema):
                 continue
-            name = tree.this.this.name
+            tbl = tree.this.this
+            name = tbl.name
+            full = sanitize_name([p for p in (tbl.catalog, tbl.db, tbl.name) if p])
             cols = {}
             for col in tree.this.expressions:
                 if isinstance(col, exp.ColumnDef):
                     kind = col.args.get("kind")
                     cols[col.name] = _kind_of_type(kind.sql(dialect=dialect) if kind is not None else "text")
             if cols:
-                schema[name] = cols
+                qualified.setdefault(name.lower(), []).append((name, full, cols))
+        for entries in qualified.values():
+            if len({f for _, f, _ in entries}) > 1:   # a.orders and b.orders: one name each, never merged
+                for _, full, cols in entries:
+                    schema[full] = cols
+            else:
+                schema[entries[0][0]] = entries[-1][2]
     if not schema or not all(schema.values()):
         raise EquivError("the schema names no table with columns. Give one CREATE TABLE per table the query reads, e.g. "
                          "`create table orders (id integer, amount double);`, or JSON like {\"orders\": {\"id\": \"int\"}}")
@@ -612,6 +662,9 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     if sample_rows:
         sample_rows = coerce_sample_rows(sample_rows, schema)
         record["sample_rows"] = sample_rows
+    # schema-qualified names (a.orders, db.sch.orders) are rewritten to the schema's names; the record keeps the user's text
+    old_sql = sanitize_refs(old_sql, schema, old_dialect)
+    new_sql = sanitize_refs(new_sql, schema, new_dialect)
     ran = both_failed = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
