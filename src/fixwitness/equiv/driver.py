@@ -41,10 +41,14 @@ def check(adapter, before_path: str, after_path: str, schema: dict, sample: Tabl
     outs_a = [_run(adapter, after, t) for t in inputs]
     diffs = [compare_tables(b, a, ordered=ordered) for b, a in zip(outs_b, outs_a)]
     proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, outs_b, outs_a, diffs)
+    # Both versions crash on every input: no difference is found, but nothing was compared either.
+    all_error = bool(outs_b) and all(o.columns == ["__error__"] for o in outs_b + outs_a)
+    error_text = str(outs_b[0].rows[0][0]) if all_error and outs_b and outs_b[0].rows else ""
+
     cx = None
     bad = [t for t, d in zip(inputs, diffs) if d]
     if bad:
         small = shrink(adapter, before, after, min(bad, key=lambda t: len(t.rows)), ordered)
         cx = {"columns": small.columns, "rows": [list(r) for r in small.rows],
               "before": _run(adapter, before, small).rows, "after": _run(adapter, after, small).rows}
-    return {"proof": proof, "counterexample": cx}
+    return {"proof": proof, "counterexample": cx, "all_error": all_error, "error": error_text}
