@@ -403,12 +403,12 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
             schema, inferred_notes = infer_sql_schema(old_text, new_text, dialect=dialect)
     except (InferenceError, sqlequiv.EquivError) as exc:
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
-                "schema_source": "none"}
+                "schema_source": "none", "warnings": []}
     reasons = dialect_gate([old_text, new_text], dialect, schema)
     if reasons:
         return {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
                 "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
-                "notes": inferred_notes, "dialect_gate": reasons}
+                "notes": inferred_notes, "dialect_gate": reasons, "warnings": []}
     rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove)
     rec["schema_source"] = "given" if schema_text else "inferred"
     rec.setdefault("notes", []).extend(inferred_notes)
@@ -419,6 +419,24 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
     if rec["status"] == "FAIL_DIVERGENCE":
         rec["repro_sql"] = repro_sql(rec)
+    if rec["status"] not in ("UNSURE", "NEEDS_SCHEMA"):
+        from fixwitness.finops import finops_warnings
+        san_old = sqlequiv.sanitize_refs(old_text, schema, dialect)
+        san_new = sqlequiv.sanitize_refs(new_text, schema, dialect)
+        keys = sqlequiv.join_key_classes(schema, san_old, san_new, dialect=dialect)
+        inputs = sqlequiv.generate_inputs(
+            schema,
+            seed,
+            max_cases,
+            sqlequiv.harvest_dates(san_old, san_new),
+            sqlequiv.harvest_strings(san_old, san_new, dialect=dialect),
+            keys,
+            None,
+            sqlequiv.harvest_bounds(san_old, san_new, dialect=dialect),
+        )
+        rec["warnings"] = finops_warnings(old_text, new_text, schema, dialect, dialect, inputs, rec["notes"])
+    else:
+        rec["warnings"] = []
     return rec
 
 
@@ -528,7 +546,13 @@ def verify_command(args) -> int:
         if args.json:
             print(json.dumps(rec, indent=2))
         else:
-            print(sqlequiv.render(rec).replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1))
+            rendered = sqlequiv.render(rec).replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1)
+            head, *rest = rendered.splitlines()
+            print(head)
+            for w in rec.get("warnings", []):
+                print(f"WARN_FINOPS {w['code']}: {w['message']} (old={w['old_measure']}, new={w['new_measure']}, input={w['input_label']})")
+            if rest:
+                print("\n".join(rest))
             if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
                 print(f"reproducer written to {args.emit_repro}: run `duckdb < {args.emit_repro}`")
             print("\n".join("note: " + n for n in rec.get("notes", []) if n.startswith("schema INFERRED") or n.startswith("SELECT *")))
