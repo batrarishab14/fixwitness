@@ -416,8 +416,11 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         rec["verdict"] = "unverified"
         rec["detail"] = str(rec.get("detail", ""))
     # additive: `verdict` keeps its existing names; `status` is the explicit four-state label
-    rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
-    if rec["status"] == "FAIL_DIVERGENCE":
+    if rec["verdict"] == "equivalent" and rec.get("order_divergence"):
+        rec["status"] = "ORDER_DIVERGENCE"
+    else:
+        rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
+    if rec["status"] in ("FAIL_DIVERGENCE", "ORDER_DIVERGENCE"):
         rec["repro_sql"] = repro_sql(rec)
     return rec
 
@@ -469,9 +472,9 @@ def _lit(v, kind: str) -> str:
 
 def repro_sql(rec: dict) -> str:
     """A self-contained DuckDB script (`duckdb < repro.sql`): DDL, the smallest counterexample rows, both queries
-    and the EXCEPT ALL diff. It needs no fixwitness. Only for a record whose verdict is `different`."""
+    and the EXCEPT ALL diff (or row-numbered order diff). It needs no fixwitness."""
     from fixwitness import sqlequiv
-    ce = rec["counterexample"]
+    ce = rec.get("counterexample") or rec["order_divergence"]
     schema = rec["schema"]
     out = ["-- fixwitness reproducer: runs in plain DuckDB (duckdb < repro.sql); fixwitness is not needed.",
            f"-- smallest input found: {ce['label']}", ""]
@@ -494,12 +497,21 @@ def repro_sql(rec: dict) -> str:
             except Exception:
                 pass
         texts.append(q.strip().rstrip(";"))
-    out += ["", f"CREATE VIEW old_query AS {texts[0]};", f"CREATE VIEW new_query AS {texts[1]};", "",
-            "SELECT 'old result' AS side; SELECT * FROM old_query;", "SELECT 'new result' AS side; SELECT * FROM new_query;"]
-    ncols = lambda csv_text: len(_csv_cells(csv_text)[0]) if csv_text.strip() else 0
-    if ncols(ce["old_result"]) == ncols(ce["new_result"]) and ncols(ce["old_result"]):
-        out += ["", "SELECT 'rows only in old' AS side; SELECT * FROM old_query EXCEPT ALL SELECT * FROM new_query;",
-                "SELECT 'rows only in new' AS side; SELECT * FROM new_query EXCEPT ALL SELECT * FROM old_query;"]
+    out += ["", f"CREATE VIEW old_query AS {texts[0]};", f"CREATE VIEW new_query AS {texts[1]};", ""]
+    if rec.get("status") == "ORDER_DIVERGENCE":
+        out += ["SELECT 'old result' AS side; SELECT row_number() OVER () AS row_num, * FROM old_query;",
+                "SELECT 'new result' AS side; SELECT row_number() OVER () AS row_num, * FROM new_query;",
+                "", "SELECT 'row positions only in old' AS side;",
+                "SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM old_query) EXCEPT ALL SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM new_query);",
+                "SELECT 'row positions only in new' AS side;",
+                "SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM new_query) EXCEPT ALL SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM old_query);"]
+    else:
+        out += ["SELECT 'old result' AS side; SELECT * FROM old_query;",
+                "SELECT 'new result' AS side; SELECT * FROM new_query;"]
+        ncols = lambda csv_text: len(_csv_cells(csv_text)[0]) if csv_text.strip() else 0
+        if ncols(ce["old_result"]) == ncols(ce["new_result"]) and ncols(ce["old_result"]):
+            out += ["", "SELECT 'rows only in old' AS side; SELECT * FROM old_query EXCEPT ALL SELECT * FROM new_query;",
+                    "SELECT 'rows only in new' AS side; SELECT * FROM new_query EXCEPT ALL SELECT * FROM old_query;"]
     return "\n".join(out) + "\n"
 
 
@@ -531,7 +543,10 @@ def verify_command(args) -> int:
             print(sqlequiv.render(rec).replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1))
             if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
                 print(f"reproducer written to {args.emit_repro}: run `duckdb < {args.emit_repro}`")
-            print("\n".join("note: " + n for n in rec.get("notes", []) if n.startswith("schema INFERRED") or n.startswith("SELECT *")))
+            print("\n".join("note: " + n for n in rec.get("notes", [])
+                            if n.startswith("schema INFERRED") or n.startswith("SELECT *") or n == "order not defined by the query"))
+        if rec.get("status") == "ORDER_DIVERGENCE":
+            return 1
         return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
     if new.suffix.lower() == ".py":
         from fixwitness.equiv.engine import EquivError, dump_record, summary_text, verify_change
