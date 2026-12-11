@@ -3,14 +3,19 @@ import unittest
 
 from fixwitness import sqlequiv as s
 
-OID = s.parse_schema("create table orders(id int, amt double);")
-JOIN = s.parse_schema("create table o(id int, k int); create table c(id int, nm text);")
+try:
+    import duckdb  # noqa: F401
+    import sqlglot  # noqa: F401
+    HAVE = True
+except ImportError:
+    HAVE = False
 
 
 def check(old, new, schema, **kw):
     return s.check_equivalence(old, new, schema, prove=False, **kw)
 
 
+@unittest.skipUnless(HAVE, "needs duckdb and sqlglot")
 class QualifiedNameTests(unittest.TestCase):
     def test_same_table_in_two_schemas_stays_two_tables(self):
         sch = s.parse_schema("create table a.orders(id int, amt double); create table b.orders(id int, amt double, x int);")
@@ -34,7 +39,8 @@ class QualifiedNameTests(unittest.TestCase):
         self.assertEqual(diff["verdict"], "different")
 
     def test_qualified_reference_to_a_bare_schema_table(self):
-        r = check("select id from db.sch.orders where amt > 0", "select id from sch.orders where 0 < amt", OID)
+        r = check("select id from db.sch.orders where amt > 0", "select id from sch.orders where 0 < amt",
+                  s.parse_schema("create table orders(id int, amt double);"))
         self.assertEqual(r["verdict"], "equivalent")
 
 
