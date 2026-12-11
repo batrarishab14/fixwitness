@@ -1,0 +1,25 @@
+P01 expected ['CROSS_PRODUCT'] oracle ['CROSS_PRODUCT'] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000} {'cross_rows': 300000, 'fan': 0.0, 'orders_scan_rows': 3000}
+P02 expected ['CROSS_PRODUCT'] oracle ['CROSS_PRODUCT'] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000} {'cross_rows': 300000, 'fan': 0.0, 'orders_scan_rows': 3000}
+P03 expected ['CROSS_PRODUCT'] oracle ['CROSS_PRODUCT'] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000} {'cross_rows': 300000, 'fan': 0.0, 'orders_scan_rows': 6000}
+P04 expected ['CROSS_PRODUCT'] oracle ['CROSS_PRODUCT'] AGREE {'cross_rows': 0, 'fan': 3.0, 'orders_scan_rows': 3000} {'cross_rows': 300000, 'fan': 0.0, 'orders_scan_rows': 1000}
+P05 expected ['FAN_OUT'] oracle ['FAN_OUT'] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 3.0, 'orders_scan_rows': 3000}
+P06 expected ['FAN_OUT'] oracle [] DISAGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000}
+P07 expected ['FAN_OUT'] oracle ['FAN_OUT'] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 540} {'cross_rows': 0, 'fan': 30.0, 'orders_scan_rows': 1080}
+P08 expected ['FAN_OUT'] oracle ['FAN_OUT'] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 3.0, 'orders_scan_rows': 3000}
+P09 expected ['DROPPED_PARTITION_FILTER'] oracle ['DROPPED_PARTITION_FILTER'] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 807} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000}
+P10 expected ['DROPPED_PARTITION_FILTER'] oracle ['DROPPED_PARTITION_FILTER'] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 426} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000}
+P11 expected ['DROPPED_PARTITION_FILTER'] oracle ['DROPPED_PARTITION_FILTER'] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 807} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000}
+P12 expected ['DROPPED_PARTITION_FILTER'] oracle ['DROPPED_PARTITION_FILTER'] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 807} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000}
+N01 expected [] oracle [] AGREE {'cross_rows': 60, 'fan': 0.0, 'orders_scan_rows': None} {'cross_rows': 60, 'fan': 0.0, 'orders_scan_rows': None}
+N02 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3002} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3002}
+N03 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 1000} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 1000}
+N04 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000}
+N05 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000}
+N06 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 3000}
+N07 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000}
+N08 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 807} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 807}
+N09 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 1905} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 1905}
+N10 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 1905} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 807}
+N11 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 1098} {'cross_rows': 0, 'fan': 0.0, 'orders_scan_rows': 1098}
+N12 expected [] oracle [] AGREE {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000} {'cross_rows': 0, 'fan': 1.0, 'orders_scan_rows': 3000}
+oracle agrees with frozen labels: 23/24
