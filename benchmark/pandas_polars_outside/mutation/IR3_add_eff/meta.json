@@ -1,0 +1,13 @@
+{
+ "id": "IR3",
+ "row": "mutation",
+ "operator": "index_reset_drift",
+ "base_function": "add_efficiency",
+ "edit": {
+  "old": "df = df.copy()",
+  "new": "df = df.reset_index(drop=True)"
+ },
+ "label_author": "us (Claude, same author as tool)",
+ "probe_divergent_by_hand_probe": true,
+ "label": "DIVERGENT_EXPECTED"
+}

@@ -1,0 +1,13 @@
+{
+ "id": "GS2",
+ "row": "mutation",
+ "operator": "groupby_sort_order",
+ "base_function": "top_users_by_peak",
+ "edit": {
+  "old": "pivot.max().nlargest(n).index.tolist()",
+  "new": "pivot.max().nlargest(n, keep=\"last\").index.tolist()"
+ },
+ "label_author": "us (Claude, same author as tool)",
+ "probe_divergent_by_hand_probe": true,
+ "label": "DIVERGENT_EXPECTED"
+}

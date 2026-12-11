@@ -1,0 +1,13 @@
+{
+ "id": "IR4",
+ "row": "mutation",
+ "operator": "index_reset_drift",
+ "base_function": "standardize",
+ "edit": {
+  "old": "pd.DataFrame(index=df.index)",
+  "new": "pd.DataFrame(index=range(len(df)))"
+ },
+ "label_author": "us (Claude, same author as tool)",
+ "probe_divergent_by_hand_probe": true,
+ "label": "DIVERGENT_EXPECTED"
+}

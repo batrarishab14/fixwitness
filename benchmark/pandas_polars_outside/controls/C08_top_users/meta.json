@@ -1,0 +1,12 @@
+{
+ "id": "C08",
+ "row": "control",
+ "base_function": "top_users_by_peak",
+ "edit": {
+  "old": "pivot.max().nlargest(n).index.tolist()",
+  "new": "list(pivot.max().nlargest(n).index)"
+ },
+ "label": "EQUIVALENT",
+ "label_author": "us (refactor; equal on hand probe)",
+ "hand_probe_equal": true
+}
