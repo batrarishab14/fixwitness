@@ -321,8 +321,10 @@ VERIFY_HELP_DESCRIPTION = (
     "the queries); Python compares the old and new functions on inputs built from --schema."
 )
 VERIFY_HELP_EPILOG = (
-    "SQL status and exit code: PASS 0 | FAIL_DIVERGENCE 1 | NEEDS_SCHEMA 2 | UNSURE 2 | usage error 2.\n"
-    "Python verdict and exit code: PASS 0 | FAIL 1 | anything else (REVIEW, INCONCLUSIVE, error) 2.\n"
+    "SQL status and exit code: PASS 0 | FAIL_DIVERGENCE 1 | ORDER_DIVERGENCE 1 | NEEDS_SCHEMA 2 | UNSURE 2 | usage error 2.\n"
+    "Python verdict and exit code: PASS 0 | FAIL 1 | anything else (INCONCLUSIVE, error) 2.\n"
+    "ORDER_DIVERGENCE: the same rows, in a different order. WARN_FINOPS lines (CROSS_PRODUCT, FAN_OUT, "
+    "DROPPED_PARTITION_FILTER) are advisory and never change the status or the exit code.\n"
     "PASS means no difference on the generated inputs, not a formal proof. NEEDS_SCHEMA and UNSURE mean nothing "
     "was run or no verdict was given on purpose; they are neither a pass nor a fail.\n"
     "SQL options --dialect, --max-cases, --seed, --no-prove and --emit-repro apply to .sql only; --schema, --ordered, "

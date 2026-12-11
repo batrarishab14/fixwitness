@@ -197,10 +197,13 @@ This table is the one place the README lists the statuses; the text of `fixwitne
 |---|---|---|---|---|
 | `PASS` (SQL, Python) | 0 | No difference on the generated inputs. | A formal proof for all inputs. A SQL PASS prints `This is evidence on generated inputs, not a formal proof` unless the proof stage proved the two identical. | Ship it, or keep the record (`--proof`). |
 | `FAIL_DIVERGENCE` (SQL), `FAIL` (Python) | 1 | OLD and NEW gave different output on at least one generated input. | Which of the two is right for your business. The difference may be the intended change. | Read the smallest input; for SQL run `repro.sql` (`--emit-repro`). |
+| `ORDER_DIVERGENCE` (SQL) | 1 | OLD and NEW return the same rows on every generated input, but in a different order on at least one (for example `ORDER BY id` became `ORDER BY id DESC`). The smallest input and a reproducer are written as for a divergence. | That the rows differ. If row order does not matter to you, it is harmless. | Decide whether the order is part of the contract. |
 | `NEEDS_SCHEMA` (SQL) | 2 | The schema could not be inferred (for example `select * from orders`) or the SQL could not be read, so nothing ran. | That the SQL is wrong. | Pass `--schema schema.sql` (`CREATE TABLE` statements). |
 | `UNSURE` (SQL) | 2 | A dialect gate refused to give a verdict on purpose (for example `QUALIFY`, JSON or array functions, integer division, `ORDER BY` with `LIMIT` and no `NULLS FIRST/LAST`), and nothing ran. Also a query that errors on the generated inputs. | A pass or a fail. | Rewrite the construct, or test on your own engine. |
 | `INCONCLUSIVE` or an error (Python) | 2 | The engine gave no PASS or FAIL (any verdict other than `PASS` and `FAIL` exits 2), for example no adapter handles the file (recorded: `INCONCLUSIVE: no registered adapter handles this file` for a `.py` file that does not import pandas, polars or PySpark). | A pass. | Read the message; `--json` prints the full result. |
 | Usage error (both) | 2 | A file is missing, or the two files are not both `.sql` or both `.py`. | | Fix the command. |
+
+**`WARN_FINOPS` lines.** When a check ran, the output can carry advisory lines, `CROSS_PRODUCT`, `FAN_OUT` or `DROPPED_PARTITION_FILTER`, that measure the row counts of the joins on the generated inputs. They never change the status or the exit code. Recorded: `fixwitness verify new.sql left.sql --schema schema.sql` (the NOT EXISTS and anti-join pair of the quickstart) prints `PASS` with `WARN_FINOPS FAN_OUT: new query introduces join row amplification (2.5x vs 0.5x in old) ...`, exit code 0.
 
 Recorded outputs for the SQL statuses (11 Dec 2026, same versions):
 

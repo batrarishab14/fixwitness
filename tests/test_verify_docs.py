@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STATUSES = ("PASS", "FAIL_DIVERGENCE", "NEEDS_SCHEMA", "UNSURE")
+STATUSES = ("PASS", "FAIL_DIVERGENCE", "ORDER_DIVERGENCE", "NEEDS_SCHEMA", "UNSURE")
 
 
 class VerifyDocsTest(unittest.TestCase):
