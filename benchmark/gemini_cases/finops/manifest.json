@@ -1,0 +1,161 @@
+[
+ {
+  "id": "G-P01",
+  "expected_flag": "CROSS_PRODUCT",
+  "flag_class": "cartesian",
+  "old": "SELECT o.id, o.amount FROM orders o",
+  "new": "SELECT o.id, o.amount, a.city FROM orders o CROSS JOIN addresses a",
+  "why": "orders (3,000 rows) cross-joined with addresses (300 rows) has no join condition and emits 900,000 rows (>= 10,000).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "orders: 3,000 rows; addresses: 300 rows. OLD emits 3,000 rows; NEW emits 3,000 * 300 = 900,000 rows."
+ },
+ {
+  "id": "G-P02",
+  "expected_flag": "CROSS_PRODUCT",
+  "flag_class": "cartesian",
+  "old": "SELECT o.id, i.item FROM orders o JOIN order_items i ON i.order_id = o.id",
+  "new": "SELECT o.id, i.item FROM orders o, order_items i",
+  "why": "comma join between orders (3,000 rows) and order_items (9,000 rows) has no join predicate and emits 27,000,000 rows (>= 10,000).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "orders: 3,000 rows; order_items: 9,000 rows. OLD emits 9,000 rows; NEW emits 3,000 * 9,000 = 27,000,000 rows."
+ },
+ {
+  "id": "G-P03",
+  "expected_flag": "CROSS_PRODUCT",
+  "flag_class": "cartesian",
+  "old": "SELECT c.id, o.id AS order_id FROM customers c JOIN orders o ON o.customer_id = c.id",
+  "new": "SELECT c.id, o.id AS order_id FROM customers c JOIN orders o ON c.id >= 0 AND o.id >= 0",
+  "why": "join predicate only filters individual tables with no cross-table key between customers (100 rows) and orders (3,000 rows), emitting 300,000 rows (>= 10,000).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "customers: 100 rows; orders: 3,000 rows. OLD emits 3,000 rows; NEW emits 100 * 3,000 = 300,000 rows."
+ },
+ {
+  "id": "G-P04",
+  "expected_flag": "FAN_OUT",
+  "flag_class": "fan_out",
+  "old": "SELECT o.id, o.amount FROM orders o",
+  "new": "SELECT o.id, o.amount FROM orders o JOIN order_items i ON i.order_id = o.id",
+  "why": "each of the 3,000 orders matches 3 rows in order_items (9,000 rows), emitting 9,000 rows (3x the 3,000-row larger input, > 2x).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "orders: 3,000 rows (unique id); order_items: 9,000 rows (3 per order_id). OLD emits 3,000 rows; NEW emits 9,000 rows (3.0x > 2x)."
+ },
+ {
+  "id": "G-P05",
+  "expected_flag": "FAN_OUT",
+  "flag_class": "fan_out",
+  "old": "SELECT o.id, o.status FROM orders o",
+  "new": "SELECT o.id, o.status FROM orders o JOIN status_map m ON m.status = o.status",
+  "why": "each of the 3,000 orders matches 3 rows in status_map (3 per status), emitting 9,000 rows (3x the 3,000-row larger input, > 2x).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "orders: 3,000 rows; status_map: 9 rows (3 per status). OLD emits 3,000 rows; NEW emits 9,000 rows (3.0x > 2x)."
+ },
+ {
+  "id": "G-P06",
+  "expected_flag": "FAN_OUT",
+  "flag_class": "fan_out",
+  "old": "SELECT a.customer_id, a.city FROM addresses a",
+  "new": "SELECT a.customer_id, a.city FROM addresses a JOIN orders o ON o.customer_id = a.customer_id",
+  "why": "each of the 300 addresses matches 30 orders (3,000 orders / 100 customers), emitting 9,000 rows (30x the 3,000-row larger input, > 2x).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "addresses: 300 rows (3 per customer_id); orders: 3,000 rows (30 per customer_id). OLD emits 300 rows; NEW emits 9,000 rows (30.0x > 2x)."
+ },
+ {
+  "id": "G-P07",
+  "expected_flag": "DROPPED_PARTITION_FILTER",
+  "flag_class": "dropped_filter",
+  "old": "SELECT id, amount FROM orders WHERE order_date >= DATE '2025-10-01'",
+  "new": "SELECT id, amount FROM orders",
+  "why": "removing the order_date filter on orders (3,000 rows across 1,095 days from 2023-01-01) increases scanned rows from ~274 to 3,000 (> 2x).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "orders spans 2023-01-01 to 2025-12-30 (1,095 days, 3,000 rows). OLD filters >= 2025-10-01 (~274 rows); NEW scans all 3,000 rows (> 2x)."
+ },
+ {
+  "id": "G-P08",
+  "expected_flag": "DROPPED_PARTITION_FILTER",
+  "flag_class": "dropped_filter",
+  "old": "SELECT customer_id, SUM(amount) s FROM orders WHERE order_date = DATE '2024-06-15' GROUP BY customer_id",
+  "new": "SELECT customer_id, SUM(amount) s FROM orders WHERE order_date >= DATE '2024-06-15' GROUP BY customer_id",
+  "why": "widening equality order_date = DATE '2024-06-15' (~3 rows) to >= DATE '2024-06-15' (~1,500 rows) increases orders rows read by > 2x.",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "orders has 3,000 rows over 1,095 days. OLD matches ~3 rows on 2024-06-15; NEW matches ~1,500 rows (> 2x)."
+ },
+ {
+  "id": "G-P09",
+  "expected_flag": "DROPPED_PARTITION_FILTER",
+  "flag_class": "dropped_filter",
+  "old": "WITH recent AS (SELECT id, amount FROM orders WHERE order_date >= DATE '2025-07-01') SELECT SUM(amount) FROM recent",
+  "new": "WITH recent AS (SELECT id, amount FROM orders WHERE order_date >= DATE '2024-01-01') SELECT SUM(amount) FROM recent",
+  "why": "widening the orders date threshold from 2025-07-01 (~500 rows) to 2024-01-01 (~2,000 rows) increases rows read from orders by ~4x (> 2x).",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini",
+  "witness": "orders spans 2023-01-01 to 2025-12-30. OLD reads ~500 rows (>= 2025-07-01); NEW reads ~2,000 rows (>= 2024-01-01, ~4x > 2x)."
+ },
+ {
+  "id": "G-N01",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT m.month FROM calendar_months m",
+  "new": "SELECT m.month, cm.month AS next_m FROM calendar_months m CROSS JOIN calendar_months cm",
+  "why": "small 12 x 12 calendar_months cross join emits only 144 rows (< 10,000) and no fan-out or dropped orders filter.",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini"
+ },
+ {
+  "id": "G-N02",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT id, amount FROM orders WHERE order_date >= DATE '2025-01-01'",
+  "new": "SELECT id, amount FROM (SELECT * FROM orders WHERE order_date >= DATE '2025-01-01') sub",
+  "why": "wrapping the filtered orders scan in a subquery preserves the exact same orders filter and row count.",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini"
+ },
+ {
+  "id": "G-N03",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.id, o.amount FROM orders o",
+  "new": "SELECT o.id, o.amount, c.name FROM orders o LEFT JOIN customers c ON c.id = o.customer_id",
+  "why": "joining orders (3,000 rows) to unique customers.id (100 rows) emits 3,000 rows (1.0x, not > 2x) and no cross product or dropped filter.",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini"
+ },
+ {
+  "id": "G-N04",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.id, o.amount FROM orders o JOIN order_items i ON i.order_id = o.id",
+  "new": "SELECT o.id, o.amount FROM orders o INNER JOIN order_items i ON o.id = i.order_id",
+  "why": "the 3x order_items fan-out was already present in OLD, so no new fan-out, cross product, or dropped filter is introduced.",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini"
+ },
+ {
+  "id": "G-N05",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT id, amount FROM orders WHERE order_date >= DATE '2025-01-01' AND order_date <= DATE '2025-03-31'",
+  "new": "SELECT id, amount FROM orders WHERE order_date >= DATE '2025-02-01' AND order_date <= DATE '2025-02-28'",
+  "why": "tightening the orders date range from Q1 2025 to February 2025 reads fewer orders rows, not more.",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini"
+ },
+ {
+  "id": "G-N06",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.id, (SELECT MAX(order_date) FROM orders) AS max_d FROM orders o",
+  "new": "SELECT o.id, m.max_d FROM orders o CROSS JOIN (SELECT MAX(order_date) AS max_d FROM orders) m",
+  "why": "a 1-row scalar subquery cross-joined to 3,000 orders emits 3,000 rows (< 10,000) and is a scalar cross join, not a cartesian flag.",
+  "source": "Gemini-written, 11 Dec 2026, labels by reasoning only, no tool run, no tool output seen.",
+  "author": "Gemini"
+ }
+]
