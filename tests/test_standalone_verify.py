@@ -107,6 +107,38 @@ class VerifySql(unittest.TestCase):
         rec = verify_sql("select x from t", "select x + 0 from t", "create table t (x integer);")
         self.assertEqual(rec["schema_source"], "given")
 
+    def test_infer_cte_struct_and_unnest(self):
+        from fixwitness.standalone import infer_sql_schema, verify_sql
+        old = "with c as (select o.* from orders o), u as (select id, amount from c union all select order_id as id, total as amount from archive) select id from u where amount > 10"
+        new = "with c as (select o.* from orders o), u as (select id, amount from c union all select order_id as id, total as amount from archive) select id from u where amount >= 10"
+        rec = verify_sql(old, new)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE")
+        schema_struct, _ = infer_sql_schema("select u.profile.email, address.city from users u")
+        self.assertEqual(set(schema_struct["users"].keys()), {"profile", "address"})
+        schema_unnest, _ = infer_sql_schema("select id, tag, item.price from events, unnest(events.tags) as t(tag), unnest(events.items) as item")
+        self.assertEqual(schema_unnest["events"]["id"], "integer")
+        self.assertEqual(set(schema_unnest["events"].keys()), {"id", "tags", "items"})
+
+    def test_no_real_table_returns_needs_schema(self):
+        from fixwitness.standalone import verify_sql
+        for q in (
+            "select * from external_query('conn', 'select 1')",
+            "declare x int64 default 1; select x;",
+            "select @param_val",
+            "select id from :table_param",
+            'select a from ""',
+        ):
+            with self.subTest(query=q):
+                self.assertEqual(verify_sql(q, q)["status"], "NEEDS_SCHEMA")
+
+    def test_unqualified_column_unique_owner_vs_ambiguous(self):
+        from fixwitness.standalone import verify_sql
+        ok_old = "with c as (select id, total from orders) select c.id, customer_name from c join customers b on c.id = b.customer_id where total > 0"
+        ok_new = "with c as (select id, total from orders) select c.id, customer_name from c join customers b on c.id = b.customer_id where total >= 0"
+        self.assertEqual(verify_sql(ok_old, ok_new)["status"], "FAIL_DIVERGENCE")
+        amb = "with c as (select id, total from orders) select c.id, total from c join customers b on c.id = b.customer_id"
+        self.assertEqual(verify_sql(amb, amb)["status"], "NEEDS_SCHEMA")
+
     def test_cli_exit_codes(self):
         def run(old, new):
             with tempfile.TemporaryDirectory() as d:
