@@ -479,7 +479,10 @@ def _connect(engine: str):
         # Several cases run at once, each in its own DuckDB: each gets a share of memory, so one
         # runaway query (a date spine from 1970) fails its own case instead of the machine.
         limit = os.environ.get("FIXWITNESS_DUCKDB_MEMORY", "2GB")
-        return duckdb.connect(":memory:", config={"memory_limit": limit, "threads": 2})
+        # The tables arrive as values, never as file paths, so the query has no reason to touch the host:
+        # with external access off, read_csv/read_parquet/COPY/ATTACH fail, and DuckDB refuses to turn it back on.
+        return duckdb.connect(":memory:", config={"memory_limit": limit, "threads": 2,
+                                                  "enable_external_access": False})
     import sqlite3
     return sqlite3.connect(":memory:")
 
