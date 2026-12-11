@@ -1,0 +1,38 @@
+id,row,counts_toward_outside,label,label_author,status,verdict,rc,reason
+M01_frame_to_tuples,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),FAIL_DIVERGENCE,FAIL,0,
+M02_first_number,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M03_team_value,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M04_raw_stats,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M05_as_snapshot,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M06_player_pct_map,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M07_is_team_exists,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M08_append_dedup,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M09_replace_rows,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),FAIL_DIVERGENCE,FAIL,0,
+M10_drop_stale_players,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),UNSURE,INCONCLUSIVE,0,"the old code crashed on all 68 generated inputs (TypeError: Invalid comparison between dtype=datetime64[s, UTC] and Timestamp)"
+M11_add_efficiency,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M12_add_errors,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),UNSURE,INCONCLUSIVE,0,the old code crashed on all 67 generated inputs (KeyError: 'PTS')
+M13_rarity_normalize,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),NEEDS_SCHEMA,INCONCLUSIVE,0,"the input columns could not be inferred. Fix: pass --schema ""id=int,name=str"" (kinds: int, float, str, bool, date, timestamp, decimal), or put a comment such as `-- schema: id=int,name=str` at the top"
+M14_season_factor,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),PASS,PASS,0,
+M15_standardize,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),UNSURE,INCONCLUSIVE,0,all 67 generated inputs were unrepresentable in pandas->polars
+M16_weighted_metric,outside,True,EQUIVALENT_CLAIMED,repo maintainer (commit authored with Claude),UNSURE,INCONCLUSIVE,0,the old code crashed on all 68 generated inputs (AttributeError: 'float' object has no attribute 'values')
+GS2,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",NEEDS_SCHEMA,INCONCLUSIVE,0,"the input columns could not be inferred. Fix: pass --schema ""id=int,name=str"" (kinds: int, float, str, bool, date, timestamp, decimal), or put a comment such as `-- schema: id=int,name=str` at the top"
+IR1,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",UNSURE,INCONCLUSIVE,0,"the old code crashed on all 68 generated inputs (TypeError: Invalid comparison between dtype=datetime64[s, UTC] and Timestamp)"
+IR2,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",FAIL_DIVERGENCE,FAIL,0,
+IR3,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",PASS,PASS,0,
+IR4,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",UNSURE,INCONCLUSIVE,0,all 67 generated inputs were unrepresentable in pandas
+JK1,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",PASS,PASS,0,
+JK3,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",PASS,PASS,0,
+NN1,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",FAIL_DIVERGENCE,FAIL,0,
+NN2,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",PASS,PASS,0,
+NN3,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",UNSURE,INCONCLUSIVE,0,all 67 generated inputs were unrepresentable in pandas
+NN4,mutation,False,DIVERGENT_EXPECTED,"us (Claude, same author as tool)",PASS,PASS,0,
+C01,control,False,EQUIVALENT,us (refactor; equal on hand probe),UNSURE,INCONCLUSIVE,0,"the old code crashed on all 68 generated inputs (TypeError: Invalid comparison between dtype=datetime64[s, UTC] and Timestamp)"
+C02,control,False,EQUIVALENT,us (refactor; equal on hand probe),PASS,PASS,0,
+C03,control,False,EQUIVALENT,us (refactor; equal on hand probe),PASS,PASS,0,
+C04,control,False,EQUIVALENT,us (refactor; equal on hand probe),UNSURE,INCONCLUSIVE,0,all 67 generated inputs were unrepresentable in pandas
+C05,control,False,EQUIVALENT,us (refactor; equal on hand probe),PASS,PASS,0,
+C06,control,False,EQUIVALENT,us (refactor; equal on hand probe),PASS,PASS,0,
+C07,control,False,EQUIVALENT,us (refactor; equal on hand probe),PASS,PASS,0,
+C08,control,False,EQUIVALENT,us (refactor; equal on hand probe),NEEDS_SCHEMA,INCONCLUSIVE,0,"the input columns could not be inferred. Fix: pass --schema ""id=int,name=str"" (kinds: int, float, str, bool, date, timestamp, decimal), or put a comment such as `-- schema: id=int,name=str` at the top"
+C09,control,False,EQUIVALENT,us (refactor; equal on hand probe),PASS,PASS,0,
+C10,control,False,EQUIVALENT,us (refactor; equal on hand probe),PASS,PASS,0,

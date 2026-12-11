@@ -77,6 +77,7 @@ Exit codes: 0 PASS, 1 FAIL, 3 INCONCLUSIVE (for example no schema given), 2 usag
 With a PASS the record holds a digest of the inputs and both outputs, so a replay is only "reproduced" if the same digests come back.
 
 - **MCP:** the `verify_change` tool (arguments `path`, optional `base`, `schema`, `sample_path`, `n`, `ordered`) runs the same check from a coding agent. Verified by calling it over stdio with `fixwitness mcp`.
+- **Python (pandas, Polars) `verify`, what it claims:** it runs both versions on generated inputs and reports FAIL_DIVERGENCE with a smallest input, or PASS meaning *no difference found on the generated inputs* (not a proof). It works best on functions that take one DataFrame and whose columns are given (`--schema` or a module `SCHEMA = {...}`) or visible in the code. Anything it had to invent (extra arguments, a second frame, guessed columns) is printed as `limit:` lines; parameters it cannot invent (dicts, callables) need `FIXWITNESS_ARGS = {"param": value}` in the module or the result is UNSURE. On the frozen test sets (Claude-written, same author as the tool) it caught 7 of 14 fresh mutations with 0 of 10 false alarms; see `benchmark/pandas_polars_fresh/results/`.
 - **GitHub Action:** `mode: equiv` with `path:` and optional `schema:` runs it in CI (documented in `action.yml`; not run in an Action here).
 
 The rest of this README describes the older fixwitness check for fixes to dbt models, scripts and pipelines (`fixwitness check`), which stays.
