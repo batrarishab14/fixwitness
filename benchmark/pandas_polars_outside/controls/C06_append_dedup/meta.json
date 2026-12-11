@@ -1,0 +1,12 @@
+{
+ "id": "C06",
+ "row": "control",
+ "base_function": "_append_dedup",
+ "edit": {
+  "old": "return combined.drop_duplicates(subset=keys, keep=\"last\").reset_index(drop=True)",
+  "new": "deduped = combined.drop_duplicates(subset=keys, keep=\"last\")\n    return deduped.reset_index(drop=True)"
+ },
+ "label": "EQUIVALENT",
+ "label_author": "us (refactor; equal on hand probe)",
+ "hand_probe_equal": true
+}

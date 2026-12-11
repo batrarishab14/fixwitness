@@ -1,0 +1,13 @@
+{
+ "id": "NN3",
+ "row": "mutation",
+ "operator": "nan_vs_null",
+ "base_function": "standardize",
+ "edit": {
+  "old": "if std and std > 0 else np.nan",
+  "new": "if std and std > 0 else 0.0"
+ },
+ "label_author": "us (Claude, same author as tool)",
+ "probe_divergent_by_hand_probe": true,
+ "label": "DIVERGENT_EXPECTED"
+}
