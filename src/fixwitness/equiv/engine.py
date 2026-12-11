@@ -211,6 +211,7 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             hint = schema_from_comment(after_file) or schema_from_comment(before_file)
             if hint:
                 sch = parse_schema(hint)
+        schema_inferred = not sch
         if not sch:
             if adapter_b is not adapter:
                 sch_a = parse_schema(adapter.infer_schema(art_a)) if hasattr(adapter, "infer_schema") else {}
@@ -279,7 +280,14 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         if verdict == "PASS" and not before_out:
             return _inconclusive("no inputs were executed", path=path, adapter=pair_adapter_name)
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
-        result = {"verdict": verdict, "status": status, "adapter": pair_adapter_name, "path": path, "base": base,
+        limits = []
+        if after_file.suffix.lower() == ".py":
+            from .callargs import limits as _limits
+            if schema_inferred and not sample:
+                limits.append("input columns were guessed from the code (heuristic); pass --schema or SCHEMA = {...} to fix them")
+            if getattr(art_a, "fn", None) is not None:
+                limits += _limits(art_a.fn, sch, adapter_b is not adapter)
+        result = {"verdict": verdict, "status": status, "limits": limits, "adapter": pair_adapter_name, "path": path, "base": base,
                   "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before,
                   "old_crash_example": first_crash, "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
@@ -323,14 +331,16 @@ def summary_text(result: dict) -> str:
     if v == "INCONCLUSIVE":
         return f"INCONCLUSIVE: {result['reason']}"
     head = f"{v}: {result['path']} vs {result['base']} on {result['inputs_checked']} generated inputs ({result['adapter']})"
+    lim = "".join(f"\nlimit: {x}" for x in result.get("limits") or [])
     if v == "PASS":
-        return head + f"\nproof digest {result['proof']['digest'][:16]}"
+        what = "no difference found on the generated inputs (this is not a proof of equivalence)" if result.get("adapter") not in ("sql",) else "equivalent on the generated inputs"
+        return head + f"\n{what}\nproof digest {result['proof']['digest'][:16]}" + lim
     ce = result["counterexample"]
     d = ce["difference"]
     lines = [head, f"smallest differing input ({len(ce['input']['rows'])} rows): columns {ce['input']['columns']}"]
     lines += [f"  {r}" for r in ce["input"]["rows"]]
     lines.append(f"difference: {d['detail']}" + (f" in column {d['column']}: {d['before']} -> {d['after']}" if d["column"] else ""))
-    return "\n".join(lines)
+    return "\n".join(lines) + lim
 
 
 def dump_record(result: dict, out_dir: str) -> str:

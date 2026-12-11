@@ -75,3 +75,20 @@ def bind(fn, frames: list, schema: dict) -> dict:
             raise Unrepresentable(f"parameter {p.name!r} ({a or 'no annotation'}) needs a value the generator cannot invent: "
                                   f"add FIXWITNESS_ARGS = {{{p.name!r}: ...}} to the module")
     return kwargs
+
+
+def limits(fn, schema: dict, cross: bool) -> list[str]:
+    """Plain-words limits of a .py check: what fixwitness had to invent, so a PASS is not read as more than it is."""
+    out = []
+    ps = list(inspect.signature(fn).parameters.values())
+    fp = frame_params(fn)
+    given = getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}
+    filled = [p.name for p in ps if p.name not in fp and p.name not in given and p.default is inspect.Parameter.empty
+              and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)]
+    if filled:
+        out.append("arguments chosen by fixwitness (not from your code): " + ", ".join(filled))
+    if len(fp) > 1:
+        out.append("frames after the first are derived from the first (reversed, last row dropped), not independent data")
+    if cross:
+        out.append("pandas index is not compared, NaN is treated as null, a Series name is ignored (pandas to Polars)")
+    return out
