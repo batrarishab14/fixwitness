@@ -32,6 +32,13 @@ _IMPORT = re.compile(r"^\s*(?:from|import)\s+pandas\b", re.M)
 _SPARK_IMPORT = re.compile(r"^\s*(?:from|import)\s+pyspark\b", re.M)
 
 
+def _has_module(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
 def _claims(text: str) -> bool:
     """Imports this library and not PySpark (a file that uses PySpark is the PySpark adapter's, as in `check`)."""
     return bool(_IMPORT.search(text)) and not _SPARK_IMPORT.search(text)
@@ -92,13 +99,38 @@ def _to_frame(table, schema, index_mode, pd):
     return df
 
 
+def _ndarray_to_table(arr) -> Table | None:
+    if type(arr).__module__.startswith("numpy") and hasattr(arr, "ndim") and hasattr(arr, "tolist"):
+        if arr.ndim == 0:
+            return Table(["value"], [(_py(arr.item()),)])
+        if arr.ndim == 1:
+            return Table(["value"], [(_py(v),) for v in arr.tolist()])
+        if arr.ndim == 2:
+            cols = [str(i) for i in range(arr.shape[1])]
+            return Table(cols, [tuple(_py(v) for v in row) for row in arr.tolist()])
+    return None
+
+
 def to_table(result) -> Table:
+    arr_table = _ndarray_to_table(result)
+    if arr_table is not None:
+        return arr_table
     import pandas as pd
     if isinstance(result, pd.Series):
         result = result.to_frame(result.name if result.name is not None else "value")
     if isinstance(result, pd.DataFrame):
         df = result
-        if isinstance(df.index, pd.MultiIndex) or any(n is not None for n in df.index.names):
+        has_named_or_multi = isinstance(df.index, pd.MultiIndex) or any(n is not None for n in df.index.names)
+        has_nondefault = not (
+            isinstance(df.index, pd.RangeIndex)
+            and df.index.start == 0
+            and df.index.step == 1
+            and df.index.name is None
+        ) and list(df.index) != list(range(len(df)))
+        if has_named_or_multi or has_nondefault:
+            if "index" in df.columns and df.index.name is None and not isinstance(df.index, pd.MultiIndex):
+                df = df.copy()
+                df.index.name = "__index__"
             df = df.reset_index()
         cols = ["/".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in df.columns]
         rows = [tuple(_py(v) for v in r) for r in df.itertuples(index=False, name=None)]
@@ -176,6 +208,8 @@ class PandasAdapter:
         self.schema: dict = {}
 
     def detect(self, path: str) -> bool:
+        if not _has_module("pandas"):
+            return False
         p = Path(path.split(":", 1)[0])
         return p.suffix == ".py" and p.exists() and _claims(p.read_text(encoding="utf-8"))
 

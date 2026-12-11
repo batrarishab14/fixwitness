@@ -535,6 +535,7 @@ def verify_command(args) -> int:
         return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
     if new.suffix.lower() == ".py":
         from fixwitness.equiv.engine import EquivError, dump_record, summary_text, verify_change
+        from fixwitness.equiv.repro import repro_py
         try:
             res = verify_change(str(new), None, str(old), args.schema, None, 3, args.ordered, None)
         except EquivError as exc:
@@ -542,7 +543,17 @@ def verify_command(args) -> int:
             return 2
         if args.proof:
             dump_record(res, args.proof)
-        print(json.dumps({k: v for k, v in res.items() if k != "record"}, indent=2, default=repr) if args.json else summary_text(res))
+        emit_repro = getattr(args, "emit_repro", None)
+        if emit_repro and res.get("status") == "FAIL_DIVERGENCE":
+            script = repro_py(res, old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"))
+            Path(emit_repro).write_text(script, encoding="utf-8")
+            res["repro_py"] = script
+        if args.json:
+            print(json.dumps({k: v for k, v in res.items() if k != "record"}, indent=2, default=repr))
+        else:
+            print(f"fixwitness verify [{res.get('status', '')}]: {summary_text(res)}")
+            if emit_repro and res.get("repro_py"):
+                print(f"reproducer written to {emit_repro}: run `python {emit_repro}`")
         return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 2)
     print("fixwitness verify: give two .sql files or two .py files", file=sys.stderr)
     return 2

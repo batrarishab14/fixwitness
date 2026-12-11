@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .adapter import Table, register
 from .generate import generate_inputs, source_literals
-from .pandas_adapter import _pick, _split
+from .pandas_adapter import _has_module, _ndarray_to_table, _pick, _split
 
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
 _COL = re.compile(r"""pl\.col\(\s*["']([A-Za-z_]\w*)["']\s*\)|\[\s*["']([A-Za-z_]\w*)["']\s*\]""")
@@ -78,6 +78,9 @@ def to_frame(table: Table, schema: dict | None):
 
 
 def to_table(result) -> Table:
+    arr_table = _ndarray_to_table(result)
+    if arr_table is not None:
+        return arr_table
     import polars as pl
     if isinstance(result, pl.LazyFrame):
         result = result.collect()
@@ -93,6 +96,11 @@ def _py(v):
         return str([_py(x) for x in v])
     if isinstance(v, dict):
         return str({k: _py(x) for k, x in v.items()})
+    if hasattr(v, "item") and not isinstance(v, (str, bytes)):
+        try:
+            return v.item()
+        except (ValueError, TypeError):
+            pass
     return v
 
 
@@ -104,7 +112,7 @@ class PolarsAdapter:
         self._schema_hint = None
 
     def detect(self, path: str) -> bool:
-        if importlib.util.find_spec("polars") is None:
+        if not _has_module("polars"):
             return False
         p = Path(path.split(":", 1)[0])
         return p.suffix == ".py" and p.exists() and _claims(p.read_text(encoding="utf-8"))
