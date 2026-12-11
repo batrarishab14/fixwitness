@@ -35,6 +35,7 @@ class _Facts:
     tables: set = field(default_factory=set)
     problems: list = field(default_factory=list)
     scopes: list = field(default_factory=list)
+    params: set = field(default_factory=set)     # function parameters in scope: not columns
 
     def vote(self, key, kind, weight=1):
         self.votes.setdefault(key, {}).setdefault(kind, 0)
@@ -90,26 +91,45 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
             return []
         cands = [(col.table, src)]
     else:
-        cands = list(srcs.items())
-    out = []
-    physical = [(n, s) for n, s in cands if isinstance(s, exp.Table)]
-    derived = [(n, s) for n, s in cands if not isinstance(s, exp.Table)]
-    if len(cands) > 1 and not col.table:
-        # an unqualified column with several candidate sources: only a source that shows the name can own it
-        shows = [(n, s) for n, s in derived if col.name in _projection_names(s)]
-        if len(shows) == 1 and not physical:
-            cands = shows
-        else:
+        # only sources the SELECT reads: `sources` also lists CTEs that are merely defined in its WITH
+        cands = [(n, src) for n, (_, src) in scope.selected_sources.items()]
+    if cands and not col.table and (len(cands) > 1 or col.name in facts.params):
+        owners = _possible_owners(col.name, cands, scope)
+        if owners is None:
             facts.problems.append(f"column {col.name} is not qualified and more than one table is in scope")
             return []
-    n, s = cands[0] if cands else (None, None)
-    if s is None:
+        if not owners:
+            if col.name in facts.params:
+                return []   # a function parameter, not a column
+            facts.problems.append(f"column {col.name} is not qualified and no table in scope shows it")
+            return []
+        if len(owners) > 1:   # a name shared through USING (...) exists on both sides of that join
+            keys = []
+            for o in owners:
+                keys.append(_resolve_in(col, o, scope, facts, depth))
+            for a, b in zip(keys, keys[1:]):
+                facts.links.extend((x, y) for x in a[:1] for y in b[:1])
+            return [k for ks in keys for k in ks]
+        cands = owners
+    elif not cands and not col.table and col.name in facts.params:
         return []
+    return _resolve_in(col, cands[0], scope, facts, depth) if cands else []
+
+
+def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
+    from sqlglot import exp
+    n, s = cand
     if isinstance(s, exp.Table):
         facts.tables.add(s.name)
         return [(s.name, col.name)]
     # derived table / CTE: follow the projection of that name, or pass through SELECT *
     sel = s.expression
+    if isinstance(sel, exp.Unnest):
+        # UNNEST(arr) AS x: x is an element of the array column(s), which are resolved on their own
+        if col.name.lower() in (_unnest_names(sel) or ()):
+            return []
+        facts.problems.append(f"column {col.name} not found in unnest {n}")
+        return []
     for proj in getattr(sel, "expressions", []):
         if isinstance(proj, exp.Star):
             return _resolve(exp.column(col.name), s, facts, depth + 1)
@@ -121,6 +141,79 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
             return res
     facts.problems.append(f"column {col.name} not found in derived table {n}")
     return []
+
+
+def _unnest_names(u):
+    """Column names an UNNEST with an explicit alias exposes, or None when unknown (no alias: struct fields)."""
+    from sqlglot import exp
+    alias = u.args.get("alias")
+    cols = [c.name for c in (alias.columns if alias is not None else [])]
+    if not cols:
+        return None
+    off = u.args.get("offset")
+    if off:
+        cols.append(off.name if isinstance(off, exp.Identifier) else "offset")
+    return {c.lower() for c in cols}
+
+
+def _known_projection(scope):
+    """Lower-cased output names of a derived table whose projection list is fully known, else None."""
+    from sqlglot import exp
+    sel = scope.expression
+    if isinstance(sel, exp.Subquery):
+        sel = sel.this
+    if isinstance(sel, exp.Unnest):
+        return _unnest_names(sel)
+    if not isinstance(sel, exp.Select):   # UNION etc: not decided here
+        return None
+    names = set()
+    for proj in sel.expressions:
+        if any(not isinstance(x.parent, exp.Count) for x in proj.find_all(exp.Star)):
+            return None   # *, t.*, x[0].*, * EXCEPT (...): the names are not known
+        names.add(proj.alias_or_name.lower())
+    return names
+
+
+def _possible_owners(name, cands, scope):
+    """The sources that own the unqualified `name`, or None when that cannot be decided.
+
+    A source is excluded only when provable: a CTE / derived table with a fully known projection list that lacks the
+    name, or an UNNEST with an explicit alias (it exposes only that alias). A physical table, SELECT *, a set
+    operation or an UNNEST without alias could own anything. A source that provably shows the name owns it: valid SQL
+    cannot have an unqualified name that two sources own (except through USING, handled by the caller)."""
+    from sqlglot import exp
+    low = name.lower()
+    shows, maybe = [], []
+    for n, src in cands:
+        if isinstance(src, exp.Table):
+            maybe.append((n, src))
+            continue
+        known = _known_projection(src)
+        if known is None:
+            maybe.append((n, src))
+        elif low in known:
+            shows.append((n, src))
+    sel = scope.expression
+    joins = sel.args.get("joins") or [] if isinstance(sel, exp.Select) else []
+    if any(j.args.get("method") for j in joins):   # NATURAL JOIN: names merge implicitly
+        return None
+    if low in {u.lower() for u in _using_names(joins)}:
+        # a USING column exists on both sides of that join; only the simple two-source join is decided
+        frm = sel.args.get("from_") or sel.args.get("from")   # the key is "from_" in recent sqlglot
+        left = frm.this.alias_or_name if frm is not None else None
+        j = joins[0] if len(joins) == 1 else None
+        if j is not None and len(cands) == 2 and {n for n, _ in cands} == {left, j.this.alias_or_name}:
+            return list(cands)
+        return None
+    if len(shows) == 1:
+        return shows
+    if len(shows) > 1 or len(maybe) > 1:
+        return None
+    return maybe
+
+
+def _using_names(joins):
+    return [u.name for j in joins for u in (j.args.get("using") or [])]
 
 
 def _projection_names(scope) -> set:
@@ -140,6 +233,9 @@ def _names(node):
 def _collect(tree, facts: _Facts):
     from sqlglot import exp
     from sqlglot.optimizer.scope import build_scope
+    facts.params = set()
+    if isinstance(tree, exp.Create) and isinstance(tree.this, exp.UserDefinedFunction):
+        facts.params = {p.name for p in tree.this.expressions if isinstance(p, exp.ColumnDef)}
     root = build_scope(tree)
     if root is None:
         return
@@ -218,6 +314,7 @@ def _vs(other, key, scope, facts: _Facts):
         # a correlated column is listed by the outer scope too: take the scope that owns its alias
         for sc in [scope, *facts.scopes]:
             quiet = _Facts()
+            quiet.params = facts.params
             keys = _resolve(other, sc, quiet)
             if not quiet.problems:
                 facts.links.extend((key, k2) for k2 in keys)
