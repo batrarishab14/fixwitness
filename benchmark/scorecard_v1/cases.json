@@ -1,0 +1,821 @@
+[
+ {
+  "disputed_label": "",
+  "id": "UF_U01",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select coalesce(sum(row_count_delta), 1) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_our_model \n    from t\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_comparison_model \n    from t2\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\ncounts as (\n\n    select\n\n        a.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_a,\n          b.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        coalesce(count_our_model, 0) as count_our_model,\n        coalesce(count_comparison_model, 0) as count_comparison_model\n    from a\n    full join b on \n    a.id_dbtutils_test_fewer_rows_than = b.id_dbtutils_test_fewer_rows_than\n    \n    \n      and (a.g = b.g or (a.g is null and b.g is null))\n    \n  \n\n),\nfinal as (\n\n    select *,\n        case\n            -- fail the test if we have more rows than the reference model and return the row count delta\n            when count_our_model > count_comparison_model then (count_our_model - count_comparison_model)\n            -- fail the test if they are the same number\n            when count_our_model = count_comparison_model then 1\n            -- pass the test if the delta is positive (i.e. return the number 0)\n            else 0\n    end as row_count_delta\n    from counts\n\n)\n\nselect * from final\n) q",
+  "note": "NULL group keys now match",
+  "old": "select coalesce(sum(row_count_delta), 1) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_our_model \n    from t\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_comparison_model \n    from t2\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\ncounts as (\n\n    select\n\n        a.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_a,\n          b.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        coalesce(count_our_model, 0) as count_our_model,\n        coalesce(count_comparison_model, 0) as count_comparison_model\n    from a\n    full join b on \n    a.id_dbtutils_test_fewer_rows_than = b.id_dbtutils_test_fewer_rows_than\n    \n    \n      and a.g = b.g\n    \n  \n\n),\nfinal as (\n\n    select *,\n        case\n            -- fail the test if we have more rows than the reference model and return the row count delta\n            when count_our_model > count_comparison_model then (count_our_model - count_comparison_model)\n            -- fail the test if they are the same number\n            when count_our_model = count_comparison_model then 1\n            -- pass the test if the delta is positive (i.e. return the number 0)\n            else 0\n    end as row_count_delta\n    from counts\n\n)\n\nselect * from final\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/2ecd179",
+  "tables": {
+   "t": {
+    "g": "text"
+   },
+   "t2": {
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U02",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select coalesce(sum(row_count_delta), 1) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_our_model \n    from t\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_comparison_model \n    from t2\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\ncounts as (\n\n    select\n\n        a.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_a,\n          b.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        coalesce(count_our_model, 0) as count_our_model,\n        coalesce(count_comparison_model, 0) as count_comparison_model\n    from a\n    full join b on \n    a.id_dbtutils_test_fewer_rows_than = b.id_dbtutils_test_fewer_rows_than\n    \n    \n      and a.g = b.g\n    \n  \n\n),\nfinal as (\n\n    select *,\n        case\n            -- fail the test if we have more rows than the reference model and return the row count delta\n            when count_our_model > count_comparison_model then (count_our_model - count_comparison_model)\n            -- fail the test if they are the same number\n            when count_our_model = count_comparison_model then 1\n            -- pass the test if the delta is positive (i.e. return the number 0)\n            else 0\n    end as row_count_delta\n    from counts\n\n)\n\nselect * from final\n) q",
+  "note": "unmatched groups show 0 not NULL",
+  "old": "select coalesce(sum(row_count_delta), 1) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_our_model \n    from t\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_comparison_model \n    from t2\n    group by id_dbtutils_test_fewer_rows_than,g\n\n),\ncounts as (\n\n    select\n\n        a.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_a,\n          b.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        count_our_model,\n        count_comparison_model\n    from a\n    full join b on \n    a.id_dbtutils_test_fewer_rows_than = b.id_dbtutils_test_fewer_rows_than\n    \n    \n      and a.g = b.g\n    \n  \n\n),\nfinal as (\n\n    select *,\n        case\n            -- fail the test if we have more rows than the reference model and return the row count delta\n            when count_our_model > count_comparison_model then (count_our_model - count_comparison_model)\n            -- fail the test if they are the same number\n            when count_our_model = count_comparison_model then 1\n            -- pass the test if the delta is positive (i.e. return the number 0)\n            else 0\n    end as row_count_delta\n    from counts\n\n)\n\nselect * from final\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/d3c1e3c",
+  "tables": {
+   "t": {
+    "g": "text"
+   },
+   "t2": {
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U03",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select coalesce(sum(row_count_delta), 1) as n from (\nwith a as (\n\n    select \n      \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_our_model \n    from t\n    group by id_dbtutils_test_fewer_rows_than\n\n),\nb as (\n\n    select \n      \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_comparison_model \n    from t2\n    group by id_dbtutils_test_fewer_rows_than\n\n),\ncounts as (\n\n    select\n\n        a.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_a,\n          b.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_b,\n        \n\n        count_our_model,\n        count_comparison_model\n    from a\n    full join b on \n    a.id_dbtutils_test_fewer_rows_than = b.id_dbtutils_test_fewer_rows_than\n    \n\n),\nfinal as (\n\n    select *,\n        case\n            -- fail the test if we have more rows than the reference model and return the row count delta\n            when count_our_model > count_comparison_model then (count_our_model - count_comparison_model)\n            -- fail the test if they are the same number\n            when count_our_model = count_comparison_model then 1\n            -- pass the test if the delta is positive (i.e. return the number 0)\n            else 0\n    end as row_count_delta\n    from counts\n\n)\n\nselect * from final\n) q",
+  "note": "both models empty must fail",
+  "old": "select sum(coalesce(row_count_delta, 0)) as n from (\nwith a as (\n\n    select \n      \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_our_model \n    from t\n    group by id_dbtutils_test_fewer_rows_than\n\n),\nb as (\n\n    select \n      \n      1 as id_dbtutils_test_fewer_rows_than,\n      count(*) as count_comparison_model \n    from t2\n    group by id_dbtutils_test_fewer_rows_than\n\n),\ncounts as (\n\n    select\n\n        a.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_a,\n          b.id_dbtutils_test_fewer_rows_than as id_dbtutils_test_fewer_rows_than_b,\n        \n\n        count_our_model,\n        count_comparison_model\n    from a\n    full join b on \n    a.id_dbtutils_test_fewer_rows_than = b.id_dbtutils_test_fewer_rows_than\n    \n\n),\nfinal as (\n\n    select *,\n        case\n            -- fail the test if we have more rows than the reference model and return the row count delta\n            when count_our_model > count_comparison_model then (count_our_model - count_comparison_model)\n            -- fail the test if they are the same number\n            when count_our_model = count_comparison_model then 1\n            -- pass the test if the delta is positive (i.e. return the number 0)\n            else 0\n    end as row_count_delta\n    from counts\n\n)\n\nselect * from final\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/432d3ec",
+  "tables": {
+   "t": {
+    "g": "text"
+   },
+   "t2": {
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U04",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select coalesce(sum(diff_count), 0) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount,g\n\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount,g\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        coalesce(count_a, 0) as count_a,\n        coalesce(count_b, 0) as count_b,\n        abs(coalesce(count_a, 0) - coalesce(count_b, 0)) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n    \n      and (a.g = b.g or (a.g is null and b.g is null))\n    \n  \n\n\n)\n\nselect * from final\n) q",
+  "note": "NULL group keys match",
+  "old": "select coalesce(sum(diff_count), 0) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount,g\n\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount,g\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        coalesce(count_a, 0) as count_a,\n        coalesce(count_b, 0) as count_b,\n        abs(coalesce(count_a, 0) - coalesce(count_b, 0)) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n    \n      and a.g = b.g\n    \n  \n\n\n)\n\nselect * from final\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/d1b7e87",
+  "tables": {
+   "t": {
+    "g": "text"
+   },
+   "t2": {
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U06",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select coalesce(sum(diff_count), 0) as n from (\nwith a as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount\n\n\n),\nb as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        \n\n        count_a,\n        count_b,\n        abs(coalesce(count_a, 0) - coalesce(count_b, 0)) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n\n\n)\n\nselect * from final\n) q",
+  "note": "both empty -> 0 not NULL",
+  "old": "select sum(diff_count) as n from (\nwith a as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount\n\n\n),\nb as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        \n\n        count_a,\n        count_b,\n        abs(coalesce(count_a, 0) - coalesce(count_b, 0)) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n\n\n)\n\nselect * from final\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/a0a10fd",
+  "tables": {
+   "t": {
+    "g": "text"
+   },
+   "t2": {
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U07",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select sum(diff_count) as n from (\nwith a as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount\n\n\n),\nb as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        \n\n        count_a,\n        count_b,\n        abs(coalesce(count_a, 0) - coalesce(count_b, 0)) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n\n\n)\n\nselect * from final\n) q",
+  "note": "rowcount between 2 different tables",
+  "old": "select sum(coalesce(diff_count, 0)) as n from (\nwith a as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount\n\n\n),\nb as (\n\n    select \n      \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        \n\n        count_a,\n        count_b,\n        abs(count_a - count_b) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n\n\n)\n\nselect * from final\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/a1081ea",
+  "tables": {
+   "t": {
+    "g": "text"
+   },
+   "t2": {
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U12",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "select count(*) as n from (\nwith meet_condition as (\n    select * from t where 1=1\n)\n\nselect\n    1\nfrom meet_condition\n\nwhere not(a > 0)\n) q",
+  "note": "select 1 instead of * when failures not stored",
+  "old": "select count(*) as n from (\nwith meet_condition as (\n    select * from t where 1=1\n)\n\nselect\n    *\nfrom meet_condition\n\nwhere not(a > 0)\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/c15d55e",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U13",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "select count(*) as n from (\nselect *\nfrom (\n    with pruned_rows as (\n      select\n        a\n      from t\n      where a is not null\n      limit 1\n    )\n    select\n        \n        \n      \n      count(a) as filler_column\n\n    from pruned_rows\n\n    \n\n    having count(a) = 0\n\n) validation_errors\n) q",
+  "note": "performance rewrite",
+  "old": "select count(*) as n from (\nselect *\nfrom (\n    select\n        \n        \n      \n      count(a) as filler_column\n\n    from t\n\n    \n\n    having count(a) = 0\n\n) validation_errors\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/5b36260",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U16",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "select \n    count(*) + coalesce(abs(\n        sum(case when which_diff = 'a_minus_b' then 1 else 0 end) -\n        sum(case when which_diff = 'b_minus_a' then 1 else 0 end)\n    ), 0)\n as n from (\n-- setup\n\nwith a as (\n\n    select * from t\n\n),\n\nb as (\n\n    select * from t2\n\n),\n\na_minus_b as (\n\n    select \"a\" from a\n    \n\n    except\n\n\n    select \"a\" from b\n\n),\n\nb_minus_a as (\n\n    select \"a\" from b\n    \n\n    except\n\n\n    select \"a\" from a\n\n),\n\nunioned as (\n\n    select 'a_minus_b' as which_diff, a_minus_b.* from a_minus_b\n    union all\n    select 'b_minus_a' as which_diff, b_minus_a.* from b_minus_a\n\n)\n\nselect * from unioned\n) q",
+  "note": "qualify star (Exasol)",
+  "old": "select \n    count(*) + coalesce(abs(\n        sum(case when which_diff = 'a_minus_b' then 1 else 0 end) -\n        sum(case when which_diff = 'b_minus_a' then 1 else 0 end)\n    ), 0)\n as n from (\n-- setup\n\nwith a as (\n\n    select * from t\n\n),\n\nb as (\n\n    select * from t2\n\n),\n\na_minus_b as (\n\n    select \"a\" from a\n    \n\n    except\n\n\n    select \"a\" from b\n\n),\n\nb_minus_a as (\n\n    select \"a\" from b\n    \n\n    except\n\n\n    select \"a\" from a\n\n),\n\nunioned as (\n\n    select 'a_minus_b' as which_diff, * from a_minus_b\n    union all\n    select 'b_minus_a' as which_diff, * from b_minus_a\n\n)\n\nselect * from unioned\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/b834d13",
+  "tables": {
+   "t": {
+    "a": "integer"
+   },
+   "t2": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U20",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select try_cast(split_part(split_part(replace(replace(replace(u, 'android-app://', ''), 'http://', ''), 'https://', ''), '/', 1), '?', 1) as varchar) as v from t",
+  "note": "android-app:// prefix stripped",
+  "old": "select try_cast(split_part(split_part(replace(replace(u, 'http://', ''), 'https://', ''), '/', 1), '?', 1) as varchar) as v from t",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/296de1f",
+  "tables": {
+   "t": {
+    "u": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U21",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select nullif(split_part(split_part(u, 'g=', 2), '&', 1),'') as v from t",
+  "note": "empty parameter value becomes NULL",
+  "old": "select split_part(split_part(u, 'g=', 2), '&', 1) as v from t",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/b752214",
+  "tables": {
+   "t": {
+    "u": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U22",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select (datediff('day', a, b) / 7 + case\n            when date_part('dow', (a)::timestamp) <= date_part('dow', (b)::timestamp) then\n                case when a <= b then 0 else -1 end\n            else\n                case when a <= b then 1 else 0 end\n        end) as v from t",
+  "note": "week difference compared by day-of-week",
+  "old": "select (datediff('day', a, b) / 7 + case when date_part('dow', (b)::timestamp) < date_part('dow', (a)::timestamp) then 1 else 0 end) as v from t",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/7871a21",
+  "tables": {
+   "t": {
+    "a": "date",
+    "b": "date"
+   }
+  }
+ },
+ {
+  "disputed_label": "equivalent",
+  "id": "UF_U26",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select md5(cast(coalesce(cast(a as varchar), '_dbt_utils_surrogate_key_null_') as varchar)) as v from t",
+  "note": "single-field list: no concat",
+  "old": "select md5(cast((coalesce(cast(a as varchar), '_dbt_utils_surrogate_key_null_')) as varchar)) as v from t",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/28d55dd",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U31",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select\n        x,\n      cast('id' as varchar) as field_name,\n      cast(id as integer) as value\n    from t\n    union all\n    select\n        x,\n      cast('y' as varchar) as field_name,\n      cast(y as integer) as value\n    from t",
+  "note": "exclude is case insensitive",
+  "old": "select\n        x,\n      cast('id' as varchar) as field_name,\n      try_cast(id as integer) as value\n    from t\n    union all\n    select\n        x,\n      cast('X' as varchar) as field_name,\n      try_cast(X as integer) as value\n    from t\n    union all\n    select\n        x,\n      cast('y' as varchar) as field_name,\n      try_cast(y as integer) as value\n    from t",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/4f3d3aa",
+  "tables": {
+   "t": {
+    "X": "integer",
+    "id": "integer",
+    "y": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_E02",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select count(*) as n from (\nwith validation_errors as (\n\n    select\n        a,b\n    from t\n    where\n        1=1\n        and not (\n        a is null or \n        b is null\n        \n    )\n    \n    group by\n        a,b\n    having count(*) > 1\n\n)\nselect * from validation_errors\n) q",
+  "note": "ignore_row_if boolean logic",
+  "old": "select count(*) as n from (\nwith validation_errors as (\n\n    select\n        a,b\n    from t\n    where\n        1=1\n        and \n        (\n            a is not null or \n            b is not null\n            \n        )\n    \n    group by\n        a,b\n    having count(*) > 1\n\n)\nselect * from validation_errors\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/9b567fc",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer",
+    "c": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_E03",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "with grouped_expression as (\n    select\n        \n        \n( 1=1 and a >= 0 and a <= 5\n)\n as expression\n    from t\n    \n\n),\nvalidation_errors as (\n\n    select\n        *\n    from\n        grouped_expression\n    where\n        not(expression = true)\n\n)\n\nselect count(*)\nfrom validation_errors",
+  "note": "0 as min_value",
+  "old": "with grouped_expression as (\n    select\n        \n        \n( 1=1 and a <= 5\n)\n as expression\n    from t\n    \n\n),\nvalidation_errors as (\n\n    select\n        *\n    from\n        grouped_expression\n    where\n        not(expression = true)\n\n)\n\nselect count(*)\nfrom validation_errors",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/51e36d3",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_E04",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "with grouped_expression as (\n\n    select\n        \n        \n\na\n >= 1 and\n\na\n <= 5\n as expression\n    from t\n    \n\n),\nvalidation_errors as (\n\n    select\n        *\n    from\n        grouped_expression\n    where\n        not(expression = true)\n\n)\n\nselect count(*)\nfrom validation_errors",
+  "note": "between logic (or -> and)",
+  "old": "with grouped_expression as (\n\n    select\n        \n        \na >= 1 or a <= 5\n as expression\n    from t\n    \n\n),\nvalidation_errors as (\n\n    select\n        *\n    from\n        grouped_expression\n    where\n        not(expression = true)\n\n)\n\nselect count(*)\nfrom validation_errors",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/f045ee6",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_E05",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "with all_values as (\n\n    select\n        a as value_field\n\n    from t\n    \n\n),\nset_values as (\n\n    select\n        'a' as value_field\n    union all\n    select\n        'b' as value_field\n    \n    \n),\nvalidation_errors as (\n    -- values from the model that are not in the set\n    select\n        v.value_field\n    from\n        all_values v\n        left join\n        set_values s on v.value_field = s.value_field\n    where\n        s.value_field is null\n\n)\n\nselect count(*) as validation_errors\nfrom validation_errors",
+  "note": "NULL join side",
+  "old": "with all_values as (\n\n    select\n        a as value_field\n\n    from t\n    \n\n),\nset_values as (\n\n    select\n        'a' as value_field\n    union all\n    select\n        'b' as value_field\n    \n    \n),\nvalidation_errors as (\n    -- values from the model that are not in the set\n    select\n        v.value_field\n    from\n        all_values v\n        left join\n        set_values s on v.value_field = s.value_field\n    where\n        v.value_field is null\n\n)\n\nselect count(*) as validation_errors\nfrom validation_errors",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/7e82e7a",
+  "tables": {
+   "t": {
+    "a": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_E06",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "with all_values as (\n\n    select distinct\n        a as value_field\n\n    from t\n    \n\n),\nset_values as (\n\n    select\n        'a' as value_field\n    union all\n    select\n        'b' as value_field\n    \n    \n\n),\nunique_set_values as (\n\n    select distinct value_field\n    from\n        set_values\n\n),\nvalidation_errors as (\n    -- values from the model that are not in the set\n    select\n        v.value_field\n    from\n        all_values v\n        left outer join\n        unique_set_values s on v.value_field = s.value_field\n    where\n        s.value_field is null\n\n)\n\nselect count(*) as validation_errors\nfrom validation_errors",
+  "note": "set logic",
+  "old": "with all_values as (\n\n    select distinct\n        a as value_field\n\n    from t\n    \n\n),\nset_values as (\n\n    select\n        'a' as value_field\n    union all\n    select\n        'b' as value_field\n    \n    \n\n),\nunique_set_values as (\n\n    select distinct value_field\n    from\n        set_values\n\n),\nvalidation_errors as (\n    -- values from the model that are not in the set\n    select\n        v.value_field\n    from\n        all_values v\n        left outer join\n        unique_set_values s on v.value_field = s.value_field\n    where\n        v.value_field is null\n\n)\n\nselect count(*) as validation_errors\nfrom validation_errors",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/6b0d84e",
+  "tables": {
+   "t": {
+    "a": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_E08",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "select count(*) as n from (\nwith all_values as (\n\n    select\n        a as sort_column,g,\n        a as value_field\n    from t\n    \n\n),\nadd_lag_values as (\n\n    select\n        sort_column,g,\n        value_field,\n        lag(value_field) over(partition by g order by sort_column) as value_field_lag\n    from\n        all_values\n\n),\nvalidation_errors as (\n    select\n        *\n    from\n        add_lag_values\n    where\n        value_field_lag is not null\n        and\n        not (value_field > value_field_lag)\n\n)\nselect *\nfrom validation_errors\n) q",
+  "note": "show group_by columns in output",
+  "old": "select count(*) as n from (\nwith all_values as (\n\n    select\n        a as sort_column,g,\n        a as value_field\n    from t\n    \n\n),\nadd_lag_values as (\n\n    select\n        sort_column,\n        value_field,\n        lag(value_field) over(partition by g order by sort_column) as value_field_lag\n    from\n        all_values\n\n),\nvalidation_errors as (\n    select\n        *\n    from\n        add_lag_values\n    where\n        value_field_lag is not null\n        and\n        not (value_field > value_field_lag)\n\n)\nselect *\nfrom validation_errors\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/36e0f65",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_E09",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select count(*) as n from (\nwith a as (\n        \n    select\n        'col' as col_1,\n        sum(a) as expression\n    from\n        t\n    group by\n        1\n        \n\n    ),\n    b as (\n        \n    select\n        'col' as col_1,\n        sum(b) as expression\n    from\n        t\n    group by\n        1\n        \n\n    ),\n    final as (\n\n        select\n            coalesce(a.col_1, b.col_1) as col_1,\n            \n            a.expression,\n            b.expression as compare_expression,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/\n                nullif(a.expression * 1.0, 0) as expression_difference_percent\n        from\n            a\n            full outer join\n            b on\n            a.col_1 = b.col_1 \n            )\n    -- DEBUG:\n    -- select * from final\n    select expression_difference from final\n    where\n        expression_difference > 0.0\n        \n        and expression_difference_percent > 0.5\n) q",
+  "note": "integer division",
+  "old": "select count(*) as n from (\nwith a as (\n        \n    select\n        'col' as col_1,\n        sum(a) as expression\n    from\n        t\n    group by\n        1\n        \n\n    ),\n    b as (\n        \n    select\n        'col' as col_1,\n        sum(b) as expression\n    from\n        t\n    group by\n        1\n        \n\n    ),\n    final as (\n\n        select\n            coalesce(a.col_1, b.col_1) as col_1,\n            \n            a.expression,\n            b.expression as compare_expression,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/\n                nullif(a.expression, 0) as expression_difference_percent\n        from\n            a\n            full outer join\n            b on\n            a.col_1 = b.col_1 \n            )\n    -- DEBUG:\n    -- select * from final\n    select count(*) from final\n    where\n        expression_difference > 0.0\n        \n        and expression_difference_percent > 0.5\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/1dd8bd6",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer",
+    "c": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U05",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "select coalesce(sum(diff_count), 0) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount,g\n\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount,g\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        coalesce(count_a, 0) as count_a,\n        coalesce(count_b, 0) as count_b,\n        abs(coalesce(count_a, 0) - coalesce(count_b, 0)) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n    \n      and a.g = b.g\n    \n  \n\n\n)\n\nselect * from final\n) q",
+  "note": "coalesce only on displayed count columns; diff_count already null-safe (judgement label)",
+  "old": "select coalesce(sum(diff_count), 0) as n from (\nwith a as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_a \n    from t\n    group by id_dbtutils_test_equal_rowcount,g\n\n\n),\nb as (\n\n    select \n      g, \n      1 as id_dbtutils_test_equal_rowcount,\n      count(*) as count_b \n    from t2\n    group by id_dbtutils_test_equal_rowcount,g\n\n),\nfinal as (\n\n    select\n    \n        a.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_a,\n          b.id_dbtutils_test_equal_rowcount as id_dbtutils_test_equal_rowcount_b,\n        a.g as g_a,\n          b.g as g_b,\n        \n\n        count_a,\n        count_b,\n        abs(coalesce(count_a, 0) - coalesce(count_b, 0)) as diff_count\n\n    from a\n    full join b\n    on\n    a.id_dbtutils_test_equal_rowcount = b.id_dbtutils_test_equal_rowcount\n    \n    \n      and a.g = b.g\n    \n  \n\n\n)\n\nselect * from final\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/15ad99d",
+  "tables": {
+   "t": {
+    "g": "text"
+   },
+   "t2": {
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U40",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select \"i\",\n  \"x\" from t",
+  "note": "except list matched as substring of its string form",
+  "old": "select \"x\" from t",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/fbe2167",
+  "tables": {
+   "t": {
+    "i": "integer",
+    "id": "integer",
+    "x": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_A01",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "with a_query as (\n    select * from t\n),\n\nb_query as (\n    select * from t2\n)\n    select\n        coalesce(a_query.id, b_query.id) as primary_key,\n\n        \n            'v' as column_name,\n        \n\n        coalesce(\n            a_query.v = b_query.v and \n                a_query.id is not null and b_query.id is not null,\n            (a_query.v is null and b_query.v is null),\n            false\n        ) as perfect_match,\n        a_query.v is null and a_query.id is not null as null_in_a,\n        b_query.v is null and b_query.id is not null as null_in_b,\n        a_query.id is null as missing_from_a,\n        b_query.id is null as missing_from_b,\n        coalesce(\n            a_query.v != b_query.v  or \n                (a_query.v is not null and b_query.v is null) or \n                (a_query.v is null and b_query.v is not null), \n            false\n        ) as conflicting_values\n        -- considered a conflict if the values do not match AND at least one of the values is not null.\n\n    from a_query\n\n    full outer join b_query on (a_query.id = b_query.id)",
+  "note": "conflicting_values logic: one side NULL",
+  "old": "with a_query as (\n    select * from t\n),\n\nb_query as (\n    select * from t2\n)\n    select\n        coalesce(a_query.id, b_query.id) as primary_key,\n\n        \n            'v' as column_name,\n        \n\n        coalesce(\n            a_query.v = b_query.v and \n                a_query.id is not null and b_query.id is not null,\n            (a_query.v is null and b_query.v is null),\n            false\n        ) as perfect_match,\n        a_query.v is null and a_query.id is not null as null_in_a,\n        b_query.v is null and b_query.id is not null as null_in_b,\n        a_query.id is null as missing_from_a,\n        b_query.id is null as missing_from_b,\n        coalesce(a_query.v != b_query.v and\n            (a_query.v is not null or b_query.v is not null), false)\n          as conflicting_values\n           -- considered a conflict if the values do not match AND at least one of the values is not null.\n\n    from a_query\n\n    full outer join b_query on (a_query.id = b_query.id)",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-audit-helper/commit/49d3479",
+  "tables": {
+   "t": {
+    "id": "integer",
+    "v": "integer"
+   },
+   "t2": {
+    "id": "integer",
+    "v": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_A02",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "with a_query as (\n    select * from t\n),\n\nb_query as (\n    select * from t2\n)\n    select\n        coalesce(a_query.id, b_query.id) as primary_key,\n\n        \n            'v' as column_name,\n        \n\n        a_query.v = b_query.v as perfect_match,\n        a_query.v is null and a_query.id is not null as null_in_a,\n        b_query.v is null and b_query.id is not null as null_in_b,\n        a_query.id is null as missing_from_a,\n        b_query.id is null as missing_from_b,\n        a_query.v != b_query.v and\n            (a_query.v is not null or b_query.v is not null)\n          as conflicting_values\n           -- considered a conflict if the values do not match AND at least one of the values is not null.\n\n    from a_query\n\n    full outer join b_query on (a_query.id = b_query.id)",
+  "note": "null_in_a/null_in_b exclude rows with missing primary key",
+  "old": "with a_query as (\n    select * from t\n),\n\nb_query as (\n    select * from t2\n)\n    select\n        coalesce(a_query.id, b_query.id) as primary_key,\n\n        \n            'v' as column_name,\n        \n\n        a_query.v = b_query.v as perfect_match,\n        a_query.v is null as null_in_a,\n        b_query.v is null as null_in_b,\n        a_query.id is null as missing_from_a,\n        b_query.id is null as missing_from_b,\n        a_query.v != b_query.v and\n            (a_query.v is not null or b_query.v is not null)\n          as conflicting_values\n           -- considered a conflict if the values do not match AND at least one of the values is not null.\n\n    from a_query\n\n    full outer join b_query on (a_query.id = b_query.id)",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-audit-helper/commit/d26a841",
+  "tables": {
+   "t": {
+    "id": "integer",
+    "v": "integer"
+   },
+   "t2": {
+    "id": "integer",
+    "v": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "different",
+  "id": "UF_R01",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "with window_functions as (\n\n    select\n        \n        lo as lower_bound,\n        hi as upper_bound,\n\n        lead(lo) over (\n            \n            order by lo\n        ) as next_lower_bound,\n\n        row_number() over (\n            \n            order by lo desc\n        ) = 1 as is_last_record\n\n    from t\n\n),\n\ncalc as (\n    -- We want to return records where one of our assumptions fails, so we'll use\n    -- the `not` function with `and` statements so we can write our assumptions nore cleanly\n    select\n        *,\n\n        -- For each record: lower_bound should be < upper_bound.\n        -- Coalesce it to return an error on the null case (implicit assumption\n        -- these columns are not_null)\n        coalesce(\n            lower_bound < upper_bound,\n            false\n        ) as lower_bound_less_than_upper_bound,\n\n        -- For each record: upper_bound <= the next lower_bound.\n        -- Coalesce it to handle null cases for the last record.\n        coalesce(\n            upper_bound <= next_lower_bound,\n            is_last_record,\n            false\n        ) as upper_bound_less_than_or_equal_to_next_lower_bound\n\n    from window_functions\n\n),\n\nvalidation_errors as (\n\n    select\n        *\n    from calc\n\n    where not(\n        -- THE FOLLOWING SHOULD BE TRUE --\n        lower_bound_less_than_upper_bound\n        and upper_bound_less_than_or_equal_to_next_lower_bound\n    )\n)\n\nselect count(*) from validation_errors",
+  "note": "refactor mutually_exclusive_ranges",
+  "old": "with calc as (\n\n    select\n        \n        lo as lower_bound,\n        hi as upper_bound,\n\n        lag(hi) over (\n            \n            order by lo\n        ) as previous_upper_bound,\n\n        lead(lo) over (\n            \n            order by lo\n        ) as next_lower_bound,\n\n        row_number() over (\n            \n            order by lo\n        ) = 1 as is_first_record,\n\n        row_number() over (\n            \n            order by lo desc\n        ) = 1 as is_last_record\n\n    from t\n\n),\n\nvalidation_errors as (\n    -- We want to return records where one of our assumptions fails, so we'll use\n    -- the `not` function with `and` statements so we can write our assumptions nore cleanly\n    select * from calc\n    where not(\n        -- ALL OF THE FOLLOWING SHOULD BE TRUE --\n\n        -- For each record: lower_bound should be < upper_bound.\n        -- Coalesce it to return an error on the null case (implicit assumption\n        -- these columns are not_null)\n        coalesce(\n            lower_bound < upper_bound,\n            false\n        )\n\n        -- For each record: upper_bound <= the next lower_bound.\n        -- Coalesce it to handle null cases for the last record.\n        and coalesce(\n            upper_bound <= next_lower_bound,\n            is_last_record,\n            false\n        )\n\n        -- For each record: lower_bound >= previous_upper_bound.\n        -- Switch the order of this statement to use the same operator.\n        -- Coalesce it to handle null cases for the first record\n        and coalesce(\n            previous_upper_bound <= lower_bound,\n            is_first_record,\n            false\n        )\n    )\n)\n\nselect count(*) from validation_errors",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/e2f5a71",
+  "tables": {
+   "t": {
+    "hi": "integer",
+    "lo": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_R02",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "with validation_errors as (\n\n    select\n        a\n    from t\n    where 1=1\n    \n    group by\n        a\n    having count(*) > 1\n\n)\nselect count(*) from validation_errors",
+  "note": "refactor uniqueness tests",
+  "old": "with column_values as (\n\n    select\n        a as column_name\n    from t\n    where 1=1\n    \n\n),\nvalidation_errors as (\n\n    select\n        column_name\n    from column_values\n    group by 1\n    having count(*) > 1\n\n)\nselect count(*) from validation_errors",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/4aa1387",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_R06",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "select count(*) as n from (\nwith a as (\n        \n    select\n        \n        sum(a) as expression\n    from\n        t\n    \n\n    ),\n    b as (\n        \n    select\n        \n        sum(b) as expression\n    from\n        t\n    \n\n    ),\n    final as (\n\n        select\n            \n            a.expression,\n            b.expression as compare_expression,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/\n                nullif(a.expression * 1.0, 0) as expression_difference_percent\n        from\n        \n            a cross join b\n        \n    )\n    -- DEBUG:\n    -- select * from final\n    select\n        \n        count(*)\n        \n    from final\n    where\n        \n        expression_difference > 0.1\n) q",
+  "note": "refactor get_select grouping",
+  "old": "select count(*) as n from (\nwith a as (\n        \n    select\n        'col' as col_1,\n        sum(a) as expression\n    from\n        t\n    group by\n        1\n        \n\n    ),\n    b as (\n        \n    select\n        'col' as col_1,\n        sum(b) as expression\n    from\n        t\n    group by\n        1\n        \n\n    ),\n    final as (\n\n        select\n            coalesce(a.col_1, b.col_1) as col_1,\n            \n            a.expression,\n            b.expression as compare_expression,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/\n                nullif(a.expression * 1.0, 0) as expression_difference_percent\n        from\n            a\n            full outer join\n            b on\n            a.col_1 = b.col_1 \n            )\n    -- DEBUG:\n    -- select * from final\n    select\n        \n        count(*)\n        \n    from final\n    where\n        \n        expression_difference > 0.1\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/calogica/dbt-expectations/commit/22cb54c",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer",
+    "c": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U50",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select count(*) as n from (\nselect *\nfrom (\n    with pruned_rows as (\n      select\n        g ,a\n      from t\n      \n    )\n    select\n        \n        \n      g ,a, \n      count(a) as filler_column\n\n    from pruned_rows\n\n    group by g,a\n\n    having count(a) = 0\n\n) validation_errors\n) q",
+  "note": "pruning with limit 1 breaks the per-group check (revert)",
+  "old": "select count(*) as n from (\nselect *\nfrom (\n    with pruned_rows as (\n      select\n        g ,a\n      from t\n      where a is not null\n      limit 1\n    )\n    select\n        \n        \n      g, \n      count(a) as filler_column\n\n    from pruned_rows\n\n    group by g\n\n    having count(a) = 0\n\n) validation_errors\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/be74299",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "g": "text"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U51",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select count(*) as n from (\nwith window_functions as (\n\n    select\n        \n        lo as lower_bound,\n        hi as upper_bound,\n\n        lead(lo) over (\n            \n            order by lo, hi\n        ) as next_lower_bound,\n\n        row_number() over (\n            \n            order by lo desc, hi desc\n        ) = 1 as is_last_record\n\n    from t\n\n),\n\ncalc as (\n    -- We want to return records where one of our assumptions fails, so we'll use\n    -- the `not` function with `and` statements so we can write our assumptions nore cleanly\n    select\n        *,\n\n        -- For each record: lower_bound should be < upper_bound.\n        -- Coalesce it to return an error on the null case (implicit assumption\n        -- these columns are not_null)\n        coalesce(\n            lower_bound < upper_bound,\n            false\n        ) as lower_bound_less_than_upper_bound,\n\n        -- For each record: upper_bound <= the next lower_bound.\n        -- Coalesce it to handle null cases for the last record.\n        coalesce(\n            upper_bound <= next_lower_bound,\n            is_last_record,\n            false\n        ) as upper_bound_less_than_or_equal_to_next_lower_bound\n\n    from window_functions\n\n),\n\nvalidation_errors as (\n\n    select\n        *\n    from calc\n\n    where not(\n        -- THE FOLLOWING SHOULD BE TRUE --\n        lower_bound_less_than_upper_bound\n        and upper_bound_less_than_or_equal_to_next_lower_bound\n    )\n)\n\nselect * from validation_errors\n) q",
+  "note": "ties on lower bound ordered by upper bound",
+  "old": "select count(*) as n from (\nwith window_functions as (\n\n    select\n        \n        lo as lower_bound,\n        hi as upper_bound,\n\n        lead(lo) over (\n            \n            order by lo\n        ) as next_lower_bound,\n\n        row_number() over (\n            \n            order by lo desc\n        ) = 1 as is_last_record\n\n    from t\n\n),\n\ncalc as (\n    -- We want to return records where one of our assumptions fails, so we'll use\n    -- the `not` function with `and` statements so we can write our assumptions nore cleanly\n    select\n        *,\n\n        -- For each record: lower_bound should be < upper_bound.\n        -- Coalesce it to return an error on the null case (implicit assumption\n        -- these columns are not_null)\n        coalesce(\n            lower_bound < upper_bound,\n            false\n        ) as lower_bound_less_than_upper_bound,\n\n        -- For each record: upper_bound <= the next lower_bound.\n        -- Coalesce it to handle null cases for the last record.\n        coalesce(\n            upper_bound <= next_lower_bound,\n            is_last_record,\n            false\n        ) as upper_bound_less_than_or_equal_to_next_lower_bound\n\n    from window_functions\n\n),\n\nvalidation_errors as (\n\n    select\n        *\n    from calc\n\n    where not(\n        -- THE FOLLOWING SHOULD BE TRUE --\n        lower_bound_less_than_upper_bound\n        and upper_bound_less_than_or_equal_to_next_lower_bound\n    )\n)\n\nselect * from validation_errors\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/53f8352",
+  "tables": {
+   "t": {
+    "hi": "integer",
+    "lo": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U52",
+  "label": "different",
+  "label_source": "maintainer commit message, judged by Claude",
+  "new": "select \"x\" from t",
+  "note": "except matched case-insensitively",
+  "old": "select \"id\",\n  \"x\" from t",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/5abb160",
+  "tables": {
+   "t": {
+    "id": "integer",
+    "x": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "UF_U53",
+  "label": "equivalent",
+  "label_source": "maintainer commit message (refactor/cosmetic), judged by Claude",
+  "new": "select count(*) as n from (\nwith meet_condition as(\n  select *\n  from t\n),\n\nvalidation_errors as (\n  select *\n  from meet_condition\n  where\n    -- never true, defaults to an empty result set. Exists to ensure any combo of the `or` clauses below succeeds\n    1 = 2\n    -- records with a value >= min_value are permitted. The `not` flips this to find records that don't meet the rule.\n    or not a >= 0\n    -- records with a value <= max_value are permitted. The `not` flips this to find records that don't meet the rule.\n    or not a <= 5\n)\n\nselect *\nfrom validation_errors\n) q",
+  "note": "log whole failing row instead of one column",
+  "old": "select count(*) as n from (\nwith meet_condition as(\n  select a\n  from t\n),\n\nvalidation_errors as (\n  select *\n  from meet_condition\n  where\n    -- never true, defaults to an empty result set. Exists to ensure any combo of the `or` clauses below succeeds\n    1 = 2\n    -- records with a value >= min_value are permitted. The `not` flips this to find records that don't meet the rule.\n    or not a >= 0\n    -- records with a value <= max_value are permitted. The `not` flips this to find records that don't meet the rule.\n    or not a <= 5\n)\n\nselect *\nfrom validation_errors\n) q",
+  "set": "upstream_fixes",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/3da9568",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R02",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select \"a\",\n\"b\" from t",
+  "note": "star",
+  "old": "select \"a\"\n ,\n        \n\n         \n  \"b\" from t",
+  "set": "refactor_audit",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/9a155f29c787cc43daae7184e79dbffef2ecfe8e",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "text",
+    "c": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R03",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select count(*) as n from (\nwith validation as (\n  select\n    sum(case when a is null then 0 else 1 end) / cast(count(*) as numeric) as not_null_proportion\n  from t\n),\nvalidation_errors as (\n  select\n    not_null_proportion\n  from validation\n  where not_null_proportion < 0.5 or not_null_proportion > 1\n)\nselect\n  *\nfrom validation_errors\n) q",
+  "note": "test_not_null_proportion",
+  "old": "select #1 as n from (\nwith validation as (\n  select \n    sum(case when a is null then 0 else 1 end) / cast(count(*) as numeric) as not_null_proportion\n  from t\n),\nvalidation_errors as (\n  select\n    not_null_proportion\n  from validation\n  where not_null_proportion < 0.5 or not_null_proportion > 1\n)\nselect \n  count(*)\nfrom validation_errors\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/b1f52719b4d5e7e96d0ab0b4bcfde18378502abf",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "different",
+  "id": "RA_R04",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select *\n    from t as tt\n    qualify\n        row_number() over (\n            partition by a\n            order by b desc, c desc\n        ) = 1",
+  "note": "deduplicate",
+  "old": "with row_numbered as (\n        select\n            _inner.*,\n            row_number() over (\n                partition by a\n                order by b desc, c desc\n            ) as rn\n        from t as _inner\n    )\n\n    select\n        distinct data.*\n    from t as data\n    \n    natural join row_numbered\n    where row_numbered.rn = 1",
+  "set": "refactor_audit",
+  "source": "https://github.com/dbt-labs/dbt-utils/commit/a17d66f332a782a7e81a59f8d249237f3c29612c",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "text",
+    "c": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "different",
+  "id": "RA_R06c",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select #1 as n from (\nwith column_values as (\n\n    select\n        row_number() over(order by 1) as row_index,\n        a,b\n    from t\n    where\n        1=1\n        and \n    not (\n        a is null and \n        b is null\n        \n    )\n\n\n    \n\n),\nunpivot_columns as (\n\n    \n    select row_index, 'a' as column_name, a as column_value from column_values\n    union all\n    \n    select row_index, 'b' as column_name, b as column_value from column_values\n    \n    \n),\nvalidation_errors as (\n\n    select\n        row_index,\n        count(distinct column_value) as column_values\n    from unpivot_columns\n    group by 1\n    having count(distinct column_value) < 2\n\n)\nselect * from validation_errors\n) q",
+  "note": "test_expect_select_column_values_to_be_unique_within_record",
+  "old": "select #1 as n from (\nwith column_values as (\n\n    select\n        row_number() over(order by 1) as row_index,\n        a,b\n    from t\n    where 1=1\n    \n    \n        and\n        (\n            a is not null and b is not null\n        )\n    \n\n),\nunpivot_columns as (\n\n    \n    select row_index, 'a' as column_name, a as column_value from column_values\n    union all\n    \n    select row_index, 'b' as column_name, b as column_value from column_values\n    \n    \n),\nvalidation_errors as (\n\n    select\n        row_index,\n        count(distinct column_value) as column_values\n    from unpivot_columns\n    group by 1\n    having count(distinct column_value) < 2\n\n)\nselect * from validation_errors\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/fb98c7acc954a3fcb33f49c026e6b8b4ead853c1",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "different",
+  "id": "RA_R06d",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select #1 as n from (\nwith column_values as (\n\n    select\n        row_number() over(order by 1) as row_index,\n        a,b\n    from t\n    where\n        1=1\n        and \n    not (\n        a is null or \n        b is null\n        \n    )\n\n\n    \n\n),\nunpivot_columns as (\n\n    \n    select row_index, 'a' as column_name, a as column_value from column_values\n    union all\n    \n    select row_index, 'b' as column_name, b as column_value from column_values\n    \n    \n),\nvalidation_errors as (\n\n    select\n        row_index,\n        count(distinct column_value) as column_values\n    from unpivot_columns\n    group by 1\n    having count(distinct column_value) < 2\n\n)\nselect * from validation_errors\n) q",
+  "note": "test_expect_select_column_values_to_be_unique_within_record",
+  "old": "select #1 as n from (\nwith column_values as (\n\n    select\n        row_number() over(order by 1) as row_index,\n        a,b\n    from t\n    where 1=1\n    \n    \n        and\n        (\n            a is not null or b is not null\n        )\n    \n\n),\nunpivot_columns as (\n\n    \n    select row_index, 'a' as column_name, a as column_value from column_values\n    union all\n    \n    select row_index, 'b' as column_name, b as column_value from column_values\n    \n    \n),\nvalidation_errors as (\n\n    select\n        row_index,\n        count(distinct column_value) as column_values\n    from unpivot_columns\n    group by 1\n    having count(distinct column_value) < 2\n\n)\nselect * from validation_errors\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/fb98c7acc954a3fcb33f49c026e6b8b4ead853c1",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R08",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select count(*) as n from (\nwith a as (\n        \n    select\n        \n        sum(a) as expression\n    from\n        t\n    \n\n    ),\n    b as (\n        \n    select\n        \n        sum(a) as expression\n    from\n        t2\n    \n\n    ),\n    final as (\n\n        select\n            \n            a.expression,\n            b.expression as compare_expression,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/\n                nullif(a.expression * 1.0, 0) as expression_difference_percent\n        from\n        \n            a cross join b\n        \n    )\n    -- DEBUG:\n    -- select * from final\n    select\n        \n        count(*)\n        \n    from final\n    where\n        \n        expression_difference > 0.0\n) q",
+  "note": "test_equal_expression",
+  "old": "select count(*) as n from (\nwith a as (\n        \n    select\n        'col' as col_1,\n        sum(a) as expression\n    from\n        t\n    group by\n        1\n        \n\n    ),\n    b as (\n        \n    select\n        'col' as col_1,\n        sum(a) as expression\n    from\n        t2\n    group by\n        1\n        \n\n    ),\n    final as (\n\n        select\n            coalesce(a.col_1, b.col_1) as col_1,\n            \n            a.expression,\n            b.expression as compare_expression,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0)) as expression_difference,\n            abs(coalesce(a.expression, 0) - coalesce(b.expression, 0))/\n                nullif(a.expression * 1.0, 0) as expression_difference_percent\n        from\n            a\n            full outer join\n            b on\n            a.col_1 = b.col_1 \n            )\n    -- DEBUG:\n    -- select * from final\n    select\n        \n        count(*)\n        \n    from final\n    where\n        \n        expression_difference > 0.0\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/22cb54c779c20e325635f2c0b73f34c915e43fd6",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   },
+   "t2": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R11a",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select #1 as n from (\nwith validation_errors as (\n\n    select\n        a\n    from t\n    where 1=1\n    \n    group by\n        a\n    having count(*) > 1\n\n)\nselect count(*) from validation_errors\n) q",
+  "note": "test_expect_column_values_to_be_unique",
+  "old": "select #1 as n from (\nwith column_values as (\n\n    select\n        a as column_name\n    from t\n    where 1=1\n    \n\n),\nvalidation_errors as (\n\n    select\n        column_name\n    from column_values\n    group by 1\n    having count(*) > 1\n\n)\nselect count(*) from validation_errors\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/4aa1387d029bddf958740786684869e3cbf8cb48",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "different",
+  "id": "RA_R11b",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select #1 as n from (\nwith validation_errors as (\n\n    select\n        a,b\n    from t\n    where 1=1\n    \n    group by\n        a,b\n    having count(*) > 1\n\n)\nselect count(*) from validation_errors\n) q",
+  "note": "test_expect_compound_columns_to_be_unique",
+  "old": "select #1 as n from (\nwith column_values as (\n\n    select\n        \nmd5(cast((coalesce(cast(a as varchar), '') || '-' || coalesce(cast(b as varchar), '')) as varchar))\n as column_name\n    from t\n    where 1=1\n    \n        and \n\n\n\n\n    (\n        a is not null and b is not null\n    )\n\n\n    \n\n),\nvalidation_errors as (\n\n    select\n        column_name\n    from column_values\n    group by 1\n    having count(*) > 1\n\n)\nselect count(*) from validation_errors\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/4aa1387d029bddf958740786684869e3cbf8cb48",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R12a",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select #1 as n from (\nwith column_expression as (\n \n    select\n        \ncount(*) \n as column_val\n    from \n        t\n    \n\n)\nselect count(*)\nfrom (\n\n    select distinct\n        column_val\n    from \n        column_expression\n    where \n        not\n        (\n            column_val >= 2\n            and \n            column_val <= 5\n        )\n \n    ) validation_errors\n) q",
+  "note": "test_expect_table_row_count_to_be_between",
+  "old": "select #1 as n from (\nwith row_count as (\n    select count(*) as cnt \n    from t\n    \n)\nselect count(*)\nfrom \n    row_count\nwhere cnt < 2 or\n      cnt > 5\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/4b92aa9c605e053f4ce3dcfd0f1caac72333ef78",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R12b",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select #1 as n from (\nwith grouped_expression as (\n\n    select\n        \n        \ncount(*) = 3\n as expression\n    from t\n    \n\n),\nvalidation_errors as (\n\n    select\n        *\n    from\n        grouped_expression\n    where\n        not(expression = true)\n\n)\n\nselect count(*)\nfrom validation_errors\n) q",
+  "note": "test_expect_table_row_count_to_equal",
+  "old": "select #1 as n from (\nselect abs(3 - count(*)) \nfrom t\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/4b92aa9c605e053f4ce3dcfd0f1caac72333ef78",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R13",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select #1 as n from (\nwith column_expression as (\n \n    select\n        \nmax(a) \n as column_val\n    from \n        t\n    \n\n)\nselect count(*)\nfrom (\n\n    select distinct\n        column_val\n    from \n        column_expression\n    where \n        not\n        (\n            column_val >= 1\n            and \n            column_val <= 5\n        )\n \n    ) validation_errors\n) q",
+  "note": "test_expect_column_max_to_be_between",
+  "old": "select #1 as n from (\nwith column_aggregate as (\n \n    select\n        \nmax(a) \n as column_val\n    from \n        t\n    \n\n)\nselect count(*)\nfrom (\n\n    select distinct\n        column_val\n    from \n        column_aggregate\n    where \n        not\n        (\n            column_val >= 1\n            and \n            column_val <= 5\n        )\n \n    ) validation_errors\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/ab0f45f6bc03ba0edd159d2aff3d2a884550d24d",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R15a",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select count(*) as n from (\nwith all_values as (\n\n    select distinct\n        a as value_field\n\n    from t\n    \n\n),\nset_values as (\n\n    select\n        '1' as value_field\n    union all\n    select\n        '2' as value_field\n    union all\n    select\n        '3' as value_field\n    \n    \n\n),\nunique_set_values as (\n\n    select distinct value_field\n    from\n        set_values\n\n),\nvalidation_errors as (\n    -- values from the model that are not in the set\n    select\n        v.value_field\n    from\n        all_values v\n        left join\n        unique_set_values s on v.value_field = s.value_field\n    where\n        s.value_field is null\n\n)\n\nselect *\nfrom validation_errors\n) q",
+  "note": "test_expect_column_distinct_values_to_be_in_set",
+  "old": "select count(*) as n from (\nwith all_values as (\n\n    select distinct\n        a as value_field\n\n    from t\n    \n\n),\nset_values as (\n\n    select\n        1 as value_field\n    union all\n    select\n        2 as value_field\n    union all\n    select\n        3 as value_field\n    \n    \n\n),\nunique_set_values as (\n\n    select distinct value_field\n    from\n        set_values\n\n),\nvalidation_errors as (\n    -- values from the model that are not in the set\n    select\n        v.value_field\n    from\n        all_values v\n        left join\n        unique_set_values s on v.value_field = s.value_field\n    where\n        s.value_field is null\n\n)\n\nselect *\nfrom validation_errors\n) q",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-expectations/commit/1651fce7b1978c9bf45edc1b7357248e5b45988d",
+  "tables": {
+   "t": {
+    "a": "integer",
+    "b": "integer"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R16a",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select cast(\n    cast(a as timestamp)\n        at time zone 'UTC' at time zone 'America/New_York' as timestamp\n) as v from t",
+  "note": "convert_timezone",
+  "old": "select cast(a at time zone 'UTC' at time zone 'America/New_York' as timestamp) as v from t",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-date/commit/4c81a6e32037062db3099483659b08c5932ffece",
+  "tables": {
+   "t": {
+    "a": "timestamp"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R16b",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select cast(\n    cast(a as timestamp)\n        at time zone 'UTC' at time zone 'America/New_York' as timestamp\n) as v from t",
+  "note": "convert_timezone",
+  "old": "select cast(a at time zone 'UTC' at time zone 'America/New_York' as timestamp) as v from t",
+  "set": "refactor_audit",
+  "source": "https://github.com/calogica/dbt-date/commit/4c81a6e32037062db3099483659b08c5932ffece",
+  "tables": {
+   "t": {
+    "a": "timestamp"
+   }
+  }
+ },
+ {
+  "disputed_label": "",
+  "id": "RA_R20",
+  "label": "equivalent",
+  "label_source": "maintainer commit subject says refactor/cleanup/simplify",
+  "new": "select cast(count(*) as integer) as v from t",
+  "note": "measure_row_count",
+  "old": "select cast(count(*) as numeric) as v from t",
+  "set": "refactor_audit",
+  "source": "https://github.com/data-mie/dbt-profiler/commit/30c5bc241f9004e5e7e7febba699a5e6882538bf",
+  "tables": {
+   "t": {
+    "a": "integer"
+   }
+  }
+ }
+]
