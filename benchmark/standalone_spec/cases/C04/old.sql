@@ -1,0 +1,1 @@
+SELECT customer_id, SUM(amount) AS total FROM orders GROUP BY 1
