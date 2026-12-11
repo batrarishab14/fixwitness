@@ -673,6 +673,144 @@ def _table_csv(t) -> str:
     return _csv({c: "text" for c in t.columns}, [dict(zip(t.columns, r)) for r in t.rows]).decode()
 
 
+def _top_level_order(sql: str, dialect: str | None):
+    """Return (top_query_node, exp.Order | None) for the outermost query, or (None, None) if unparseable."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return None, None
+    while isinstance(tree, exp.Subquery):
+        tree = tree.this
+    order = tree.args.get("order") if tree is not None else None
+    if order is None or not getattr(order, "expressions", None):
+        return tree, None
+    return tree, order
+
+
+def _top_level_order_sig(sql: str, dialect: str | None) -> str:
+    """Canonical string of the top-level ORDER BY clause (empty when absent) to guard static proofs."""
+    _, order = _top_level_order(sql, dialect)
+    if order is None:
+        return ""
+    try:
+        return order.sql(dialect="duckdb")
+    except Exception:
+        return order.sql()
+
+
+def _has_strict_total_order(sql: str, dialect: str | None, out_table) -> bool:
+    """Order counts only when the query has a top-level ORDER BY whose sort keys are determined by the
+    output columns and produce a strict total order (unique sort-key tuple per row) on `out_table`, so
+    engine tie-breaking cannot affect the observed sequence."""
+    if len(out_table.rows) <= 1:
+        return False
+    tree, order = _top_level_order(sql, dialect)
+    if order is None:
+        return False
+    try:
+        import sqlglot
+        from sqlglot import exp
+        from fixwitness.equiv.types import normalize_cell
+        from fixwitness.sql import _connect
+    except Exception:
+        return False
+    out_cols = [c.lower() for c in out_table.columns]
+    out_set = set(out_cols)
+    proj_map: dict[str, str] = {}
+    if isinstance(tree, exp.Select):
+        for idx, proj in enumerate(tree.expressions):
+            if idx >= len(out_cols):
+                break
+            inner = proj.this if isinstance(proj, exp.Alias) else proj
+            try:
+                proj_map[inner.sql(dialect="duckdb").lower()] = out_cols[idx]
+            except Exception:
+                pass
+    key_sqls: list[str] = []
+    for item in order.expressions:
+        expr = item.this if isinstance(item, exp.Ordered) else item
+        if isinstance(expr, exp.Literal) and not expr.is_string and expr.name.isdigit():
+            pos = int(expr.name)
+            if pos < 1 or pos > len(out_cols):
+                return False
+            key_sqls.append(f'"{out_cols[pos - 1]}"')
+            continue
+        cloned = expr.copy()
+        if any(isinstance(n, (exp.Select, exp.Subquery)) for n in cloned.walk()):
+            return False
+        try:
+            whole_sig = cloned.sql(dialect="duckdb").lower()
+        except Exception:
+            whole_sig = ""
+        if whole_sig in proj_map:
+            key_sqls.append(f'"{proj_map[whole_sig]}"')
+            continue
+        for sub in list(cloned.walk()):
+            if sub is cloned:
+                continue
+            try:
+                sig = sub.sql(dialect="duckdb").lower()
+            except Exception:
+                sig = ""
+            if sig in proj_map:
+                sub.replace(exp.column(proj_map[sig]))
+        for col in cloned.find_all(exp.Column):
+            if col.table or col.name.lower() not in out_set:
+                return False
+        try:
+            key_sql = sqlglot.transpile(cloned.sql(dialect=dialect), read=dialect, write="duckdb")[0]
+        except Exception:
+            return False
+        key_sqls.append(key_sql)
+    if not key_sqls:
+        return False
+    from datetime import date, datetime
+    col_types: list[str] = []
+    for j, c in enumerate(out_cols):
+        vals = [r[j] for r in out_table.rows if j < len(r) and r[j] is not None]
+        if not vals:
+            col_types.append("VARCHAR")
+        elif all(isinstance(v, bool) for v in vals):
+            col_types.append("BOOLEAN")
+        elif all(isinstance(v, int) and not isinstance(v, bool) for v in vals):
+            col_types.append("BIGINT")
+        elif all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
+            col_types.append("DOUBLE")
+        elif all(isinstance(v, datetime) for v in vals):
+            col_types.append("TIMESTAMP")
+        elif all(isinstance(v, date) for v in vals):
+            col_types.append("DATE")
+        else:
+            col_types.append("VARCHAR")
+    con = _connect("duckdb")
+    try:
+        ddl = ", ".join(f'"{c}" {ty}' for c, ty in zip(out_cols, col_types))
+        con.execute(f"CREATE TABLE _fw_out ({ddl})")
+        placeholders = ", ".join("?" for _ in out_cols)
+        for r in out_table.rows:
+            norm_r = [v if (v is None or isinstance(v, (bool, int, float, str, date, datetime))) else str(v) for v in r]
+            con.execute(f"INSERT INTO _fw_out VALUES ({placeholders})", norm_r)
+        key_rows = con.execute(f"SELECT {', '.join(key_sqls)} FROM _fw_out").fetchall()
+    except Exception:
+        return False
+    finally:
+        con.close()
+    norm_keys = [tuple(normalize_cell(v) for v in kr) for kr in key_rows]
+    return len(set(norm_keys)) == len(norm_keys)
+
+
+def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
+                                          new_sql: str, new_dialect: str | None) -> bool:
+    """True when one side has a top-level ORDER BY and the other does not (order becomes implementation-defined)."""
+    _, old_ord = _top_level_order(old_sql, old_dialect)
+    _, new_ord = _top_level_order(new_sql, new_dialect)
+    if (old_ord is None) != (new_ord is None):
+        return True
+    return False
+
+
 def compare(old, new, ordered: bool) -> str | None:
     """None when the two runs agree (by the core's shared value rules), else a one-line difference."""
     from fixwitness.equiv import compare_tables
@@ -703,6 +841,37 @@ def _shrink(schema, tables, old_sql, new_sql, od, nd, ordered, budget: int = 60)
                 budget -= 1
                 cand = {**tables, t: tables[t][:i] + tables[t][i + 1:]}
                 if differs(cand):
+                    tables, changed = cand, True
+                else:
+                    i += 1
+    return tables
+
+
+def _shrink_order(schema, tables, old_sql, new_sql, od, nd, budget: int = 60) -> dict[str, list[dict]]:
+    """Drop rows one at a time while multiset equality, sequence divergence, and strict total order all hold."""
+    from fixwitness.equiv.types import normalize_table
+    tables = {t: list(r) for t, r in tables.items()}
+
+    def order_differs(tb) -> bool:
+        co = _run(old_sql, od, schema, tb)
+        cn = _run(new_sql, nd, schema, tb)
+        if co[0] != "ok" or cn[0] != "ok":
+            return False
+        if compare(co, cn, False) is not None:
+            return False
+        if normalize_table(co[1]).rows == normalize_table(cn[1]).rows:
+            return False
+        return _has_strict_total_order(old_sql, od, co[1]) and _has_strict_total_order(new_sql, nd, cn[1])
+
+    changed = True
+    while changed and budget > 0:
+        changed = False
+        for t in tables:
+            i = 0
+            while i < len(tables[t]) and budget > 0:
+                budget -= 1
+                cand = {**tables, t: tables[t][:i] + tables[t][i + 1:]}
+                if order_differs(cand):
                     tables, changed = cand, True
                 else:
                     i += 1
@@ -749,7 +918,9 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
              for d in translation_drops(q, dl, "duckdb")]
     record["translation_dropped"] = drops   # if sqlglot lost something, a proof about the translated text proves nothing
     proof = None
-    if prove and not drops:
+    same_top_order = _top_level_order_sig(old_sql, old_dialect) == _top_level_order_sig(new_sql, new_dialect)
+    # Static equivalence proof may ignore ORDER BY; when top-level ORDER BY differs, run sampling for order check.
+    if prove and not drops and (ordered or same_top_order):
         from fixwitness.sqlprove import prove as _prove
         proof = _prove(old_sql, new_sql, old_dialect, new_dialect, ordered)
     if proof and all(_run(q, d, schema, _typical(schema, random.Random(seed)))[0] == "ok"
@@ -769,6 +940,8 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                              harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect))
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     first_error = ""
+    order_candidate: dict | None = None
+    unobserved_order_diff = False
     for inp in inputs:
         o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
         for side, r in (("old", o), ("new", n)):
@@ -795,6 +968,24 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                                           "new_result": sn[1] if isinstance(sn[1], str) else _table_csv(sn[1]),
                                           "why": why})
             return record
+        if not ordered and o[0] == "ok" and n[0] == "ok" and order_candidate is None:
+            from fixwitness.equiv.types import normalize_table
+            if normalize_table(o[1]).rows != normalize_table(n[1]).rows:
+                if _has_strict_total_order(old_sql, old_dialect, o[1]) and _has_strict_total_order(new_sql, new_dialect, n[1]):
+                    small = _shrink_order(schema, inp.tables, old_sql, new_sql, old_dialect, new_dialect)
+                    so = _run(old_sql, old_dialect, schema, small)
+                    sn = _run(new_sql, new_dialect, schema, small)
+                    if (so[0] == "ok" and sn[0] == "ok" and compare(so, sn, False) is None
+                            and normalize_table(so[1]).rows != normalize_table(sn[1]).rows
+                            and _has_strict_total_order(old_sql, old_dialect, so[1])
+                            and _has_strict_total_order(new_sql, new_dialect, sn[1])):
+                        order_candidate = {"label": inp.label,
+                                           "tables": {t: _csv(schema[t], r).decode() for t, r in small.items()},
+                                           "old_result": _table_csv(so[1]),
+                                           "new_result": _table_csv(sn[1]),
+                                           "why": "same rows, different row order"}
+                else:
+                    unobserved_order_diff = True
     if both_failed == ran:
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
                       f"(first error: {first_error}). Usual causes: a table or column missing from the schema, "
@@ -804,8 +995,16 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                       detail=f"no difference on {ran} generated inputs, but the translation to DuckDB may have dropped "
                              "part of a query, so this is NOT evidence of equivalence: " + "; ".join(drops))
     else:
+        detail = f"no difference on {ran} generated inputs"
+        if order_candidate is not None:
+            record["order_divergence"] = order_candidate
+            detail = f"same rows on {ran} generated inputs, but row order differs ({order_candidate['label']})"
+        elif unobserved_order_diff or _order_by_differs_without_total_order(old_sql, old_dialect, new_sql, new_dialect):
+            note = "order not defined by the query"
+            if note not in notes:
+                notes.append(note)
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
-                      detail=f"no difference on {ran} generated inputs")
+                      detail=detail)
         try:
             from fixwitness.coverage import coverage_gaps
             record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, inputs)
@@ -830,6 +1029,10 @@ def replay_proof(record: dict) -> tuple[bool, str]:
         return False, "the generated inputs changed (generator version differs); the verdict still matches"
     if record["verdict"] == "different" and again["counterexample"] != record["counterexample"]:
         return False, "same verdict, but the counterexample differs"
+    if record.get("order_divergence") != again.get("order_divergence"):
+        return False, "same multiset verdict, but the order_divergence witness differs"
+    if record.get("order_divergence"):
+        return True, f"reproduces: ORDER_DIVERGENCE ({record.get('detail', '')})"
     return True, f"reproduces: {record['verdict']} ({record.get('detail', '')})"
 
 
@@ -845,6 +1048,13 @@ def render(record: dict) -> str:
         lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
     elif v == "unverified":
         lines.append("Run the queries on their own engine (`fixwitness migrate`) or rewrite the flagged construct, then check again.")
+    elif v == "equivalent" and record.get("order_divergence"):
+        ce = record["order_divergence"]
+        lines.append(f"smallest input found ({ce['label']}):")
+        for t, text in ce["tables"].items():
+            lines.append(f"  table {t}:\n" + "\n".join("    " + l for l in text.strip().splitlines()))
+        lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
+        lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
     elif v == "equivalent":
         if "coverage" in record:
             from fixwitness.coverage import render_gaps
