@@ -1,0 +1,379 @@
+{
+ "spec_version": 2,
+ "schemas": {
+  "orders": "schemas/orders.sql"
+ },
+ "cases": [
+  {
+   "id": "B01",
+   "stack": "sql",
+   "role": "bug",
+   "title": "COALESCE in a <> filter keeps NULL-status rows",
+   "old": "cases/B01/old.sql",
+   "new": "cases/B01/new.sql",
+   "schema": "orders",
+   "source": "PostgreSQL docs, 'Comparison Functions and Operators' / three-valued logic (documented behaviour)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "different",
+   "expect_flags": [],
+   "why": "old drops rows with NULL status (NULL <> x is NULL); new keeps them",
+   "group": "standalone"
+  },
+  {
+   "id": "B02",
+   "stack": "sql",
+   "role": "bug",
+   "title": "COUNT(col) swapped for COUNT(*)",
+   "old": "cases/B02/old.sql",
+   "new": "cases/B02/new.sql",
+   "schema": "orders",
+   "source": "SQL standard aggregate semantics; PostgreSQL docs 'Aggregate Functions' (COUNT(expr) skips NULLs)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "different",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "B03",
+   "stack": "sql",
+   "role": "bug",
+   "title": "LEFT JOIN changed to INNER JOIN drops unmatched orders",
+   "old": "cases/B03/old.sql",
+   "new": "cases/B03/new.sql",
+   "schema": "orders",
+   "source": "Documented join semantics; common dbt model regression pattern",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "different",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "B04",
+   "stack": "sql",
+   "old": "cases/B04/old.sql",
+   "new": "cases/B04/new.sql",
+   "schema": "orders",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expect_flags": [],
+   "role": "bug",
+   "group": "standalone",
+   "title": "off-by-one boundary: >= 137 changed to > 137",
+   "expected": "different",
+   "source": "Boundary-value off-by-one (documented regression class; same case the owner named for the boundary fix)"
+  },
+  {
+   "id": "B05",
+   "stack": "sql",
+   "old": "cases/B05/old.sql",
+   "new": "cases/B05/new.sql",
+   "schema": "orders",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expect_flags": [],
+   "role": "bug",
+   "group": "standalone",
+   "title": "NOT IN rewritten as NOT EXISTS: differs when customers.id has NULL",
+   "expected": "different",
+   "source": "PostgreSQL wiki 'Don't Do This': NOT IN with NULLs; documented NULL semantics"
+  },
+  {
+   "id": "B06",
+   "stack": "sql",
+   "old": "cases/B06/old.sql",
+   "new": "cases/B06/new.sql",
+   "schema": "orders",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expect_flags": [],
+   "role": "bug",
+   "group": "standalone",
+   "title": "SUM(amount) changed to SUM(DISTINCT amount)",
+   "expected": "different",
+   "source": "SQL standard aggregate DISTINCT semantics (PostgreSQL docs, Aggregate Expressions)"
+  },
+  {
+   "id": "C01",
+   "stack": "sql",
+   "role": "control",
+   "title": "CTE inlined as a subquery",
+   "old": "cases/C01/old.sql",
+   "new": "cases/C01/new.sql",
+   "schema": "orders",
+   "source": "Standard SQL: CTE vs derived table (PostgreSQL docs, WITH Queries)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C02",
+   "stack": "sql",
+   "role": "control",
+   "title": "IN list rewritten as OR chain",
+   "old": "cases/C02/old.sql",
+   "new": "cases/C02/new.sql",
+   "schema": "orders",
+   "source": "Standard SQL equivalence (IN is defined as OR of equalities)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C03",
+   "stack": "sql",
+   "role": "control",
+   "title": "COALESCE rewritten as CASE WHEN IS NULL",
+   "old": "cases/C03/old.sql",
+   "new": "cases/C03/new.sql",
+   "schema": "orders",
+   "source": "Standard SQL: COALESCE is defined via CASE (PostgreSQL docs, Conditional Expressions)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C04",
+   "stack": "sql",
+   "role": "control",
+   "title": "GROUP BY ordinal replaced by column name",
+   "old": "cases/C04/old.sql",
+   "new": "cases/C04/new.sql",
+   "schema": "orders",
+   "source": "Standard-extension GROUP BY ordinal (PostgreSQL/DuckDB/BigQuery docs)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C05",
+   "stack": "sql",
+   "role": "control",
+   "title": "JOIN ... ON rewritten with swapped operands and table order (INNER)",
+   "old": "cases/C05/old.sql",
+   "new": "cases/C05/new.sql",
+   "schema": "orders",
+   "source": "Inner join is commutative (relational algebra)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "B07",
+   "stack": "pandas",
+   "role": "bug",
+   "title": "groupby drops NaN key after dropna=False is removed",
+   "old": "cases/B07/old.py",
+   "new": "cases/B07/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "pandas docs, DataFrame.groupby 'dropna' parameter (documented default True)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "different",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "B08",
+   "stack": "pandas",
+   "role": "bug",
+   "title": "drop_duplicates keep='first' changed to keep='last'",
+   "old": "cases/B08/old.py",
+   "new": "cases/B08/new.py",
+   "schema": {
+    "id": "int",
+    "ts": "timestamp",
+    "v": "int"
+   },
+   "source": "pandas docs, DataFrame.drop_duplicates 'keep'",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "different",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C06",
+   "stack": "pandas",
+   "role": "control",
+   "title": "boolean mask rewritten as query()",
+   "old": "cases/C06/old.py",
+   "new": "cases/C06/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "pandas docs, DataFrame.query (documented equivalent of boolean indexing)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C07",
+   "stack": "pandas",
+   "role": "control",
+   "title": "named aggregation rewritten as reset_index(name=)",
+   "old": "cases/C07/old.py",
+   "new": "cases/C07/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "pandas docs, DataFrame.groupby.agg named aggregation vs Series.reset_index",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C08",
+   "stack": "pandas",
+   "role": "control",
+   "title": "chained assign split into two assign calls",
+   "old": "cases/C08/old.py",
+   "new": "cases/C08/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "pandas docs, DataFrame.assign",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "B09",
+   "stack": "polars",
+   "role": "bug",
+   "title": "left join changed to inner join",
+   "old": "cases/B09/old.py",
+   "new": "cases/B09/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "Polars docs, DataFrame.join 'how'",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "different",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "B10",
+   "stack": "polars",
+   "role": "bug",
+   "title": "fill_null(0) added before mean() changes the average",
+   "old": "cases/B10/old.py",
+   "new": "cases/B10/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "Polars docs: aggregations skip nulls (Expr.mean)",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "different",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C09",
+   "stack": "polars",
+   "role": "control",
+   "title": "two filters merged into one",
+   "old": "cases/C09/old.py",
+   "new": "cases/C09/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "Polars docs, DataFrame.filter",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "C10",
+   "stack": "polars",
+   "role": "control",
+   "title": "with_columns split into chained calls",
+   "old": "cases/C10/old.py",
+   "new": "cases/C10/new.py",
+   "schema": {
+    "k": "str",
+    "v": "int"
+   },
+   "source": "Polars docs, DataFrame.with_columns",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expected": "equivalent",
+   "expect_flags": [],
+   "group": "standalone"
+  },
+  {
+   "id": "F01",
+   "stack": "sql",
+   "old": "cases/F01/old.sql",
+   "new": "cases/F01/new.sql",
+   "schema": "orders",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expect_flags": [
+    "cartesian"
+   ],
+   "role": "finops",
+   "group": "finops",
+   "title": "scalar subquery turned into a comma join with no key (plan shows CROSS_PRODUCT)",
+   "expected": "equivalent",
+   "source": "DuckDB EXPLAIN operator CROSS_PRODUCT (DuckDB docs, EXPLAIN); output unchanged, plan costlier",
+   "duckdb_explain": "CROSS_PRODUCT"
+  },
+  {
+   "id": "F02",
+   "stack": "sql",
+   "old": "cases/F02/old.sql",
+   "new": "cases/F02/new.sql",
+   "schema": "orders",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expect_flags": [
+    "fan_out"
+   ],
+   "role": "finops",
+   "group": "finops",
+   "title": "LEFT JOIN to non-unique addresses multiplies rows >2x before COUNT(DISTINCT) hides it",
+   "expected": "equivalent",
+   "source": "One-to-many join fan-out; output masked by DISTINCT, cost multiplied (same trap as benchmark E08/E09)",
+   "fanout_threshold": 2.0
+  },
+  {
+   "id": "F03",
+   "stack": "sql",
+   "old": "cases/F03/old.sql",
+   "new": "cases/F03/new.sql",
+   "schema": "orders",
+   "author": "Claude (Sonnet 5.5) for owner, 10 Dec 2026; same-author caveat",
+   "expect_flags": [
+    "dropped_filter"
+   ],
+   "role": "finops",
+   "group": "finops",
+   "title": "date/partition filter dropped",
+   "expected": "different",
+   "cli_flags": [
+    "--strict-finops"
+   ],
+   "source": "Warehouse partition pruning docs (BigQuery partitioned tables, Snowflake clustering): removing the predicate forces a full scan"
+  }
+ ],
+ "gates": {
+  "standalone_bugs_min": 9,
+  "standalone_bugs_total": 10,
+  "controls_flagged_max": 0,
+  "controls_total": 10,
+  "finops_cases_total": 3,
+  "finops_flags_must_match": true,
+  "baseline": "scripts/check_benchmark_numbers.py exits 0 (benchmark/BASELINE.md, ~15 min)"
+ }
+}
