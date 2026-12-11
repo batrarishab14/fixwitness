@@ -8,6 +8,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +41,11 @@ class TempDirTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="fixwitness-test-"))
         self._old = os.getcwd()
+        # Programs fixwitness starts by name (python3 ...) must be the interpreter running the tests, so the
+        # optional libraries installed in an unactivated virtualenv are found by them too.
+        patcher = mock.patch.dict(os.environ, {"PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         os.chdir(self._old)
@@ -2881,7 +2887,10 @@ class DbtUpgradeTest(TempDirTest):
         for name, ver in (("old", "1.8.9"), ("new", "1.11.17")):
             root = self.tmp / name
             (root / "bin").mkdir(parents=True)
-            (root / "bin" / "python").symlink_to(sys.executable)
+            # a wrapper, not a symlink: a symlink to a virtualenv's python loses the virtualenv (and its libraries)
+            wrapper = root / "bin" / "python"
+            wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+            wrapper.chmod(0o755)
             envs.append(UpgradeEnv([f"dbt-core=={ver}"], root, {"dbt-core": ver, "duckdb": "9.9.9"}))
         sql = {0: 'select count(*) as n, sum(amount) as total from "orders"', 1: new_sql}
         calls = []
