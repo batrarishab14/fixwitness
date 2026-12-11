@@ -74,47 +74,175 @@ def _lit_kind(node):
     return None
 
 
+def _check_real_table(src, facts: _Facts) -> bool:
+    """True when `src` is a plain named table (not EXTERNAL_QUERY, table function, parameter, or empty name)."""
+    from sqlglot import exp
+    if not isinstance(src, exp.Table) or src.this is None or not isinstance(src.this, exp.Identifier):
+        facts.problems.append(f"source {src.sql()} is not a plain table")
+        return False
+    name = (src.name or "").strip()
+    if not name or name.startswith(("$", ":", "@", "?")):
+        facts.problems.append("empty or parameterized table name")
+        return False
+    return True
+
+
+def _find_source_scope(alias: str, scope):
+    """Find (owning_scope, source) for `alias` in `scope` or an outer correlated scope."""
+    sc = scope
+    while sc is not None and alias not in sc.sources:
+        sc = sc.parent
+    if sc is None:
+        return None, None
+    return sc, sc.sources.get(alias)
+
+
+def _unnest_cols(unnest) -> list[str]:
+    alias = unnest.args.get("alias")
+    if alias is None:
+        return []
+    return [c.name for c in getattr(alias, "columns", []) if getattr(c, "name", "")]
+
+
+def _can_own(name: str, src) -> bool:
+    """True when `src` could possibly expose a column named `name`."""
+    from sqlglot import exp
+    if isinstance(src, exp.Table):
+        return True
+    if isinstance(src, exp.Unnest):
+        cols = _unnest_cols(src)
+        if cols:
+            return name in cols
+        return bool(src.alias) and name == src.alias
+    pnames = _projection_names(src)
+    return "*" in pnames or name in pnames
+
+
+def _is_struct_field(col, scope) -> bool:
+    """True when `col` accesses a nested field on a struct column rather than a top-level column."""
+    from sqlglot import exp
+    parts = getattr(col, "parts", None) or []
+    if len(parts) >= 3:
+        return True
+    if col.table:
+        _, src = _find_source_scope(col.table, scope)
+        if src is None:
+            return True
+        if isinstance(src, exp.Unnest) and not _unnest_cols(src):
+            return True
+    return False
+
+
+def _resolve_unnest(col_name: str, alias_name: str, unnest, owner_scope, facts: _Facts, depth: int,
+                    allow_struct_field: bool = False):
+    from sqlglot import exp
+    cols = _unnest_cols(unnest)
+    if cols:
+        if col_name not in cols:
+            facts.problems.append(f"column {col_name} not found in UNNEST alias {alias_name}")
+            return []
+    elif not (allow_struct_field or col_name == alias_name):
+        facts.problems.append(f"column {col_name} not found in UNNEST alias {alias_name}")
+        return []
+    res = []
+    for expr in unnest.expressions:
+        for c in expr.find_all(exp.Column):
+            res += _resolve(c, owner_scope, facts, depth + 1)
+    return res
+
+
 def _resolve(col, scope, facts: _Facts, depth: int = 0):
-    """[(table, column)] the column reads, tracing through CTEs and derived tables; records problems."""
+    """[(table, column)] the column reads, tracing through CTEs, structs and UNNEST; records problems."""
     from sqlglot import exp
     if depth > 8:
         return []
     srcs = scope.sources
-    if col.table:
-        sc = scope
-        while sc is not None and col.table not in sc.sources:   # correlated subquery: the alias lives in an outer scope
-            sc = sc.parent
-        src = sc.sources.get(col.table) if sc is not None else None
+    parts = getattr(col, "parts", None) or []
+    if len(parts) >= 3:
+        root_alias, struct_col = parts[0].name, parts[1].name
+        sc, src = _find_source_scope(root_alias, scope)
         if src is None:
             facts.problems.append(f"column {col.sql()} names an unknown table alias")
             return []
-        cands = [(col.table, src)]
-    else:
-        cands = list(srcs.items())
-    out = []
-    physical = [(n, s) for n, s in cands if isinstance(s, exp.Table)]
-    derived = [(n, s) for n, s in cands if not isinstance(s, exp.Table)]
-    if len(cands) > 1 and not col.table:
-        # an unqualified column with several candidate sources: only a source that shows the name can own it
-        shows = [(n, s) for n, s in derived if col.name in _projection_names(s)]
-        if len(shows) == 1 and not physical:
-            cands = shows
-        else:
-            facts.problems.append(f"column {col.name} is not qualified and more than one table is in scope")
+        if isinstance(src, exp.Table):
+            if not _check_real_table(src, facts):
+                return []
+            facts.tables.add(src.name)
+            return [(src.name, struct_col)]
+        if isinstance(src, exp.Unnest):
+            return _resolve_unnest(struct_col, root_alias, src, sc, facts, depth, allow_struct_field=True)
+        return _resolve(exp.column(struct_col), src, facts, depth + 1)
+    if col.table:
+        sc, src = _find_source_scope(col.table, scope)
+        if src is None:
+            struct_owners = [(n, s) for n, s in srcs.items() if _can_own(col.table, s)]
+            if len(struct_owners) == 1:
+                n, s = struct_owners[0]
+                if isinstance(s, exp.Table):
+                    if not _check_real_table(s, facts):
+                        return []
+                    facts.tables.add(s.name)
+                    return [(s.name, col.table)]
+                if isinstance(s, exp.Unnest):
+                    return _resolve_unnest(col.table, n, s, scope, facts, depth, allow_struct_field=True)
+                return _resolve(exp.column(col.table), s, facts, depth + 1)
+            facts.problems.append(f"column {col.sql()} names an unknown table alias")
             return []
+        cands = [(col.table, src)]
+        owner_scope = sc
+    else:
+        if not srcs:
+            facts.problems.append(f"column {col.sql()} has no table source")
+            return []
+        cands = list(srcs.items())
+        owner_scope = scope
+        if len(cands) > 1:
+            owners = [(n, s) for n, s in cands if _can_own(col.name, s)]
+            if len(owners) == 1:
+                cands = owners
+            elif len(owners) > 1:
+                unnest_owners = [(n, s) for n, s in owners if isinstance(s, exp.Unnest)]
+                other_owners = [s for _, s in owners if not isinstance(s, exp.Unnest)]
+                if len(unnest_owners) == 1 and all(isinstance(s, exp.Table) for s in other_owners):
+                    cands = unnest_owners
+                else:
+                    facts.problems.append(f"column {col.name} is not qualified and more than one table is in scope")
+                    return []
+            else:
+                facts.problems.append(f"column {col.name} not found in any source in scope")
+                return []
     n, s = cands[0] if cands else (None, None)
     if s is None:
         return []
     if isinstance(s, exp.Table):
+        if not _check_real_table(s, facts):
+            return []
         facts.tables.add(s.name)
         return [(s.name, col.name)]
+    if isinstance(s, exp.Unnest):
+        return _resolve_unnest(col.name, n, s, owner_scope, facts, depth, allow_struct_field=bool(col.table))
+    if not hasattr(s, "expression"):
+        facts.problems.append(f"source {n} is not a plain table")
+        return []
+    if getattr(s, "union_scopes", None):
+        res = []
+        for u_sc in s.union_scopes:
+            res += _resolve(exp.column(col.name), u_sc, facts, depth + 1)
+        for k1, k2 in zip(res, res[1:]):
+            facts.links.append((k1, k2))
+        return res
     # derived table / CTE: follow the projection of that name, or pass through SELECT *
     sel = s.expression
+    while isinstance(sel, exp.Subquery):
+        sel = sel.this
     for proj in getattr(sel, "expressions", []):
         if isinstance(proj, exp.Star):
             return _resolve(exp.column(col.name), s, facts, depth + 1)
+        if isinstance(proj, exp.Column) and isinstance(proj.this, exp.Star):
+            return _resolve(exp.column(col.name, table=proj.table or None), s, facts, depth + 1)
         if proj.alias_or_name == col.name:
-            inner = [c for c in proj.find_all(exp.Column) if c.parent is not None]
+            inner = [c for c in proj.find_all(exp.Column)
+                     if c.parent is not None and c.find_ancestor(exp.Select) is sel]
             res = []
             for c in inner:
                 res += _resolve(c, s, facts, depth + 1)
@@ -125,9 +253,14 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
 
 def _projection_names(scope) -> set:
     from sqlglot import exp
+    if getattr(scope, "union_scopes", None):
+        return _projection_names(scope.union_scopes[0])
     names = set()
-    for proj in getattr(scope.expression, "expressions", []):
-        if isinstance(proj, exp.Star):
+    sel = scope.expression
+    while isinstance(sel, exp.Subquery):
+        sel = sel.this
+    for proj in getattr(sel, "expressions", []):
+        if isinstance(proj, exp.Star) or (isinstance(proj, exp.Column) and isinstance(proj.this, exp.Star)):
             return {"*"}  # unknown: handled by the caller as "could be anything"
         names.add(proj.alias_or_name)
     return names
@@ -151,14 +284,22 @@ def _collect(tree, facts: _Facts):
                 continue
             tbls = [s for s in scope.sources.values() if isinstance(s, exp.Table)]
             for t in tbls:
-                facts.tables.add(t.name)
-                facts.star.add(t.name)
+                if _check_real_table(t, facts):
+                    facts.tables.add(t.name)
+                    facts.star.add(t.name)
+        for src in scope.sources.values():
+            if isinstance(src, exp.Table):
+                if _check_real_table(src, facts):
+                    facts.tables.add(src.name)
+            elif not isinstance(src, exp.Unnest) and not hasattr(src, "expression"):
+                facts.problems.append(f"source {src.sql()} is not a plain table")
         for col in scope.columns:
             keys = _resolve(col, scope, facts)
             for key in keys:
                 facts.tables.add(key[0])
                 facts.votes.setdefault(key, {})
-                _evidence(col, key, scope, facts)
+                if not _is_struct_field(col, scope):
+                    _evidence(col, key, scope, facts)
 
 
 def _evidence(col, key, scope, facts: _Facts):
@@ -258,6 +399,7 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
     """({table: {column: kind}}, notes). Raises InferenceError when the schema cannot be inferred with confidence."""
     try:
         import sqlglot
+        from sqlglot import exp
     except ImportError as exc:
         raise InferenceError("inferring a schema needs sqlglot (pip install sqlglot), or pass --schema FILE") from exc
     facts = _Facts()
@@ -266,8 +408,9 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
             trees = [t for t in sqlglot.parse(sql, read=dialect) if t is not None]
         except Exception as exc:
             raise InferenceError(f"could not read the SQL: {exc}") from exc
-        for tree in trees:
-            _collect(tree, facts)
+        if len(trees) != 1 or not isinstance(trees[0], (exp.Select, exp.Union, exp.Intersect, exp.Except, exp.Subquery)):
+            raise InferenceError("only single SELECT queries can have their schema inferred. Pass --schema FILE.")
+        _collect(trees[0], facts)
     if facts.problems:
         raise InferenceError("; ".join(dict.fromkeys(facts.problems)) + ". Pass --schema FILE (CREATE TABLE statements).")
     if not facts.tables:
