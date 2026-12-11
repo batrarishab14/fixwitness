@@ -35,6 +35,7 @@ class _Facts:
     tables: set = field(default_factory=set)
     problems: list = field(default_factory=list)
     scopes: list = field(default_factory=list)
+    sourceless: list = field(default_factory=list)   # columns whose scope has no source at all (only used for table-less queries)
 
     def vote(self, key, kind, weight=1):
         self.votes.setdefault(key, {}).setdefault(kind, 0)
@@ -104,6 +105,7 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
             return []
     n, s = cands[0] if cands else (None, None)
     if s is None:
+        facts.sourceless.append(col.sql())
         return []
     if isinstance(s, exp.Table):
         facts.tables.add(s.name)
@@ -254,13 +256,48 @@ def _decide(name: str, votes: dict) -> str:
     return "text"
 
 
-def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list]:
-    """({table: {column: kind}}, notes). Raises InferenceError when the schema cannot be inferred with confidence."""
+_NONDETERMINISTIC_NAMES = {"random", "rand", "uuid", "gen_random_uuid", "generate_uuid", "now", "current_date", "current_time",
+                           "current_timestamp", "current_datetime", "localtimestamp", "today", "getdate", "sysdate"}
+
+
+def _tableless_problem(trees: list, facts: _Facts) -> str:
+    """Why a query with no table cannot simply be run with no inputs ('' when it can). A table-less query is a
+    pure expression: it is run once. Anything that is not provably that (a table we did not see, a column
+    with no source, a clock or a random function, a statement that is not a query) is refused."""
+    from sqlglot import exp
+    if not trees:
+        return "no statement"
+    for tree in trees:
+        if not isinstance(tree, exp.Query):
+            return f"{type(tree).__name__.upper()} statement is not a query"
+        ctes = {c.alias for c in tree.find_all(exp.CTE)}
+        for t in tree.find_all(exp.Table):
+            if t.db or t.catalog or not t.name or t.name not in ctes:
+                return f"it names {t.sql()}, which is not a CTE"
+        for node in tree.walk():
+            node = node[0] if isinstance(node, tuple) else node
+            names = [type(node).__name__.lower()]
+            if isinstance(node, exp.Anonymous):
+                names.append(str(node.name).lower())
+            if isinstance(node, (exp.Rand, exp.Uuid, exp.CurrentDate, exp.CurrentTimestamp, exp.CurrentTime)) or \
+                    (isinstance(node, exp.Anonymous) and names[-1] in _NONDETERMINISTIC_NAMES):
+                return f"{node.sql()} is not deterministic"
+    if facts.sourceless:
+        return "column " + ", ".join(dict.fromkeys(facts.sourceless)) + " has no source"
+    return ""
+
+
+def infer_sql_schema(*sqls: str, dialect: str | None = None, declared: dict | None = None) -> tuple[dict, list]:
+    """({table: {column: kind}}, notes). Raises InferenceError when the schema cannot be inferred with confidence.
+    `declared` ({table: {column: kind}}) pins tables whose columns are KNOWN (function parameters with their declared
+    types): those kinds are never inferred, and a query reading another column of such a table is refused."""
     try:
         import sqlglot
     except ImportError as exc:
         raise InferenceError("inferring a schema needs sqlglot (pip install sqlglot), or pass --schema FILE") from exc
     facts = _Facts()
+    facts.tables.update(declared or {})
+    all_trees: list = []
     for sql in sqls:
         try:
             trees = [t for t in sqlglot.parse(sql, read=dialect) if t is not None]
@@ -268,10 +305,14 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
             raise InferenceError(f"could not read the SQL: {exc}") from exc
         for tree in trees:
             _collect(tree, facts)
+        all_trees.extend(trees)
     if facts.problems:
         raise InferenceError("; ".join(dict.fromkeys(facts.problems)) + ". Pass --schema FILE (CREATE TABLE statements).")
     if not facts.tables:
-        raise InferenceError("no table is read by the SQL. Pass --schema FILE.")
+        why = _tableless_problem(all_trees, facts)
+        if why:
+            raise InferenceError(f"no table is read by the SQL and it cannot be run on its own ({why}). Pass --schema FILE.")
+        return {}, ["the SQL reads no table: it was run once with no inputs"]
     # union-find over linked columns (join keys, IN subqueries) so both sides get one kind
     parent: dict = {}
 
@@ -299,6 +340,11 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
     schema: dict = {}
     for (t, c) in set(facts.votes) | set(kind_of):
         schema.setdefault(t, {})[c] = kind_of.get((t, c)) or _decide(c, facts.votes.get((t, c), {}))
+    for t, cols in (declared or {}).items():
+        extra = sorted(set(schema.get(t, {})) - set(cols))
+        if extra:
+            raise InferenceError(f"the function body reads {', '.join(extra)}, which is not a declared parameter")
+        schema[t] = dict(cols)   # declared types only: never an inferred or guessed kind
     bare = sorted(t for t in facts.tables if not schema.get(t))
     if bare:
         raise InferenceError(f"table(s) {', '.join(bare)} are read only with SELECT * or without named columns, "
@@ -309,6 +355,162 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
     if starred:
         notes.append(f"SELECT * on {', '.join(starred)}: only the columns the queries name are generated")
     return schema, notes
+
+
+# ---------------------------------------------------------------- files that are not a plain query
+#
+# A file given to `verify` is one of: a query (the normal case), ONE scalar SQL function definition
+# (`CREATE FUNCTION f(p T, ...) AS (expr)`, optionally followed by test SELECTs that call it), or something that
+# has no result to compare (DDL, ALTER, INSERT, SET, a script of several statements, an empty file).
+
+_UDF_TABLE = "fw_udf_args"
+_UDF_RESULT = "udf_result"
+
+
+class NotAQuery(Exception):
+    """The file holds no query to compare (DDL, ALTER, a script...): nothing is run and no verdict is given."""
+
+
+class NotComparable(Exception):
+    """A function definition that cannot be compared (changed signature, a type or body kind we cannot run): no verdict."""
+
+
+def _param_kind(dtype) -> str | None:
+    """The generator kind of a DECLARED parameter type, or None when the type has no kind (never guessed)."""
+    from sqlglot import exp
+    T = exp.DataType.Type
+    if not isinstance(dtype, exp.DataType) or dtype.args.get("nested") or dtype.args.get("expressions") and \
+            dtype.this in (getattr(T, n, None) for n in ("ARRAY", "STRUCT", "MAP", "OBJECT")):
+        return None
+    table = {
+        "integer": ("TINYINT", "SMALLINT", "INT", "BIGINT", "MEDIUMINT"),
+        "number": ("FLOAT", "DOUBLE", "DECIMAL", "BIGDECIMAL", "REAL"),
+        "text": ("TEXT", "VARCHAR", "CHAR", "NVARCHAR", "NCHAR"),
+        "boolean": ("BOOLEAN",),
+        "date": ("DATE",),
+        "timestamp": ("TIMESTAMP", "DATETIME"),
+    }
+    for kind, names in table.items():
+        if any(dtype.this == getattr(T, n, object()) for n in names):
+            return kind
+    return None
+
+
+def _reads_no_table(stmt) -> bool:
+    from sqlglot import exp
+    ctes = {c.alias for c in stmt.find_all(exp.CTE)}
+    return all(not t.db and not t.catalog and t.name in ctes for t in stmt.find_all(exp.Table))
+
+
+def _calls(stmt, fname: str) -> bool:
+    """The statement calls a function named `fname` (the last part of a qualified name; a column of that name is not a call)."""
+    from sqlglot import exp
+    return any(str(n.name).lower() == fname for n in stmt.find_all(exp.Anonymous))
+
+
+def _classify(text: str, dialect: str | None):
+    """('query', None) | ('udf', info) | raises NotAQuery or NotComparable. A file that cannot be parsed is a 'query' here so the
+    normal path reports the parse error."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        stmts = [t for t in sqlglot.parse(text, read=dialect) if t is not None]
+    except Exception:
+        return "query", None
+    if not stmts:
+        raise NotAQuery("the file has no statement")
+    funcs = [t for t in stmts if isinstance(t, exp.Create) and str(t.args.get("kind") or "").upper() == "FUNCTION"]
+    if not funcs:
+        if any(t.find(exp.Query) is not None for t in stmts):
+            return "query", None      # unchanged behaviour: a query, or a statement that wraps one
+        kinds = ", ".join(dict.fromkeys(
+            (type(t).__name__.upper() + (" " + str(t.args["kind"]).upper() if t.args.get("kind") else "")) for t in stmts))
+        raise NotAQuery(f"the file holds only {kinds}, which has no result to compare")
+    if len(funcs) > 1:
+        raise NotComparable(f"the file defines {len(funcs)} functions; one function per file can be compared")
+    fn = funcs[0]
+    if len(stmts) > 1 and fn.args.get("properties") and fn.args["properties"].find(exp.TemporaryProperty):
+        # CREATE TEMP FUNCTION f ...; SELECT ... f(...) is a QUERY that uses a helper: the SELECT is the thing to compare
+        return "query", None
+    udf = fn.this
+    if not isinstance(udf, exp.UserDefinedFunction) or not isinstance(udf.this, exp.Table):
+        raise NotComparable("the function definition could not be read")
+    fname = udf.this.name.lower()
+    props = fn.args.get("properties")
+    returns, lang = None, None
+    for pr in (props.expressions if props else []):
+        if isinstance(pr, exp.ReturnsProperty):
+            returns = pr.args.get("this") or pr
+            if pr.args.get("is_table") or pr.args.get("table") or isinstance(returns, exp.Schema):
+                raise NotComparable("a table function returns rows; only scalar functions can be compared")
+        elif isinstance(pr, exp.LanguageProperty) and str(pr.this.name if hasattr(pr.this, "name") else pr.this).lower() != "sql":
+            raise NotComparable(f"function language {pr.this.name if hasattr(pr.this, 'name') else pr.this}: only SQL function bodies can be run")
+    for other in stmts:
+        if other is fn:
+            continue
+        if isinstance(other, exp.Query) and _calls(other, fname) and _reads_no_table(other):
+            continue   # a test call (`SELECT assert.equals(.., f(..))`, bigquery-etl style): reads no table, calls f; not part of the definition
+        raise NotComparable(f"the file also holds a {type(other).__name__.upper()} statement that is not a table-less test call of "
+                            f"{fname}; a script cannot be compared as one function")
+    body = fn.expression
+    if isinstance(body, exp.Paren):
+        inner = body.this
+    elif isinstance(body, exp.Subquery) and isinstance(body.this, exp.Subquery):
+        inner = body.this              # AS ((SELECT ...)): a scalar subquery
+    else:
+        raise NotComparable("the function body is not a parenthesised SQL expression (a table function, a script or another "
+                        "language cannot be told apart from a scalar function)")
+    params, seen = [], set()
+    for cd in udf.expressions:
+        if not isinstance(cd, exp.ColumnDef) or cd.args.get("kind") is None:
+            raise NotComparable("a parameter has no declared type")
+        pname = cd.name
+        kind = _param_kind(cd.args["kind"])
+        if kind is None:
+            raise NotComparable(f"parameter {pname} has declared type {cd.args['kind'].sql(dialect=dialect)}, which has no "
+                            "input generator (only scalar string, number, date, timestamp and boolean types are supported)")
+        if pname.lower() in seen:
+            raise NotComparable(f"parameter {pname} is declared twice")
+        seen.add(pname.lower())
+        params.append((pname, kind, cd.args["kind"].sql(dialect=dialect)))
+    ntests = len(stmts) - 1
+    return "udf", {"name": udf.this.sql(dialect=dialect).lower(), "params": params, "inner": inner, "tests": ntests,
+                   "returns": returns.sql(dialect=dialect) if returns is not None else None}
+
+
+def _udf_query(info: dict, dialect: str | None) -> str:
+    from sqlglot import exp
+    inner = info["inner"].copy()
+    if isinstance(inner, exp.Query) and not isinstance(inner, exp.Subquery):
+        inner = exp.Subquery(this=inner)
+    sel = exp.select(exp.alias_(inner, _UDF_RESULT))
+    if info["params"]:
+        sel = sel.from_(_UDF_TABLE)
+    return sel.sql(dialect=dialect)
+
+
+def _prepare(old_text: str, new_text: str, dialect: str | None):
+    """None for ordinary queries; otherwise (old_query, new_query, pinned_schema, notes, udf_info).
+    Raises NotAQuery or NotComparable."""
+    (ko, io), (kn, i_n) = _classify(old_text, dialect), _classify(new_text, dialect)
+    if ko == kn == "query":
+        return None
+    if ko != kn:
+        raise NotAQuery(f"old is {'a function definition' if ko == 'udf' else 'a query'} and new is "
+                        f"{'a function definition' if kn == 'udf' else 'a query'}: they cannot be compared with each other")
+    sig = lambda i: (i["name"], [(n.lower(), t) for n, _, t in i["params"]], i["returns"])
+    if sig(io) != sig(i_n):
+        raise NotComparable(f"the function signature changed (old {io['name']}({', '.join(f'{n} {t}' for n, _, t in io['params'])}) "
+                                f"returns {io['returns']}; new {i_n['name']}({', '.join(f'{n} {t}' for n, _, t in i_n['params'])}) "
+                                f"returns {i_n['returns']}): a changed interface is not an equivalent-behaviour question")
+    pinned = {_UDF_TABLE: {n: k for n, k, _ in io["params"]}} if io["params"] else {}
+    notes = [f"the files define the SQL function {io['name']}; its body was compared as `SELECT <body> AS {_UDF_RESULT}`"
+             + (f" over one input row per generated parameter set (parameter types are the DECLARED ones: "
+                + ", ".join(f"{n} {t}" for n, _, t in io["params"]) + ")" if io["params"] else " with no parameters")]
+    if io["tests"] or i_n["tests"]:
+        notes.append(f"{io['tests']} old / {i_n['tests']} new test statement(s) that call the function are neither run nor "
+                     "compared: only the function definitions are")
+    return _udf_query(io, dialect), _udf_query(i_n, dialect), pinned, notes, io
 
 
 # ---------------------------------------------------------------- the `verify` command
@@ -380,10 +582,23 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     from fixwitness import sqlequiv
     inferred_notes: list = []
     try:
+        prep = _prepare(old_text, new_text, dialect)
+    except NotAQuery as exc:
+        return {"verdict": "unverified", "status": "UNSURE", "not_a_query": str(exc), "schema_source": "none", "notes": [],
+                "detail": f"nothing was run: not a query, nothing to compare ({exc})"}
+    except NotComparable as exc:
+        return {"verdict": "unverified", "status": "UNSURE", "schema_source": "none", "notes": [],
+                "detail": f"nothing was run: {exc}"}
+    pinned: dict = {}
+    if prep:
+        old_text, new_text, pinned, udf_notes, _ = prep
+    try:
         if schema_text:
-            schema = sqlequiv.parse_schema(schema_text, dialect)
+            schema = {**sqlequiv.parse_schema(schema_text, dialect), **pinned}
         else:
-            schema, inferred_notes = infer_sql_schema(old_text, new_text, dialect=dialect)
+            schema, inferred_notes = infer_sql_schema(old_text, new_text, dialect=dialect, declared=pinned)
+        if prep:
+            inferred_notes = udf_notes + [n for n in inferred_notes if not n.startswith("schema INFERRED")]
     except (InferenceError, sqlequiv.EquivError) as exc:
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
                 "schema_source": "none"}
@@ -393,7 +608,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                 "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
                 "notes": inferred_notes, "dialect_gate": reasons}
     rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove)
-    rec["schema_source"] = "given" if schema_text else "inferred"
+    rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
     rec.setdefault("notes", []).extend(inferred_notes)
     if rec["verdict"] == "error":
         rec["verdict"] = "unverified"
