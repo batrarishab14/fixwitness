@@ -1,0 +1,13 @@
+{
+ "id": "JK3",
+ "row": "mutation",
+ "operator": "join_key_collision",
+ "base_function": "compute_delta",
+ "edit": {
+  "old": "start_df[['team_id'] + shared]",
+  "new": "start_df[['team_id'] + shared].drop_duplicates('team_id', keep='last')"
+ },
+ "label_author": "us (Claude, same author as tool)",
+ "probe_divergent_by_hand_probe": true,
+ "label": "DIVERGENT_EXPECTED"
+}

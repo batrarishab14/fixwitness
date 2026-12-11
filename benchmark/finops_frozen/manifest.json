@@ -1,0 +1,242 @@
+[
+ {
+  "id": "P01",
+  "expected_flag": "CROSS_PRODUCT",
+  "flag_class": "cartesian",
+  "old": "SELECT o.id, o.amount, c.name FROM orders o JOIN customers c ON c.id = o.customer_id",
+  "new": "SELECT o.id, o.amount, c.name FROM orders o, customers c",
+  "why": "join condition lost in rewrite to comma join",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P02",
+  "expected_flag": "CROSS_PRODUCT",
+  "flag_class": "cartesian",
+  "old": "SELECT c.region, SUM(o.amount) s FROM orders o JOIN customers c ON c.id=o.customer_id GROUP BY c.region",
+  "new": "SELECT c.region, SUM(o.amount) s FROM orders o JOIN customers c ON 1=1 GROUP BY c.region",
+  "why": "ON 1=1 placeholder left in",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P03",
+  "expected_flag": "CROSS_PRODUCT",
+  "flag_class": "cartesian",
+  "old": "SELECT o.id, SUM(o.amount) OVER () AS total FROM orders o",
+  "new": "SELECT o.id, t.total FROM orders o CROSS JOIN (SELECT SUM(amount) total FROM orders) t CROSS JOIN customers c",
+  "why": "extra CROSS JOIN customers added with a total join",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P04",
+  "expected_flag": "CROSS_PRODUCT",
+  "flag_class": "cartesian",
+  "old": "SELECT o.id, a.city FROM orders o JOIN addresses a ON a.customer_id=o.customer_id",
+  "new": "SELECT o.id, a.city FROM orders o, addresses a WHERE o.status = 'a'",
+  "why": "condition on the wrong table, no key join",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P05",
+  "expected_flag": "FAN_OUT",
+  "flag_class": "fan_out",
+  "old": "SELECT customer_id, SUM(amount) s FROM orders GROUP BY customer_id",
+  "new": "SELECT o.customer_id, SUM(o.amount) s FROM orders o LEFT JOIN addresses a ON a.customer_id=o.customer_id GROUP BY o.customer_id",
+  "why": "left join to non-unique addresses inflates SUM",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P06",
+  "expected_flag": "FAN_OUT",
+  "flag_class": "fan_out",
+  "old": "SELECT status, COUNT(DISTINCT id) n FROM orders GROUP BY status",
+  "new": "SELECT o.status, COUNT(DISTINCT o.id) n FROM orders o JOIN order_items i ON i.order_id=o.id GROUP BY o.status",
+  "why": "join to line items masked by COUNT(DISTINCT)",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P07",
+  "expected_flag": "FAN_OUT",
+  "flag_class": "fan_out",
+  "old": "SELECT DISTINCT customer_id FROM orders WHERE amount > 40",
+  "new": "SELECT DISTINCT o1.customer_id FROM orders o1 JOIN orders o2 ON o2.customer_id=o1.customer_id WHERE o1.amount > 40",
+  "why": "self-join on non-unique key masked by DISTINCT",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P08",
+  "expected_flag": "FAN_OUT",
+  "flag_class": "fan_out",
+  "old": "SELECT o.id, m.label FROM orders o JOIN (SELECT status, MIN(label) AS label FROM status_map GROUP BY status) m ON m.status=o.status",
+  "new": "SELECT o.id, m.label FROM orders o JOIN status_map m ON m.status=o.status",
+  "why": "status_map has several rows per status, per-status aggregation removed",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P09",
+  "expected_flag": "DROPPED_PARTITION_FILTER",
+  "flag_class": "dropped_filter",
+  "old": "SELECT customer_id, SUM(amount) r FROM orders WHERE order_date >= DATE '2025-01-01' GROUP BY customer_id",
+  "new": "SELECT customer_id, SUM(amount) r FROM orders GROUP BY customer_id",
+  "why": "date predicate removed",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P10",
+  "expected_flag": "DROPPED_PARTITION_FILTER",
+  "flag_class": "dropped_filter",
+  "old": "SELECT id FROM orders WHERE order_date >= DATE '2025-06-01'",
+  "new": "SELECT id FROM orders WHERE order_date >= DATE '2020-01-01'",
+  "why": "date predicate widened to cover all data",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P11",
+  "expected_flag": "DROPPED_PARTITION_FILTER",
+  "flag_class": "dropped_filter",
+  "old": "WITH recent AS (SELECT * FROM orders WHERE order_date >= DATE '2025-01-01') SELECT status, COUNT(*) n FROM recent GROUP BY status",
+  "new": "WITH recent AS (SELECT * FROM orders) SELECT status, COUNT(*) n FROM recent GROUP BY status",
+  "why": "filter lost when CTE was edited",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "P12",
+  "expected_flag": "DROPPED_PARTITION_FILTER",
+  "flag_class": "dropped_filter",
+  "old": "SELECT o.id, c.name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.order_date >= DATE '2025-01-01'",
+  "new": "SELECT o.id, c.name FROM orders o LEFT JOIN customers c ON c.id=o.customer_id AND o.order_date >= DATE '2025-01-01'",
+  "why": "filter moved into LEFT JOIN ON of the preserved table, no longer filters orders",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N01",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT m.month, r.region FROM (VALUES (1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12)) m(month) JOIN (SELECT DISTINCT region FROM customers) r ON TRUE",
+  "new": "SELECT m.month, r.region FROM calendar_months m CROSS JOIN (SELECT DISTINCT region FROM customers) r",
+  "why": "intentional small calendar x region spine (60 rows)",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N02",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.id FROM orders o WHERE o.order_date = (SELECT MAX(order_date) FROM orders)",
+  "new": "SELECT o.id FROM orders o, (SELECT MAX(order_date) AS d FROM orders) m WHERE o.order_date = m.d",
+  "why": "one-row scalar cross join (same as spec F01; see README on disagreement)",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N03",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT c.region, SUM(x.amount) s FROM customers c JOIN (SELECT customer_id, amount FROM orders WHERE status='a') x ON x.customer_id=c.id GROUP BY c.region",
+  "new": "WITH x AS (SELECT customer_id, amount FROM orders WHERE status='a') SELECT c.region, SUM(x.amount) s FROM customers c JOIN x ON x.customer_id=c.id GROUP BY c.region",
+  "why": "subquery to CTE",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N04",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.id, o.amount, c.name FROM orders o JOIN customers c ON c.id = o.customer_id",
+  "new": "SELECT o.id, o.amount, c.name FROM orders o, customers c WHERE c.id = o.customer_id",
+  "why": "comma join with key in WHERE, same plan",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N05",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.id, o.amount FROM orders o",
+  "new": "SELECT o.id, o.amount, c.region FROM orders o LEFT JOIN customers c ON c.id=o.customer_id",
+  "why": "adds columns via unique-key dimension",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N06",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.customer_id, SUM(o.amount) s FROM orders o LEFT JOIN (SELECT DISTINCT customer_id FROM addresses) a ON a.customer_id=o.customer_id GROUP BY o.customer_id",
+  "new": "SELECT o.customer_id, SUM(o.amount) s FROM orders o LEFT JOIN (SELECT customer_id FROM addresses GROUP BY customer_id) a ON a.customer_id=o.customer_id GROUP BY o.customer_id",
+  "why": "dedup via GROUP BY instead of DISTINCT, join stays 1:1",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N07",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT o.customer_id, SUM(o.amount) s FROM orders o JOIN addresses a ON a.customer_id=o.customer_id GROUP BY o.customer_id",
+  "new": "SELECT o.customer_id, SUM(o.amount) AS s FROM orders AS o INNER JOIN addresses AS a ON o.customer_id = a.customer_id GROUP BY 1",
+  "why": "amplification already present in old, only formatting changed",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N08",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT customer_id, SUM(amount) r FROM orders WHERE order_date >= DATE '2025-01-01' GROUP BY customer_id",
+  "new": "WITH f AS (SELECT * FROM orders WHERE order_date >= DATE '2025-01-01') SELECT customer_id, SUM(amount) r FROM f GROUP BY customer_id",
+  "why": "filter moved into CTE",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N09",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT id FROM orders WHERE order_date >= DATE '2024-01-01'",
+  "new": "SELECT id FROM orders WHERE order_date > DATE '2023-12-31'",
+  "why": "equivalent boundary spelling",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N10",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT id FROM orders WHERE order_date >= DATE '2024-01-01'",
+  "new": "SELECT id FROM orders WHERE order_date >= DATE '2025-01-01'",
+  "why": "filter tightened, fewer rows read",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N11",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT id FROM orders WHERE order_date >= DATE '2024-01-01' AND order_date < DATE '2025-01-01'",
+  "new": "SELECT id FROM orders WHERE order_date BETWEEN DATE '2024-01-01' AND DATE '2024-12-31'",
+  "why": "BETWEEN rewrite of a range",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ },
+ {
+  "id": "N12",
+  "expected_flag": "NONE",
+  "flag_class": "none",
+  "old": "SELECT m.month, COALESCE(SUM(o.amount),0) s FROM calendar_months m LEFT JOIN orders o ON month(o.order_date)=m.month GROUP BY m.month",
+  "new": "SELECT m.month, COALESCE(SUM(o.amount),0) s FROM calendar_months m LEFT JOIN orders o ON m.month=month(o.order_date) GROUP BY m.month",
+  "why": "calendar spine left join, no new flag",
+  "source": "Claude-authored, patterned on documented failure classes; not mined from a real commit",
+  "author": "Claude (Sonnet 5.5), 11 Dec 2026"
+ }
+]

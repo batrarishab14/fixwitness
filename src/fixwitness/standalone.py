@@ -413,6 +413,18 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
 _SAFE_DIALECTS = (None, "", "duckdb")
 
 
+def _round_trips(texts, dialect) -> bool:
+    """True when sqlglot maps every statement of every text from `dialect` to DuckDB with nothing unsupported."""
+    import sqlglot
+    from sqlglot.errors import ErrorLevel
+    try:
+        for t in texts:
+            sqlglot.transpile(t, read=dialect, write="duckdb", unsupported_level=ErrorLevel.RAISE)
+        return True
+    except Exception:
+        return False
+
+
 def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     """Reasons a DuckDB verdict may not transfer to the warehouse. Any reason makes the status UNSURE: no verdict.
     Strict on purpose (0 false alarms matters more than recall): QUALIFY, JSON and array functions, integer
@@ -427,7 +439,12 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     if dialect not in _SAFE_DIALECTS:
         from fixwitness.transfer import WAREHOUSES, transfer_notes
         if dialect in WAREHOUSES:
-            reasons += [n for n in transfer_notes(list(texts), dialect)]
+            notes = transfer_notes(list(texts), dialect)
+            only_head = len(notes) == 1 and notes[0].endswith("no construct known to differ was found in the SQL")
+            if only_head and _round_trips(texts, dialect):
+                pass   # every construct maps to DuckDB through sqlglot and none is a known difference: run (the verdict keeps its transfer note)
+            else:
+                reasons += notes + (["sqlglot could not map every construct to DuckDB"] if only_head else [])
         else:
             reasons.append(f"dialect {dialect}: a DuckDB result has not been measured against it")
     int_cols = {c for cols in schema.values() for c, k in cols.items() if k == "integer"}
@@ -483,12 +500,12 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
             schema, inferred_notes = infer_sql_schema(old_text, new_text, dialect=dialect)
     except (InferenceError, sqlequiv.EquivError) as exc:
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
-                "schema_source": "none"}
+                "schema_source": "none", "warnings": []}
     reasons = dialect_gate([old_text, new_text], dialect, schema)
     if reasons:
         return {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
                 "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
-                "notes": inferred_notes, "dialect_gate": reasons}
+                "notes": inferred_notes, "dialect_gate": reasons, "warnings": []}
     rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove)
     rec["schema_source"] = "given" if schema_text else "inferred"
     rec.setdefault("notes", []).extend(inferred_notes)
@@ -496,9 +513,30 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         rec["verdict"] = "unverified"
         rec["detail"] = str(rec.get("detail", ""))
     # additive: `verdict` keeps its existing names; `status` is the explicit four-state label
-    rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
-    if rec["status"] == "FAIL_DIVERGENCE":
+    if rec["verdict"] == "equivalent" and rec.get("order_divergence"):
+        rec["status"] = "ORDER_DIVERGENCE"
+    else:
+        rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
+    if rec["status"] in ("FAIL_DIVERGENCE", "ORDER_DIVERGENCE"):
         rec["repro_sql"] = repro_sql(rec)
+    if rec["status"] not in ("UNSURE", "NEEDS_SCHEMA"):
+        from fixwitness.finops import finops_warnings
+        san_old = sqlequiv.sanitize_refs(old_text, schema, dialect)
+        san_new = sqlequiv.sanitize_refs(new_text, schema, dialect)
+        keys = sqlequiv.join_key_classes(schema, san_old, san_new, dialect=dialect)
+        inputs = sqlequiv.generate_inputs(
+            schema,
+            seed,
+            max_cases,
+            sqlequiv.harvest_dates(san_old, san_new),
+            sqlequiv.harvest_strings(san_old, san_new, dialect=dialect),
+            keys,
+            None,
+            sqlequiv.harvest_bounds(san_old, san_new, dialect=dialect),
+        )
+        rec["warnings"] = finops_warnings(old_text, new_text, schema, dialect, dialect, inputs, rec["notes"])
+    else:
+        rec["warnings"] = []
     return rec
 
 
@@ -549,9 +587,9 @@ def _lit(v, kind: str) -> str:
 
 def repro_sql(rec: dict) -> str:
     """A self-contained DuckDB script (`duckdb < repro.sql`): DDL, the smallest counterexample rows, both queries
-    and the EXCEPT ALL diff. It needs no fixwitness. Only for a record whose verdict is `different`."""
+    and the EXCEPT ALL diff (or row-numbered order diff). It needs no fixwitness."""
     from fixwitness import sqlequiv
-    ce = rec["counterexample"]
+    ce = rec.get("counterexample") or rec["order_divergence"]
     schema = rec["schema"]
     out = ["-- fixwitness reproducer: runs in plain DuckDB (duckdb < repro.sql); fixwitness is not needed.",
            f"-- smallest input found: {ce['label']}", ""]
@@ -574,12 +612,21 @@ def repro_sql(rec: dict) -> str:
             except Exception:
                 pass
         texts.append(q.strip().rstrip(";"))
-    out += ["", f"CREATE VIEW old_query AS {texts[0]};", f"CREATE VIEW new_query AS {texts[1]};", "",
-            "SELECT 'old result' AS side; SELECT * FROM old_query;", "SELECT 'new result' AS side; SELECT * FROM new_query;"]
-    ncols = lambda csv_text: len(_csv_cells(csv_text)[0]) if csv_text.strip() else 0
-    if ncols(ce["old_result"]) == ncols(ce["new_result"]) and ncols(ce["old_result"]):
-        out += ["", "SELECT 'rows only in old' AS side; SELECT * FROM old_query EXCEPT ALL SELECT * FROM new_query;",
-                "SELECT 'rows only in new' AS side; SELECT * FROM new_query EXCEPT ALL SELECT * FROM old_query;"]
+    out += ["", f"CREATE VIEW old_query AS {texts[0]};", f"CREATE VIEW new_query AS {texts[1]};", ""]
+    if rec.get("status") == "ORDER_DIVERGENCE":
+        out += ["SELECT 'old result' AS side; SELECT row_number() OVER () AS row_num, * FROM old_query;",
+                "SELECT 'new result' AS side; SELECT row_number() OVER () AS row_num, * FROM new_query;",
+                "", "SELECT 'row positions only in old' AS side;",
+                "SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM old_query) EXCEPT ALL SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM new_query);",
+                "SELECT 'row positions only in new' AS side;",
+                "SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM new_query) EXCEPT ALL SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM old_query);"]
+    else:
+        out += ["SELECT 'old result' AS side; SELECT * FROM old_query;",
+                "SELECT 'new result' AS side; SELECT * FROM new_query;"]
+        ncols = lambda csv_text: len(_csv_cells(csv_text)[0]) if csv_text.strip() else 0
+        if ncols(ce["old_result"]) == ncols(ce["new_result"]) and ncols(ce["old_result"]):
+            out += ["", "SELECT 'rows only in old' AS side; SELECT * FROM old_query EXCEPT ALL SELECT * FROM new_query;",
+                    "SELECT 'rows only in new' AS side; SELECT * FROM new_query EXCEPT ALL SELECT * FROM old_query;"]
     return "\n".join(out) + "\n"
 
 
@@ -608,10 +655,19 @@ def verify_command(args) -> int:
         if args.json:
             print(json.dumps(rec, indent=2))
         else:
-            print(sqlequiv.render(rec).replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1))
+            rendered = sqlequiv.render(rec).replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1)
+            head, *rest = rendered.splitlines()
+            print(head)
+            for w in rec.get("warnings", []):
+                print(f"WARN_FINOPS {w['code']}: {w['message']} (old={w['old_measure']}, new={w['new_measure']}, input={w['input_label']})")
+            if rest:
+                print("\n".join(rest))
             if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
                 print(f"reproducer written to {args.emit_repro}: run `duckdb < {args.emit_repro}`")
-            print("\n".join("note: " + n for n in rec.get("notes", []) if n.startswith("schema INFERRED") or n.startswith("SELECT *")))
+            print("\n".join("note: " + n for n in rec.get("notes", [])
+                            if n.startswith("schema INFERRED") or n.startswith("SELECT *") or n == "order not defined by the query"))
+        if rec.get("status") == "ORDER_DIVERGENCE":
+            return 1
         return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
     if new.suffix.lower() == ".py":
         from fixwitness.equiv.engine import EquivError, dump_record, summary_text, verify_change

@@ -71,6 +71,21 @@ class VerifySql(unittest.TestCase):
         self.assertEqual(verify_sql("select id from t", "select id from t", "create table t (id integer);", "tsql")["status"], "UNSURE")
         self.assertEqual(verify_sql("select id from t", "select id from t", "create table t (id integer);")["status"], "PASS")
 
+    def test_bigquery_round_trip_clean_runs_unclean_is_unsure(self):
+        """Owner rule (a): BigQuery/Snowflake run on DuckDB only when sqlglot maps everything and no known difference is found."""
+        from fixwitness.standalone import verify_sql
+        ddl = "create table t (id integer, x integer);"
+        rec = verify_sql("select id from t where x > 1", "select id from t where x >= 1", ddl, "bigquery")
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec.get("detail"))
+        rec = verify_sql("select id from t where x > 1", "select id from t where 1 < x", ddl, "bigquery")
+        self.assertEqual(rec["status"], "PASS", rec.get("detail"))
+        self.assertTrue(any("not run on bigquery" in n for n in rec["notes"]), rec["notes"])
+        # a known difference still blocks (integer division), as does an unmapped function
+        rec = verify_sql("select id / x from t", "select id / x from t", ddl, "bigquery")
+        self.assertEqual(rec["status"], "UNSURE")
+        rec = verify_sql("select id from t", "select id from t", ddl, "mysql")
+        self.assertEqual(rec["status"], "UNSURE")
+
     def test_select_star_only_is_unverified(self):
         from fixwitness.standalone import verify_sql
         rec = verify_sql("select * from t", "select * from t")
