@@ -316,6 +316,18 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
 _SAFE_DIALECTS = (None, "", "duckdb")
 
 
+def _round_trips(texts, dialect) -> bool:
+    """True when sqlglot maps every statement of every text from `dialect` to DuckDB with nothing unsupported."""
+    import sqlglot
+    from sqlglot.errors import ErrorLevel
+    try:
+        for t in texts:
+            sqlglot.transpile(t, read=dialect, write="duckdb", unsupported_level=ErrorLevel.RAISE)
+        return True
+    except Exception:
+        return False
+
+
 def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     """Reasons a DuckDB verdict may not transfer to the warehouse. Any reason makes the status UNSURE: no verdict.
     Strict on purpose (0 false alarms matters more than recall): QUALIFY, JSON and array functions, integer
@@ -330,7 +342,12 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     if dialect not in _SAFE_DIALECTS:
         from fixwitness.transfer import WAREHOUSES, transfer_notes
         if dialect in WAREHOUSES:
-            reasons += [n for n in transfer_notes(list(texts), dialect)]
+            notes = transfer_notes(list(texts), dialect)
+            only_head = len(notes) == 1 and notes[0].endswith("no construct known to differ was found in the SQL")
+            if only_head and _round_trips(texts, dialect):
+                pass   # every construct maps to DuckDB through sqlglot and none is a known difference: run (the verdict keeps its transfer note)
+            else:
+                reasons += notes + (["sqlglot could not map every construct to DuckDB"] if only_head else [])
         else:
             reasons.append(f"dialect {dialect}: a DuckDB result has not been measured against it")
     int_cols = {c for cols in schema.values() for c, k in cols.items() if k == "integer"}
