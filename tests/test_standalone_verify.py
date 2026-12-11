@@ -55,6 +55,22 @@ class VerifySql(unittest.TestCase):
         rec = verify_sql("select id from t where id = 1", "select nosuchfn(id) from t where id = 1")
         self.assertEqual(rec["status"], "UNSURE")
 
+    def test_dialect_gate_gives_unsure_not_a_verdict(self):
+        from fixwitness.standalone import verify_sql
+        cases = {
+            "qualify": ("select id from t qualify row_number() over (partition by id order by x) = 1",) * 2,
+            "int division": ("select a / b as r from t", "select b / a as r from t"),
+            "json": ("select json_extract(x, '$.a') from t",) * 2,
+            "limit without nulls clause": ("select id from t order by x limit 1", "select id from t order by x desc limit 1"),
+        }
+        for name, (o, n) in cases.items():
+            with self.subTest(case=name):
+                rec = verify_sql(o, n, "create table t (id integer, x integer, a integer, b integer);")
+                self.assertEqual(rec["status"], "UNSURE", rec.get("detail"))
+        # an unmeasured dialect is UNSURE too, a plain DuckDB query is not
+        self.assertEqual(verify_sql("select id from t", "select id from t", "create table t (id integer);", "tsql")["status"], "UNSURE")
+        self.assertEqual(verify_sql("select id from t", "select id from t", "create table t (id integer);")["status"], "PASS")
+
     def test_select_star_only_is_unverified(self):
         from fixwitness.standalone import verify_sql
         rec = verify_sql("select * from t", "select * from t")

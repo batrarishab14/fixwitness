@@ -313,6 +313,66 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
 
 # ---------------------------------------------------------------- the `verify` command
 
+_SAFE_DIALECTS = (None, "", "duckdb")
+
+
+def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
+    """Reasons a DuckDB verdict may not transfer to the warehouse. Any reason makes the status UNSURE: no verdict.
+    Strict on purpose (0 false alarms matters more than recall): QUALIFY, JSON and array functions, integer
+    division, LIMIT or window ORDER BY on a NULLable key without NULLS FIRST/LAST, any dialect but DuckDB with a
+    transfer note, and dialects with no transfer evidence at all."""
+    reasons: list = []
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except ImportError:
+        return ["sqlglot is missing, so dialect-specific constructs cannot be checked"]
+    if dialect not in _SAFE_DIALECTS:
+        from fixwitness.transfer import WAREHOUSES, transfer_notes
+        if dialect in WAREHOUSES:
+            reasons += [n for n in transfer_notes(list(texts), dialect)]
+        else:
+            reasons.append(f"dialect {dialect}: a DuckDB result has not been measured against it")
+    int_cols = {c for cols in schema.values() for c, k in cols.items() if k == "integer"}
+    float_cols = {c for cols in schema.values() for c, k in cols.items() if k == "number"}
+    for text in texts:
+        try:
+            trees = [t for t in sqlglot.parse(text, read=dialect or None) if t is not None]
+        except Exception:
+            continue
+        for tree in trees:
+            for node in tree.walk():
+                node = node[0] if isinstance(node, tuple) else node
+                if isinstance(node, exp.Qualify):
+                    reasons.append("QUALIFY: tie and NULL handling differ between warehouses")
+                elif isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.ParseJSON, exp.JSONObject, exp.JSONArray,
+                                       exp.Array, exp.Unnest, exp.ArrayAgg, exp.Explode)) or isinstance(node, exp.Bracket):
+                    reasons.append(f"{type(node).__name__}: array/JSON semantics differ between engines")
+                elif isinstance(node, exp.Div):
+                    def floaty(n):
+                        if isinstance(n, exp.Paren):
+                            return floaty(n.this)
+                        if isinstance(n, exp.Literal):
+                            return not n.is_string and not n.this.lstrip("-").isdigit()
+                        if isinstance(n, exp.Cast):
+                            return str(n.args.get("to")).upper().startswith(("DOUBLE", "FLOAT", "DECIMAL", "NUMERIC", "REAL"))
+                        if isinstance(n, exp.Column):
+                            return n.name in float_cols and n.name not in int_cols
+                        return False
+                    if not (floaty(node.this) or floaty(node.expression)):
+                        reasons.append("integer division: the result type of `/` on integers differs between engines")
+                elif isinstance(node, exp.Order):
+                    owner = node.parent
+                    if isinstance(owner, (exp.Window, exp.Select)) and (isinstance(owner, exp.Window) or owner.args.get("limit")):
+                        for o in node.expressions:
+                            # sqlglot fills in nulls_first from the dialect, so the user's own text is what counts
+                            if isinstance(o, exp.Ordered) and not re.search(r"nulls\s+(first|last)", text, re.I) and \
+                                    not isinstance(o.this, exp.Literal):
+                                reasons.append("ORDER BY in a window or with LIMIT without NULLS FIRST/LAST: "
+                                               "NULL ordering differs between engines")
+    return list(dict.fromkeys(reasons))
+
+
 def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
@@ -327,6 +387,11 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     except (InferenceError, sqlequiv.EquivError) as exc:
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
                 "schema_source": "none"}
+    reasons = dialect_gate([old_text, new_text], dialect, schema)
+    if reasons:
+        return {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
+                "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
+                "notes": inferred_notes, "dialect_gate": reasons}
     rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove)
     rec["schema_source"] = "given" if schema_text else "inferred"
     rec.setdefault("notes", []).extend(inferred_notes)
