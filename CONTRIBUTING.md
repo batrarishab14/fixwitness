@@ -12,6 +12,18 @@ pip install duckdb sqlglot pandas polars pyarrow dbt-core dbt-duckdb   # optiona
 
 Python 3.11 or newer. The core has no dependencies; keep it that way. Optional libraries are imported only where they are used.
 
+### A clean local run with the extras
+
+Tests that need an optional library skip with a reason when it is missing (`-v` shows each reason). CI runs the extras with the versions pinned in `.github/workflows/sql.yml`. To reproduce that locally:
+
+```bash
+python3.12 -m venv .venv && . .venv/bin/activate
+pip install -e . "duckdb==1.5.6" "sqlglot==30.8.0" pandas polars pyarrow dbt-core dbt-duckdb
+python -m unittest discover -s tests
+```
+
+Run the tests with the interpreter of that environment (activated, or `.venv/bin/python -m unittest ...`): the tests start `python3` and `fixwitness` as child processes, and they use the same interpreter as the test run, so libraries installed in the virtualenv are found even when it is not activated. The full suite takes about 25 to 30 minutes with all extras.
+
 ## How the code is organised
 
 | Module | What it does |
