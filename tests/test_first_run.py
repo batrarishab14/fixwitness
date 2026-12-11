@@ -123,8 +123,8 @@ class FirstRunTests(unittest.TestCase):
         self.assertIsNotNone(block, "the quick start must be in the first 100 lines of the README")
         steps = [ln.split("  #")[0] for ln in block.group(1).splitlines()
                  if ln.strip() and not ln.startswith(("python3 -m venv", "pip install", "fixwitness demo"))]
-        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
-        script = "set -e\nfixwitness() { python -m fixwitness \"$@\"; }\n" + "\n".join(steps) + "\n"
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), FW_PYTHON=sys.executable)
+        script = "set -e\nfixwitness() { \"$FW_PYTHON\" -m fixwitness \"$@\"; }\n" + "\n".join(steps) + "\n"
         done = subprocess.run(["bash", "-c", script], cwd=self.tmp, env=env, capture_output=True, text=True)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)  # check exits 1: the change fails
         self.assertIn("**FAIL**", done.stdout)
@@ -140,8 +140,9 @@ class FirstRunTests(unittest.TestCase):
         self.assertIsNotNone(block)
         steps = [ln for ln in block.group(1).splitlines()
                  if not ln.startswith(("python3 -m venv", "pip install"))]
-        script = "fixwitness() { python -m fixwitness \"$@\"; }\n" + "\n".join(l.split("   #")[0] for l in steps) + "\n"
-        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        script = "fixwitness() { \"$FW_PYTHON\" -m fixwitness \"$@\"; }\n" + "\n".join(l.split("   #")[0] for l in steps) + "\n"
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), FW_PYTHON=sys.executable,
+                   PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", ""))
         done = subprocess.run(["bash", "-c", script], cwd=self.tmp, env=env, capture_output=True, text=True)
         self.assertIn("DIFFERENT", done.stdout, done.stdout + done.stderr)
         self.assertIn("reproduces: different", done.stdout)
