@@ -177,7 +177,7 @@ def _sql_upgrade(kind: str, path: str, schema_path: str | None, before: str, aft
     from fixwitness import sqlequiv
     from fixwitness.equiv import compare_tables  # noqa: F401  (compare_tables is used through sqlequiv.compare)
     from fixwitness.guard import translation_drops
-    from fixwitness.sqlequiv import (generate_inputs, harvest_dates, harvest_strings, join_key_classes, parse_schema)
+    from fixwitness.sqlequiv import (generate_inputs, harvest_bounds, harvest_dates, harvest_strings, join_key_classes, parse_schema)
     if not schema_path:
         raise UpgradeCheckError("give --schema (CREATE TABLE statements, or JSON {table: {column: type}})")
     sql = Path(path).read_text(encoding="utf-8")
@@ -190,7 +190,7 @@ def _sql_upgrade(kind: str, path: str, schema_path: str | None, before: str, aft
               "proof_stage": "off", "schema": schema, "ordered": ordered}
     keys = join_key_classes(schema, sql, sql, dialect=dialect)
     inputs = generate_inputs(schema, seed, n, harvest_dates(sql, sql), harvest_strings(sql, sql, dialect=dialect), keys,
-                             sample_rows)
+                             sample_rows, harvest_bounds(sql, sql, dialect=dialect))
     # Postgres runs the text as written on both sides; DuckDB goes through sqlglot when a dialect is named, and
     # then a dropped construct would be dropped on BOTH sides and could never show up as a difference.
     drops = translation_drops(sql, dialect, "duckdb") if kind == "duckdb" else []
