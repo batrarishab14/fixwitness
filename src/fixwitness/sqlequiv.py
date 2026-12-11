@@ -22,6 +22,7 @@ import json
 import random
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from fixwitness.sql import SqlError, make_bundle, run_query
@@ -68,6 +69,55 @@ def _kind_of_type(sql_type: str) -> str:
     if t.startswith(("TIMESTAMP", "DATETIME")):
         return "timestamp"
     return "text"
+
+
+# A STRUCT or LIST/ARRAY column keeps its exact DuckDB type as its kind: "nested:STRUCT(region TEXT, qty INT)".
+# Its values are Python dicts and lists (see nested_pool); the flat kinds above cannot hold them.
+NESTED = "nested:"
+
+
+def _nested_kind(sql_type: str, dialect: str | None) -> str:
+    t = sql_type.upper().strip()
+    if t.startswith(("STRUCT", "ARRAY", "LIST")) or t.endswith("]"):
+        try:
+            from sqlglot import exp
+            dt = exp.DataType.build(sql_type, dialect=dialect)
+        except Exception:
+            return _kind_of_type(sql_type)
+        if dt.is_type(exp.DataType.Type.STRUCT) or dt.is_type(exp.DataType.Type.ARRAY):
+            return NESTED + dt.sql(dialect="duckdb")
+    return _kind_of_type(sql_type)
+
+
+def _dt_values(dt) -> list:
+    """Edge values for one DuckDB type: NULL, empty and all-NULL containers, and rows that mix the leaf pools."""
+    from sqlglot import exp
+    if dt.is_type(exp.DataType.Type.STRUCT):
+        fields = [(f.name, f.args["kind"]) for f in dt.expressions]
+        pools = [(n, _dt_values(k)) for n, k in fields]
+        out = [None, {n: None for n, _ in fields}]
+        width = max((len(p) for _, p in pools), default=0)
+        for i in range(min(width, 12)):
+            out.append({n: p[i % len(p)] for n, p in pools})
+        return out
+    if dt.is_type(exp.DataType.Type.ARRAY):
+        inner = [v for v in _dt_values(dt.expressions[0]) if v is not None]
+        out = [None, [], [None]]
+        out += [[v] for v in inner[:6]]
+        out += [[v, w] for v, w in zip(inner, inner[1:] + inner[:1])][:6]
+        out.append([inner[0], None] if inner else [None])
+        return out
+    return list(_POOLS[_kind_of_type(dt.sql(dialect="duckdb"))])
+
+
+@lru_cache(maxsize=None)
+def nested_pool(kind: str) -> tuple:
+    from sqlglot import exp
+    return tuple(_dt_values(exp.DataType.build(kind[len(NESTED):], dialect="duckdb")))
+
+
+def pool_of(kind: str) -> list:
+    return list(nested_pool(kind)) if kind.startswith(NESTED) else _POOLS[kind]
 
 
 def sanitize_name(parts: list[str]) -> str:
@@ -120,7 +170,7 @@ def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, s
             body = json.loads(stripped)
         except json.JSONDecodeError as exc:
             raise EquivError(f"schema is not valid JSON: {exc}") from exc
-        schema = {sanitize_name(t.split(".")): {c: _kind_of_type(str(ty)) for c, ty in cols.items()} for t, cols in body.items()}
+        schema = {sanitize_name(t.split(".")): {c: _nested_kind(str(ty), None) for c, ty in cols.items()} for t, cols in body.items()}
     else:
         try:
             import sqlglot
@@ -143,7 +193,7 @@ def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, s
             for col in tree.this.expressions:
                 if isinstance(col, exp.ColumnDef):
                     kind = col.args.get("kind")
-                    cols[col.name] = _kind_of_type(kind.sql(dialect=dialect) if kind is not None else "text")
+                    cols[col.name] = _nested_kind(kind.sql(dialect=dialect), dialect) if kind is not None else "text"
             if cols:
                 qualified.setdefault(name.lower(), []).append((name, full, cols))
         for entries in qualified.values():
@@ -172,7 +222,7 @@ def _csv(schema_cols: dict[str, str], rows: list[dict]) -> bytes:
     w.writerow(list(schema_cols))
     empty = "\x00empty\x00"  # the empty string is written as "" so it stays distinct from NULL (a bare empty field)
     for r in rows:
-        w.writerow([("" if r[c] is None else empty if r[c] == "" else
+        w.writerow([("" if r[c] is None else empty if r[c] == "" else json.dumps(r[c], default=str) if isinstance(r[c], (dict, list)) else
                      "true" if r[c] is True else "false" if r[c] is False else r[c]) for c in schema_cols])
     return buf.getvalue().replace(empty, '""').encode("utf-8")
 
@@ -185,7 +235,7 @@ def bundle_of(schema: dict[str, dict[str, str]], tables: dict[str, list[dict]]) 
 def _typical(schema: dict[str, dict[str, str]], rnd: random.Random, rows: int = 4) -> dict[str, list[dict]]:
     out = {}
     for t, cols in schema.items():
-        out[t] = [{c: rnd.choice([v for v in _POOLS[k] if v is not None]) for c, k in cols.items()}
+        out[t] = [{c: rnd.choice([v for v in pool_of(k) if v is not None]) for c, k in cols.items()}
                   for _ in range(rows)]
     return out
 
@@ -515,6 +565,10 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
     rnd = random.Random(seed)
     pools = dict(_POOLS)
+    for cols in schema.values():
+        for k in cols.values():
+            if k.startswith(NESTED):
+                pools[k] = list(nested_pool(k))
     if dates:
         pools["date"] = _POOLS["date"] + [d for d in dates if d not in _POOLS["date"]]
         pools["timestamp"] = _POOLS["timestamp"] + [f"{d} 00:00:00" for d in dates]

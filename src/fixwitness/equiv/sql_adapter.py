@@ -31,11 +31,11 @@ class SqlArtifact:
 
 
 def to_core_schema(schema: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
-    return {t: {c: _TO_CORE[k] for c, k in cols.items()} for t, cols in schema.items()}
+    return {t: {c: _TO_CORE.get(k, k) for c, k in cols.items()} for t, cols in schema.items()}
 
 
 def from_core_schema(schema: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
-    return {t: {c: _FROM_CORE[k] for c, k in cols.items()} for t, cols in schema.items()}
+    return {t: {c: _FROM_CORE.get(k, k) for c, k in cols.items()} for t, cols in schema.items()}
 
 
 _EMPTY = "\u0001empty\u0001"
@@ -52,16 +52,26 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(list(cols))
+        nested_at = {i for i, k in enumerate(cols.values()) if k.startswith("nested:")}
         for row in tables.get(t, []):
-            # CSV cannot tell '' from NULL, so '' goes in as a marker and is restored after loading
-            w.writerow(["" if v is None else _EMPTY if v == "" else ("true" if v is True else "false" if v is False else v)
-                        for v in row])
+            # CSV cannot tell '' from NULL, so '' goes in as a marker and is restored after loading.
+            # Container values are written by the UPDATE below, so their CSV cell stays empty (NULL)
+            w.writerow(["" if v is None or i in nested_at else _EMPTY if v == "" else
+                        ("true" if v is True else "false" if v is False else v) for i, v in enumerate(row)])
         texts[t] = buf.getvalue()
-    types = {t: dict(cols) for t, cols in schema.items()}
+    # STRUCT and LIST columns (kind "nested:<DDL>") load as NULL text first, then get their exact type and values
+    nested = {(t, c): k for t, cols in schema.items() for c, k in cols.items() if k.startswith("nested:")}
+    flat = {t: {c: ("text" if k.startswith("nested:") else k) for c, k in cols.items()} for t, cols in schema.items()}
+    types = {t: dict(cols) for t, cols in flat.items()}
     query = prepare(sql, "auto", dialect, "duckdb", set(schema), schema, notes)
     con = _connect("duckdb")
     try:
         load_tables(con, "duckdb", texts, types)
+        for (t, c), k in nested.items():
+            con.execute(f'ALTER TABLE "{t}" ALTER "{c}" SET DATA TYPE {k[len("nested:"):]}')
+            ci = list(schema[t]).index(c)
+            for i, row in enumerate(tables.get(t, [])):
+                con.execute(f'UPDATE "{t}" SET "{c}" = ? WHERE rowid = ?', [row[ci], i])
         for t, cols in schema.items():
             for c, k in cols.items():
                 if k in ("text", "str", "string"):
