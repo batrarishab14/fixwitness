@@ -142,7 +142,8 @@ class PolarsAdapter:
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
+        from .pandas_adapter import with_unique_tables
+        return with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, tables_for

@@ -545,9 +545,14 @@ def verify_command(args) -> int:
             dump_record(res, args.proof)
         emit_repro = getattr(args, "emit_repro", None)
         if emit_repro and res.get("status") == "FAIL_DIVERGENCE":
-            script = repro_py(res, old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"))
-            Path(emit_repro).write_text(script, encoding="utf-8")
-            res["repro_py"] = script
+            try:
+                script = repro_py(res, old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"))
+            except ValueError as exc:
+                script = None
+                print(f"fixwitness verify: no reproducer written: {exc}", file=sys.stderr)
+            if script is not None:
+                Path(emit_repro).write_text(script, encoding="utf-8")
+                res["repro_py"] = script
         if args.json:
             print(json.dumps({k: v for k, v in res.items() if k != "record"}, indent=2, default=repr))
         else:

@@ -8,6 +8,7 @@ value for (a dict, a callable, an unknown class) raises Unrepresentable, which t
 
 from __future__ import annotations
 
+import copy
 import inspect
 from datetime import date
 
@@ -44,8 +45,14 @@ def bind(fn, frames: list, schema: dict) -> dict:
     fp = frame_params(fn)
     kwargs = dict(zip(fp, frames))
     cols = list(schema)
+    given = getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}  # module-level {"param": value}: the user's own values
     for p in inspect.signature(fn).parameters.values():
-        if p.name in kwargs or p.default is not inspect.Parameter.empty:
+        if p.name in kwargs:
+            continue
+        if p.name in given:
+            kwargs[p.name] = copy.deepcopy(given[p.name])
+            continue
+        if p.default is not inspect.Parameter.empty:
             continue
         if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
             continue
@@ -65,5 +72,6 @@ def bind(fn, frames: list, schema: dict) -> dict:
         elif "date" in a:
             kwargs[p.name] = date(2024, 1, 1)
         else:
-            raise Unrepresentable(f"parameter {p.name!r} ({a or 'no annotation'}) needs a value the generator cannot invent")
+            raise Unrepresentable(f"parameter {p.name!r} ({a or 'no annotation'}) needs a value the generator cannot invent: "
+                                  f"add FIXWITNESS_ARGS = {{{p.name!r}: ...}} to the module")
     return kwargs

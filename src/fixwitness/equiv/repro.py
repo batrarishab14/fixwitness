@@ -572,20 +572,40 @@ def repro_py(result: dict, before_source: str, after_source: str) -> str:
         out.extend(_polars_df_code("_fw_new_in", cols, decoded_rows, schema) if new_is_polars
                    else _pandas_df_code("_fw_new_in", cols, decoded_rows, schema))
 
+    has_variant = "__variant" in list((ce.get("before") or {}).get("columns", [])) or "__variant" in list((ce.get("after") or {}).get("columns", []))
+    if has_variant and (old_is_polars or new_is_polars):
+        raise ValueError("a reproducer for a non-default-index divergence needs pandas on both sides")
     out.extend([
         "",
         _REPRO_COMPARE_RUNTIME,
         "",
-        f"_fw_old_res = {old_fn}(_fw_old_in)",
-        "print('old result:')",
-        "print(_fw_old_res)",
-        "try:",
-        f"    _fw_new_res = {new_fn}(_fw_new_in)",
-        "    print('new result:')",
-        "    print(_fw_new_res)",
-        f"    print('SAME' if _fw_same(_fw_old_res, _fw_new_res, ordered={ordered!r}) else 'DIVERGENT')",
-        "except Exception as _fw_exc:",
-        "    print(f'new raised: {type(_fw_exc).__name__}: {_fw_exc}')",
-        "    print('DIVERGENT')",
+        "def _fw_case(_fw_old_in, _fw_new_in):",
+        f"    _fw_old_res = {old_fn}(_fw_old_in)",
+        "    print('old result:')",
+        "    print(_fw_old_res)",
+        "    try:",
+        f"        _fw_new_res = {new_fn}(_fw_new_in)",
+        "        print('new result:')",
+        "        print(_fw_new_res)",
+        f"        return _fw_same(_fw_old_res, _fw_new_res, ordered={ordered!r})",
+        "    except Exception as _fw_exc:",
+        "        print(f'new raised: {type(_fw_exc).__name__}: {_fw_exc}')",
+        "        return False",
+        "",
+        "_fw_ok = _fw_case(_fw_old_in, _fw_new_in)",
     ])
+    if has_variant:
+        out.extend([
+            "# same data with a non-default (rotated, reversed) index, as fixwitness also checks",
+            "_fw_n = len(_fw_old_in)",
+            "_fw_idx = list(range(_fw_n))",
+            "_fw_idx = _fw_idx[_fw_n // 2:] + _fw_idx[:_fw_n // 2]",
+            "_fw_idx = _fw_idx[::-1] if _fw_n % 2 else _fw_idx",
+            "_fw_old2, _fw_new2 = _fw_old_in.copy(deep=True), _fw_new_in.copy(deep=True)",
+            "_fw_old2.index = _fw_idx",
+            "_fw_new2.index = _fw_idx",
+            "print('--- non-default index ---')",
+            "_fw_ok = _fw_case(_fw_old2, _fw_new2) and _fw_ok",
+        ])
+    out.append("print('SAME' if _fw_ok else 'DIVERGENT')")
     return "\n".join(out) + "\n"

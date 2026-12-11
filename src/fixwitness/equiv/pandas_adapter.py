@@ -244,6 +244,29 @@ def infer_from_function(fn, guess=None) -> dict:
     return cols or param_driven_schema(fn)
 
 
+def with_unique_tables(tables: list[Table], schema: dict) -> list[Table]:
+    """Add tables whose int/str columns hold distinct non-null values (a real key column is unique): code that
+    expects one row per key (joins, set_index, loc lookups) crashes or is vacuous on repeated-key tables only."""
+    cols = list(schema)
+    out = list(tables)
+    for rows in (3, 5):
+        data = []
+        for i in range(rows):
+            row = []
+            for c in cols:
+                k = schema[c]
+                row.append(i + 1 if k == "int" else f"k{i}" if k == "str" else float(i) + 0.5 if k == "float" else None)
+            data.append(tuple(row))
+        if any(v is not None for r in data for v in r):
+            out.append(Table(cols, data))
+    # same, with one NULL cell in the last row's non-key columns
+    base = out[-1]
+    if len(cols) > 1:
+        out.append(Table(cols, [r if n < len(base.rows) - 1 else (r[0],) + (None,) * (len(r) - 1)
+                                for n, r in enumerate(base.rows)]))
+    return out
+
+
 class PandasAdapter:
     name = "pandas"
 
@@ -252,6 +275,7 @@ class PandasAdapter:
         self.perturb_after = perturb_after
         self.schema: dict = {}
         self.cross_framework = False  # set by the engine for pandas<->polars pairs
+        self.index_variant = True
 
     def detect(self, path: str) -> bool:
         if not _has_module("pandas"):
@@ -287,13 +311,28 @@ class PandasAdapter:
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
+        return with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, tables_for
         tables = tables_for(artifact.fn, inputs)
         frames = [to_frame(t, self.schema, artifact.index_mode) for t in tables]
-        return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+        out = to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+        if self.cross_framework or not self.index_variant:
+            return out
+        # Second run on the same data with a non-default index: code that resets, drops, aligns on or returns
+        # the index behaves differently here, and generated frames otherwise always carry a plain 0..n-1 index.
+        try:
+            frames2 = [to_frame(t, self.schema, "shuffled") for t in tables]
+            out2 = to_table(artifact.fn(**bind(artifact.fn, frames2, self.schema)), False)
+        except Unrepresentable:
+            return out
+        except Exception as exc:  # same exception text on both sides means no difference
+            out2 = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+        if out.columns == out2.columns:
+            return Table(["__variant"] + list(out.columns),
+                         [(0,) + tuple(r) for r in out.rows] + [(1,) + tuple(r) for r in out2.rows])
+        return Table(["__variant", "__columns"], [(0, repr(out.columns)), (1, repr(out2.columns))])
 
 
 register(PandasAdapter())
