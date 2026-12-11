@@ -20,7 +20,7 @@ def _fn_dict(df, calibration: dict): ...
 class CallArgsTests(unittest.TestCase):
     def test_frame_params_and_binding(self):
         import inspect
-        src = "from __future__ import annotations\nimport pandas as pd\ndef f(end_df: pd.DataFrame, start_df: pd.DataFrame, n: int, key: str): ...\n"
+        src = "from __future__ import annotations\ndef f(end_df: pd.DataFrame, start_df: pd.DataFrame, n: int, key: str): ...\n"
         ns = {}
         exec(compile(src, "x", "exec"), ns)
         f = ns["f"]
