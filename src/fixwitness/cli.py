@@ -575,6 +575,11 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
     return {"equivalent": 0, "different": 1}.get(record["verdict"], 2)
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    from fixwitness.standalone import verify_command
+    return verify_command(args)
+
+
 def cmd_schema_diff(args: argparse.Namespace) -> int:
     import json as _json
     from fixwitness import schemadiff
@@ -695,6 +700,21 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--replay", help="re-run a record written by --proof")
     eq.add_argument("--json", action="store_true")
     eq.set_defaults(func=cmd_sql_equiv)
+
+    vf = sub.add_parser("verify", help="standalone check, no dbt project: OLD.sql NEW.sql or OLD.py NEW.py (schema inferred; "
+                                      "UNVERIFIED when it cannot be)")
+    vf.add_argument("old", help="the old query or function file")
+    vf.add_argument("new", help="the new query or function file")
+    vf.add_argument("--schema", help="SQL: a CREATE TABLE file (overrides inference). Python: 'id=int,name=str'")
+    vf.add_argument("--dialect", help="sqlglot dialect of both SQL files")
+    vf.add_argument("--max-cases", type=int, help="generated inputs (default 200)")
+    vf.add_argument("--seed", type=int)
+    vf.add_argument("--ordered", action="store_true", help="row order is part of the result")
+    vf.add_argument("--no-prove", action="store_true", help="skip the proof stage and always sample")
+    vf.add_argument("--proof", help="write the replayable record here (SQL: a file; Python: a directory)")
+    vf.add_argument("--emit-repro", metavar="FILE", help="on a divergence, write a standalone DuckDB script (DDL, rows, both queries, EXCEPT diff)")
+    vf.add_argument("--json", action="store_true")
+    vf.set_defaults(func=cmd_verify)
 
     sd = sub.add_parser("schema-diff", help="dbt manifests old vs new: output columns, materialization, schema and incremental config")
     sd.add_argument("old", help="the old manifest.json")
