@@ -111,13 +111,13 @@ def _ndarray_to_table(arr) -> Table | None:
     return None
 
 
-def to_table(result) -> Table:
+def to_table(result, cross_framework: bool = False) -> Table:
     arr_table = _ndarray_to_table(result)
     if arr_table is not None:
         return arr_table
     import pandas as pd
     if isinstance(result, pd.Series):
-        result = result.to_frame(result.name if result.name is not None else "value")
+        result = result.to_frame("value" if cross_framework or result.name is None else result.name)
     if isinstance(result, pd.DataFrame):
         df = result
         has_named_or_multi = isinstance(df.index, pd.MultiIndex) or any(n is not None for n in df.index.names)
@@ -127,13 +127,15 @@ def to_table(result) -> Table:
             and df.index.step == 1
             and df.index.name is None
         ) and list(df.index) != list(range(len(df)))
-        if has_named_or_multi or has_nondefault:
+        if (has_named_or_multi or has_nondefault) and not cross_framework:  # polars has no index: it is not data there
             if "index" in df.columns and df.index.name is None and not isinstance(df.index, pd.MultiIndex):
                 df = df.copy()
                 df.index.name = "__index__"
             df = df.reset_index()
         cols = ["/".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in df.columns]
         rows = [tuple(_py(v) for v in r) for r in df.itertuples(index=False, name=None)]
+        if cross_framework:  # a pandas NaN is a polars null
+            rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
         return Table(cols, rows)
     return Table(["value"], [(_py(result),)])
 
@@ -199,6 +201,49 @@ def guess_schema(source: str) -> dict:
     return cols
 
 
+def module_constant_columns(module_source: str) -> dict:
+    """Column-like string constants from module-level assignments (e.g. ``EFFICIENCY = {"E": ("FGM", "FGA")}``).
+
+    Only used when the function body itself names no column; extra columns only widen the generated tables."""
+    import ast
+    try:
+        tree = ast.parse(module_source)
+    except SyntaxError:
+        return {}
+    out: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            for sub in ast.walk(node.value):
+                if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and re.fullmatch(r"[A-Za-z_]\w*", sub.value):
+                    out.setdefault(sub.value, "timestamp" if _TIME.search(sub.value)
+                                   else "str" if _KEYISH.search(sub.value) else "int")
+    return out
+
+
+def param_driven_schema(fn) -> dict:
+    """A generic schema for functions whose columns arrive as parameters (``column: str``, ``cols: list[str]``)."""
+    from .callargs import _ann
+    ps = list(inspect.signature(fn).parameters.values())[1:]
+    if any(p.default is inspect.Parameter.empty and any(w in _ann(p) for w in ("str", "list", "sequence")) for p in ps):
+        return {"a": "int", "b": "float", "c": "str"}
+    return {}
+
+
+def infer_from_function(fn, guess=None) -> dict:
+    """guess_schema on the function source, then module constants, then a parameter-driven default."""
+    try:
+        src = inspect.getsource(fn)
+    except (OSError, TypeError):
+        return {}
+    cols = (guess or guess_schema)(src)
+    if not cols:
+        try:
+            cols = module_constant_columns(Path(inspect.getsourcefile(fn)).read_text(encoding="utf-8"))
+        except (OSError, TypeError):
+            cols = {}
+    return cols or param_driven_schema(fn)
+
+
 class PandasAdapter:
     name = "pandas"
 
@@ -206,6 +251,7 @@ class PandasAdapter:
         self._schema_hint = None
         self.perturb_after = perturb_after
         self.schema: dict = {}
+        self.cross_framework = False  # set by the engine for pandas<->polars pairs
 
     def detect(self, path: str) -> bool:
         if not _has_module("pandas"):
@@ -237,23 +283,17 @@ class PandasAdapter:
         hint = getattr(self, "_schema_hint", None)
         if isinstance(hint, dict) and hint:
             return dict(hint)
-        try:
-            src = inspect.getsource(artifact.fn)
-        except (OSError, TypeError):
-            return {}
-        return guess_schema(src)
+        return infer_from_function(artifact.fn)
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
         return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        frames = [to_frame(t, self.schema, artifact.index_mode) for t in inputs]
-        params = [p for p in inspect.signature(artifact.fn).parameters.values()]
-        if len(frames) == 1:
-            return to_table(artifact.fn(frames[0]))
-        names = [p.name for p in params][: len(frames)]
-        return to_table(artifact.fn(**dict(zip(names, frames))))
+        from .callargs import bind, tables_for
+        tables = tables_for(artifact.fn, inputs)
+        frames = [to_frame(t, self.schema, artifact.index_mode) for t in tables]
+        return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
 
 register(PandasAdapter())

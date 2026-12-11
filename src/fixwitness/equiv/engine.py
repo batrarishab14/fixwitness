@@ -178,6 +178,10 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             elif before_adapter_name:
                 return _inconclusive(f"no registered adapter {before_adapter_name!r} handles before file", path=path)
 
+        for _a in (adapter, adapter_b):  # a Series name is metadata; a numpy result has none (pandas<->polars pairs only)
+            if hasattr(_a, "cross_framework"):
+                _a.cross_framework = adapter_b is not adapter
+
         pair_adapter_name = adapter.name if adapter_b is adapter else f"{adapter_b.name}->{adapter.name}"
 
         if after_file.suffix.lower() == ".py":
