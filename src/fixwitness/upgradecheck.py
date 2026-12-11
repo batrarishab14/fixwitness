@@ -289,6 +289,12 @@ def _frame_upgrade(stack: str, path: str, schema_text: str | None, before: str, 
         raise UpgradeCheckError(str(exc)) from exc
     cx = res["counterexample"]
     v = res["versions"]
+    if not cx and res.get("loud_inputs"):
+        # The upgrade makes the code crash on one side only: loud, not a silent wrong result. Not a PASS.
+        return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
+                "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
+                "verdict": "unverified", "counterexample": None,
+                "detail": f"{res['loud_inputs']} generated input(s) crash on one side only: a loud change, not a silent one"}
     if cx and ordered and _same_rows_other_order(cx):
         # Noise guard: an order-only difference counts only if the SAME version, run twice, agrees with itself.
         # Otherwise the engine's own output order is unstable and the difference is not an upgrade change.
