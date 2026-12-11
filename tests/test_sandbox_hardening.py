@@ -13,6 +13,11 @@ try:
     HAVE_DUCKDB = True
 except ImportError:
     HAVE_DUCKDB = False
+try:
+    import pandas  # noqa: F401
+    HAVE_PANDAS = True
+except ImportError:
+    HAVE_PANDAS = False
 
 BUNDLE = sql.make_bundle({"t": b"a\n1\n2\n"}, {})
 
@@ -66,6 +71,7 @@ def f(t):
 '''
 
 
+@unittest.skipUnless(HAVE_PANDAS, "needs pandas")
 class PythonGuard(unittest.TestCase):
     def _run(self, body, env=None):
         tmp = tempfile.TemporaryDirectory()
