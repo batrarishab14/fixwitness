@@ -313,6 +313,25 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None) -> tuple[dict, list
 
 # ---------------------------------------------------------------- the `verify` command
 
+# The wording of `fixwitness verify --help` lives here, in one place. When a status changes, change it here and in
+# the "Check one change" table of README.md (the only two places that list the statuses).
+VERIFY_HELP_DESCRIPTION = (
+    "Compare OLD and NEW, two standalone .sql files or two standalone .py files, on generated inputs. "
+    "No dbt project and no git repository are needed. SQL runs on DuckDB (inputs from --schema or inferred from "
+    "the queries); Python compares the old and new functions on inputs built from --schema."
+)
+VERIFY_HELP_EPILOG = (
+    "SQL status and exit code: PASS 0 | FAIL_DIVERGENCE 1 | ORDER_DIVERGENCE 1 | NEEDS_SCHEMA 2 | UNSURE 2 | usage error 2.\n"
+    "Python verdict and exit code: PASS 0 | FAIL 1 | anything else (INCONCLUSIVE, error) 2.\n"
+    "ORDER_DIVERGENCE: the same rows, in a different order. WARN_FINOPS lines (CROSS_PRODUCT, FAN_OUT, "
+    "DROPPED_PARTITION_FILTER) are advisory and never change the status or the exit code.\n"
+    "PASS means no difference on the generated inputs, not a formal proof. NEEDS_SCHEMA and UNSURE mean nothing "
+    "was run or no verdict was given on purpose; they are neither a pass nor a fail.\n"
+    "SQL options --dialect, --max-cases, --seed, --no-prove and --emit-repro apply to .sql only; --schema, --ordered, "
+    "--proof and --json apply to both. Replay a SQL proof with `fixwitness sql-equiv --replay FILE`."
+)
+
+
 _SAFE_DIALECTS = (None, "", "duckdb")
 
 

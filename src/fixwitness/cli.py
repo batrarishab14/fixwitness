@@ -701,8 +701,11 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--json", action="store_true")
     eq.set_defaults(func=cmd_sql_equiv)
 
+    from fixwitness.standalone import VERIFY_HELP_DESCRIPTION, VERIFY_HELP_EPILOG
     vf = sub.add_parser("verify", help="standalone check, no dbt project: OLD.sql NEW.sql or OLD.py NEW.py (schema inferred; "
-                                      "UNVERIFIED when it cannot be)")
+                                      "UNVERIFIED when it cannot be)",
+                        description=VERIFY_HELP_DESCRIPTION, epilog=VERIFY_HELP_EPILOG,
+                        formatter_class=argparse.RawDescriptionHelpFormatter)
     vf.add_argument("old", help="the old query or function file")
     vf.add_argument("new", help="the new query or function file")
     vf.add_argument("--schema", help="SQL: a CREATE TABLE file (overrides inference). Python: 'id=int,name=str'")

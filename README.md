@@ -9,7 +9,7 @@ warehouse. It runs both versions on them and returns either a **replayable proof
 
 ## Equivalence check: copy-paste quickstart
 
-Python 3.11+. Run in any folder (about 15 seconds). Output below was produced by these exact commands on 8 Dec 2026 (Python 3.12, duckdb 1.5.6, sqlglot 30.38).
+Python 3.11+. Run in any folder (about 15 seconds). Output below was recorded from these exact commands on 11 Dec 2026 (Python 3.13, duckdb 1.5.6, sqlglot 30.8.0, the versions pinned in [benchmark/BASELINE.md](benchmark/BASELINE.md)). The smallest input found can change when the generator changes, so your output may differ in the rows shown; the verdict and exit code are what to compare.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
@@ -26,22 +26,22 @@ fixwitness sql-equiv --replay proof.json                                      # 
 
 ```text
 fixwitness sql-equiv: DIFFERENT - 0 rows vs 1 rows
-smallest input found (orders.customer all NULL):
+smallest input found (join keys shared, 2 rows per key in every table (fan-out); orders.customer NULL in every row):
   table orders:
     id,customer,amount
-    -1,,100.0
+    10,,2.5
   table customers:
     customer,region
-    ab,ab
+    a,x
   old result:
     id
   new result:
     id
-    -1
+    10
 ```
 
 `NOT IN` and `NOT EXISTS` look interchangeable and are not when the compared column has a NULL. A rewrite that is the same returns
-`EQUIVALENT - no difference on 200 generated inputs` and exit code 0. Try it: `fixwitness sql-equiv new.sql left.sql --schema schema.sql`, where `left.sql` holds `select o.id from orders o left join customers c on c.customer = o.customer where c.customer is null` (a `NOT EXISTS` and an anti-join are the same; `NOT IN` is not). Run on 8 Dec 2026: `EQUIVALENT - no difference on 200 generated inputs`, exit code 0.
+`EQUIVALENT - no difference on N generated inputs` (the count varies by query; 210 in the run below) and exit code 0. Try it: `fixwitness sql-equiv new.sql left.sql --schema schema.sql`, where `left.sql` holds `select o.id from orders o left join customers c on c.customer = o.customer where c.customer is null` (a `NOT EXISTS` and an anti-join are the same; `NOT IN` is not). Run on 11 Dec 2026 (same versions): `EQUIVALENT - no difference on 210 generated inputs`, exit code 0.
 For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes: 0 equivalent, 1 different, 2 error.
 Snowflake and BigQuery SQL is run on DuckDB after translation, not on the warehouse; results carry a `dialect transfer:` note listing where that may differ. What was measured and what was not: [docs/DIALECT_COMPAT.md](docs/DIALECT_COMPAT.md).
 
@@ -50,7 +50,7 @@ translation, so differences that live in a warehouse's own semantics can be miss
 
 **Benchmark** ([benchmark/equiv/](benchmark/equiv/), protocol frozen before the run, author-written cases, labels by construction): on 32 SQL cases
 fixwitness found 16 of 16 behaviour changes and raised 0 false alarms on 16 equivalent rewrites (after the 6 Dec amendment, which fixed the 2 misses seen in the first run of 29 cases: 13 of 15, 1 of 14); a check on one typical sample found 6 of 16 (2 false alarms) and a
-row-count-and-totals check found 5 of 16 (2 false alarms). On 13 pandas cases it found 7 of 7 and flagged 0 of 6 equivalent rewrites (simple cases; the same author wrote them). The benchmark was amended after its first run, so 16 of 16 is not a clean holdout number. Untuned numbers on later author-written sets are lower: see [benchmark/rivals/](benchmark/rivals/README.md) (33 of 35 bug cases, 2 of 30 false alarms on 65 documented cases, duckdb 1.5.6). Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
+row-count-and-totals check found 5 of 16 (2 false alarms). On 13 pandas cases it found 7 of 7 and flagged 0 of 6 equivalent rewrites (simple cases; the same author wrote them). The benchmark was amended after its first run, so 16 of 16 is not a clean holdout number. Untuned numbers on later author-written sets are lower: see [benchmark/rivals/](benchmark/rivals/README.md) (fixwitness on its 65 documented cases: 34 of 35 bug cases caught and 3 of 30 controls flagged, re-run 11 Dec 2026 with duckdb 1.5.6 and sqlglot 30.8.0; 38 of the 65 cases were tuned on, see [benchmark/BASELINE.md](benchmark/BASELINE.md); every case written by Claude). Details and every miss: [benchmark/equiv/RESULTS.md](benchmark/equiv/RESULTS.md).
 
 ### `fixwitness equiv`: the changed file against git (one table in, one table out)
 
@@ -134,19 +134,94 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 8 of 8 documented release-note changes caught, 0 of 6 controls flagged, cases written by us from upstream release notes (see below); PostgreSQL only run with the same version on both sides here |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works; measured on real packages, numbers below |
 
-**Numbers** (Fivetran's public dbt packages, 116 releases, [study/RUN15_COMPARISON.md](study/RUN15_COMPARISON.md)):
-**27 of 63 real bug fixes caught (43%)**, each read by hand against its release note; **11 of 32 on the half never tuned on**
-([benchmark/realrepo/holdout.csv](benchmark/realrepo/holdout.csv)); **0 false alarms in 26 real refactors** (2 flagged, both real).
-All 116 releases were processed; 28 are reported "not checked" rather than guessed.
+**Numbers:** the measured SQL results, with who wrote the cases and whether the generator was tuned on them, are in [benchmark/BASELINE.md](benchmark/BASELINE.md), re-run by `scripts/check_benchmark_numbers.py`. A study on Fivetran's public dbt packages was run earlier; its headline counts could not be reproduced by a command in this repository and were removed (see the section below).
 
 > **What it is not.** Not a proof: it is differential testing, and a PASS means no difference on the inputs it generated.
-> It misses bugs whose rows your sample does not contain (60% of the real bug fixes above were not caught).
+> It misses bugs whose rows your sample does not contain (the real-package study found this to be the main reason for missed bugs; its counts are not re-runnable here).
 > It does not compare your existing production tables (use a data-diff tool for that); it checks code on generated inputs.
 > It does not run on real Snowflake or Databricks (SQL is translated to DuckDB, so a few warehouse functions are emulated imperfectly).
 > No outside users yet.
 
 Also: it checks any automated fix (a security patch, a self-healing pipeline repair, an AI agent's edit), can run in CI with a comment
 on the pull request, and runs inside a coding agent over MCP. Details below.
+
+## Check one change: `fixwitness verify`
+
+`fixwitness verify OLD NEW` compares two standalone `.sql` files, or two standalone `.py` files, with no dbt project and no git repository. For SQL it infers the table schemas from the queries (or reads `--schema FILE`, `CREATE TABLE` statements) and runs both queries on generated inputs in DuckDB. For Python it compares the old and new function on inputs built from `--schema 'id=int,customer=str,amount=float'`. `fixwitness verify --help` lists every option.
+
+Output below was **recorded** on 11 Dec 2026 (Python 3.13, duckdb 1.5.6, sqlglot 30.8.0, pandas 3.1.2), using the `old.sql`, `new.sql` and `schema.sql` of the quickstart above. Nothing is shortened except blank lines.
+
+```bash
+fixwitness verify old.sql new.sql --schema schema.sql --proof proof.json --emit-repro repro.sql   # exit code 1
+```
+
+```text
+fixwitness verify [FAIL_DIVERGENCE]: DIFFERENT - 0 rows vs 1 rows
+smallest input found (join keys shared, 2 rows per key in every table (fan-out); orders.customer NULL in every row):
+  table orders:
+    id,customer,amount
+    10,,2.5
+  table customers:
+    customer,region
+    a,x
+  old result:
+    id
+  new result:
+    id
+    10
+reproducer written to repro.sql: run `duckdb < repro.sql`
+```
+
+`repro.sql` needs no fixwitness: it holds the DDL, the failing rows, both queries and an `EXCEPT ALL` diff. (The `duckdb` command-line tool was not installed when this was recorded; the same file was run through DuckDB's Python package and printed `old result: []`, `new result: [(10,)]`.) Without `--schema` the schema is inferred and an extra line says so (recorded: `note: schema INFERRED from the SQL (not from your real tables): customers(customer text); orders(customer text, id integer)`).
+
+Python, with the two files in the folder (`total` is the function in both; `old.py` sums per `id`, `new.py` takes the mean):
+
+```bash
+fixwitness verify old.py new.py --schema 'id=int,customer=str,amount=float' --proof pyproof   # exit code 1
+```
+
+```text
+FAIL: new.py vs None on 68 generated inputs (pandas)
+smallest differing input (1 rows): columns ['id', 'customer', 'amount']
+  [-2147483648, 'null', 'nan']
+difference: value differs in column amount: 0.0 -> nan
+```
+
+(`vs None` is how the current version prints a pair of files; it is not a git base.) The same file against itself prints `PASS: old.py vs None on 68 generated inputs (pandas)` and a `proof digest`, exit code 0.
+
+### What each outcome means
+
+This table is the one place the README lists the statuses; the text of `fixwitness verify --help` is kept in sync with it (`VERIFY_HELP_EPILOG` in `src/fixwitness/standalone.py`).
+
+| Status (kind) | Exit code | What it means | What it does not mean | What to do |
+|---|---|---|---|---|
+| `PASS` (SQL, Python) | 0 | No difference on the generated inputs. | A formal proof for all inputs. A SQL PASS prints `This is evidence on generated inputs, not a formal proof` unless the proof stage proved the two identical. | Ship it, or keep the record (`--proof`). |
+| `FAIL_DIVERGENCE` (SQL), `FAIL` (Python) | 1 | OLD and NEW gave different output on at least one generated input. | Which of the two is right for your business. The difference may be the intended change. | Read the smallest input; for SQL run `repro.sql` (`--emit-repro`). |
+| `ORDER_DIVERGENCE` (SQL) | 1 | OLD and NEW return the same rows on every generated input, but in a different order on at least one (for example `ORDER BY id` became `ORDER BY id DESC`). The smallest input and a reproducer are written as for a divergence. | That the rows differ. If row order does not matter to you, it is harmless. | Decide whether the order is part of the contract. |
+| `NEEDS_SCHEMA` (SQL) | 2 | The schema could not be inferred (for example `select * from orders`) or the SQL could not be read, so nothing ran. | That the SQL is wrong. | Pass `--schema schema.sql` (`CREATE TABLE` statements). |
+| `UNSURE` (SQL) | 2 | A dialect gate refused to give a verdict on purpose (for example `QUALIFY`, JSON or array functions, integer division, `ORDER BY` with `LIMIT` and no `NULLS FIRST/LAST`), and nothing ran. Also a query that errors on the generated inputs. | A pass or a fail. | Rewrite the construct, or test on your own engine. |
+| `INCONCLUSIVE` or an error (Python) | 2 | The engine gave no PASS or FAIL (any verdict other than `PASS` and `FAIL` exits 2), for example no adapter handles the file (recorded: `INCONCLUSIVE: no registered adapter handles this file` for a `.py` file that does not import pandas, polars or PySpark). | A pass. | Read the message; `--json` prints the full result. |
+| Usage error (both) | 2 | A file is missing, or the two files are not both `.sql` or both `.py`. | | Fix the command. |
+
+**`WARN_FINOPS` lines.** When a check ran, the output can carry advisory lines, `CROSS_PRODUCT`, `FAN_OUT` or `DROPPED_PARTITION_FILTER`, that measure the row counts of the joins on the generated inputs. They never change the status or the exit code. Recorded: `fixwitness verify new.sql left.sql --schema schema.sql` (the NOT EXISTS and anti-join pair of the quickstart) prints `PASS` with `WARN_FINOPS FAN_OUT: new query introduces join row amplification (2.5x vs 0.5x in old) ...`, exit code 0.
+
+Recorded outputs for the SQL statuses (11 Dec 2026, same versions):
+
+```text
+fixwitness verify [PASS]: EQUIVALENT - no difference on 210 generated inputs
+fixwitness verify [NEEDS_SCHEMA]: UNVERIFIED - nothing was run: table(s) orders are read only with SELECT * or without named columns, so their columns cannot be inferred. Pass --schema FILE (CREATE TABLE statements).
+fixwitness verify [UNSURE]: UNVERIFIED - nothing was run (dialect gate, no verdict on purpose): QUALIFY: tie and NULL handling differ between warehouses; ORDER BY in a window or with LIMIT without NULLS FIRST/LAST: NULL ordering differs between engines
+```
+
+### Limits and what is not supported
+
+- **Not a formal proof by default.** SQL runs 200 generated inputs with seed 1337 (`--max-cases`, `--seed`) unless the proof stage proves the queries identical (`--no-prove` always samples).
+- **DuckDB, not your warehouse.** With `--dialect` the SQL is translated by sqlglot and run on DuckDB; the dialect gate returns `UNSURE` for constructs known to differ.
+- **Row order is ignored** unless you pass `--ordered`.
+- **No dbt Jinja.** `verify` does not render `ref()`, `source()` or `config()`: `select id from {{ ref('orders') }}` returns `NEEDS_SCHEMA` with a parse error (recorded). Use `fixwitness check` for dbt projects.
+- **Python options.** `--dialect`, `--max-cases`, `--seed`, `--no-prove` and `--emit-repro` are read only on the `.sql` path; `--schema`, `--ordered`, `--proof` and `--json` work on both. The Python check needs the functions to be in a file a pandas, Polars or PySpark adapter recognises.
+- **Replay.** `verify` has no `--replay` option. Replay a SQL proof with `fixwitness sql-equiv --replay proof.json` (recorded: `reproduces: different (0 rows vs 1 rows)`, exit 0). Replay a Python record with `fixwitness equiv --replay pyproof/equiv-record.json` (recorded: `reproduced`, exit 0); it takes the file, not the folder.
+- **Measured recall.** On the author-written SQL sets in [benchmark/BASELINE.md](benchmark/BASELINE.md) (all cases written by Claude, same family as the tool's author; tuned or untuned is labelled per set there), the checker catches 66 of 68 documented bugs and flagged 0 of 16 equivalent rewrites in `benchmark/equiv`. Nobody outside wrote those cases.
 
 ## One command for the whole change
 
@@ -222,7 +297,7 @@ That model's refactor swapped `count(*)` for `count(o.amount)`. On today's data 
 | **fixwitness** | **10/11** | **0/6** |
 | **fixwitness + expected result for the incident** | **11/11** | **0/6** |
 
-These are development results on SQLite: the SQL input classes were refined on this benchmark ([development log](study/DEVLOG_v0.6.md)). The held-out evaluation in [`study/PROTOCOL_v0.6.md`](study/PROTOCOL_v0.6.md) measures them on new tasks.
+Re-run on 11 Dec 2026 with `python benchmark/run_sql_bench.py` (SQLite engine, Python 3.13): 10/11 and 0/6 for fixwitness, 0/11 for the two plain checks, 11/11 with the expected result. These are development results on SQLite: the SQL input classes were refined on this benchmark ([development log](study/DEVLOG_v0.6.md)). The held-out evaluation in [`study/PROTOCOL_v0.6.md`](study/PROTOCOL_v0.6.md) measures them on new tasks.
 
 **How it runs SQL:**
 - **Engine:** DuckDB when it is installed (`pip install duckdb`), otherwise SQLite from Python's standard library. Both versions always run on the same engine, which is recorded in the proof.
@@ -253,7 +328,7 @@ A polars rewrite of a pandas function, for example, can match it on today's data
 | Same output on the sample | 1/20 | 0/8 |
 | **fixwitness** | **20/20** | **0/8** |
 
-`round_each`, which rounds each amount before summing, was missed until paired cases were added (two rows of the same group, each with an unusual value such as 0.005 + 0.005); fixwitness used to change one value at a time. The CI logs are on the [`ci-results`](../../tree/ci-results) branch. These are development results ([development log](study/DEVLOG_v0.6.md)): every fix above was written by us.
+`round_each`, which rounds each amount before summing, was missed until paired cases were added (two rows of the same group, each with an unusual value such as 0.005 + 0.005); fixwitness used to change one value at a time. The CI logs are on the [`ci-results`](../../tree/ci-results) branch. **Not re-run on 11 Dec 2026**: the run takes about 90 seconds per fix and needs dbt, PySpark and Parquet installed; a partial local run was stopped, so the table above is the recorded CI result, not a number from today. These are development results ([development log](study/DEVLOG_v0.6.md)): every fix above was written by us.
 
 ## What it catches
 
@@ -287,6 +362,8 @@ There are 20 data jobs: 5 security fixes, 9 self-healing incident repairs and 6 
 | Regression test on the sample data | 6/35 (17%) | 0/21 |
 | **fixwitness** | **29/35 (83%)** | **0/21** |
 | **fixwitness + expected output for the incident** | **35/35 (100%)** | **0/21** |
+
+Re-run on 11 Dec 2026 with `python benchmark/run_bench.py` (Python 3.13, duckdb 1.5.6, sqlglot 30.8.0, fixwitness 0.6.0): the same four rows (3/35, 6/35, 29/35, 35/35 wrong fixes caught; 0/21 correct fixes rejected in each). The fixwitness generator was developed on these cases, so treat them as tuned.
 
 The wrong fixes are synthetic, not agent output, and the benchmark was written by the tool's author. Read the [threats to validity](benchmark/README.md#threats-to-validity-read-before-citing) before citing these numbers. You can add real agent fixes and re-run it.
 
@@ -323,29 +400,13 @@ How the answers were captured, the labels and the evidence: [`study/`](study/REA
 
 ## Tested on real dbt packages
 
-> **Re-run on a written sample (9 Dec 2026):** 43 of the 216 frozen candidates (shards 1, 6, 11 and 16 of 20), run once, untuned, on Postgres 16 with dbt-core 1.11.17 and dbt-postgres 1.11.0. Dependencies are git-sourced: hub packages are vendored from GitHub tags because hub.getdbt.com is blocked in the sandbox. Coverage: 25 verdicts, 17 inconclusive, 1 unreachable. Of the 8 in-scope bug FAILs, a post-run check finds 3 confirmed real changes, 1 likely real, 1 tool artifact and 3 config confounds (the commit changed integration-test config with the code). Of the 6 in-scope refactor checks, 5 PASS and 1 FAIL, the real difference hand-read in run 5. Rule, counts, the post-run table and the commands are in [benchmark/realrepo/rerun_sample/RESULTS.md](benchmark/realrepo/rerun_sample/RESULTS.md). The numbers below are from runs 5 and 15, not from this re-run.
+> **Re-run on a written sample (9 Dec 2026):** 43 of the 216 frozen candidates (shards 1, 6, 11 and 16 of 20), run once, untuned, on Postgres 16 with dbt-core 1.11.17 and dbt-postgres 1.11.0. Dependencies are git-sourced: hub packages are vendored from GitHub tags because hub.getdbt.com is blocked in the sandbox. Coverage: 25 verdicts, 17 inconclusive, 1 unreachable. Of the 8 in-scope bug FAILs, a post-run check finds 3 confirmed real changes, 1 likely real, 1 tool artifact and 3 config confounds (the commit changed integration-test config with the code). Of the 6 in-scope refactor checks, 5 PASS and 1 FAIL, the real difference hand-read in run 5. Rule, counts, the post-run table and the commands are in [benchmark/realrepo/rerun_sample/RESULTS.md](benchmark/realrepo/rerun_sample/RESULTS.md). This 9 Dec result is a committed record, not re-run on 11 Dec 2026 (it needs the package clones).
 
-On Fivetran's public dbt packages (candidates frozen before any run, Postgres + dbt-postgres, defaults only; run 5):
-
-- **Real bug fixes** (63 of 71 could be checked at the protocol run): at run 5 fixwitness reported a difference on 31 (49%). I read each
-  against its release note: 22 are the bug the note describes, 3 are in the model the note names, 4 are unclear and 2 are not the bug
-  ([bug_inspections.csv](benchmark/realrepo/runs/run5/bug_inspections.csv)). Three later catches (zendesk_source@v0.18.2, fivetran_log@v0.5.4,
-  intercom@v0.9.1) bring it to **27 of 63 (43%) confirmed catches on the current code** (2 Dec 2026, run 15,
-  [study/RUN15_COMPARISON.md](study/RUN15_COMPARISON.md)); 11 of the 27 are in the held-out half (11 of 32).
-- **Real refactors** (25 of 39 could be checked): 2 reported differences, both real (a release described as a
-  speed-up, and a changed `source_relation`), so no false alarms among those 25.
-- **Re-run on the current code (28 Nov 2026, run 6, 116 candidates):** the same 22 catches are kept, no new false alarm on
-  refactors, and 13 silent PASSes became `not exercisable with this data` (see below). The run also found that one
-  of my own changes had briefly lost a catch (`stripe@v0.14.1`); it is fixed and confirmed. Details:
-  [study/RUN6_COMPARISON.md](study/RUN6_COMPARISON.md). A weekly CI job re-checks 13 of these packages against their
-  hand-verified outcomes ([benchmark/realrepo/regression.csv](benchmark/realrepo/regression.csv)).
-- Earlier runs, and what each fix to fixwitness changed, are in
-  [benchmark/realrepo/RESULTS.md](benchmark/realrepo/RESULTS.md). Run 1 (the first, counted run) was 22 of 48;
-  its refactor check had 2 false alarms, since fixed.
+On Fivetran's public dbt packages (candidates frozen before any run, Postgres + dbt-postgres, defaults only), earlier runs (5, 6 and 15, 28 Nov to 2 Dec 2026) reported bug-fix and refactor catch counts. **Those counts are no longer quoted here**: no command in this repository reproduces them (`benchmark/BASELINE.md` lists no such benchmark), and a re-run needs the package clones. The per-run records stay in [benchmark/realrepo/RESULTS.md](benchmark/realrepo/RESULTS.md), [study/RUN15_COMPARISON.md](study/RUN15_COMPARISON.md) and [study/RUN6_COMPARISON.md](study/RUN6_COMPARISON.md). A weekly CI job re-checks 13 of these packages against their hand-verified outcomes ([benchmark/realrepo/regression.csv](benchmark/realrepo/regression.csv)).
 
 ### Why most real bug fixes were missed
 
-Hand-diagnosed 10 of the misses (at the 22-of-63 run), across 4 different Fivetran packages (`dbt_zendesk`, `dbt_quickbooks`,
+Hand-diagnosed 10 of the misses from an earlier run, across 4 different Fivetran packages (`dbt_zendesk`, `dbt_quickbooks`,
 `dbt_lever`, `dbt_fivetran_log`, `dbt_netsuite`) and 5 different bug shapes (a duplicated join row, a
 coalesce/fallback reordering, a boolean-sign flip, a window-function correlation, a null exchange rate). All
 10 fail for the identical reason: the package's own official integration-test seed data does not contain the
@@ -577,8 +638,8 @@ score = 100 × (1 − 3/n) × r
 Bands: **HIGH** ≥ 90, **MEDIUM** ≥ 75, **LOW** below that.
 
 **A PASS is not a proof**, and the report says so under every PASS. The inputs are variations of the first rows of your sample. In the
-real-package study fixwitness caught 27 of 63 known real bug fixes (43%, hand-confirmed), and most misses were bugs whose rows the sample
-did not contain. When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
+real-package study most misses were bugs whose rows the sample
+did not contain (counts not re-runnable here). When a change tests a value no input has, the verdict is INCONCLUSIVE, not PASS.
 
 ## The proof record
 
@@ -755,7 +816,7 @@ no real PostgreSQL version bump has been measured.
   with a rolling window, in CSV script mode only). A bug whose rows the sample lacks is not found; `not exercisable with this data` says so when it can tell.
 - **A REVIEW is not a PASS, and it costs some FAIL recall.** A difference that appears only on a generated input of a kind your data does not contain today (no NULL in that column, no repeated key, no case-variant or padded text, no repeated row) is reported as `REVIEW` (exit code 0), with the edge case named and "your data does not contain this case today"; a difference on the sample as given, or on a kind of input the data already shows, stays `FAIL`. In the mutation benchmark ([benchmark/mutation/RESULTS.md](benchmark/mutation/RESULTS.md), 70 injected mistakes on 800 to 5,000 rows, 22 correct rewrites; the rule was chosen on models M01-M06 and reported on M07-M11 untouched) FAIL caught 60 of 68 non-equivalent mistakes (63 before REVIEW existed), 3 more are REVIEW only (so 63 of 68 are FAIL or REVIEW; the plain sample test caught 50, a row-count-and-sums reconciliation 47), and 1 of 22 correct rewrites is a FAIL (10 before); 9 of 22 are REVIEW. The 3 mistakes that dropped from FAIL to REVIEW (a removed tie-break, NULLs filled with 0, a removed de-duplication) differ only where the data has no NULL, tie or duplicate, so REVIEW cannot tell them from a correct rewrite that differs there too: read every REVIEW. REVIEW is off by default for dbt projects (`--review-unseen` turns it on): in the 116-package study real bug fixes such as linkedin@v0.6.1 differ exactly on a repeated key the seeds lack. Not measured: the effect of REVIEW on the dialect benchmark and on JSON or Parquet inputs (those never give REVIEW).
 - **On a sample that already holds the trigger rows, running the sample once is as good.** In the dialect benchmark ([benchmark/dialects/RESULTS.md](benchmark/dialects/RESULTS.md), 19 cited Snowflake to Databricks/BigQuery cases, a 20-row sample written by the author) fixwitness caught 15 wrong rewrites and flagged 4 of 19 correct ones; running the sample once caught 16 and flagged 2. Citations come from search summaries, not fetched pages, and no real warehouse was used.
-- **A PASS is not a proof** and its score is a heuristic: 27 of 63 known real bug fixes were caught (43%, hand-confirmed, current code).
+- **A PASS is not a proof** and its score is a heuristic; on the measured SQL sets see [benchmark/BASELINE.md](benchmark/BASELINE.md) (cases written by Claude, tuned or untuned per set).
 - **No outside users yet** and no PyPI release: install from GitHub for now.
 - **Four attack families** only. SQL injection, deserialization and SSRF are not tested yet.
 
