@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import inspect
+import re
 from datetime import date
 
 from .adapter import Table, Unrepresentable
@@ -45,6 +46,7 @@ def bind(fn, frames: list, schema: dict) -> dict:
     fp = frame_params(fn)
     kwargs = dict(zip(fp, frames))
     cols = list(schema)
+    numeric = [x for x in cols if schema[x] in ("int", "float") and not re.search(r"(^id$|_id$|key)", x, re.I)]
     given = getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}  # module-level {"param": value}: the user's own values
     for p in inspect.signature(fn).parameters.values():
         if p.name in kwargs:
@@ -60,15 +62,15 @@ def bind(fn, frames: list, schema: dict) -> dict:
         if p.name in schema and schema[p.name] in ("int", "float", "str"):  # a value of the same-named column's kind
             kwargs[p.name] = {"int": 2, "float": 0.5, "str": "a"}[schema[p.name]]
         elif "list" in a or "sequence" in a or "tuple" in a or "set" in a:
-            kwargs[p.name] = cols[:2]
+            kwargs[p.name] = (cols if _is_key_name(p.name) else numeric or cols)[:2]
         elif "bool" in a:
             kwargs[p.name] = True
         elif "int" in a:
             kwargs[p.name] = 2
         elif "float" in a:
             kwargs[p.name] = 0.5
-        elif "str" in a:
-            kwargs[p.name] = cols[0]
+        elif "str" in a:  # a column name: a value column unless the parameter is a key/id/by
+            kwargs[p.name] = cols[0] if _is_key_name(p.name) or not numeric else numeric[0]
         elif "date" in a:
             kwargs[p.name] = date(2024, 1, 1)
         else:
@@ -92,3 +94,31 @@ def limits(fn, schema: dict, cross: bool) -> list[str]:
     if cross:
         out.append("pandas index is not compared, NaN is treated as null, a Series name is ignored (pandas to Polars)")
     return out
+
+
+def _is_key_name(name: str) -> bool:
+    return bool(re.search(r"(key|^id$|_id$|^by$|^on$|subset|index)", name, re.I))
+
+
+def frame_variants(fn, tables: list[Table]) -> list[list]:
+    """Extra frame sets to run besides the default one: every frame after the first empty, and an Optional frame as None.
+    Code often special-cases a missing or empty second frame, and generated second frames are never empty."""
+    ps = {p.name: p for p in inspect.signature(fn).parameters.values()}
+    fp = frame_params(fn)
+    out = []
+    if len(fp) > 1:
+        out.append([tables[0]] + [Table(tables[0].columns, []) for _ in fp[1:]])
+        if all("optional" in _ann(ps[n]) or "none" in _ann(ps[n]) for n in fp[1:] if n in ps):
+            out.append([tables[0]] + [None for _ in fp[1:]])
+    return out
+
+
+def combine(outs: list) -> Table:
+    """One Table from several runs of the same input (default first); rows are tagged with the run number.
+    A run that raised is represented by its exception type and message, so old/new compare like for like."""
+    if len(outs) == 1:
+        return outs[0]
+    cols0 = outs[0].columns
+    if all(isinstance(o, Table) and o.columns == cols0 for o in outs):
+        return Table(["__variant"] + list(cols0), [(i,) + tuple(r) for i, o in enumerate(outs) for r in o.rows])
+    return Table(["__variant", "__columns"], [(i, repr(getattr(o, "columns", o))) for i, o in enumerate(outs)])

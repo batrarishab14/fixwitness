@@ -173,6 +173,17 @@ def _pick(mod, func: str | None, file: str):
 
 
 _TIME = re.compile(r"(date|time|_at$|^ts$|_ts$|timestamp)", re.I)
+_INSTANT = re.compile(r"(time|_at$|^ts$|_ts$|timestamp)", re.I)
+
+
+def _kind_for(name: str, is_key: bool = False) -> str:
+    """A *date* name (GAME_DATE) is a naive date column; an instant name (created_at, ts) is a UTC timestamp.
+    Code that compares a date column with a naive pd.Timestamp crashes on tz-aware values, so the two are not the same kind."""
+    if _INSTANT.search(name):
+        return "timestamp"
+    if _TIME.search(name):
+        return "date"
+    return "str" if (is_key or _KEYISH.search(name)) else "int"
 _KEYISH = re.compile(r"(^id$|_id$|name|group|key|type|status|code|city|country|category|label)", re.I)
 _LITERALS = [
     re.compile(r"\[\s*[\"']([A-Za-z_]\w*)[\"']\s*\]"),                 # df["x"]
@@ -197,7 +208,7 @@ def guess_schema(source: str) -> dict:
                 if rx.pattern.startswith("(?:groupby"):
                     keys.add(name)
     for c in cols:
-        cols[c] = "timestamp" if _TIME.search(c) else "str" if (c in keys or _KEYISH.search(c)) else "int"
+        cols[c] = _kind_for(c, c in keys)
     return cols
 
 
@@ -213,10 +224,12 @@ def module_constant_columns(module_source: str) -> dict:
     out: dict[str, str] = {}
     for node in tree.body:
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            keys_skipped = {id(k) for sub in ast.walk(node.value) if isinstance(sub, ast.Dict) for k in sub.keys if k is not None}
             for sub in ast.walk(node.value):
+                if id(sub) in keys_skipped:  # a dict key such as {"EFF_FG": ("FGM", "FGA")} names an output, not an input
+                    continue
                 if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and re.fullmatch(r"[A-Za-z_]\w*", sub.value):
-                    out.setdefault(sub.value, "timestamp" if _TIME.search(sub.value)
-                                   else "str" if _KEYISH.search(sub.value) else "int")
+                    out.setdefault(sub.value, _kind_for(sub.value))
     return out
 
 
@@ -241,6 +254,8 @@ def infer_from_function(fn, guess=None) -> dict:
             cols = module_constant_columns(Path(inspect.getsourcefile(fn)).read_text(encoding="utf-8"))
         except (OSError, TypeError):
             cols = {}
+        written = set(re.findall(r"\[\s*[\"']([A-Za-z_]\w*)[\"']\s*\]\s*=(?!=)", src)) | set(re.findall(r"\[\s*f[\"'](\w*)", src))
+        cols = {c: k for c, k in cols.items() if c not in written}
     return cols or param_driven_schema(fn)
 
 
@@ -314,25 +329,26 @@ class PandasAdapter:
         return with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        from .callargs import bind, tables_for
+        from .callargs import bind, combine, frame_variants, tables_for
         tables = tables_for(artifact.fn, inputs)
-        frames = [to_frame(t, self.schema, artifact.index_mode) for t in tables]
-        out = to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
-        if self.cross_framework or not self.index_variant:
-            return out
-        # Second run on the same data with a non-default index: code that resets, drops, aligns on or returns
-        # the index behaves differently here, and generated frames otherwise always carry a plain 0..n-1 index.
-        try:
-            frames2 = [to_frame(t, self.schema, "shuffled") for t in tables]
-            out2 = to_table(artifact.fn(**bind(artifact.fn, frames2, self.schema)), False)
-        except Unrepresentable:
-            return out
-        except Exception as exc:  # same exception text on both sides means no difference
-            out2 = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
-        if out.columns == out2.columns:
-            return Table(["__variant"] + list(out.columns),
-                         [(0,) + tuple(r) for r in out.rows] + [(1,) + tuple(r) for r in out2.rows])
-        return Table(["__variant", "__columns"], [(0, repr(out.columns)), (1, repr(out2.columns))])
+
+        def once(tabs, index_mode):
+            frames = [None if t is None else to_frame(t, self.schema, index_mode) for t in tabs]
+            return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+
+        outs = [once(tables, artifact.index_mode)]
+        extra = [(t, artifact.index_mode) for t in frame_variants(artifact.fn, tables)]
+        if not self.cross_framework and self.index_variant:
+            # Same data, non-default index: code that resets, drops, aligns on or returns the index differs here.
+            extra.append((tables, "shuffled"))
+        for tabs, mode in extra:
+            try:
+                outs.append(once(tabs, mode))
+            except Unrepresentable:
+                continue
+            except Exception as exc:  # same exception text on both sides means no difference
+                outs.append(Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)]))
+        return combine(outs)
 
 
 register(PandasAdapter())

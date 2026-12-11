@@ -515,6 +515,8 @@ def repro_py(result: dict, before_source: str, after_source: str) -> str:
     if result.get("verdict") != "FAIL" or not ce:
         raise ValueError("repro_py requires a FAIL_DIVERGENCE result with a counterexample")
 
+    if any(str(x).startswith(("arguments chosen", "frames after the first")) for x in result.get("limits") or []):
+        raise ValueError("a standalone reproducer is not written for functions that take more than one DataFrame or extra arguments")
     record = result.get("record") or {}
     schema = record.get("schema") or {}
     ordered = bool(record.get("ordered", False))
