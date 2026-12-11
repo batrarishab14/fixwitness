@@ -21,6 +21,7 @@ from pathlib import Path
 from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for
 from .generate import generate_inputs
 from .proof import build_proof, replay_matches, verify_digest
+from .repro import check_purity, repro_py
 from .types import compare_tables
 
 RECORD_FORMAT = "equiv-record/1"
@@ -97,15 +98,19 @@ def _git_show(path: Path, base: str) -> str | None:
         return None
 
 
-def _shrink(artifact_b, artifact_a, adapter, table: Table, ordered: bool) -> Table:
+def _shrink(artifact_b, artifact_a, adapter_b, adapter_a, table: Table, ordered: bool) -> Table:
     """Drop rows one at a time while the two sides still differ."""
     rows = list(table.rows)
     i = 0
     while i < len(rows):
         trial = rows[:i] + rows[i + 1:]
         try:
-            diff = compare_tables(adapter.run(artifact_b, [Table(table.columns, trial)]),
-                                  adapter.run(artifact_a, [Table(table.columns, trial)]), ordered)
+            b = adapter_b.run(artifact_b, [Table(table.columns, trial)])
+            try:
+                a = adapter_a.run(artifact_a, [Table(table.columns, trial)])
+            except Exception as exc:
+                a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+            diff = compare_tables(b, a, ordered)
         except Exception:
             diff = []
         if diff:
@@ -127,8 +132,8 @@ def _table_json(t: Table) -> dict:
     return {"columns": t.columns, "rows": [[_jsonable(c) for c in r] for r in t.rows]}
 
 
-def _inconclusive(reason: str, **extra) -> dict:
-    return {"verdict": "INCONCLUSIVE", "reason": reason, **extra}
+def _inconclusive(reason: str, status: str = "UNSURE", **extra) -> dict:
+    return {"verdict": "INCONCLUSIVE", "status": status, "reason": reason, **extra}
 
 
 def verify_change(path: str, base: str = "HEAD", before_path: str | None = None, schema=None,
@@ -140,9 +145,12 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
     after_file = Path(after_name)
     if not after_file.is_file():
         raise EquivError(f"{path} is not a file")
+    before_adapter_name, after_adapter_name = None, adapter_name
+    if adapter_name and "->" in adapter_name:
+        before_adapter_name, _, after_adapter_name = adapter_name.partition("->")
     candidates = adapters_for(str(after_file))
-    if adapter_name:
-        candidates = [a for a in candidates if a.name == adapter_name]
+    if after_adapter_name:
+        candidates = [a for a in candidates if a.name == after_adapter_name]
     if not candidates:
         return _inconclusive("no registered adapter handles this file", path=path)
     adapter = candidates[0]
@@ -159,36 +167,86 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
                 return _inconclusive(f"no version of {path} at {base} in git", path=path)
             before_file = Path(tmp) / after_file.name
             before_file.write_text(text, encoding="utf-8")
+
+        adapter_b = adapter
+        if not after_adapter_name or before_adapter_name:
+            candidates_b = adapters_for(str(before_file))
+            if before_adapter_name:
+                candidates_b = [a for a in candidates_b if a.name == before_adapter_name]
+            if candidates_b:
+                adapter_b = candidates_b[0]
+            elif before_adapter_name:
+                return _inconclusive(f"no registered adapter {before_adapter_name!r} handles before file", path=path)
+
+        for _a in (adapter, adapter_b):  # a Series name is metadata; a numpy result has none (pandas<->polars pairs only)
+            if hasattr(_a, "cross_framework"):
+                _a.cross_framework = adapter_b is not adapter
+
+        pair_adapter_name = adapter.name if adapter_b is adapter else f"{adapter_b.name}->{adapter.name}"
+
+        if after_file.suffix.lower() == ".py":
+            for side_label, fpath, sfx in (("before", before_file, suffix_b), ("after", after_file, suffix)):
+                try:
+                    src = fpath.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError) as exc:
+                    return _inconclusive(f"could not read {side_label} code: {exc}", path=path, adapter=pair_adapter_name)
+                impure = check_purity(src, sfx.lstrip(":") or None)
+                if impure:
+                    return _inconclusive(f"impure or nondeterministic {side_label} function: {impure}",
+                                         path=path, adapter=pair_adapter_name)
+
         try:
-            art_b = adapter.load(str(before_file) + suffix_b, "before")
+            art_b = adapter_b.load(str(before_file) + suffix_b, "before")
+            if adapter_b is not adapter and hasattr(adapter, "_literals"):
+                adapter._literals = []
             art_a = adapter.load(str(after_file) + suffix, "after")
         except StackUnavailable as exc:
-            return _inconclusive(f"UNVERIFIED: {exc}", path=path, adapter=adapter.name)
+            return _inconclusive(f"UNVERIFIED: {exc}", path=path, adapter=pair_adapter_name)
         except Exception as exc:
-            return _inconclusive(f"could not load code: {exc}", path=path, adapter=adapter.name)
+            return _inconclusive(f"could not load code: {exc}", path=path, adapter=pair_adapter_name)
 
         sample = read_sample(sample_path) if sample_path else None
         sch = parse_schema(schema) if schema else {}
         if not sch:
-            hint = schema_from_comment(after_file)
+            hint = schema_from_comment(after_file) or schema_from_comment(before_file)
             if hint:
                 sch = parse_schema(hint)
-        if not sch and hasattr(adapter, "infer_schema"):
-            sch = parse_schema(adapter.infer_schema(art_a))
+        schema_inferred = not sch
+        if not sch:
+            if adapter_b is not adapter:
+                sch_a = parse_schema(adapter.infer_schema(art_a)) if hasattr(adapter, "infer_schema") else {}
+                sch_b = parse_schema(adapter_b.infer_schema(art_b)) if hasattr(adapter_b, "infer_schema") else {}
+                if isinstance(getattr(adapter, "_schema_hint", None), dict) and getattr(adapter, "_schema_hint"):
+                    sch = sch_a
+                elif isinstance(getattr(adapter_b, "_schema_hint", None), dict) and getattr(adapter_b, "_schema_hint"):
+                    sch = sch_b
+                else:
+                    sch = {**sch_b, **sch_a}
+            else:
+                if hasattr(adapter, "infer_schema"):
+                    sch = parse_schema(adapter.infer_schema(art_a))
+                if not sch and hasattr(adapter_b, "infer_schema"):
+                    sch = parse_schema(adapter_b.infer_schema(art_b))
         if not sch and sample is not None:
             sch = {c: "str" for c in sample.columns}
         if not sch:
             return _inconclusive("the input columns could not be inferred. Fix: pass --schema \"id=int,name=str\" "
                                  "(kinds: " + ", ".join(KINDS) + "), or put a comment such as "
                                  "`-- schema: id=int,name=str` at the top of the file, or pass --sample FILE.csv",
-                                 path=path, adapter=adapter.name)
+                                 status="NEEDS_SCHEMA", path=path, adapter=pair_adapter_name)
 
+        if adapter_b is not adapter and hasattr(adapter, "_literals") and hasattr(adapter_b, "_literals"):
+            adapter._literals = list(dict.fromkeys(list(getattr(adapter_b, "_literals", [])) + list(getattr(adapter, "_literals", []))))
         inputs = adapter.make_inputs(sch, sample, n)
+        if adapter_b is not adapter and hasattr(adapter_b, "schema"):
+            # cross-framework pair: the before-side adapter never saw make_inputs. Same-adapter pairs (incl. SQL,
+            # whose .schema is a table->columns dict, not the core schema) must not be overwritten.
+            adapter_b.schema = dict(sch)
         before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
         crashed_before, first_crash = 0, None
         for i, inp in enumerate(inputs):
             try:
-                b = adapter.run(art_b, [inp])
+                b = adapter_b.run(art_b, [inp])
             except Unrepresentable:
                 skipped += 1  # this stack cannot hold the input; say so, do not call it a bug
                 continue
@@ -212,21 +270,33 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
         if not kept and crashed_before:
             return _inconclusive(f"the old code crashed on all {crashed_before} generated inputs ({first_crash})",
-                                 path=path, adapter=adapter.name)
+                                 path=path, adapter=pair_adapter_name)
         if not kept:
-            return _inconclusive(f"all {skipped} generated inputs were unrepresentable in {adapter.name}",
-                                 path=path, adapter=adapter.name)
+            return _inconclusive(f"all {skipped} generated inputs were unrepresentable in {pair_adapter_name}",
+                                 path=path, adapter=pair_adapter_name)
         inputs = kept
-        proof = build_proof(adapter.name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
-        result = {"verdict": proof["verdict"].upper(), "adapter": adapter.name, "path": path, "base": base,
-                  "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before, "old_crash_example": first_crash, "proof": proof,
+        proof = build_proof(pair_adapter_name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
+        verdict = proof["verdict"].upper()
+        if verdict == "PASS" and not before_out:
+            return _inconclusive("no inputs were executed", path=path, adapter=pair_adapter_name)
+        status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
+        limits = []
+        if after_file.suffix.lower() == ".py":
+            from .callargs import limits as _limits
+            if schema_inferred and not sample:
+                limits.append("input columns were guessed from the code (heuristic); pass --schema or SCHEMA = {...} to fix them")
+            if getattr(art_a, "fn", None) is not None:
+                limits += _limits(art_a.fn, sch, adapter_b is not adapter)
+        result = {"verdict": verdict, "status": status, "limits": limits, "adapter": pair_adapter_name, "path": path, "base": base,
+                  "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before,
+                  "old_crash_example": first_crash, "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
                              "schema": sch, "sample_path": sample_path, "n": n, "ordered": ordered,
-                             "adapter": adapter.name, "proof": proof}}
+                             "adapter": pair_adapter_name, "status": status, "proof": proof}}
         if result["verdict"] == "FAIL":
             k = next(i for i, d in enumerate(diffs) if d)
-            small = _shrink(art_b, art_a, adapter, inputs[k], ordered)
-            b = adapter.run(art_b, [small])
+            small = _shrink(art_b, art_a, adapter_b, adapter, inputs[k], ordered)
+            b = adapter_b.run(art_b, [small])
             try:
                 a = adapter.run(art_a, [small])
             except Exception as exc:
@@ -261,21 +331,27 @@ def summary_text(result: dict) -> str:
     if v == "INCONCLUSIVE":
         return f"INCONCLUSIVE: {result['reason']}"
     head = f"{v}: {result['path']} vs {result['base']} on {result['inputs_checked']} generated inputs ({result['adapter']})"
+    lim = "".join(f"\nlimit: {x}" for x in result.get("limits") or [])
     if v == "PASS":
-        return head + f"\nproof digest {result['proof']['digest'][:16]}"
+        what = "no difference found on the generated inputs (this is not a proof of equivalence)" if result.get("adapter") not in ("sql",) else "equivalent on the generated inputs"
+        return head + f"\n{what}\nproof digest {result['proof']['digest'][:16]}" + lim
     ce = result["counterexample"]
     d = ce["difference"]
     lines = [head, f"smallest differing input ({len(ce['input']['rows'])} rows): columns {ce['input']['columns']}"]
     lines += [f"  {r}" for r in ce["input"]["rows"]]
     lines.append(f"difference: {d['detail']}" + (f" in column {d['column']}: {d['before']} -> {d['after']}" if d["column"] else ""))
-    return "\n".join(lines)
+    return "\n".join(lines) + lim
 
 
 def dump_record(result: dict, out_dir: str) -> str:
     out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    p = out / "equiv-record.json"
-    body = {k: result[k] for k in ("verdict", "adapter", "path", "base", "inputs_checked") if k in result}
+    if out.suffix.lower() == ".json" or (out.exists() and out.is_file()):
+        out.parent.mkdir(parents=True, exist_ok=True)
+        p = out
+    else:
+        out.mkdir(parents=True, exist_ok=True)
+        p = out / "equiv-record.json"
+    body = {k: result[k] for k in ("verdict", "status", "adapter", "path", "base", "inputs_checked") if k in result}
     body["record"] = result.get("record")
     if "counterexample" in result:
         body["counterexample"] = result["counterexample"]

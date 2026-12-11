@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .adapter import Table, register
 from .generate import generate_inputs, source_literals
-from .pandas_adapter import _pick, _split
+from .pandas_adapter import _has_module, _ndarray_to_table, _pick, _split
 
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
 _COL = re.compile(r"""pl\.col\(\s*["']([A-Za-z_]\w*)["']\s*\)|\[\s*["']([A-Za-z_]\w*)["']\s*\]""")
@@ -77,14 +77,20 @@ def to_frame(table: Table, schema: dict | None):
     return pl.DataFrame(data)
 
 
-def to_table(result) -> Table:
+def to_table(result, cross_framework: bool = False) -> Table:
+    arr_table = _ndarray_to_table(result)
+    if arr_table is not None:
+        return arr_table
     import polars as pl
     if isinstance(result, pl.LazyFrame):
         result = result.collect()
     if isinstance(result, pl.Series):
-        result = result.to_frame(result.name or "value")
+        result = result.to_frame("value" if cross_framework else (result.name or "value"))
     if isinstance(result, pl.DataFrame):
-        return Table([str(c) for c in result.columns], [tuple(_py(v) for v in r) for r in result.rows()])
+        rows = [tuple(_py(v) for v in r) for r in result.rows()]
+        if cross_framework:  # a pandas NaN is a polars null
+            rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
+        return Table([str(c) for c in result.columns], rows)
     return Table(["value"], [(_py(result),)])
 
 
@@ -93,6 +99,11 @@ def _py(v):
         return str([_py(x) for x in v])
     if isinstance(v, dict):
         return str({k: _py(x) for k, x in v.items()})
+    if hasattr(v, "item") and not isinstance(v, (str, bytes)):
+        try:
+            return v.item()
+        except (ValueError, TypeError):
+            pass
     return v
 
 
@@ -101,10 +112,11 @@ class PolarsAdapter:
 
     def __init__(self):
         self.schema: dict = {}
+        self.cross_framework = False  # set by the engine for pandas<->polars pairs
         self._schema_hint = None
 
     def detect(self, path: str) -> bool:
-        if importlib.util.find_spec("polars") is None:
+        if not _has_module("polars"):
             return False
         p = Path(path.split(":", 1)[0])
         return p.suffix == ".py" and p.exists() and _claims(p.read_text(encoding="utf-8"))
@@ -125,21 +137,19 @@ class PolarsAdapter:
         (heuristic: time-like names -> timestamp, key-like names -> str, others int)."""
         if isinstance(self._schema_hint, dict) and self._schema_hint:
             return dict(self._schema_hint)
-        try:
-            return guess_schema(inspect.getsource(artifact.fn))
-        except (OSError, TypeError):
-            return {}
+        from .pandas_adapter import infer_from_function
+        return infer_from_function(artifact.fn, guess_schema)
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
+        from .pandas_adapter import with_unique_tables
+        return with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        frames = [to_frame(t, self.schema) for t in inputs]
-        if len(frames) == 1:
-            return to_table(artifact.fn(frames[0]))
-        names = list(inspect.signature(artifact.fn).parameters)[: len(frames)]
-        return to_table(artifact.fn(**dict(zip(names, frames))))
+        from .callargs import bind, tables_for
+        tables = tables_for(artifact.fn, inputs)
+        frames = [to_frame(t, self.schema) for t in tables]
+        return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
 
 register(PolarsAdapter())

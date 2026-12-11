@@ -32,6 +32,13 @@ _IMPORT = re.compile(r"^\s*(?:from|import)\s+pandas\b", re.M)
 _SPARK_IMPORT = re.compile(r"^\s*(?:from|import)\s+pyspark\b", re.M)
 
 
+def _has_module(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
 def _claims(text: str) -> bool:
     """Imports this library and not PySpark (a file that uses PySpark is the PySpark adapter's, as in `check`)."""
     return bool(_IMPORT.search(text)) and not _SPARK_IMPORT.search(text)
@@ -92,16 +99,43 @@ def _to_frame(table, schema, index_mode, pd):
     return df
 
 
-def to_table(result) -> Table:
+def _ndarray_to_table(arr) -> Table | None:
+    if type(arr).__module__.startswith("numpy") and hasattr(arr, "ndim") and hasattr(arr, "tolist"):
+        if arr.ndim == 0:
+            return Table(["value"], [(_py(arr.item()),)])
+        if arr.ndim == 1:
+            return Table(["value"], [(_py(v),) for v in arr.tolist()])
+        if arr.ndim == 2:
+            cols = [str(i) for i in range(arr.shape[1])]
+            return Table(cols, [tuple(_py(v) for v in row) for row in arr.tolist()])
+    return None
+
+
+def to_table(result, cross_framework: bool = False) -> Table:
+    arr_table = _ndarray_to_table(result)
+    if arr_table is not None:
+        return arr_table
     import pandas as pd
     if isinstance(result, pd.Series):
-        result = result.to_frame(result.name if result.name is not None else "value")
+        result = result.to_frame("value" if cross_framework or result.name is None else result.name)
     if isinstance(result, pd.DataFrame):
         df = result
-        if isinstance(df.index, pd.MultiIndex) or any(n is not None for n in df.index.names):
+        has_named_or_multi = isinstance(df.index, pd.MultiIndex) or any(n is not None for n in df.index.names)
+        has_nondefault = not (
+            isinstance(df.index, pd.RangeIndex)
+            and df.index.start == 0
+            and df.index.step == 1
+            and df.index.name is None
+        ) and list(df.index) != list(range(len(df)))
+        if (has_named_or_multi or has_nondefault) and not cross_framework:  # polars has no index: it is not data there
+            if "index" in df.columns and df.index.name is None and not isinstance(df.index, pd.MultiIndex):
+                df = df.copy()
+                df.index.name = "__index__"
             df = df.reset_index()
         cols = ["/".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in df.columns]
         rows = [tuple(_py(v) for v in r) for r in df.itertuples(index=False, name=None)]
+        if cross_framework:  # a pandas NaN is a polars null
+            rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
         return Table(cols, rows)
     return Table(["value"], [(_py(result),)])
 
@@ -167,6 +201,72 @@ def guess_schema(source: str) -> dict:
     return cols
 
 
+def module_constant_columns(module_source: str) -> dict:
+    """Column-like string constants from module-level assignments (e.g. ``EFFICIENCY = {"E": ("FGM", "FGA")}``).
+
+    Only used when the function body itself names no column; extra columns only widen the generated tables."""
+    import ast
+    try:
+        tree = ast.parse(module_source)
+    except SyntaxError:
+        return {}
+    out: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            for sub in ast.walk(node.value):
+                if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and re.fullmatch(r"[A-Za-z_]\w*", sub.value):
+                    out.setdefault(sub.value, "timestamp" if _TIME.search(sub.value)
+                                   else "str" if _KEYISH.search(sub.value) else "int")
+    return out
+
+
+def param_driven_schema(fn) -> dict:
+    """A generic schema for functions whose columns arrive as parameters (``column: str``, ``cols: list[str]``)."""
+    from .callargs import _ann
+    ps = list(inspect.signature(fn).parameters.values())[1:]
+    if any(p.default is inspect.Parameter.empty and any(w in _ann(p) for w in ("str", "list", "sequence")) for p in ps):
+        return {"a": "int", "b": "float", "c": "str"}
+    return {}
+
+
+def infer_from_function(fn, guess=None) -> dict:
+    """guess_schema on the function source, then module constants, then a parameter-driven default."""
+    try:
+        src = inspect.getsource(fn)
+    except (OSError, TypeError):
+        return {}
+    cols = (guess or guess_schema)(src)
+    if not cols:
+        try:
+            cols = module_constant_columns(Path(inspect.getsourcefile(fn)).read_text(encoding="utf-8"))
+        except (OSError, TypeError):
+            cols = {}
+    return cols or param_driven_schema(fn)
+
+
+def with_unique_tables(tables: list[Table], schema: dict) -> list[Table]:
+    """Add tables whose int/str columns hold distinct non-null values (a real key column is unique): code that
+    expects one row per key (joins, set_index, loc lookups) crashes or is vacuous on repeated-key tables only."""
+    cols = list(schema)
+    out = list(tables)
+    for rows in (3, 5):
+        data = []
+        for i in range(rows):
+            row = []
+            for c in cols:
+                k = schema[c]
+                row.append(i + 1 if k == "int" else f"k{i}" if k == "str" else float(i) + 0.5 if k == "float" else None)
+            data.append(tuple(row))
+        if any(v is not None for r in data for v in r):
+            out.append(Table(cols, data))
+    # same, with one NULL cell in the last row's non-key columns
+    base = out[-1]
+    if len(cols) > 1:
+        out.append(Table(cols, [r if n < len(base.rows) - 1 else (r[0],) + (None,) * (len(r) - 1)
+                                for n, r in enumerate(base.rows)]))
+    return out
+
+
 class PandasAdapter:
     name = "pandas"
 
@@ -174,8 +274,12 @@ class PandasAdapter:
         self._schema_hint = None
         self.perturb_after = perturb_after
         self.schema: dict = {}
+        self.cross_framework = False  # set by the engine for pandas<->polars pairs
+        self.index_variant = True
 
     def detect(self, path: str) -> bool:
+        if not _has_module("pandas"):
+            return False
         p = Path(path.split(":", 1)[0])
         return p.suffix == ".py" and p.exists() and _claims(p.read_text(encoding="utf-8"))
 
@@ -203,23 +307,32 @@ class PandasAdapter:
         hint = getattr(self, "_schema_hint", None)
         if isinstance(hint, dict) and hint:
             return dict(hint)
-        try:
-            src = inspect.getsource(artifact.fn)
-        except (OSError, TypeError):
-            return {}
-        return guess_schema(src)
+        return infer_from_function(artifact.fn)
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
+        return with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        frames = [to_frame(t, self.schema, artifact.index_mode) for t in inputs]
-        params = [p for p in inspect.signature(artifact.fn).parameters.values()]
-        if len(frames) == 1:
-            return to_table(artifact.fn(frames[0]))
-        names = [p.name for p in params][: len(frames)]
-        return to_table(artifact.fn(**dict(zip(names, frames))))
+        from .callargs import bind, tables_for
+        tables = tables_for(artifact.fn, inputs)
+        frames = [to_frame(t, self.schema, artifact.index_mode) for t in tables]
+        out = to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+        if self.cross_framework or not self.index_variant:
+            return out
+        # Second run on the same data with a non-default index: code that resets, drops, aligns on or returns
+        # the index behaves differently here, and generated frames otherwise always carry a plain 0..n-1 index.
+        try:
+            frames2 = [to_frame(t, self.schema, "shuffled") for t in tables]
+            out2 = to_table(artifact.fn(**bind(artifact.fn, frames2, self.schema)), False)
+        except Unrepresentable:
+            return out
+        except Exception as exc:  # same exception text on both sides means no difference
+            out2 = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+        if out.columns == out2.columns:
+            return Table(["__variant"] + list(out.columns),
+                         [(0,) + tuple(r) for r in out.rows] + [(1,) + tuple(r) for r in out2.rows])
+        return Table(["__variant", "__columns"], [(0, repr(out.columns)), (1, repr(out2.columns))])
 
 
 register(PandasAdapter())
