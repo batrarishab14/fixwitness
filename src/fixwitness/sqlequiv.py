@@ -161,6 +161,57 @@ def harvest_dates(*sqls: str) -> list[str]:
     return out
 
 
+def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> list[tuple[str | None, float | int]]:
+    """Numbers the queries compare a column with (=, <>, >, >=, <, <=, IN, BETWEEN), as (column name, value): the literal
+    and its neighbours literal-1 and literal+1, plus 0. A rewrite of `x > 10` into `x >= 10` (or of a BETWEEN's end) only
+    differs on exactly these values. The column is the bare column name (lower case), None when it cannot be named.
+    NULL is already in every pool."""
+    out: list[tuple[str | None, float | int]] = []
+
+    def add(col, v):
+        for x in (v - 1, v, v + 1, 0):
+            if (col, x) not in out:
+                out.append((col, x))
+
+    def num(node):
+        from sqlglot import exp
+        neg = False
+        while isinstance(node, (exp.Paren, exp.Neg)):
+            neg ^= isinstance(node, exp.Neg)
+            node = node.this
+        if isinstance(node, exp.Literal) and not node.is_string:
+            try:
+                v = float(node.name)
+            except ValueError:
+                return None
+            v = int(v) if v.is_integer() and "." not in node.name else v
+            return -v if neg else v
+        return None
+
+    for sql in sqls:
+        if not sql:
+            continue
+        try:
+            import sqlglot
+            from sqlglot import exp
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        except Exception:
+            continue
+        for node in tree.find_all(exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.In, exp.Between):
+            pairs = []
+            if isinstance(node, exp.Between):
+                pairs = [(node.this, node.args.get("low")), (node.this, node.args.get("high"))]
+            elif isinstance(node, exp.In):
+                pairs = [(node.this, e) for e in node.expressions]
+            else:
+                pairs = [(node.left, node.right), (node.right, node.left)]
+            for c, lit in pairs:
+                v = num(lit) if lit is not None else None
+                if v is not None and isinstance(c, exp.Column):
+                    add(c.name.lower(), v)
+    return out[:limit]
+
+
 _REGEX_META = re.compile(r"\\[dDwWsSbB]|\\(.)|\[[^\]]*\]|[\^$.*+?(){}|]|[%_]")
 
 
@@ -408,7 +459,8 @@ def coerce_sample_rows(raw: dict, schema: dict[str, dict[str, str]]) -> dict[str
 
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
-                    sample: dict[str, list[dict]] | None = None) -> list[Input]:
+                    sample: dict[str, list[dict]] | None = None,
+                    bounds: list[tuple[str | None, float | int]] | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
     rnd = random.Random(seed)
@@ -518,6 +570,26 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             for v in vals:
                 boundary.append(Input(f"{t}.{c} = {v!r} in one row (boundary)",
                                       {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+    # numbers the queries compare a column with (harvest_bounds): the literal, its neighbours and 0, in the columns they are
+    # compared with. Appended after the fixed values above, so every earlier input is unchanged (nothing is traded away).
+    if bounds:
+        have = {b.label for b in boundary}
+        for t, cols in schema.items():
+            if not base.get(t):
+                continue
+            for c, k in cols.items():
+                if k not in ("number", "integer"):
+                    continue
+                for col, v in bounds:
+                    if col not in (None, c.lower()):
+                        continue
+                    v = int(v) if k == "integer" and float(v).is_integer() else (float(v) if k == "number" else None)
+                    if v is None or v in pools[k]:
+                        continue
+                    label = f"{t}.{c} = {v!r} in one row (boundary)"
+                    if label not in have:
+                        have.add(label)
+                        boundary.append(Input(label, {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
     # key collision (W08: a dedupe on id keeps one row per id, which the random tables almost never exercise).
     # One extra row repeats the first row's key with the other columns changed. Appended after the random inputs, fixed values.
     collision = []
@@ -640,7 +712,8 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         return record
     keys = join_key_classes(schema, old_sql, new_sql, dialect=old_dialect or new_dialect)
     inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
-                             harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows)
+                             harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
+                             harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect))
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     first_error = ""
     for inp in inputs:
