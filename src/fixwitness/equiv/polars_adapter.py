@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .adapter import Table, register
 from .generate import generate_inputs, source_literals
-from .pandas_adapter import _has_module, _ndarray_to_table, _pick, _split
+from .pandas_adapter import _kind_for, _has_module, _ndarray_to_table, _pick, _split
 
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
 _COL = re.compile(r"""pl\.col\(\s*["']([A-Za-z_]\w*)["']\s*\)|\[\s*["']([A-Za-z_]\w*)["']\s*\]""")
@@ -46,10 +46,10 @@ def guess_schema(source: str) -> dict:
     for m in _KEYCALL.finditer(source):
         for name in _STR.findall(m.group(1)):
             if name not in ("inner", "left", "right", "full", "outer", "first", "last", "any", "none"):
-                cols[name] = "timestamp" if _TIME.search(name) else "str" if _KEYISH.search(name) else "int"
+                cols[name] = _kind_for(name)
     for m in _COL.finditer(source):
         name = m.group(1) or m.group(2)
-        cols[name] = "timestamp" if _TIME.search(name) else "str" if _KEYISH.search(name) else "int"
+        cols[name] = _kind_for(name)
     return cols
 
 
@@ -146,10 +146,20 @@ class PolarsAdapter:
         return with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        from .callargs import bind, tables_for
+        from .callargs import bind, combine, frame_variants, tables_for
         tables = tables_for(artifact.fn, inputs)
-        frames = [to_frame(t, self.schema) for t in tables]
-        return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+
+        def once(tabs):
+            frames = [None if t is None else to_frame(t, self.schema) for t in tabs]
+            return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+
+        outs = [once(tables)]
+        for tabs in frame_variants(artifact.fn, tables):
+            try:
+                outs.append(once(tabs))
+            except Exception as exc:
+                outs.append(Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)]))
+        return combine(outs)
 
 
 register(PolarsAdapter())
