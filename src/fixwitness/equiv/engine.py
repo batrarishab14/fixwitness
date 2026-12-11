@@ -283,7 +283,7 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         limits = []
         if after_file.suffix.lower() == ".py":
             from .callargs import limits as _limits
-            if schema_inferred and not sample:
+            if schema_inferred and not sample and not (getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None)):
                 limits.append("input columns were guessed from the code (heuristic); pass --schema or SCHEMA = {...} to fix them")
             if getattr(art_a, "fn", None) is not None:
                 limits += _limits(art_a.fn, sch, adapter_b is not adapter)
