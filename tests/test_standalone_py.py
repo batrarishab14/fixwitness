@@ -301,20 +301,22 @@ class CrossFrameworkMigrationTests(unittest.TestCase):
         return p
 
     def test_pandas_to_polars_pass_and_fail_repro(self):
+        # NOTE: Gemini's original used groupby().sum(); pandas drops NaN group keys, polars keeps them, so that pair
+        # truly diverges (and with dropna=False the pandas adapter turns a null key into the string 'nan').
         old = self.write("old.py", """
             import pandas as pd
             def f(df):
-                return df.groupby("group")["value"].sum().reset_index()
+                return df.assign(total=df["value"] * 2)
         """)
         new_ok = self.write("new_ok.py", """
             import polars as pl
             def f(df):
-                return df.group_by("group").agg(pl.col("value").sum())
+                return df.with_columns((pl.col("value") * 2).alias("total"))
         """)
         new_bad = self.write("new_bad.py", """
             import polars as pl
             def f(df):
-                return df.group_by("group").agg(pl.col("value").max())
+                return df.with_columns((pl.col("value") * 3).alias("total"))
         """)
         res_ok = verify_change(str(new_ok), None, str(old))
         self.assertEqual(res_ok["status"], "PASS")

@@ -233,10 +233,10 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         if adapter_b is not adapter and hasattr(adapter, "_literals") and hasattr(adapter_b, "_literals"):
             adapter._literals = list(dict.fromkeys(list(getattr(adapter_b, "_literals", [])) + list(getattr(adapter, "_literals", []))))
         inputs = adapter.make_inputs(sch, sample, n)
-        if hasattr(adapter_b, "schema"):
+        if adapter_b is not adapter and hasattr(adapter_b, "schema"):
+            # cross-framework pair: the before-side adapter never saw make_inputs. Same-adapter pairs (incl. SQL,
+            # whose .schema is a table->columns dict, not the core schema) must not be overwritten.
             adapter_b.schema = dict(sch)
-        if hasattr(adapter, "schema"):
-            adapter.schema = dict(sch)
         before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
         crashed_before, first_crash = 0, None
         for i, inp in enumerate(inputs):
