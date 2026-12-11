@@ -18,6 +18,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 
+NO_SCHEMA = "--no-schema" in sys.argv   # SQL cases run through verify_sql with NO schema file (inferred)
+
+
 def load_manifest():
     return json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))
 
@@ -27,6 +30,10 @@ def run_case(case, manifest):
     old, new = HERE / case["old"], HERE / case["new"]
     try:
         if case["stack"] == "sql":
+            if NO_SCHEMA:   # the user-facing path: `fixwitness verify old.sql new.sql`, schema inferred from the SQL
+                from fixwitness.standalone import verify_sql
+                rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), None, None, 200)
+                return {"verdict": "error" if rec["verdict"] == "unverified" else rec["verdict"], "detail": rec.get("detail", "")[:120]}
             from fixwitness import sqlequiv
             schema = sqlequiv.parse_schema((HERE / manifest["schemas"][case["schema"]]).read_text(encoding="utf-8"))
             rec = sqlequiv.check_equivalence(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema, max_inputs=200)
