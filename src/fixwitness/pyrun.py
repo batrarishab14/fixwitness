@@ -22,6 +22,7 @@ import importlib.util
 import inspect
 import io
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -214,6 +215,29 @@ def run_function(script: Path, function: str, bundle: bytes, library: str = "aut
     return to_csv(fn(*args, **kwargs), ordered)
 
 
+_BLOCKED_EVENTS = frozenset({"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn",
+                             "socket.connect", "socket.bind", "ctypes.dlopen"})  # dlopen: ctypes.CDLL(None).system(...)
+
+
+def _audit_guard(event: str, args) -> None:
+    if event in _BLOCKED_EVENTS:
+        raise RuntimeError(f"fixwitness blocked {event}: a data function under check may not start programs "
+                           "or open network connections (set FIXWITNESS_ALLOW_SYSTEM_CALLS=1 to allow)")
+
+
+def lock_down(library: str) -> bool:
+    """Block process launches and network use for the rest of this process (an audit hook cannot be removed).
+
+    A guard against a function that shells out or phones home while it is being checked; the
+    runner is still process isolation, not a security sandbox. PySpark talks to its JVM over a
+    socket, so it is left alone, and FIXWITNESS_ALLOW_SYSTEM_CALLS=1 turns the guard off.
+    """
+    if library == "pyspark" or os.environ.get("FIXWITNESS_ALLOW_SYSTEM_CALLS") == "1":
+        return False
+    sys.addaudithook(_audit_guard)
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="fixwitness.pyrun")
     ap.add_argument("--function", required=True)
@@ -225,13 +249,14 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         try:
-            fn, args, kwargs, _ = prepare_call(Path(a.script), a.function, Path(a.input).read_bytes(), a.library)
+            fn, args, kwargs, lib = prepare_call(Path(a.script), a.function, Path(a.input).read_bytes(), a.library)
         except (FrameError, SqlError, OSError) as exc:
             print(f"fixwitness.pyrun: {exc}", file=sys.stderr)
             return 2
         except Exception as exc:  # the script failed while being imported, or a table did not load
             print(f"fixwitness.pyrun: could not set up: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 2
+        lock_down(lib)
         try:
             out = to_csv(fn(*args, **kwargs), a.ordered)
         except FrameError as exc:
