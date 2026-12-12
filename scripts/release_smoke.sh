@@ -39,4 +39,34 @@ head -6 "$work/check.txt"
 grep -E '"(verdict|reason_code)"' "$work/out"/proof.json || true
 # the example is a known bad translation: FAIL (exit 1) is the expected answer
 [ "$code" -eq 1 ] || { echo "smoke: expected FAIL (exit 1) from the bad translation, got exit $code"; exit 1; }
+echo "== proof envelope + replay from the installed wheel (check, sql-equiv, equiv), then an MCP round trip"
+FW="$work/venv/bin/fixwitness"; PY="$work/venv/bin/python"
+"$FW" replay "$work/out/proof.json" >/dev/null
+pf="$work/proofs"; mkdir "$pf"
+printf 'CREATE TABLE t (id INT, v INT);\n' > "$pf/s.sql"
+printf 'SELECT id, COALESCE(v, 0) AS v FROM t\n' > "$pf/a.sql"
+printf 'SELECT id, IFNULL(v, 0) AS v FROM t\n' > "$pf/b.sql"
+"$FW" sql-equiv "$pf/a.sql" "$pf/b.sql" --schema "$pf/s.sql" --proof "$pf/sqlequiv.json" >/dev/null
+"$FW" replay "$pf/sqlequiv.json" >/dev/null
+(cd "$pf" && git init -q && cp a.sql q.sql && git add q.sql && git -c user.name=s -c user.email=s@s commit -qm base \
+  && cp b.sql q.sql && "$FW" equiv q.sql --schema "id=int,v=int" --out-dir eq >/dev/null && "$FW" replay eq/equiv-record.json >/dev/null)
+"$PY" - "$work/out/proof.json" "$pf/sqlequiv.json" "$pf/eq/equiv-record.json" <<'PYEOF'
+import json, sys
+keys = {"schema_version", "tool", "status", "verdict", "target", "replay", "digest"}
+for f in sys.argv[1:]:
+    env = json.load(open(f))["envelope"]
+    assert keys <= set(env), (f, keys - set(env))
+print("envelope present in", len(sys.argv) - 1, "proofs")
+PYEOF
+"$PY" - "$FW" <<'PYEOF'
+import json, subprocess, sys
+msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}]
+out = subprocess.run([sys.argv[1], "mcp"], input="\n".join(map(json.dumps, msgs)) + "\n", capture_output=True,
+                     text=True, check=True).stdout.splitlines()
+names = {t["name"] for t in json.loads(out[1])["result"]["tools"]}
+assert {"prove_fix", "verify_change", "check_edit", "replay_proof"} <= names, names
+print("mcp tools:", len(names))
+PYEOF
 echo "== smoke test passed"

@@ -76,5 +76,14 @@ class ActionMetadataTest(unittest.TestCase):
         self.assertEqual(set(data["branding"]), {"icon", "color"})
 
 
+    def test_offline_input_skips_network_steps(self):
+        text = _text()
+        self.assertIn("offline", _declared_inputs(text))
+        self.assertIn("FP_OFFLINE", text)
+        self.assertIn("--no-network", text)
+        self.assertIn("inputs.offline != 'true'", text)  # the PR comment step is skipped offline
+        self.assertIn("FIXWITNESS_ENTRY: action", text)  # proofs written by the Action say tool=action
+
+
 if __name__ == "__main__":
     unittest.main()
