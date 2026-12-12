@@ -17,7 +17,7 @@ Real sources are noted per set. No set is written by an outside party. `benchmar
 | fresh_set (`benchmark/fresh_set`) | 6/6 | 1/6 | untuned first run (README: 5/6 then) | F05c is a labelling error in the case, per its README |
 | fresh_set2 (`benchmark/fresh_set2`) | 9/9 | 0/9 | untuned first run | none |
 | fanout_fresh (`benchmark/fanout_fresh`) | 12/12 | 0/10 | untuned (fix PR 64 was designed on documented_extra E08/E09, not on this set) | none |
-| fanout_multikey (`benchmark/fanout_multikey`) | 11/12 | 0/10 | untuned | M06 missed |
+| fanout_multikey (`benchmark/fanout_multikey`) | 12/12 | 0/10 | **tuned after seeing M06** (first run was 11/12 untuned; literal-aware fan-out inputs added 12 Dec) | none |
 | upstream_fixes (`benchmark/upstream_fixes`) | 22/23 fixes | 1/9 controls | untuned (real before/after SQL from merged dbt-utils, dbt-expectations, audit-helper commits) | U26 (our label error), R01 (upstream "refactor" really changes behaviour) |
 | equiv (`benchmark/equiv`) | 16/16 | 0/16 | tuned (amended 6 Dec after first run) | none |
 
@@ -27,7 +27,7 @@ Real sources are noted per set. No set is written by an outside party. `benchmar
 |---|---|---|
 | Refactor false alarms | **0/16** on `benchmark/equiv` (equivalent rewrites). Across the six documented-bug sets, controls flagged: **3/59** (M18c, E01c, F05c) | The owner's "/26" does not match any set in this repo. |
 | Valid-rewrite REVIEW false alarms | **No REVIEW tier is measured by these sets** (verdicts are different / equivalent). Closest: controls flagged above | The owner's "/22" does not match anything in this repo. A `REVIEW` tier is not in `main`. |
-| Realistic mistake recall | **66/68** on the six documented-bug sets (market23 16/16, documented_extra 12/13, fresh_set 6/6, fresh_set2 9/9, fanout_fresh 12/12, fanout_multikey 11/12). Mixed tuned/untuned, see table. The only untuned-only subset (fresh_set2 + fanout_fresh + fanout_multikey + fresh_set) is **38/39** | The owner's "/68" matches this total. |
+| Realistic mistake recall | **67/68** on the six documented-bug sets (market23 16/16, documented_extra 12/13, fresh_set 6/6, fresh_set2 9/9, fanout_fresh 12/12, fanout_multikey 12/12 tuned after seeing M06; 11/12 untuned). Mixed tuned/untuned, see table. The only untuned-only subset (fresh_set2 + fanout_fresh + fanout_multikey + fresh_set) is **38/39** | The owner's "/68" matches this total. |
 | Real Fivetran dbt bug recall | **Not re-runnable here: no Fivetran benchmark exists in the repo.** Nearest real-code set is upstream_fixes: **22/23** fixes caught, 1/9 controls flagged | The owner's "/63" matches no set. |
 
 Not re-run (needs agent runs or external clones): `benchmark/agent_gate100` (committed results only; `analyze.py` re-computed today from
