@@ -1,0 +1,312 @@
+"""dbt_impact: downstream dbt impact from compiled manifests with generated source inputs.
+
+Reads old and new compiled dbt manifests (`dbt compile`), finds every changed model and every model
+downstream of a change, inlines project models down to base tables (sources/seeds), builds a combined
+input schema (user --schema > manifest declared columns > SQL-inferred schema), and checks each model with
+`sqlequiv.check_equivalence`. Never runs `dbt`, never needs warehouse data.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from fixwitness import checkedits, dbtmode, sqlequiv, standalone
+
+_INFERRED = " [schema INFERRED from the SQL, not from your real tables; real column types might differ]"
+
+
+def _load_graph(manifest: str | Path | dict, project: str | Path | None) -> tuple[dbtmode.Graph, dict]:
+    proj = Path(project) if project is not None else None
+    if isinstance(manifest, dict):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td) / "manifest.json"
+            tmp.write_text(json.dumps(manifest), encoding="utf-8")
+            return dbtmode.read_manifest(tmp, proj), manifest
+    p = Path(manifest)
+    return dbtmode.read_manifest(p, proj), json.loads(p.read_text(encoding="utf-8"))
+
+
+def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph,
+                      dialect: str | None) -> dict[str, dict[str, str]]:
+    """Declared column kinds of seeds and sources in both manifests ({lower table: {lower column: kind}})."""
+    out: dict[str, dict[str, str]] = {}
+    rel_to_name = {**g0.relations, **g1.relations}
+
+    def take(tname: str, cols) -> None:
+        if not tname or not isinstance(cols, dict) or not cols:
+            return
+        tbl = out.setdefault(tname.lower(), {})
+        for cname, meta in cols.items():
+            if not isinstance(meta, dict):
+                continue
+            key = (meta.get("name") or cname).lower()
+            dtype = meta.get("data_type")
+            if dtype:
+                tbl[key] = sqlequiv._nested_kind(str(dtype), dialect)
+            else:
+                tbl.setdefault(key, "text")
+
+    for raw in (raw_old, raw_new):
+        for node in (raw.get("nodes") or {}).values():
+            if node.get("resource_type") == "seed":
+                take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"))
+        for src in (raw.get("sources") or {}).values():
+            take(rel_to_name.get(src.get("relation_name") or "") or src.get("identifier") or src.get("name") or "",
+                 src.get("columns"))
+    return out
+
+
+def _star_to_literal_for_inference(sql: str, declared_tables: set[str], dialect: str | None) -> str:
+    """For inference only: `SELECT *` over tables whose columns are all declared becomes `SELECT 1`, so that
+    infer_sql_schema does not refuse a star on a table the schema already knows."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql, read=dialect)
+    except Exception:
+        return sql
+    changed = False
+    for sel in tree.find_all(exp.Select):
+        if not any(isinstance(p, exp.Star) for p in sel.expressions):
+            continue
+        tbls = [t for t in sel.find_all(exp.Table) if t.find_ancestor(exp.Select) is sel]
+        if tbls and all(t.name.lower() in declared_tables for t in tbls):
+            sel.set("expressions", [exp.Literal.number(1) if isinstance(p, exp.Star) else p for p in sel.expressions])
+            changed = True
+    return tree.sql(dialect=dialect) if changed else sql
+
+
+def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_schema: dict, dialect: str | None
+                        ) -> tuple[dict[str, dict[str, str]], str, list[str]]:
+    """Schema for old_sql and new_sql: per column user > manifest > inferred. Raises standalone.InferenceError."""
+    needed = checkedits._reads(old_sql, dialect) | checkedits._reads(new_sql, dialect)
+    user_low = {t.lower(): (t, {c.lower(): k for c, k in cols.items()}) for t, cols in user_schema.items()}
+    man_low = {t.lower(): {c.lower(): k for c, k in cols.items()} for t, cols in manifest_schema.items()}
+    known = {t for t in needed if t in user_low or t in man_low}
+    s_old = _star_to_literal_for_inference(old_sql, known, dialect) if known else old_sql
+    s_new = _star_to_literal_for_inference(new_sql, known, dialect) if known else new_sql
+
+    inferred: dict = {}
+    notes: list[str] = []
+    if not needed or any(t not in user_low for t in needed):
+        inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect)
+    inf_low = {t.lower(): {c.lower(): k for c, k in cols.items()} for t, cols in inferred.items()}
+
+    combined: dict[str, dict[str, str]] = {}
+    used_declared = used_inferred = False
+    for t in sorted(needed | set(inf_low)):
+        u_entry = user_low.get(t)
+        u_cols = u_entry[1] if u_entry else {}
+        m_cols = man_low.get(t, {})
+        i_cols = inf_low.get(t, {})
+        merged: dict[str, str] = {}
+        for c in sorted(set(i_cols) | set(m_cols) | set(u_cols)):
+            if c in u_cols:
+                merged[c], used_declared = u_cols[c], True
+            elif c in m_cols:
+                merged[c], used_declared = m_cols[c], True
+            else:
+                merged[c], used_inferred = i_cols[c], True
+        if not merged:
+            raise standalone.InferenceError(
+                f"table {t} has no known or inferred columns. Pass --schema FILE (CREATE TABLE statements).")
+        combined[u_entry[0] if u_entry else t] = merged
+    source = "mixed" if used_declared and used_inferred else "declared" if used_declared else "inferred"
+    return combined, source, notes
+
+
+def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str, notes: list[str],
+                   dialect: str, max_cases: int, seed: int) -> dict:
+    try:
+        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False)
+    except Exception as exc:
+        return {"status": "UNVERIFIED", "reason_code": "UNSURE",
+                "reason": f"the check failed: {type(exc).__name__}: {exc}", "inputs_source": inputs_source}
+    v = rec["verdict"]
+    inferred = inputs_source in ("inferred", "mixed")
+    if v == "equivalent":
+        proved = bool(rec.get("static"))
+        ev = "proved by static rewrite rules" if proved else "sampled on generated inputs"
+        if inferred and not proved:
+            ev += " (schema INFERRED from the SQL, not from your real tables; real column types might differ)"
+        out = {"status": "SAME", "proved": proved, "inputs": rec.get("inputs_run", 0), "evidence": ev,
+               "inputs_source": inputs_source, "record": rec}
+    elif v == "different":
+        ce = rec["counterexample"]
+        out = {"status": "DIFFERS", "reason": ce["why"] + (_INFERRED if inferred else ""), "input_tables": ce["tables"],
+               "old_result": ce["old_result"], "new_result": ce["new_result"], "inputs": rec.get("inputs_run", 0),
+               "inputs_source": inputs_source, "record": rec}
+    else:
+        return {"status": "UNVERIFIED", "reason_code": "UNSURE",
+                "reason": rec.get("detail", "the engine returned an error"), "inputs_source": inputs_source}
+    if notes:
+        out["schema_notes"] = notes
+    return out
+
+
+def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> list[str]:
+    items: list[str] = []
+    py = sorted(set(g0.skipped) | set(g1.skipped))
+    if py:
+        items.append("Python models are not executed or compared: " + ", ".join(py))
+    items.append("dbt tests, hooks, grants, materializations and exposures/dashboards outside the repository")
+    if sampled_same:
+        items.append("SAME on sampled models means identical output on generated inputs, not a formal proof across all inputs")
+    return items
+
+
+def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
+               schema_text: str | None = None, dialect: str | None = None,
+               max_cases: int = 200, seed: int = 1337, out_dir: str | None = None,
+               old_project: str | Path | None = None, new_project: str | Path | None = None) -> dict:
+    """Downstream impact between two compiled dbt manifests, using generated source inputs.
+
+    Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
+    empty = dbtmode.Graph(adapter="duckdb")
+    try:
+        g0, raw0 = _load_graph(old_manifest, old_project)
+        g1, raw1 = _load_graph(new_manifest, new_project)
+    except Exception as exc:
+        return {"status": "UNVERIFIED", "reason_code": "UNSURE",
+                "reason": f"could not read dbt manifest: {type(exc).__name__}: {exc}",
+                "models": [], "not_checked": _not_checked(empty, empty, False)}
+
+    adapter = (dialect or g0.adapter or g1.adapter or "duckdb").lower()
+    user_schema: dict = {}
+    if schema_text and schema_text.strip():
+        try:
+            user_schema = sqlequiv.parse_schema(schema_text, adapter)
+        except Exception as exc:
+            return {"status": "UNVERIFIED", "reason_code": "NEEDS_SCHEMA",
+                    "reason": f"could not parse --schema: {type(exc).__name__}: {exc}",
+                    "models": [], "not_checked": _not_checked(g0, g1, False)}
+
+    changed = dbtmode.changed_models(g0, g1)
+    if not changed:
+        return {"status": "SAME", "reason": "no dbt model's compiled SQL changed between the two manifests",
+                "models": [], "not_checked": _not_checked(g0, g1, False)}
+
+    def readers(g: dbtmode.Graph) -> dict[str, set[str]]:
+        rd: dict[str, set[str]] = {m: set() for m in g.models}
+        for m, deps in g.depends.items():
+            for d in deps:
+                rd.setdefault(d, set()).add(m)
+        return rd
+
+    rd0, rd1 = readers(g0), readers(g1)
+    targets: dict[str, str] = {m: "edited" for m in changed if m in g0.models and m in g1.models}
+    todo, seen = list(changed), set(changed)
+    while todo:
+        cur = todo.pop()
+        for r in rd0.get(cur, set()) | rd1.get(cur, set()):
+            if r not in seen:
+                seen.add(r)
+                todo.append(r)
+                if r in g0.models and r in g1.models:
+                    targets.setdefault(r, "downstream")
+
+    results: list[dict] = []
+    for m in changed:
+        if m in g0.models and m not in g1.models:
+            still = sorted(rd1.get(m, set()) | {x for x in rd0.get(m, set()) if x in g1.models})
+            results.append({"model": m, "path": g0.paths.get(m, ""), "role": "deleted",
+                            "status": "DIFFERS" if still else "SAME",
+                            "reason": ("model deleted but still read by " + ", ".join(still)) if still
+                            else "model deleted and nothing reads it"})
+
+    bare0 = {m: dbtmode.bare_sql(g0, m) for m in g0.models}
+    bare1 = {m: dbtmode.bare_sql(g1, m) for m in g1.models}
+    manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter)
+
+    for m in sorted(targets):
+        row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
+        results.append(row)
+        try:
+            try:
+                o = checkedits._inline(bare0[m], bare0, adapter, (m,))
+                n = checkedits._inline(bare1[m], bare1, adapter, (m,))
+            except ValueError as exc:
+                msg = str(exc)
+                row.update(status="UNVERIFIED", reason_code="TOO_DEEP" if ("deeper than" in msg or "cycle" in msg) else "UNSURE",
+                           reason=msg)
+                continue
+            if " ".join(o.split()) == " ".join(n.split()):
+                row.update(status="SAME", reason="identical after inlining upstream models", proved=True, inputs=0,
+                           evidence="identical statement")
+                continue
+            try:
+                schema, src, notes = _build_model_schema(o, n, user_schema, manifest_schema, adapter)
+            except standalone.InferenceError as exc:
+                row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
+                continue
+            if adapter != "duckdb":
+                reasons = standalone.dialect_gate([o, n], adapter, schema)
+                if reasons:
+                    row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
+                    continue
+            res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed)
+            rec = res.pop("record", None)
+            row.update(res)
+            if rec is not None and res["status"] == "DIFFERS" and out_dir:
+                d = Path(out_dir)
+                d.mkdir(parents=True, exist_ok=True)
+                rp = d / f"dbt-impact-{m}.json"
+                from fixwitness.proofenvelope import add
+                rp.write_text(json.dumps(add(rec, proof_path=rp), indent=2, default=repr), encoding="utf-8")
+                row["record_path"] = str(rp)
+                row["replay"] = f"fixwitness sql-equiv --replay {rp}"
+        except Exception as exc:
+            row.update(status="UNVERIFIED", reason_code="UNSURE", reason=f"{type(exc).__name__}: {exc}")
+
+    not_checked = _not_checked(g0, g1, any(r.get("status") == "SAME" and not r.get("proved") for r in results))
+    if not results:
+        py = sorted(set(g0.skipped) | set(g1.skipped))
+        if py:
+            return {"status": "UNVERIFIED", "reason_code": "PYTHON_MODEL",
+                    "reason": "only Python models were skipped and no SQL models could be compared: " + ", ".join(py),
+                    "models": [], "not_checked": not_checked}
+        return {"status": "SAME", "reason": "no edited model has an old version to compare and no existing model is downstream of an edit",
+                "models": [], "not_checked": not_checked}
+
+    order = {"DIFFERS": 0, "UNVERIFIED": 1, "SAME": 2}
+    results.sort(key=lambda r: (order.get(r["status"], 3), r["role"] != "edited", r["model"]))
+    statuses = {r["status"] for r in results}
+    overall = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
+    return {"status": overall, "models": results, "not_checked": not_checked}
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="fixwitness dbt-impact", description="Check downstream dbt impact from compiled manifests.")
+    p.add_argument("--base-manifest", required=True, help="the old compiled manifest.json")
+    p.add_argument("--manifest", required=True, help="the new compiled manifest.json")
+    p.add_argument("--schema", default=None, help="optional CREATE TABLE file for the source tables")
+    p.add_argument("--dialect", default=None, help="override the dialect (default: the manifest's adapter_type)")
+    p.add_argument("--max-cases", type=int, default=200)
+    p.add_argument("--seed", type=int, default=1337)
+    p.add_argument("--out", default=None, help="directory for counterexample proof records")
+    p.add_argument("--json", action="store_true", dest="as_json")
+    a = p.parse_args(argv)
+    schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
+    res = dbt_impact(a.base_manifest, a.manifest, schema_text=schema_text, dialect=a.dialect,
+                     max_cases=a.max_cases, seed=a.seed, out_dir=a.out)
+    if a.as_json:
+        print(json.dumps(res, indent=2, default=repr))
+    else:
+        print(f"dbt-impact: {res['status']}")
+        if res.get("reason"):
+            print(res["reason"])
+        for r in res.get("models", []):
+            code = f" [{r['reason_code']}]" if r.get("reason_code") else ""
+            src = f" ({r['inputs_source']})" if r.get("inputs_source") else ""
+            print(f"- {r['status']}{code}: {r['model']} ({r['role']}){src} - {r.get('reason') or r.get('evidence', '')}")
+        if res.get("not_checked"):
+            print("Not checked: " + "; ".join(res["not_checked"]) + ".")
+    return 0 if res["status"] == "SAME" else (1 if res["status"] == "DIFFERS" else 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
