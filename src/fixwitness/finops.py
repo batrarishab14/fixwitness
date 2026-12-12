@@ -103,6 +103,7 @@ def _extract_metrics(ops: list[dict], schema: dict[str, dict[str, str]]) -> dict
     cross_rows = 0
     fan_max = 0.0
     fan_inner_min = 0.0
+    fan_left = 0.0
     scans: dict[str, list[dict]] = {t: [] for t in schema}
     low_tables = {t.lower(): t for t in schema}
     date_cols_by_table = {
@@ -134,6 +135,10 @@ def _extract_metrics(ops: list[dict], schema: dict[str, dict[str, str]]) -> dict
             join_type = str(extra.get("Join Type", "")).strip().upper()
             if join_type == "INNER" and min_in >= 2:
                 fan_inner_min = max(fan_inner_min, rows / min_in)
+            elif join_type in ("LEFT", "RIGHT"):
+                preserved_in = child_rows[0] if join_type == "LEFT" else child_rows[1]
+                if preserved_in > 0 and rows > preserved_in:
+                    fan_left = max(fan_left, rows / preserved_in)
         elif op_t in _SCAN_TYPES:
             raw_tbl = extra.get("Table")
             if isinstance(raw_tbl, str) and raw_tbl.strip():
@@ -157,6 +162,7 @@ def _extract_metrics(ops: list[dict], schema: dict[str, dict[str, str]]) -> dict
         "cross_rows": cross_rows,
         "fan_max": fan_max,
         "fan_inner_min": fan_inner_min,
+        "fan_left": fan_left,
         "scans": scans,
     }
 
@@ -232,9 +238,23 @@ def finops_warnings(
 
         std_fan = nm["fan_max"] > 2.0 and om["fan_max"] <= 2.0 and nm["fan_max"] > om["fan_max"]
         inner_fan = om["fan_max"] == 0.0 and nm["fan_inner_min"] > 2.0
-        if std_fan or inner_fan:
-            new_ratio = round(nm["fan_max"] if std_fan else nm["fan_inner_min"], 2)
-            old_ratio = round(om["fan_max"] if std_fan else om["fan_inner_min"], 2)
+        n_left = nm.get("fan_left", 0.0)
+        o_left = om.get("fan_left", 0.0)
+        left_fan = (
+            n_left > 1.0
+            and (o_left <= 1.0 or (n_left > 2.0 and o_left <= 2.0))
+            and n_left > o_left
+        )
+        if std_fan or inner_fan or left_fan:
+            if std_fan:
+                new_ratio = round(nm["fan_max"], 2)
+                old_ratio = round(om["fan_max"], 2)
+            elif inner_fan:
+                new_ratio = round(nm["fan_inner_min"], 2)
+                old_ratio = round(om["fan_inner_min"], 2)
+            else:
+                new_ratio = round(n_left, 2)
+                old_ratio = round(o_left, 2)
             prev = best.get("FAN_OUT")
             if prev is None or new_ratio > prev["new_measure"]:
                 best["FAN_OUT"] = {
