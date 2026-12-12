@@ -27,6 +27,87 @@ class InferenceError(Exception):
     """The schema cannot be inferred with confidence: the result is UNVERIFIED, never a pass."""
 
 
+_SAFE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SAFE_VAR_STR = re.compile(r"^[A-Za-z0-9_ .:\-]*$")   # a var() default is pasted as text: no quotes, no SQL punctuation
+
+
+def _eval_safe_jinja_expr(inner: str) -> str:
+    """Render only trivially safe dbt expressions: ref('t'), source('s', 't'), var('k', literal). Never evaluates code."""
+    import ast
+    nope = f"Jinja expression {{{{ {inner} }}}} cannot be rendered without dbt context"
+    try:
+        tree = ast.parse(inner, mode="eval").body
+    except (SyntaxError, ValueError) as exc:
+        raise InferenceError(nope) from exc
+    if not isinstance(tree, ast.Call) or not isinstance(tree.func, ast.Name):
+        raise InferenceError(nope)
+
+    def strs(n):
+        return all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in tree.args) and len(tree.args) == n
+
+    fn = tree.func.id
+    if fn in ("ref", "source"):
+        if tree.keywords or not (strs(1) or strs(2) if fn == "ref" else strs(2)):
+            raise InferenceError(nope)
+        tbl = tree.args[-1].value
+        if not _SAFE_IDENT.match(tbl):
+            raise InferenceError(f"Jinja {fn} target {tbl!r} is not a simple table name")
+        return tbl
+    if fn == "var":
+        if not tree.args or not (isinstance(tree.args[0], ast.Constant) and isinstance(tree.args[0].value, str)):
+            raise InferenceError(nope)
+        if len(tree.args) == 2 and not tree.keywords:
+            node = tree.args[1]
+        elif len(tree.args) == 1 and len(tree.keywords) == 1 and tree.keywords[0].arg == "default":
+            node = tree.keywords[0].value
+        else:
+            raise InferenceError(f"Jinja expression {{{{ {inner} }}}} has no default value")
+        try:
+            val = ast.literal_eval(node)
+        except (ValueError, TypeError, SyntaxError) as exc:
+            raise InferenceError(f"Jinja expression {{{{ {inner} }}}} default is not a literal") from exc
+        if val is None:
+            return "NULL"
+        if isinstance(val, bool):
+            return "TRUE" if val else "FALSE"
+        if isinstance(val, (int, float)) and val == val and val not in (float("inf"), float("-inf")):
+            return repr(val)
+        if isinstance(val, str) and _SAFE_VAR_STR.match(val):
+            return val
+        raise InferenceError(f"Jinja expression {{{{ {inner} }}}} default cannot be rendered safely")
+    raise InferenceError(nope)
+
+
+def _render_jinja(text: str) -> str:
+    """Render safe dbt constructs and comments; any control flow or other expression is refused (InferenceError)."""
+    if "{{" not in text and "{%" not in text and "{#" not in text:
+        return text
+    out: list = []
+    pos = 0
+    while pos < len(text):
+        found = [(i, t) for i, t in ((text.find(t, pos), t) for t in ("{#", "{%", "{{")) if i != -1]
+        if not found:
+            out.append(text[pos:])
+            break
+        idx, tok = min(found)
+        out.append(text[pos:idx])
+        if tok == "{#":
+            end = text.find("#}", idx + 2)
+            if end == -1:
+                raise InferenceError("unclosed Jinja comment {# ... #}")
+            out.append(" ")
+            pos = end + 2
+        elif tok == "{%":
+            raise InferenceError("Jinja control flow or tag ({% ... %}) cannot be rendered without dbt context")
+        else:
+            end = text.find("}}", idx + 2)
+            if end == -1:
+                raise InferenceError("unclosed Jinja expression {{ ... }}")
+            out.append(_eval_safe_jinja_expr(text[idx + 2:end].strip().strip("-").strip()))
+            pos = end + 2
+    return "".join(out)
+
+
 @dataclass
 class _Facts:
     votes: dict = field(default_factory=dict)   # (table, column) -> {kind: weight}
@@ -134,6 +215,27 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
             return []
         facts.problems.append(f"column {col.name} not found in unnest {n}")
         return []
+    while isinstance(sel, exp.Subquery):
+        sel = sel.this
+    if isinstance(sel, exp.SetOperation):
+        branches = _branch_scopes(s)
+        if not branches:
+            facts.problems.append(f"column {col.name} not found in set operation {n}")
+            return []
+        keys = [_resolve_in(col, (n, b), b, facts, depth + 1) for b in branches]
+        for a, b in zip(keys, keys[1:]):
+            facts.links.extend((x, y) for x in a[:1] for y in b[:1])   # branches line up by position: same kind
+        return [k for ks in keys for k in ks]
+    alias_cols = _alias_columns(s)
+    if alias_cols is not None:
+        for idx, ac in enumerate(alias_cols):
+            if ac.lower() == col.name.lower() and idx < len(getattr(sel, "expressions", [])):
+                res = []
+                for c in [c for c in sel.expressions[idx].find_all(exp.Column) if c.parent is not None]:
+                    res += _resolve(c, s, facts, depth + 1)
+                return res
+        facts.problems.append(f"column {col.name} not found in derived table {n}")
+        return []
     for proj in getattr(sel, "expressions", []):
         if isinstance(proj, exp.Star):
             return _resolve(exp.column(col.name), s, facts, depth + 1)
@@ -160,15 +262,37 @@ def _unnest_names(u):
     return {c.lower() for c in cols}
 
 
+def _branch_scopes(scope) -> list:
+    """Scopes of the branches of a set operation (`union_scopes` in older sqlglot, `set_operation_scopes` in newer)."""
+    return list(getattr(scope, "set_operation_scopes", None) or getattr(scope, "union_scopes", None) or [])
+
+
+def _alias_columns(scope):
+    """Explicit column list on a CTE or derived table (`WITH c(a, b) AS (...)`), else None."""
+    parent = getattr(scope.expression, "parent", None)
+    alias = parent.args.get("alias") if parent is not None else None
+    cols = [c.name for c in (alias.columns if alias is not None else [])]
+    return cols or None
+
+
 def _known_projection(scope):
     """Lower-cased output names of a derived table whose projection list is fully known, else None."""
     from sqlglot import exp
+    alias_cols = _alias_columns(scope)
+    if alias_cols is not None:
+        return {c.lower() for c in alias_cols}
     sel = scope.expression
-    if isinstance(sel, exp.Subquery):
+    while isinstance(sel, exp.Subquery):
         sel = sel.this
     if isinstance(sel, exp.Unnest):
         return _unnest_names(sel)
-    if not isinstance(sel, exp.Select):   # UNION etc: not decided here
+    if isinstance(sel, exp.SetOperation):   # UNION etc: the names are those of the branches, when all are known
+        branches = _branch_scopes(scope)
+        knowns = [_known_projection(b) for b in branches]
+        if not branches or any(k is None for k in knowns):
+            return None
+        return set().union(*knowns)
+    if not isinstance(sel, exp.Select):
         return None
     names = set()
     for proj in sel.expressions:
@@ -176,6 +300,34 @@ def _known_projection(scope):
             return None   # *, t.*, x[0].*, * EXCEPT (...): the names are not known
         names.add(proj.alias_or_name.lower())
     return names
+
+
+def _join_on_owner(name: str, maybe: list, joins: list):
+    """`JOIN t ON <unqualified name> = x.col` where x is another source: the unqualified name is t's (valid SQL has no
+    ambiguous names, and the qualified side is not t). Returns [(alias, src)] only when exactly one join decides it."""
+    from sqlglot import exp
+    low = name.lower()
+    by_alias = {n.lower(): (n, src) for n, src in maybe}
+    matches = []
+    for j in joins:
+        on = j.args.get("on")
+        ja = j.this.alias_or_name if j.this is not None else None
+        if on is None or not ja or ja.lower() not in by_alias:
+            continue
+        stack = [on]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, exp.Paren):
+                stack.append(cur.this)
+            elif isinstance(cur, exp.And):
+                stack.extend([cur.this, cur.expression])
+            elif isinstance(cur, exp.EQ):
+                for lhs, rhs in ((cur.this, cur.expression), (cur.expression, cur.this)):
+                    if (isinstance(lhs, exp.Column) and not lhs.table and lhs.name.lower() == low
+                            and isinstance(rhs, exp.Column) and rhs.table and rhs.table.lower() != ja.lower()):
+                        matches.append(by_alias[ja.lower()])
+    unique = list(dict.fromkeys(matches))
+    return unique if len(unique) == 1 else None
 
 
 def _possible_owners(name, cands, scope):
@@ -212,6 +364,10 @@ def _possible_owners(name, cands, scope):
     if len(shows) == 1:
         return shows
     if len(shows) > 1 or len(maybe) > 1:
+        if not shows:
+            by_on = _join_on_owner(name, maybe, joins)
+            if by_on is not None:
+                return by_on
         return None
     return maybe
 
@@ -394,6 +550,7 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None, declared: dict | No
         import sqlglot
     except ImportError as exc:
         raise InferenceError("inferring a schema needs sqlglot (pip install sqlglot), or pass --schema FILE") from exc
+    sqls = tuple(_render_jinja(x) for x in sqls)
     facts = _Facts()
     facts.tables.update(declared or {})
     all_trees: list = []
@@ -696,6 +853,11 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     from fixwitness import sqlequiv
+    try:
+        old_text, new_text = _render_jinja(old_text), _render_jinja(new_text)
+    except InferenceError as exc:
+        return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
+                "schema_source": "none", "warnings": []}
     inferred_notes: list = []
     try:
         prep = _prepare(old_text, new_text, dialect)
