@@ -370,6 +370,16 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
     nonnull = {c: [v for v in pools[c] if v is not None] or pools[c] for c in cols}
     tables.append(Table(cols, [tuple(nonnull[c][(i + idx) % len(nonnull[c])] for idx, c in enumerate(cols))
                                for i in range(width)]))
+    # (kept before the ordered and repeated-key tables: tests address those two by position from the end)
+    # Integer columns: a repeated key whose other int values are skewed (0, 0, 10), so a mean and a median differ
+    # (the pool values 0, 1, -1 have equal mean and median).
+    if any(schema[c] == "int" for c in cols):
+        tables.append(_repeated_key_table(cols, pools, skew_ints=schema))
+    # Key lookups: bind() passes the integer 2 for a parameter named like a column, but no pool holds 2. One table
+    # repeats 2 in the key-like int columns, with differing values elsewhere (first/last/sum of the matching rows).
+    bound = _bound_key_table(cols, schema, pools)
+    if bound is not None:
+        tables.append(bound)
     # Ordered, distinct time values: a sorted series where each row has a new instant.
     # Without it, a column holding one instant hides order-dependent results (pandas #59350).
     tables.append(_ordered_table(cols, schema, pools, rows=max(4, width)))
@@ -380,15 +390,6 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
     for c in cols[1:]:
         if schema[c] == "str":
             tables.append(_repeated_key_table(cols, pools, c))
-    # Integer columns: a repeated key whose other int values are skewed (0, 0, 10), so a mean and a median differ
-    # (the pool values 0, 1, -1 have equal mean and median).
-    if any(schema[c] == "int" for c in cols):
-        tables.append(_repeated_key_table(cols, pools, skew_ints=schema))
-    # Key lookups: bind() passes the integer 2 for a parameter named like a column, but no pool holds 2. One table
-    # repeats 2 in the key-like int columns, with differing values elsewhere (first/last/sum of the matching rows).
-    bound = _bound_key_table(cols, schema, pools)
-    if bound is not None:
-        tables.append(bound)
     return tables
 
 
