@@ -190,11 +190,13 @@ def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema:
         d.mkdir(parents=True, exist_ok=True)
         kind = "sql-equiv" if p.suffix.lower() == ".sql" else "equiv"
         rp = d / f"check-edit-{kind}.json"
-        rp.write_text(json.dumps(res["record"], indent=2, default=repr), encoding="utf-8")
+        from fixwitness.proofenvelope import add
+        rp.write_text(json.dumps(add(res["record"], proof_path=rp), indent=2, default=repr), encoding="utf-8")
         res["record_path"] = str(rp)
         res["replay"] = ("fixwitness sql-equiv --replay " if kind == "sql-equiv" else "fixwitness equiv --replay ") + str(rp)
     res.pop("record", None)
-    return res
+    from fixwitness.proofenvelope import add
+    return add(res, target=str(path), replay_cmd=res.get("replay", ""))
 
 
 def render(res: dict) -> str:

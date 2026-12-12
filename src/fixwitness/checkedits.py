@@ -281,7 +281,8 @@ def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HE
             d = Path(out_dir)
             d.mkdir(parents=True, exist_ok=True)
             rp = d / f"check-edits-{k}.json"
-            rp.write_text(json.dumps(rec, indent=2, default=repr), encoding="utf-8")
+            from fixwitness.proofenvelope import add
+            rp.write_text(json.dumps(add(rec, proof_path=rp), indent=2, default=repr), encoding="utf-8")
             row["record_path"] = str(rp)
             row["replay"] = f"fixwitness sql-equiv --replay {rp}"
         results.append(row)

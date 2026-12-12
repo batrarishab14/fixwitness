@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Proof envelope** (`docs/PROOF_PARITY.md`): every proof/record gets one additive `envelope` key (schema_version, tool, status, verdict, target, replay, digest), the same from the CLI, the Action and the MCP server; `fixwitness replay` and MCP `replay_proof` now replay core proofs, `equiv-record/1` and sql-equiv records. Action input `offline`.
 - `check_edits` (CLI `check-edits`, MCP tool `check_edits`): check a multi-file edit and every model downstream of it, models combined down to the base tables.
 - Fix: join keys are now found through subqueries and CTEs, so join fan-out is generated for combined queries.
 

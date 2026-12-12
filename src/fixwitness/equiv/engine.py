@@ -322,7 +322,7 @@ def replay_record(record: dict, before_path: str | None = None) -> dict:
     if "proof" not in again:
         return {"reproduced": False, "problems": [again.get("reason", "re-run failed")]}
     same = again["proof"]["digest"] == record["proof"]["digest"]
-    return {"reproduced": same, "verdict": again["verdict"],
+    return {"reproduced": same, "verdict": again["verdict"], "original_proof_id": record["proof"]["digest"],
             "problems": [] if same else ["re-run produced different digests (code or inputs changed)"]}
 
 
@@ -357,5 +357,6 @@ def dump_record(result: dict, out_dir: str) -> str:
         body["counterexample"] = result["counterexample"]
     if "reason" in result:
         body["reason"] = result["reason"]
-    p.write_text(json.dumps(body, indent=2, default=repr), encoding="utf-8")
+    from fixwitness.proofenvelope import add
+    p.write_text(json.dumps(add(body, proof_path=p), indent=2, default=repr), encoding="utf-8")
     return str(p)

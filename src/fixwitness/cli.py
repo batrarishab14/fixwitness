@@ -127,6 +127,8 @@ def _whole_change(cfg, args: argparse.Namespace) -> int | None:
     clean = {"verdict": result["verdict"], "checks": [{k: v for k, v in r.items() if not k.startswith("_")}
                                                        for r in result["checks"]],
              "not_checked": [{"path": p, "why": w} for p, w in skipped]}
+    from fixwitness.proofenvelope import add
+    clean = add(clean, target=cfg.path or ".", proof_path=out / "summary.json")
     (out / "summary.json").write_text(json.dumps(clean, indent=2), encoding="utf-8")
     print(json.dumps(clean, indent=2) if args.json else text)
     return 0 if result["verdict"] in ("PASS", "REVIEW") else 1
@@ -395,7 +397,8 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 def cmd_replay(args: argparse.Namespace) -> int:
     proof = json.loads(Path(args.proof).read_text(encoding="utf-8"))
-    result = replay(proof, allow_any_command=True if args.allow_any_command else None)
+    from fixwitness.proofenvelope import dispatch_replay
+    result = dispatch_replay(proof, allow_any_command=True if args.allow_any_command else None)
     if result["reproduced"]:
         print(f"REPRODUCED: proof {result['original_proof_id'][:16]} gives the same evidence "
               f"(verdict {result['verdict']}).")
@@ -570,7 +573,8 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
                                         sqlequiv.load_sample_rows(args.rows, schema) if args.rows else None,
                                         not args.no_prove)
     if args.proof:
-        Path(args.proof).write_text(_json.dumps(record, indent=2), encoding="utf-8")
+        from fixwitness.proofenvelope import add
+        Path(args.proof).write_text(_json.dumps(add(record, proof_path=args.proof), indent=2), encoding="utf-8")
     print(_json.dumps(record, indent=2) if args.json else sqlequiv.render(record))
     return {"equivalent": 0, "different": 1}.get(record["verdict"], 2)
 

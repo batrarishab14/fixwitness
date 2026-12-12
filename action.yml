@@ -41,6 +41,9 @@ inputs:
   python-version:
     description: "Python used to run fixwitness (3.11 or newer)"
     default: "3.12"
+  offline:
+    description: "'true' makes no network calls after install: no git fetch of the base commit (use fetch-depth: 0), no pull-request comment, and scripts run without network access (Linux)"
+    default: "false"
 outputs:
   verdict:
     description: "PASS, REVIEW, FAIL or INCONCLUSIVE (REVIEW exits 0 with a warning; FAIL exits 1; INCONCLUSIVE includes 'not exercisable'); empty when nothing was checked"
@@ -89,9 +92,17 @@ runs:
         FP_MIN: ${{ inputs.min-confidence }}
         FP_MODE: ${{ inputs.mode }}
         FP_SCHEMA: ${{ inputs.schema }}
+        FP_OFFLINE: ${{ inputs.offline }}
+        FIXWITNESS_ENTRY: action
       run: |
         set +e
         args=(check --out-dir .fixwitness --min-confidence "$FP_MIN")
+        if [ "$FP_OFFLINE" = "true" ] && [ "$(uname -s)" = "Linux" ]; then
+          # scripts under test run without network only where the kernel allows an unprivileged network namespace;
+          # GitHub-hosted runners often do not, and --no-network would then make every script check INCONCLUSIVE
+          if unshare -rn true 2>/dev/null; then args+=(--no-network)
+          else echo "::warning::fixwitness: offline: this runner cannot isolate the network for scripts; the Action itself makes no network call"; fi
+        fi
         [ -n "$FP_CONFIG" ] && args+=(--config "$FP_CONFIG")
         [ -n "$FP_PATH" ] && args+=("$FP_PATH")
         [ -n "$FP_SAMPLE" ] && args+=(--sample "$FP_SAMPLE")
@@ -100,13 +111,18 @@ runs:
         [ -z "$base" ] && base="$FP_PR_BASE"
         if [ -n "$base" ]; then
           # a shallow checkout (the default) has no base commit: fetch just that commit
-          git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --quiet --no-tags --depth=1 origin "$base" \
-            || echo "::warning::fixwitness: could not fetch the base commit $base (use fetch-depth: 0)"
+          if [ "$FP_OFFLINE" = "true" ]; then
+            git cat-file -e "$base^{commit}" 2>/dev/null \
+              || echo "::warning::fixwitness: offline: base commit $base is not in the local history (use fetch-depth: 0)"
+          else
+            git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --quiet --no-tags --depth=1 origin "$base" \
+              || echo "::warning::fixwitness: could not fetch the base commit $base (use fetch-depth: 0)"
+          fi
           args+=(--base "$base")
         fi
         if [ "$FP_MODE" = "equiv" ]; then
           if [ -z "$FP_PATH" ]; then echo "::error::fixwitness: mode 'equiv' needs 'path'"; exit 2; fi
-          args=(equiv "$FP_PATH" --out-dir .fixwitness)
+          args=(equiv "$FP_PATH" --out-dir .fixwitness)  # NB: replaces the check args above, so --no-network is not passed
           [ -n "$FP_SCHEMA" ] && args+=(--schema "$FP_SCHEMA")
           [ -n "$FP_SAMPLE" ] && args+=(--sample "$FP_SAMPLE")
           [ -n "$base" ] && args+=(--base "$base")
@@ -156,7 +172,7 @@ runs:
         echo "::notice title=fixwitness::$msg"
         echo "fixwitness: $msg" >> "$GITHUB_STEP_SUMMARY"
     - name: Comment on the pull request
-      if: always() && inputs.comment == 'true' && github.event_name == 'pull_request'
+      if: always() && inputs.offline != 'true' && inputs.comment == 'true' && github.event_name == 'pull_request'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -183,6 +199,7 @@ runs:
         name: fixwitness-proof
         path: |
           .fixwitness/**/proof.json
+          .fixwitness/equiv-record.json
           .fixwitness/**/repro/**
           .fixwitness/report.md
           .fixwitness/summary.json

@@ -60,3 +60,52 @@ jobs:
         run: |
           cat .fixwitness/report.md
           test "$VERDICT" = "FAIL"
+  action-offline:
+    # The same wrong change through the Action with offline: "true" (no fetch, no comment, scripts without
+    # network). The verdict must still be FAIL, proof.json must carry the envelope, and the step stays under 300 s.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Make a wrong change (e.get('status') -> e['status'])
+        run: sed -i 's/e.get("status")/e["status"]/' benchmark/complex/C05-jsonl-events/original.py
+      - id: t0
+        run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - id: fw
+        uses: ./
+        with:
+          base: HEAD
+          args: --no-attacks --max-cases 60
+          install: ""
+          offline: "true"
+        continue-on-error: true
+      - name: FAIL, envelope present, under 300 s
+        env:
+          VERDICT: ${{ steps.fw.outputs.verdict }}
+          START: ${{ steps.t0.outputs.start }}
+        run: |
+          elapsed=$(( $(date +%s) - START ))
+          echo "Action step wall-clock (including install of the action): ${elapsed}s"
+          test "$elapsed" -lt 300
+          test "$VERDICT" = "FAIL"
+          python3 - <<'PYEOF'
+          import json, glob
+          files = glob.glob(".fixwitness/**/proof.json", recursive=True) or [".fixwitness/summary.json"]
+          for f in files:
+              env = json.load(open(f))["envelope"]
+              assert env["tool"] == "action", env
+              assert env["verdict"] == "FAIL", env
+          print("envelope ok in", files)
+          PYEOF
+  clean-room:
+    # The built wheel in a fresh venv outside the repository: demo, check, sql-equiv, equiv, replay of each, MCP.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: bash scripts/release_smoke.sh

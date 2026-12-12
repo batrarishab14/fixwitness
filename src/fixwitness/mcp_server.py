@@ -325,6 +325,7 @@ def _prove_fix(args: dict) -> dict:
         ][:10],
         "proof_id": proof["proof_id"],
         "proof_path": str(proof_path),
+        "envelope": json.loads(proof_path.read_text(encoding="utf-8")).get("envelope"),
     }
     return _text_result(markdown(proof, str(proof_path)), structured)
 
@@ -341,6 +342,8 @@ def _prove_change(args: dict) -> dict:
     structured = {"verdict": result["verdict"],
                   "checks": [{k: v for k, v in r.items() if not k.startswith("_")} for r in result["checks"]],
                   "not_checked": [{"path": p, "why": w} for p, w in skipped]}
+    from fixwitness.proofenvelope import add
+    structured = add(structured, target=args.get("path") or ".", proof_path=out_dir / "summary.json")
     return _text_result(summary_markdown(result, skipped), structured)
 
 
@@ -368,12 +371,14 @@ def _verify_change(args: dict) -> dict:
     out = dump_record(res, args.get("proof_dir") or str(Path.cwd() / ".fixwitness"))
     structured = {k: v for k, v in res.items() if k != "record"}
     structured["record_path"] = out
+    structured["envelope"] = json.loads(Path(out).read_text(encoding="utf-8")).get("envelope")
     return _text_result(summary_text(res) + f"\nrecord: {out}", structured)
 
 
 def _replay_proof(args: dict) -> dict:
     proof = json.loads(Path(args["proof_path"]).read_text(encoding="utf-8"))
-    result = replay(proof, allow_any_command=False)
+    from fixwitness.proofenvelope import dispatch_replay
+    result = dispatch_replay(proof, allow_any_command=False)
     if result["reproduced"]:
         text = f"Replay reproduced proof {result['original_proof_id'][:16]} (verdict {result['verdict']})."
     else:
@@ -425,7 +430,9 @@ def handle(message: dict) -> dict | None:
         if handler is None:
             return err(-32602, f"unknown tool: {params.get('name')}")
         try:
-            return ok(handler(params.get("arguments") or {}))
+            from fixwitness.proofenvelope import entry
+            with entry("mcp"):
+                return ok(handler(params.get("arguments") or {}))
         except (ConfigError, RunConfigError, SampleError, ValueError, KeyError, OSError, TypeError) as exc:
             return ok(_text_result(f"fixwitness could not run: {exc}", is_error=True))
         except Exception as exc:  # report, don't crash the server
