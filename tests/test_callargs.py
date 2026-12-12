@@ -28,7 +28,7 @@ class CallArgsTests(unittest.TestCase):
         t = Table(["a", "b"], [(1, 2), (3, 4), (5, 6)])
         ts = tables_for(f, [t])
         self.assertEqual(len(ts), 2)
-        self.assertEqual(ts[1].rows, [(5, 6), (3, 4)])  # reversed, last row dropped
+        self.assertEqual(ts[1].rows, [(1, 2), (1, 2), (106, 6), (105, 4)])  # first key kept and duplicated, last and middle keys shifted (right-only / unmatched)
         kw = bind(f, ["F1", "F2"], {"a": "int", "b": "int"})
         self.assertEqual(kw, {"end_df": "F1", "start_df": "F2", "n": 2, "key": "a"})
 

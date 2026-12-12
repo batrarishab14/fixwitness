@@ -141,6 +141,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
                   adapter_name: str | None = None) -> dict:
     """Compare `path` in the working tree with its `base` version (or `before_path`)."""
     load_builtin_adapters()
+    from .callargs import reset_dict_args
+    reset_dict_args()
     after_name, suffix = split_target(path)
     after_file = Path(after_name)
     if not after_file.is_file():
