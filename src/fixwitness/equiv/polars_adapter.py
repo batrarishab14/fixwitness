@@ -66,12 +66,14 @@ def _dtype(kind: str):
             "date": pl.Date, "timestamp": pl.Datetime("us", "UTC"), "decimal": pl.Decimal(38, 2)}[kind]
 
 
-def to_frame(table: Table, schema: dict | None):
+def to_frame(table: Table, schema: dict | None, nan_as_null: bool = False):
     import polars as pl
     schema = schema or {}
     data = {}
     for j, c in enumerate(table.columns):
         vals = [r[j] for r in table.rows]
+        if nan_as_null:  # pl.from_pandas reads a pandas NaN as null; the pandas side of a migration sees the same value as missing
+            vals = [None if isinstance(v, float) and v != v else v for v in vals]
         if schema.get(c) == "timestamp":  # naive values are read as UTC, as in the pandas adapter
             vals = [None if v is None else (v if v.tzinfo else v.replace(tzinfo=timezone.utc)) for v in vals]
         data[c] = pl.Series(c, vals, dtype=_dtype(schema[c]) if c in schema else None, strict=False)
@@ -156,7 +158,7 @@ class PolarsAdapter:
         tables = tables_for(artifact.fn, inputs)
 
         def once(tabs):
-            frames = [None if t is None else to_frame(t, self.schema) for t in tabs]
+            frames = [None if t is None else to_frame(t, self.schema, self.cross_framework) for t in tabs]
             return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
         outs = [once(tables)]

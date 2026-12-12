@@ -19,6 +19,7 @@ from __future__ import annotations
 import importlib.util
 import inspect
 import re
+import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -188,6 +189,7 @@ def _kind_for(name: str, is_key: bool = False) -> str:
 _KEYISH = re.compile(r"(^id$|_id$|name|group|key|type|status|code|city|country|category|label)", re.I)
 _LITERALS = [
     re.compile(r"\[\s*[\"']([A-Za-z_]\w*)[\"']\s*\]"),                 # df["x"]
+    re.compile(r"\.get\(\s*[\"']([A-Za-z_]\w*)[\"']"),                 # df.get("x")
     re.compile(r"\[\s*\[([^\]]*)\]\s*\]"),                             # df[["x", "y"]]
     re.compile(r"(?:groupby|sort_values|drop_duplicates|merge|pivot_table)\(([^)]*)\)"),
     re.compile(r"\b(?:on|by|subset|columns|index|values|key)\s*=\s*(\[[^\]]*\]|[\"'][^\"']+[\"'])"),
@@ -243,21 +245,67 @@ def param_driven_schema(fn) -> dict:
     return {}
 
 
+_AXIS_OPS = re.compile(r"\.(?:max|min|sum|mean|median|std|var|nlargest|nsmallest|idxmax|idxmin)\s*\(")
+_FLOAT_OPS = re.compile(r"(?:\.astype\(\s*float|float\s*\(|\.isna\s*\(|\.notna\s*\(|/\s*df\[)")
+
+
+def _upgrade_numeric_kinds(cols: dict, source: str) -> dict:
+    """Int columns become float when the code divides, casts to float or tests for NaN, so those paths are reachable."""
+    if _FLOAT_OPS.search(source):
+        return {c: ("float" if k == "int" else k) for c, k in cols.items()}
+    return cols
+
+
+def _referenced_module_columns(fn, src: str) -> dict:
+    """Column-like strings in module-level list/tuple/set/dict constants that `fn` names (e.g. ERR_TARGETS)."""
+    import ast
+    globs = getattr(fn, "__globals__", {}) or {}
+    try:
+        tree = ast.parse(textwrap.dedent(src))
+    except SyntaxError:
+        return {}
+    out: dict[str, str] = {}
+    for name in {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}:
+        val = globs.get(name)
+        if isinstance(val, (list, tuple, set, frozenset)):
+            for item in val:
+                if isinstance(item, str) and re.fullmatch(r"[A-Za-z_]\w*", item):
+                    out.setdefault(item, _kind_for(item))
+        elif isinstance(val, dict):
+            for v in val.values():
+                for item in (v if isinstance(v, (list, tuple, set)) else (v,)):
+                    if isinstance(item, str) and re.fullmatch(r"[A-Za-z_]\w*", item):
+                        out.setdefault(item, _kind_for(item))
+    return out
+
+
 def infer_from_function(fn, guess=None) -> dict:
-    """guess_schema on the function source, then module constants, then a parameter-driven default."""
+    """guess_schema on the function source, then referenced module constants, then module constants, then a
+    parameter-driven default, then a generic wide table for frame-wide reductions."""
     try:
         src = inspect.getsource(fn)
     except (OSError, TypeError):
         return {}
     cols = (guess or guess_schema)(src)
+    written = set(re.findall(r"\[\s*[\"']([A-Za-z_]\w*)[\"']\s*\]\s*=(?!=)", src)) | set(re.findall(r"\[\s*f[\"'](\w*)", src))
+    # columns the code names directly stay (even when it also assigns them); columns found only through module-level
+    # constants are inputs only if the code does not write them
+    for c, k in _referenced_module_columns(fn, src).items():
+        if c not in written:
+            cols.setdefault(c, k)
     if not cols:
         try:
             cols = module_constant_columns(Path(inspect.getsourcefile(fn)).read_text(encoding="utf-8"))
         except (OSError, TypeError):
             cols = {}
-        written = set(re.findall(r"\[\s*[\"']([A-Za-z_]\w*)[\"']\s*\]\s*=(?!=)", src)) | set(re.findall(r"\[\s*f[\"'](\w*)", src))
         cols = {c: k for c, k in cols.items() if c not in written}
-    return cols or param_driven_schema(fn)
+    if not cols:
+        cols = param_driven_schema(fn)
+    if not cols and _AXIS_OPS.search(src):
+        cols = {"u1": "float", "u2": "float", "u3": "float"}
+    return _upgrade_numeric_kinds(cols, src)
+
+
 
 
 def with_unique_tables(tables: list[Table], schema: dict) -> list[Table]:

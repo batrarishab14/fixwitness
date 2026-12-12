@@ -20,8 +20,8 @@ from decimal import Decimal
 from .adapter import KINDS, Table
 
 _VALUES = {
-    "int": [None, 0, 1, -1, 2**31 - 1, -(2**31), 7, 7, 2**63 - 1, -(2**63)],
-    "float": [None, 0.0, -0.0, 1.5, -2.25, 1e-12, 1e12, float("nan")],
+    "int": [0, None, 1, -1, 7, 7, 2**31 - 1, -(2**31), 2**63 - 1, -(2**63)],
+    "float": [0.0, float("nan"), None, 1.5, -2.25, -0.0, 1e-12, 1e12],
     "str": [None, "", " ", "a", "A", "Ω", "null", "0"],
     "bool": [None, True, False],
     "date": [None, date(1970, 1, 1), date(2024, 2, 29), date(9999, 12, 31)],
