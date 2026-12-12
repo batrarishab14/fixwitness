@@ -70,7 +70,12 @@ class UnqualifiedColumns(unittest.TestCase):
         refuses(self, "WITH c AS (SELECT * EXCEPT (id) FROM a) SELECT amount FROM b, c", dialect="bigquery")
 
     def test_set_operation_source_stays_ambiguous(self):
-        refuses(self, "WITH c AS (SELECT id FROM a UNION ALL SELECT id FROM z) SELECT amount FROM b, c")
+        refuses(self, "WITH c AS (SELECT id FROM a UNION ALL SELECT * FROM z) SELECT amount FROM b, c")
+
+    def test_set_operation_with_known_branches_excludes_the_name(self):
+        s = infer("WITH c AS (SELECT id FROM a UNION ALL SELECT id FROM z) SELECT amount FROM b, c")
+        self.assertIn("amount", s["b"])
+        self.assertNotIn("amount", s["a"])
 
     def test_unnest_without_alias_stays_ambiguous(self):
         refuses(self, "SELECT country FROM t, UNNEST(items)", dialect="bigquery")
