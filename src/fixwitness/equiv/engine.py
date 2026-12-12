@@ -237,6 +237,16 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
         if adapter_b is not adapter and hasattr(adapter, "_literals") and hasattr(adapter_b, "_literals"):
             adapter._literals = list(dict.fromkeys(list(getattr(adapter_b, "_literals", [])) + list(getattr(adapter, "_literals", []))))
+        if adapter_b is not adapter and hasattr(adapter, "_date_cutoffs") and hasattr(adapter_b, "_date_cutoffs"):
+            db, tsb = adapter_b._date_cutoffs
+            da, tsa = adapter._date_cutoffs
+            adapter._date_cutoffs = (list(dict.fromkeys(list(db) + list(da))), list(dict.fromkeys(list(tsb) + list(tsa))))
+        if getattr(art_b, "fn", None) is not None and getattr(art_a, "fn", None) is not None:
+            from .callargs import has_column_check
+            both_col_check = has_column_check(art_b.fn) or has_column_check(art_a.fn)
+            for _art in (art_b, art_a):
+                if hasattr(_art, "force_col_check"):
+                    _art.force_col_check = both_col_check
         inputs = adapter.make_inputs(sch, sample, n)
         if adapter_b is not adapter and hasattr(adapter_b, "schema"):
             # cross-framework pair: the before-side adapter never saw make_inputs. Same-adapter pairs (incl. SQL,

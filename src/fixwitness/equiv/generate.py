@@ -9,8 +9,11 @@ be replayed exactly.
 
 from __future__ import annotations
 
+import ast
+import calendar
 import math
 import random
+import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -62,6 +65,254 @@ def source_literals(path: str) -> list:
             if abs(node.value) < 2**31 and node.value not in out:
                 out.append(node.value)
     return out[:20]
+
+
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_ISO_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}")
+_OFFSET_CALLS = {"DateOffset", "Timedelta", "timedelta", "duration", "relativedelta"}
+_DATE_CTOR_CALLS = {"date", "datetime", "Timestamp", "to_datetime"}
+_UNIT_MAP = {"d": "days", "day": "days", "days": "days", "w": "weeks", "week": "weeks", "weeks": "weeks",
+             "h": "hours", "hr": "hours", "hour": "hours", "hours": "hours", "m": "minutes", "min": "minutes",
+             "minutes": "minutes", "s": "seconds", "sec": "seconds", "seconds": "seconds"}
+
+
+def _call_tail(func: ast.AST) -> str:
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return ""
+
+
+def _eval_num(node, env: dict):
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return node.value
+    if isinstance(node, ast.Name) and node.id in env and isinstance(env[node.id], (int, float)):
+        return env[node.id]
+    if isinstance(node, ast.UnaryOp):
+        v = _eval_num(node.operand, env)
+        if v is None:
+            return None
+        if isinstance(node.op, ast.USub):
+            return -v
+        if isinstance(node.op, ast.UAdd):
+            return +v
+    if isinstance(node, ast.BinOp):
+        lhs, rhs = _eval_num(node.left, env), _eval_num(node.right, env)
+        if lhs is None or rhs is None:
+            return None
+        if isinstance(node.op, ast.Add):
+            return lhs + rhs
+        if isinstance(node.op, ast.Sub):
+            return lhs - rhs
+        if isinstance(node.op, ast.Mult):
+            return lhs * rhs
+        if isinstance(node.op, ast.FloorDiv) and rhs != 0:
+            return lhs // rhs
+        if isinstance(node.op, ast.Div) and rhs != 0:
+            return lhs / rhs
+    return None
+
+
+def _parse_iso_temporal(text: str):
+    s = text.strip()
+    try:
+        if _ISO_DATE_RE.match(s):
+            return date.fromisoformat(s)
+        if _ISO_TS_RE.match(s):
+            return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return None
+
+
+def _eval_temporal(node, env: dict):
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return _parse_iso_temporal(node.value)
+    if isinstance(node, ast.Name) and node.id in env and isinstance(env[node.id], (date, datetime)):
+        return env[node.id]
+    if isinstance(node, ast.Call):
+        tail = _call_tail(node.func)
+        if tail in _DATE_CTOR_CALLS:
+            if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                return _parse_iso_temporal(node.args[0].value)
+            nums = [_eval_num(a, env) for a in node.args]
+            if len(nums) >= 3 and all(isinstance(x, int) for x in nums[:3]):
+                try:
+                    if tail == "date":
+                        return date(nums[0], nums[1], nums[2])
+                    rest = [int(x) for x in nums[3:7] if isinstance(x, int)]
+                    return datetime(nums[0], nums[1], nums[2], *rest)
+                except ValueError:
+                    return None
+    return None
+
+
+def _shift_months(dt: datetime, months: int) -> datetime:
+    total = (dt.year * 12 + (dt.month - 1)) + months
+    y, m0 = divmod(total, 12)
+    m = m0 + 1
+    return dt.replace(year=y, month=m, day=min(dt.day, calendar.monthrange(y, m)[1]))
+
+
+def _parse_offset_call(call: ast.Call, env: dict):
+    tail = _call_tail(call.func)
+    if tail not in _OFFSET_CALLS and tail != "to_timedelta":
+        return None
+    units: dict = {}
+    if tail == "to_timedelta":
+        if not call.args:
+            return None
+        val = _eval_num(call.args[0], env)
+        if val is None:
+            return None
+        unit_str = "D"
+        for kw in call.keywords:
+            if kw.arg == "unit" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                unit_str = kw.value.value
+        mapped = _UNIT_MAP.get(unit_str.lower())
+        if mapped:
+            units[mapped] = val
+        return units or None
+    pos_names = ("days", "seconds", "microseconds", "milliseconds", "minutes", "hours", "weeks")
+    for idx, arg in enumerate(call.args):
+        if idx == 0 and isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            m = re.fullmatch(r"\s*([+-]?\d+(?:\.\d+)?)\s*([A-Za-z]+)\s*", arg.value)
+            if m:
+                mapped = _UNIT_MAP.get(m.group(2).lower())
+                if mapped:
+                    units[mapped] = float(m.group(1))
+            continue
+        if idx < len(pos_names):
+            v = _eval_num(arg, env)
+            if v is not None:
+                units[pos_names[idx]] = v
+    for kw in call.keywords:
+        if kw.arg in ("years", "months", "weeks", "days", "hours", "minutes", "seconds"):
+            v = _eval_num(kw.value, env)
+            if v is not None:
+                units[kw.arg] = v
+    return units or None
+
+
+def extract_date_cutoffs(source: str, extra_anchors: list | None = None) -> tuple[list[date], list[datetime]]:
+    """Dates/timestamps straddling computed cutoffs (cutoff - 1 unit, tie, cutoff + 1 unit), from offset calls in the source."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return [], []
+    env: dict = {}
+    for node in ast.walk(tree):
+        target = value = None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target, value = node.targets[0].id, node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            target, value = node.target.id, node.value
+        if target is not None:
+            v = _eval_num(value, env)
+            if v is None:
+                v = _eval_temporal(value, env)
+            if v is not None:
+                env[target] = v
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    anchors: list = [date(2024, 1, 1)]
+    for a in extra_anchors or ():
+        if isinstance(a, (date, datetime)) and a not in anchors:
+            anchors.append(a)
+    direct_cutoffs: list[datetime] = []
+    offsets: list = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            units = _parse_offset_call(node, env)
+            if units:
+                p = parents.get(node)
+                if isinstance(p, ast.BinOp) and isinstance(p.op, ast.Sub) and p.right is node:
+                    signs = (-1,)
+                elif isinstance(p, ast.BinOp) and isinstance(p.op, ast.Add):
+                    signs = (1,)
+                else:
+                    signs = (-1, 1)
+                offsets.append((signs, units))
+        elif isinstance(node, ast.Compare):
+            for part in [node.left, *node.comparators]:
+                tval = _eval_temporal(part, env)
+                if tval is not None:
+                    dt = tval if isinstance(tval, datetime) else datetime(tval.year, tval.month, tval.day)
+                    if dt.tzinfo is not None:
+                        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+                    direct_cutoffs.append(dt)
+    if not offsets and not direct_cutoffs:
+        return [], []
+    for node in ast.walk(tree):
+        tval = _eval_temporal(node, env)
+        if tval is not None and tval not in anchors and len(anchors) < 4:
+            anchors.append(tval)
+    out_dates: list[date] = []
+    out_ts: list[datetime] = []
+
+    def add_straddle(cutoff_dt: datetime, step: timedelta):
+        for delta in (-step, timedelta(0), step):
+            cand = cutoff_dt + delta
+            if cand.date() not in out_dates:
+                out_dates.append(cand.date())
+            ts = cand.replace(tzinfo=timezone.utc)
+            if ts not in out_ts:
+                out_ts.append(ts)
+
+    for dt in direct_cutoffs:
+        add_straddle(dt, timedelta(days=1))
+    for anchor in anchors[:4]:
+        base_dt = anchor if isinstance(anchor, datetime) else datetime(anchor.year, anchor.month, anchor.day)
+        if base_dt.tzinfo is not None:
+            base_dt = base_dt.astimezone(timezone.utc).replace(tzinfo=None)
+        for signs, units in offsets:
+            step = (timedelta(seconds=1) if units.get("seconds") else timedelta(minutes=1) if units.get("minutes")
+                    else timedelta(hours=1) if units.get("hours") else timedelta(days=1))
+            for sgn in signs:
+                cur = base_dt
+                months = int(round(sgn * (units.get("years", 0) * 12 + units.get("months", 0))))
+                if months:
+                    cur = _shift_months(cur, months)
+                cur = cur + timedelta(weeks=sgn * float(units.get("weeks", 0)), days=sgn * float(units.get("days", 0)),
+                                      hours=sgn * float(units.get("hours", 0)), minutes=sgn * float(units.get("minutes", 0)),
+                                      seconds=sgn * float(units.get("seconds", 0)))
+                add_straddle(cur, step)
+    return out_dates[:18], out_ts[:18]
+
+
+def date_cutoff_tables(schema: dict, extra_dates: list, extra_ts: list) -> list[Table]:
+    """At most 2 targeted tables covering straddling cutoff dates (unique keys + grouped keys)."""
+    has_date = any(k == "date" for k in schema.values())
+    has_ts = any(k == "timestamp" for k in schema.values())
+    if not (has_date or has_ts) or not (extra_dates or extra_ts):
+        return []
+    d_vals = extra_dates or [ts.date() for ts in extra_ts]
+    t_vals = extra_ts or [datetime(d.year, d.month, d.day, tzinfo=timezone.utc) for d in extra_dates]
+    n_vals = max(len(d_vals) if has_date else 0, len(t_vals) if has_ts else 0)
+    cols = list(schema)
+
+    def cell(c: str, idx: int):
+        k = schema[c]
+        if k == "date":
+            return d_vals[idx % len(d_vals)]
+        if k == "timestamp":
+            return t_vals[idx % len(t_vals)]
+        if k == "int":
+            return idx + 1
+        if k == "float":
+            return float(idx) + 1.5
+        if k == "decimal":
+            return Decimal(idx + 1)
+        if k == "bool":
+            return idx % 2 == 0
+        return f"k{idx}"
+
+    return [Table(cols, [tuple(cell(c, i) for c in cols) for i in range(n_vals)]),
+            Table(cols, [tuple(cell(c, i // 2) for c in cols) for i in range(n_vals * 2)])]
 
 
 def _column_pool(kind: str, sample_values: list, literals=()) -> list:
