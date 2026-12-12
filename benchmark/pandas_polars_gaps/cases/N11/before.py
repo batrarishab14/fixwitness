@@ -1,0 +1,7 @@
+from __future__ import annotations
+import pandas as pd
+
+def f(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    out['pts'] = out['pts'].fillna(0)
+    return out
