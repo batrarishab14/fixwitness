@@ -37,4 +37,4 @@ engine; a `fixwitness.equiv/1` sql-equiv record by `sql-equiv`. Anything else is
 ## Network
 
 Nothing in `check`, `equiv`, `sql-equiv` or `verify` uses the network. The Action's network calls are the base-commit `git fetch` and the pull-request
-comment; `offline: "true"` skips both (use `fetch-depth: 0`) and passes `--no-network` to the check on Linux so scripts under test cannot reach out.
+comment; `offline: "true"` skips both (use `fetch-depth: 0`) and passes ``--no-network` to the check on Linux when the kernel allows an unprivileged network namespace (otherwise it warns and runs the scripts normally: the Action itself still makes no network call).

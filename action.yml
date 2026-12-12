@@ -97,7 +97,12 @@ runs:
       run: |
         set +e
         args=(check --out-dir .fixwitness --min-confidence "$FP_MIN")
-        [ "$FP_OFFLINE" = "true" ] && [ "$(uname -s)" = "Linux" ] && args+=(--no-network)
+        if [ "$FP_OFFLINE" = "true" ] && [ "$(uname -s)" = "Linux" ]; then
+          # scripts under test run without network only where the kernel allows an unprivileged network namespace;
+          # GitHub-hosted runners often do not, and --no-network would then make every script check INCONCLUSIVE
+          if unshare -rn true 2>/dev/null; then args+=(--no-network)
+          else echo "::warning::fixwitness: offline: this runner cannot isolate the network for scripts; the Action itself makes no network call"; fi
+        fi
         [ -n "$FP_CONFIG" ] && args+=(--config "$FP_CONFIG")
         [ -n "$FP_PATH" ] && args+=("$FP_PATH")
         [ -n "$FP_SAMPLE" ] && args+=(--sample "$FP_SAMPLE")
