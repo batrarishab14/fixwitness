@@ -380,6 +380,15 @@ def generate_inputs(schema: dict, sample: Table | None = None, n: int = 3,
     for c in cols[1:]:
         if schema[c] == "str":
             tables.append(_repeated_key_table(cols, pools, c))
+    # Integer columns: a repeated key whose other int values are skewed (0, 0, 10), so a mean and a median differ
+    # (the pool values 0, 1, -1 have equal mean and median).
+    if any(schema[c] == "int" for c in cols):
+        tables.append(_repeated_key_table(cols, pools, skew_ints=schema))
+    # Key lookups: bind() passes the integer 2 for a parameter named like a column, but no pool holds 2. One table
+    # repeats 2 in the key-like int columns, with differing values elsewhere (first/last/sum of the matching rows).
+    bound = _bound_key_table(cols, schema, pools)
+    if bound is not None:
+        tables.append(bound)
     return tables
 
 
@@ -406,8 +415,12 @@ def _ordered_table(cols: list, schema: dict, pools: dict, rows: int) -> Table:
     return Table(cols, out)
 
 
-def _repeated_key_table(cols: list, pools: dict, key: str | None = None) -> Table:
-    """One column is a key repeated across rows with different other values."""
+_SKEW = (0, 0, 10)   # mean 3.33, median 0
+
+
+def _repeated_key_table(cols: list, pools: dict, key: str | None = None, skew_ints: dict | None = None) -> Table:
+    """One column is a key repeated across rows with different other values. With `skew_ints` (the schema), the
+    other integer columns take the skewed values 0, 0, 10 instead."""
     key = key or cols[0]
     out = []
     for key_value in pools[key][:3]:
@@ -415,6 +428,25 @@ def _repeated_key_table(cols: list, pools: dict, key: str | None = None) -> Tabl
             row = []
             for c in cols:
                 pool = pools[c]
-                row.append(key_value if c == key else pool[(j + 1) % len(pool)])
+                if c == key:
+                    row.append(key_value)
+                elif skew_ints is not None and skew_ints[c] == "int":
+                    row.append(_SKEW[j])
+                else:
+                    row.append(pool[(j + 1) % len(pool)])
             out.append(tuple(row))
     return Table(cols, out)
+
+
+def _bound_key_table(cols: list, schema: dict, pools: dict) -> Table | None:
+    """Three rows whose key-like integer columns hold 2 (the value callargs.bind passes for a parameter named like
+    that column); the other columns differ row to row. None when no column is a key-like int."""
+    keys = [c for c in cols if schema[c] == "int" and re.search(r"(^id$|_id$|key)", c, re.I)]
+    if not keys:
+        return None
+    nonnull = {c: [v for v in pools[c] if v is not None] or pools[c] for c in cols}
+    rows = []
+    for j in range(3):
+        rows.append(tuple(2 if c in keys else (_SKEW[j] if schema[c] == "int" else nonnull[c][(j + idx) % len(nonnull[c])])
+                          for idx, c in enumerate(cols)))
+    return Table(cols, rows)
