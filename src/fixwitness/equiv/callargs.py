@@ -8,19 +8,27 @@ value for (a dict, a callable, an unknown class) raises Unrepresentable, which t
 
 from __future__ import annotations
 
+import ast
 import copy
 import inspect
 import re
-from datetime import date
+import textwrap
+from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from .adapter import Table, Unrepresentable
 
 _FRAME_WORDS = ("dataframe", "series", "frame")
+_MAX_EXTRA_VARIANTS = 20
 
 
 def _ann(p: inspect.Parameter) -> str:
     a = p.annotation
-    return "" if a is inspect.Parameter.empty else (a if isinstance(a, str) else getattr(a, "__name__", str(a))).lower()
+    if a is inspect.Parameter.empty:
+        return ""
+    # a plain class by name; anything generic (Optional[pd.DataFrame], list[str], X | None) by its full text,
+    # since `Optional[...]` has __name__ "Optional" and would hide the frame type inside it
+    return (a if isinstance(a, str) else a.__name__ if isinstance(a, type) else str(a)).lower()
 
 
 def frame_params(fn) -> list[str]:
@@ -100,17 +108,92 @@ def _is_key_name(name: str) -> bool:
     return bool(re.search(r"(key|^id$|_id$|^by$|^on$|subset|index)", name, re.I))
 
 
-def frame_variants(fn, tables: list[Table]) -> list[list]:
-    """Extra frame sets to run besides the default one: every frame after the first empty, and an Optional frame as None.
-    Code often special-cases a missing or empty second frame, and generated second frames are never empty."""
+def has_column_check(fn) -> bool:
+    """True when `fn` inspects `.columns` or calls `.get(...)` (missing-column handling)."""
+    try:
+        src = textwrap.dedent(inspect.getsource(fn))
+    except (OSError, TypeError):
+        return False
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return bool(re.search(r"\.columns\b|\.get\s*\(", src))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr == "columns":
+            return True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+            return True
+    return False
+
+
+_ALT_POOLS = {
+    "int": [7, 0, -1, 42, 13, 100],
+    "float": [2.5, 0.0, -1.25, 10.5, 0.25, 99.0],
+    "str": ["x_alt", "y_alt", "z_alt", "b", "c", ""],
+    "bool": [False, True],
+    "date": [date(2023, 6, 15), date(2025, 1, 10), date(2020, 5, 1)],
+    "timestamp": [datetime(2023, 6, 15, 12, 0, tzinfo=timezone.utc), datetime(2025, 1, 10, 8, 30, tzinfo=timezone.utc)],
+    "decimal": [Decimal("12.34"), Decimal("0"), Decimal("-5.50")],
+}
+
+
+def _independent_frame(base: Table, schema: dict | None, seed: int, keep_keys: bool) -> Table:
+    """A frame of the same schema with independently drawn values (optionally keeping the join keys)."""
+    cols = list(base.columns)
+    sch = schema or {}
+    key_cols = {c for idx, c in enumerate(cols) if sch.get(c, "int") in ("int", "str") and (_is_key_name(c) or idx == 0)}
+    nrows = len(base.rows) if base.rows else 2
+    rows = []
+    for i in range(nrows):
+        row = []
+        for j, c in enumerate(cols):
+            orig = base.rows[i][j] if base.rows else None
+            if keep_keys and c in key_cols and base.rows:
+                row.append(orig)
+                continue
+            kind = sch.get(c, "str" if isinstance(orig, str) else "float" if isinstance(orig, float) else "int")
+            pool = _ALT_POOLS.get(kind, _ALT_POOLS["str"])
+            pos = (i * 3 + j + seed) % len(pool)
+            val = pool[pos]
+            if val == orig and len(pool) > 1:
+                val = pool[(pos + 1) % len(pool)]
+            row.append(val)
+        rows.append(tuple(row))
+    return Table(cols, rows)
+
+
+def frame_variants(fn, tables: list[Table], schema: dict | None = None, force_col_check: bool = False) -> list[list]:
+    """Extra frame sets to run besides the default one:
+      - empty / None second frames and independently drawn second frames (when there are several frame params),
+      - empty-all, empty-first, and single-column-dropped variants (when `.columns` or `.get(` is present)."""
     ps = {p.name: p for p in inspect.signature(fn).parameters.values()}
     fp = frame_params(fn)
+    k = len(fp)
     out = []
-    if len(fp) > 1:
+    if k > 1:
         out.append([tables[0]] + [Table(tables[0].columns, []) for _ in fp[1:]])
-        if all("optional" in _ann(ps[n]) or "none" in _ann(ps[n]) for n in fp[1:] if n in ps):
+        if all("optional" in _ann(ps[n]) or "none" in _ann(ps[n]) or ps[n].default is None for n in fp[1:] if n in ps):
             out.append([tables[0]] + [None for _ in fp[1:]])
-    return out
+        out.append([tables[0]] + [_independent_frame(tables[0], schema, 1 + idx, keep_keys=True) for idx in range(k - 1)])
+        out.append([tables[0]] + [_independent_frame(tables[0], schema, 4 + idx, keep_keys=False) for idx in range(k - 1)])
+    if force_col_check or has_column_check(fn):
+        empty_all = [Table(t.columns, []) for t in tables[:k]]
+        if not any(all(v is not None and v.columns == e.columns and len(v.rows) == len(e.rows) for v, e in zip(existing, empty_all))
+                   for existing in out):
+            out.append(empty_all)
+        if k > 1 and tables[0].rows:
+            out.append([Table(tables[0].columns, [])] + list(tables[1:k]))
+        for fi in range(k):
+            t = tables[fi]
+            for ci in range(min(len(t.columns), 8) if len(t.columns) > 1 else 0):  # never a zero-column frame: pandas and Polars disagree on its row count
+                dropped_cols = [c for j, c in enumerate(t.columns) if j != ci]
+                dropped_rows = [tuple(v for j, v in enumerate(r) if j != ci) for r in t.rows]
+                variant = list(tables[:k])
+                variant[fi] = Table(dropped_cols, dropped_rows)
+                out.append(variant)
+                if len(out) >= _MAX_EXTRA_VARIANTS:
+                    return out[:_MAX_EXTRA_VARIANTS]
+    return out[:_MAX_EXTRA_VARIANTS]
 
 
 def combine(outs: list) -> Table:
@@ -121,4 +204,14 @@ def combine(outs: list) -> Table:
     cols0 = outs[0].columns
     if all(isinstance(o, Table) and o.columns == cols0 for o in outs):
         return Table(["__variant"] + list(cols0), [(i,) + tuple(r) for i, o in enumerate(outs) for r in o.rows])
-    return Table(["__variant", "__columns"], [(i, repr(getattr(o, "columns", o))) for i, o in enumerate(outs)])
+    # mixed shapes (a variant raised, or returned other columns): keep every run's rows so the data is still compared,
+    # not just the column lists (an erroring variant must not hide a wrong value in the default run)
+    rows = []
+    for i, o in enumerate(outs):
+        if not isinstance(o, Table):
+            rows.append((i, repr(o), ""))
+        elif not o.rows:
+            rows.append((i, repr(o.columns), ""))
+        else:
+            rows.extend((i, repr(o.columns), repr(tuple(r))) for r in o.rows)
+    return Table(["__variant", "__columns", "__row"], rows)

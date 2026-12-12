@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .adapter import Table, register
-from .generate import generate_inputs, source_literals
+from .generate import date_cutoff_tables, extract_date_cutoffs, generate_inputs, source_literals
 from .pandas_adapter import _kind_for, _has_module, _ndarray_to_table, _pick, _split
 
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
@@ -57,6 +57,7 @@ def guess_schema(source: str) -> dict:
 class _Artifact:
     fn: object
     name: str = ""
+    force_col_check: bool = False
 
 
 def _dtype(kind: str):
@@ -126,6 +127,9 @@ class PolarsAdapter:
         # the adapter is a process-wide singleton: start a new comparison from empty, or literals from earlier files leak into this one
         prev = [] if side == "before" else list(getattr(self, "_literals", []))
         self._literals = list(dict.fromkeys(prev + source_literals(file)))
+        d_new, ts_new = extract_date_cutoffs(Path(file).read_text(encoding="utf-8"))
+        prev_d, prev_ts = ([], []) if side == "before" else getattr(self, "_date_cutoffs", ([], []))
+        self._date_cutoffs = (list(dict.fromkeys(prev_d + d_new)), list(dict.fromkeys(prev_ts + ts_new)))
         spec = importlib.util.spec_from_file_location(f"fw_polars_{side}_{abs(hash(file))}", file)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -143,7 +147,9 @@ class PolarsAdapter:
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
         from .pandas_adapter import with_unique_tables
-        return with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
+        base = with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
+        d_cuts, ts_cuts = getattr(self, "_date_cutoffs", ([], []))
+        return base + date_cutoff_tables(schema, d_cuts, ts_cuts)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, combine, frame_variants, tables_for
@@ -154,11 +160,12 @@ class PolarsAdapter:
             return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
         outs = [once(tables)]
-        for tabs in frame_variants(artifact.fn, tables):
+        for tabs in frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False)):
             try:
                 outs.append(once(tabs))
             except Exception as exc:
-                outs.append(Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)]))
+                # an exception message is wording, not behaviour; between pandas and Polars even the type is the framework's own
+                outs.append(Table(["__error__"], [("error" if self.cross_framework else type(exc).__name__,)]))
         return combine(outs)
 
 
