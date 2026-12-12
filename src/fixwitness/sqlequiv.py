@@ -264,7 +264,7 @@ def harvest_dates(*sqls: str) -> list[str]:
 def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> list[tuple[str | None, float | int]]:
     """Numbers the queries compare a column with (=, <>, >, >=, <, <=, IN, BETWEEN), as (column name, value): the literal
     and its neighbours literal-1 and literal+1, plus 0. A rewrite of `x > 10` into `x >= 10` (or of a BETWEEN's end) only
-    differs on exactly these values. The column is the bare column name (lower case), None when it cannot be named.
+    differs on exactly these values. The column is the bare column name (lower case), or a column inside a derived expression.
     NULL is already in every pool."""
     out: list[tuple[str | None, float | int]] = []
 
@@ -307,9 +307,156 @@ def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> l
                 pairs = [(node.left, node.right), (node.right, node.left)]
             for c, lit in pairs:
                 v = num(lit) if lit is not None else None
-                if v is not None and isinstance(c, exp.Column):
+                if v is None:
+                    continue
+                if isinstance(c, exp.Column):
                     add(c.name.lower(), v)
+                elif num(c) is None:
+                    # derived expressions such as round(amount) >= 1000 (dev-set fix, motivated by the threshold-on-expression miss)
+                    for col_name in dict.fromkeys(col.name.lower() for col in c.find_all(exp.Column)):
+                        add(col_name, v)
     return out[:limit]
+
+
+def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 24) -> list[tuple[str, str | None, str, float | int]]:
+    """(aggregate, column, operator, literal) for comparisons of SUM/AVG/MIN/MAX/COUNT with a number, in HAVING or against a
+    scalar subquery, so that generate_inputs can make tables whose aggregate lands on literal-1, literal and literal+1."""
+    from sqlglot import exp
+    out: list[tuple[str, str | None, str, float | int]] = []
+    flip = {"GT": "LT", "GTE": "LTE", "LT": "GT", "LTE": "GTE", "EQ": "EQ", "NEQ": "NEQ"}
+    agg_types = {exp.Sum: "sum", exp.Avg: "avg", exp.Min: "min", exp.Max: "max", exp.Count: "count"}
+
+    def num(node):
+        neg = False
+        while isinstance(node, (exp.Paren, exp.Neg)):
+            neg ^= isinstance(node, exp.Neg)
+            node = node.this
+        if isinstance(node, exp.Literal) and not node.is_string:
+            try:
+                v = float(node.name)
+            except ValueError:
+                return None
+            v = int(v) if v.is_integer() and "." not in node.name else v
+            return -v if neg else v
+        return None
+
+    def unwrap(node):
+        while isinstance(node, exp.Paren):
+            node = node.this
+        return node
+
+    for sql in sqls:
+        if not sql:
+            continue
+        try:
+            import sqlglot
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        except Exception:
+            continue
+        for node in tree.find_all(exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE):
+            op_name = type(node).__name__.upper()
+            for lhs, rhs, op in ((node.left, node.right, op_name), (node.right, node.left, flip.get(op_name, op_name))):
+                v = num(rhs)
+                if v is None:
+                    continue
+                target = unwrap(lhs)
+                if isinstance(target, exp.Subquery):
+                    sel = target.this
+                    if isinstance(sel, exp.Select) and len(sel.expressions) == 1:
+                        e = sel.expressions[0]
+                        target = unwrap(e.this if isinstance(e, exp.Alias) else e)
+                agg_name = next((name for cls, name in agg_types.items() if isinstance(target, cls)), None)
+                if agg_name is None:
+                    continue
+                cols = [c.name.lower() for c in target.find_all(exp.Column)]
+                item = (agg_name, cols[0] if cols else None, op, v)
+                if item not in out:
+                    out.append(item)
+    return out[:limit]
+
+
+def _fanout_literal_inputs(schema, classes, pools, extra_text, dates, bounds) -> list[Input]:
+    """Fan-out inputs (2 or 3 rows per shared join key) carrying a harvested filter literal in a non-key column, in every row
+    or in all rows but one. Dev-set fix, motivated by benchmark/fanout_multikey M06 (EXISTS vs plain join with category = 'Books')."""
+    if not classes:
+        return []
+    key_vals: dict[tuple[str, str], list] = {}
+    for g in classes:
+        vals = [v for v in pools[schema[g[0][0]][g[0][1]]] if v is not None and v != ""][:2]
+        if not vals:
+            return []
+        for x in g:
+            key_vals[x] = vals
+    lits: dict[str, list] = {"text": list(extra_text[:4]), "date": [], "integer": [], "number": []}
+    if dates:
+        lits["date"] = [d for d in dates if d not in _POOLS["date"]][:4]
+    for _, v in bounds or []:
+        if v == 0:
+            continue
+        if float(v).is_integer() and int(v) not in _POOLS["integer"] and int(v) not in lits["integer"] and len(lits["integer"]) < 4:
+            lits["integer"].append(int(v))
+        if float(v) not in _POOLS["number"] and float(v) not in lits["number"] and len(lits["number"]) < 4:
+            lits["number"].append(float(v))
+
+    def base_val(k):
+        vals = [v for v in pools[k] if v is not None and v not in ("", 0, 0.0, False)] or [v for v in pools[k] if v is not None]
+        return vals[0] if vals else None
+
+    out: list[Input] = []
+    for t, cols in schema.items():
+        for c, k in cols.items():
+            if (t, c) in key_vals or k not in lits:
+                continue
+            for val in lits[k]:
+                for mult in (2, 3):
+                    for all_rows in (True, False):
+                        tables = {}
+                        for ut, ucols in schema.items():
+                            rows = []
+                            for ri in range(mult if ut == t else 2):
+                                row = {}
+                                for uc, uk in ucols.items():
+                                    if (ut, uc) in key_vals:
+                                        row[uc] = key_vals[(ut, uc)][0]
+                                    elif ut == t and uc == c and (all_rows or ri < mult - 1):
+                                        row[uc] = val
+                                    else:
+                                        row[uc] = base_val(uk)
+                                rows.append(row)
+                            tables[ut] = rows
+                        mode = "all rows" if all_rows else "all but one row"
+                        out.append(Input(f"fan-out with literal {t}.{c} = {val!r} ({mult} rows, {mode})", tables))
+    return out
+
+
+def _agg_threshold_inputs(schema, base, agg_thresholds) -> list[Input]:
+    """One input per table and threshold where the aggregate lands on literal-1, literal and literal+1 (every row of the table
+    carries the same value, so SUM = value * rows). Dev-set fix, motivated by `having sum(amount) > 1000` vs `> 1500`."""
+    out: list[Input] = []
+    for agg_func, col_name, _, lit in agg_thresholds or []:
+        for target in (lit - 1, lit, lit + 1):
+            for t, cols in schema.items():
+                nrows = len(base.get(t) or [])
+                if not nrows:
+                    continue
+                if agg_func == "count":
+                    n = int(target)
+                    if 0 <= n <= 12:
+                        out.append(Input(f"{t}: count = {n} rows (agg boundary)", {**base, t: [dict(base[t][0]) for _ in range(n)]}))
+                    continue
+                for c, k in cols.items():
+                    if k not in ("integer", "number") or (col_name is not None and c.lower() != col_name):
+                        continue
+                    if agg_func == "sum":
+                        val = int(round(target / nrows)) if k == "integer" else float(target / nrows)
+                        rows = [{**r, c: val} for r in base[t]]
+                        if k == "integer" and nrows > 1 and val * nrows != int(round(target)):
+                            rows[-1] = {**rows[-1], c: int(round(target)) - val * (nrows - 1)}
+                    else:
+                        val = int(round(target)) if k == "integer" else float(target)
+                        rows = [{**r, c: val} for r in base[t]]
+                    out.append(Input(f"{t}.{c}: {agg_func} target {target!r} (agg boundary)", {**base, t: rows}))
+    return out
 
 
 _REGEX_META = re.compile(r"\\[dDwWsSbB]|\\(.)|\[[^\]]*\]|[\^$.*+?(){}|]|[%_]")
@@ -560,7 +707,8 @@ def coerce_sample_rows(raw: dict, schema: dict[str, dict[str, str]]) -> dict[str
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
                     sample: dict[str, list[dict]] | None = None,
-                    bounds: list[tuple[str | None, float | int]] | None = None) -> list[Input]:
+                    bounds: list[tuple[str | None, float | int]] | None = None,
+                    agg_thresholds: list[tuple[str, str | None, str, float | int]] | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
     rnd = random.Random(seed)
@@ -707,7 +855,19 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             alt = [v for v in pools[cols[c]] if v is not None and v != r0[c]]
             dup[c] = alt[0] if alt else r0[c]
         collision.append(Input(f"{t}: key {key} repeated with other values", {**base, t: base[t] + [dup]}))
-    return inputs[:total] + boundary + collision
+    prefix = inputs[:total] + boundary + collision
+    # appended last, fixed values, no rnd draws, at most 40 (dev-set fix: M06 fan-out with a filter literal, thresholds on aggregates)
+    existing = {json.dumps(i.tables, sort_keys=True, default=str) for i in prefix}
+    extra: list[Input] = []
+    for inp in (_fanout_literal_inputs(schema, classes, pools, extra_text, dates, bounds)
+                + _agg_threshold_inputs(schema, base, agg_thresholds)):
+        key = json.dumps(inp.tables, sort_keys=True, default=str)
+        if key not in existing:
+            existing.add(key)
+            extra.append(inp)
+            if len(extra) >= 40:
+                break
+    return prefix + extra
 
 
 # ---------------------------------------------------------------- running and comparing
@@ -991,7 +1151,8 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     keys = join_key_classes(schema, old_sql, new_sql, dialect=old_dialect or new_dialect)
     inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
                              harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
-                             harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect))
+                             harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
+                             harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect))
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     first_error = ""
     order_candidate: dict | None = None
