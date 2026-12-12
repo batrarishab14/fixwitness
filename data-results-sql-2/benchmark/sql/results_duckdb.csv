@@ -1,0 +1,6 @@
+case,kind,fix,label,pattern,job runs,sample test,fixwitness,fixwitness+exp,score,reason,caught_by
+Q05-exists-to-join,refactor,inner_join.sql,wrong,join fan-out: a customer with two addresses doubles their orders,True,True,False,False,0,the fix changes output on 5 valid inputs,"duplicate, duplicate-row, numeric-format, pairs"
+Q05-exists-to-join,refactor,reference.sql,correct,semi-join written as IN (no fan-out),True,True,True,True,95,-,-
+Q06-incident-duplicate-customers,incident,dedupe_left_join.sql,wrong,de-duplicates customers but also switches to a LEFT JOIN,True,True,False,False,0,the fix changes output on 28 valid inputs,"empty, file-structure, null-column, numeric-format, orphan-key, whitespace"
+Q06-incident-duplicate-customers,incident,distinct_orders.sql,wrong,de-duplicates the wrong table: orders instead of customers,True,True,True,False,0,"the fix processes customers_incident.csv but its output differs from the expected output (row 1, revenue: '318.5' -> '631.75'; row 1, orders: '3' -> '5')",-
+Q06-incident-duplicate-customers,incident,reference.sql,correct,one row per customer before the join,True,True,True,True,95,-,-

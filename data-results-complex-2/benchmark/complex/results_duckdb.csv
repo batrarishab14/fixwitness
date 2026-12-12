@@ -1,0 +1,10 @@
+case,mode,fix,label,pattern,job runs,sample test,fixwitness,verdict,score,cases,seconds,reason,caught_by
+C05-jsonl-events,json,float_amount.py,wrong,float() around each amount (large integers lose precision),True,True,False,FAIL,0,238,2.7,the fix changes output on 2 valid inputs,"numeric-format, pairs"
+C05-jsonl-events,json,generator.py,correct,a defaultdict and a generator,True,True,True,PASS,94,238,2.5,-,-
+C05-jsonl-events,json,lower_status.py,wrong,a case-insensitive status match,True,True,False,FAIL,0,238,2.7,the fix changes output on 3 valid inputs,"case, pairs"
+C05-jsonl-events,json,round_each.py,wrong,each amount rounded before summing instead of the total,True,True,False,FAIL,0,238,3.0,the fix changes output on 2 valid inputs,pairs
+C05-jsonl-events,json,strict_key.py,wrong,e.get('status') replaced by e['status'] (a record without the key now fails),True,True,False,FAIL,0,238,2.6,the fix changes output on 1 valid inputs,missing-key
+C06-parquet-orders,parquet,fill_null.py,wrong,missing amounts written as 0,True,True,False,FAIL,0,144,50.7,the fix changes output on 5 valid inputs,"empty, null-column, schema"
+C06-parquet-orders,parquet,int32_ids.py,wrong,order_id narrowed to int32 (large ids overflow),True,True,False,FAIL,0,144,50.2,the fix changes output on 3 valid inputs,schema
+C06-parquet-orders,parquet,lower.py,wrong,a case-insensitive status match,True,True,False,FAIL,0,144,57.9,the fix changes output on 3 valid inputs,"case, pairs"
+C06-parquet-orders,parquet,pylist.py,correct,rows filtered in Python and written with the same schema,True,True,True,PASS,91,144,45.2,-,-
