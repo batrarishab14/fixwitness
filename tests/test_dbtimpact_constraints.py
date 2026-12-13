@@ -25,12 +25,13 @@ class DbtImpactConstraintTests(unittest.TestCase):
         m1 = _manifest({"stg_events": M(STG1, ["events"])}, EV)
         return dbtimpact.dbt_impact(m0, m1, schema_text=schema)
 
-    def test_duplicate_key_only_difference_is_illegal_input_not_differs(self):
+    def test_duplicate_key_only_difference_is_same_with_caveat_not_differs(self):
         res = self.run_impact(SCHEMA_PK)
         row = res["models"][0]
-        self.assertEqual((row["status"], row["reason_code"]), ("UNVERIFIED", "ILLEGAL_INPUT"))
+        self.assertEqual(row["status"], "SAME")
         self.assertTrue(row["illegal_counterexample"]["breaks"])
-        self.assertNotEqual(res["status"], "SAME")
+        self.assertEqual(row["assumed_constraints"], row["illegal_counterexample"]["breaks"])
+        self.assertIn("CAVEAT", row["evidence"])
 
     def test_without_the_constraint_it_still_differs(self):
         self.assertEqual(self.run_impact(SCHEMA_PLAIN)["status"], "DIFFERS")

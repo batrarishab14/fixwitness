@@ -644,11 +644,17 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
                 return _resolve_projected_expr(sel.expressions[idx], s, n, col.name, facts, depth)
         facts.problems.append(f"column {col.name} not found in derived table {n}")
         return []
+    # Check explicit projections before SELECT * so window/computed aliases (e.g. `SELECT *, ROW_NUMBER() ... AS rn`)
+    # resolve to their own expressions rather than being misattributed to the underlying table (dev-set fix: P-B11).
+    has_star = False
     for proj in getattr(sel, "expressions", []):
         if isinstance(proj, exp.Star):
-            return _resolve(exp.column(col.name), s, facts, depth + 1)
+            has_star = True
+            continue
         if proj.alias_or_name == col.name:
             return _resolve_projected_expr(proj, s, n, col.name, facts, depth)
+    if has_star:
+        return _resolve(exp.column(col.name), s, facts, depth + 1)
     facts.problems.append(f"column {col.name} not found in derived table {n}")
     return []
 
@@ -868,10 +874,26 @@ def _evidence(col, key, scope, facts: _Facts):
         k = _lit_kind(p)
         if k:
             facts.vote(key, k, 3)
-    elif isinstance(p, (exp.Extract, exp.DateTrunc, exp.Year, exp.Month, exp.Day)):
-        facts.vote(key, "date", 3)
+    elif isinstance(p, (exp.Extract, exp.DateTrunc, exp.Year, exp.Month, exp.Day)) or type(p).__name__ in ("Hour", "Minute", "Second"):
+        # Sub-day EXTRACT / DATE_TRUNC proves timestamp even if another expression casts to DATE (dev-set fix: P-B15).
+        if _is_subday_temporal(p):
+            facts.vote(key, "timestamp", 5)
+        else:
+            facts.vote(key, "date", 3)
     elif isinstance(p, exp.Case):
         pass
+
+
+_SUBDAY_UNITS = {"HOUR", "MINUTE", "SECOND", "MILLISECOND", "MICROSECOND", "NANOSECOND", "EPOCH", "TIMEZONE", "TIMEZONE_HOUR", "TIMEZONE_MINUTE"}
+
+
+def _is_subday_temporal(node) -> bool:
+    from sqlglot import exp
+    if type(node).__name__ in ("Hour", "Minute", "Second"):
+        return True
+    unit = node.args.get("unit") if isinstance(node, exp.DateTrunc) else node.this
+    uname = (unit.this if isinstance(unit, exp.Literal) else getattr(unit, "name", "") or "").upper()
+    return uname in _SUBDAY_UNITS
 
 
 def _vs(other, key, scope, facts: _Facts):
@@ -881,7 +903,7 @@ def _vs(other, key, scope, facts: _Facts):
         return
     k = _lit_kind(other)
     if k:
-        facts.vote(key, k, 3)
+        facts.vote(key, k, 5 if k == "timestamp" else 3)
         return
     if isinstance(other, exp.Column):
         # a correlated column is listed by the outer scope too: take the scope that owns its alias
@@ -1721,7 +1743,8 @@ def verify_command(args) -> int:
         rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text, args.dialect,
                          args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove)
         if args.proof and rec.get("format"):
-            Path(args.proof).write_text(json.dumps(rec, indent=2), encoding="utf-8")
+            from fixwitness.proofenvelope import add
+            Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
         if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
             Path(args.emit_repro).write_text(rec["repro_sql"], encoding="utf-8")
         if args.json:
@@ -1767,6 +1790,6 @@ def verify_command(args) -> int:
             print(f"fixwitness verify [{res.get('status', '')}]: {summary_text(res)}")
             if emit_repro and res.get("repro_py"):
                 print(f"reproducer written to {emit_repro}: run `python {emit_repro}`")
-        return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 2)
+        return {"PASS": 0, "FAIL": 1, "ILLEGAL_INPUT": 3}.get(res["verdict"], 2)
     print("fixwitness verify: give two .sql files or two .py files", file=sys.stderr)
     return 2
