@@ -702,6 +702,13 @@ numeric column (a division by zero on quantity 0).
 fixwitness check --before report_pandas.py --after report_polars.py --sample orders.csv --no-attacks --profile migration
 ```
 
+**Date columns are reported as a change (policy, 13 Dec).** A pandas frame holds a date column as `datetime64` (midnight), the
+same column in Polars is a `Date`. A function that returns that column therefore returns a different type after a pandas to
+Polars rewrite, and fixwitness reports it as FAIL_DIVERGENCE (the counterexample shows `datetime(...)` against `date(...)`). This
+is a real change for any code that reads the column afterwards, so it is not suppressed; if you accept it, convert the column
+in the new code (`.cast(pl.Datetime)`) or compare only the values. The case that raised this (O2-C25, Gemini-labelled
+"equivalent") is a dev-set label we consider wrong under this policy.
+
 Measured on a small benchmark of 17 pandas to Polars migrations (8 correct, 9 with typical mistakes such as a kept NULL group,
 Polars' different default quantile, NULLs sorted first, a population standard deviation); the ground truth was measured on a
 3000-row dataset, not asserted ([benchmark/migration/RESULTS.md](benchmark/migration/RESULTS.md)):

@@ -365,6 +365,8 @@ def _args_hints(given: object) -> tuple[list, list[str]]:
             parsed = _parse_iso_temporal(val)
             if parsed is not None:
                 temporals.append(parsed)
+            elif val and len(val) <= 60 and "\n" not in val and val not in keys:
+                keys.append(val)  # a plain string argument (target code, prefix): place it, and variants, in string columns (M15/M16)
         elif isinstance(val, dict):
             for k in val:
                 if isinstance(k, str) and k and len(k) <= 60 and k not in keys:
