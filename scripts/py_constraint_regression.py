@@ -54,16 +54,17 @@ def one(args):
             r = verify_change(f"{d}/after.py:{fn}", None, f"{d}/before.py:{fn}", None, None, 3, False, None, use)
             out[name] = r.get("verdict")
             out[name + "_status"] = r.get("status")
+            out[name + "_caveat"] = bool(r.get("caveat"))
         except Exception as exc:
             out[name] = f"crash:{type(exc).__name__}"
     mut = meta["expected"] != "equivalent"
     p, c = out["plain"], out["constrained"]
     if c == "INCONCLUSIVE":
         out["class"] = "unsure"
-    elif mut:
-        out["class"] = ("caught_legal" if c == "FAIL" else "caught_illegal_only" if c == "ILLEGAL_INPUT" else "missed" if c == "PASS" else "other:" + str(c))
+    elif mut:   # a PASS carrying a caveat on a mutation is a miss; it needed illegal data to differ
+        out["class"] = ("caught_legal" if c == "FAIL" else "caught_illegal_only" if c == "ILLEGAL_INPUT" else "missed_caveat" if c == "PASS" and out.get("constrained_caveat") else "missed" if c == "PASS" else "other:" + str(c))
     else:
-        out["class"] = ("ok" if c == "PASS" else "fa_legal" if c == "FAIL" else "fa_illegal_only" if c == "ILLEGAL_INPUT" else "other:" + str(c))
+        out["class"] = (("ok_caveat" if out.get("constrained_caveat") else "ok") if c == "PASS" else "fa_legal" if c == "FAIL" else "fa_illegal_only" if c == "ILLEGAL_INPUT" else "other:" + str(c))
     return out
 
 

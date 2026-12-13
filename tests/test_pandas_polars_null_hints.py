@@ -2,7 +2,7 @@
 Written by the same author as the code; the cases come from an outside repo, the expectations from our adjudication.
   M01, M10: real null-dependent differences -> still FAIL, and the counterexample says which column needs a null
   M09: the function expects a frame indexed by the key; inputs are built that way (no more Int64 crashes), the
-       remaining difference is real and only with null keys (ILLEGAL_INPUT when the key is declared not_null)
+       remaining difference is real and only with null keys (PASS with a caveat when the key is declared not_null)
   M12: the difference exists only for pandas' nullable Int64 -> UNSURE, not FAIL"""
 import importlib.util
 import json
@@ -50,7 +50,8 @@ class PandasPolarsNullHints(unittest.TestCase):
         r = _run("M09")
         self.assertLessEqual(r["inputs_old_crashed"], 3)   # was 29 of 45: old code ran on an unindexed frame with Int64 NA
         legal = _run("M09", {"a": {"kind": "int", "not_null": True}, "b": "float", "c": "str"})
-        self.assertEqual(legal["verdict"], "ILLEGAL_INPUT")   # no difference when the key is never null
+        self.assertEqual(legal["verdict"], "PASS")   # no difference when the key is never null: PASS with a caveat
+        self.assertTrue(legal.get("caveat"))
 
     def test_m12_only_nullable_int64_is_unsure_not_fail(self):
         r = _run("M12")
