@@ -1594,6 +1594,8 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         found = _illegal_track(old_sql, new_sql, old_dialect, new_dialect, schema, constraints, illegal, ordered)
         if found is not None:
             record.update(found, inputs_run=ran)
+            if found["verdict"] == "illegal_input" and ran - both_failed >= MIN_LEGAL_INPUTS:
+                _pass_with_caveat(record, ran, both_failed)   # legal search is large enough to trust: PASS, with the caveat
             return record
     if both_failed == ran:
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
@@ -1620,6 +1622,24 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         except Exception as exc:  # the report is advice; it must never break the verdict
             record["coverage"] = {"changed": 0, "gaps": [], "not_analysed": [f"coverage report failed: {type(exc).__name__}: {exc}"]}
     return record
+
+
+MIN_LEGAL_INPUTS = 20   # fewer legal inputs actually run than this and the legal search is too small to trust a PASS
+
+
+def _pass_with_caveat(record: dict, ran: int, both_failed: int) -> None:
+    """The queries agree on every legal input and differ only where a declared constraint is broken: PASS (exit 0) with a
+    visible caveat. `assumed_constraints` names what the PASS relies on; the illegal counterexample stays in the record
+    (and is replayed). ILLEGAL_INPUT stays only when no legal input ran or the legal search was too small."""
+    ce = record["illegal_counterexample"]
+    broke = ce.get("breaks", [])
+    legal_run = ran - both_failed
+    record["assumed_constraints"] = list(broke)
+    record["caveat"] = (f"equivalent on all legal inputs ({legal_run} run); differs only if a declared constraint is violated "
+                        f"({'; '.join(broke)}), which the schema declares impossible")
+    record["verdict"] = "equivalent"
+    record["detail"] = f"no difference on {legal_run} legal generated inputs; {record['caveat']}"
+    record["inputs_both_failed"] = both_failed
 
 
 def _illegal_track(old_sql, new_sql, od, nd, schema, constraints, illegal, ordered) -> dict | None:
@@ -1665,8 +1685,10 @@ def replay_proof(record: dict) -> tuple[bool, str]:
         return False, "the generated inputs changed (generator version differs); the verdict still matches"
     if record["verdict"] == "different" and again["counterexample"] != record["counterexample"]:
         return False, "same verdict, but the counterexample differs"
-    if record["verdict"] == "illegal_input" and again.get("illegal_counterexample") != record.get("illegal_counterexample"):
+    if record.get("illegal_counterexample") != again.get("illegal_counterexample"):
         return False, "same verdict, but the illegal-input counterexample differs"
+    if record.get("assumed_constraints") != again.get("assumed_constraints"):
+        return False, "same verdict, but the assumed constraints differ"
     if record.get("order_divergence") != again.get("order_divergence"):
         return False, "same multiset verdict, but the order_divergence witness differs"
     if record.get("order_divergence"):
@@ -1705,6 +1727,14 @@ def render(record: dict) -> str:
         lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
         lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
     elif v == "equivalent":
+        if record.get("caveat"):
+            ce = record["illegal_counterexample"]
+            lines.append(f"CAVEAT: {record['caveat']}. Smallest input that breaks it ({ce['label']}):")
+            for t, text in ce["tables"].items():
+                lines.append(f"  table {t}:\n" + "\n".join("    " + l for l in text.strip().splitlines()))
+            lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
+            lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
+            lines.append("If the real table does not enforce these constraints, treat this as a failure.")
         if "coverage" in record:
             from fixwitness.coverage import render_gaps
             lines += render_gaps(record["coverage"])

@@ -135,8 +135,13 @@ def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str,
         ev = "proved by static rewrite rules" if proved else "sampled on generated inputs"
         if inferred and not proved:
             ev += " (schema INFERRED from the SQL, not from your real tables; real column types might differ)"
+        if rec.get("caveat"):   # PASS that holds only while the declared constraints hold
+            ev += "; CAVEAT: " + rec["caveat"]
         out = {"status": "SAME", "proved": proved, "inputs": rec.get("inputs_run", 0), "evidence": ev,
                "inputs_source": inputs_source, "record": rec}
+        if rec.get("caveat"):
+            out.update(caveat=rec["caveat"], assumed_constraints=list(rec.get("assumed_constraints") or []),
+                       illegal_counterexample=rec["illegal_counterexample"])
     elif v == "different":
         ce = rec["counterexample"]
         out = {"status": "DIFFERS", "reason": ce["why"] + (_INFERRED if inferred else ""), "input_tables": ce["tables"],

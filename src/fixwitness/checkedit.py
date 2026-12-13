@@ -134,6 +134,9 @@ def _check_sql(path: Path, base: str, before: str | None, schema: str | None, di
         proved = bool(rec.get("static"))
         out.update(_result("SAME", reason=rec.get("detail", ""), proved=proved, inputs=rec.get("inputs_run", 0),
                            evidence="proved by static rewrite rules" if proved else "sampled on generated inputs"))
+        if rec.get("caveat"):
+            out["caveat"] = rec["caveat"]
+            out["assumed_constraints"] = list(rec.get("assumed_constraints") or [])
         gaps = (rec.get("coverage") or {}).get("gaps") or []
         if gaps:
             out["coverage_gaps"] = [str(g) if not isinstance(g, dict) else g.get("message") or g.get("detail") or str(g)
@@ -216,6 +219,8 @@ def render(res: dict) -> str:
             lines.append("Note: " + res["reason"] + ". Only the inputs the old code can run were compared.")
         if res.get("schema_note", "").startswith("schema GUESSED"):
             lines.append("Warning: " + res["schema_note"] + ".")
+        if res.get("caveat"):
+            lines.append("CAVEAT: " + res["caveat"] + ". If the real table does not enforce these constraints, treat this as a failure.")
         for g in res.get("coverage_gaps", []):
             lines.append(f"Not exercised: {g}")
     elif s == "DIFFERS":
