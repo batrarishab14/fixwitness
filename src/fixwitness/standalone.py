@@ -834,6 +834,11 @@ def _collect(tree, facts: _Facts):
 
 def _evidence(col, key, scope, facts: _Facts):
     from sqlglot import exp
+    if key[0] == _QP_TABLE and isinstance(col.parent, exp.Min) and isinstance(col.parent.parent, exp.Select) \
+            and isinstance(col.parent.parent.parent, exp.Subquery):
+        col = col.parent.parent.parent    # the parameter's own place in the query decides its type
+        outer = col.find_ancestor(exp.Select)
+        scope = next((sc for sc in facts.scopes if sc.expression is outer), scope)
     p = col.parent
     while isinstance(p, exp.Paren):
         col, p = p, p.parent
@@ -880,6 +885,8 @@ def _evidence(col, key, scope, facts: _Facts):
             facts.vote(key, "timestamp", 5)
         else:
             facts.vote(key, "date", 3)
+    elif isinstance(p, exp.Timestamp) or type(p).__name__ == "TsOrDsToDatetime":
+        facts.vote(key, "timestamp", 3)    # TIMESTAMP(x) / DATETIME(x): random text would only make both queries fail
     elif isinstance(p, exp.Case):
         pass
 
@@ -1332,6 +1339,22 @@ def _query_of(tree):
     return q, tree.this.sql() if tree.this is not None else ""
 
 
+_QP_TABLE = "fw_query_params"
+
+
+def _is_named_param(prm) -> bool:
+    from sqlglot import exp
+    return isinstance(prm.this, exp.Var) and bool(prm.this.name) and not isinstance(prm.parent, exp.Parameter)
+
+
+def _param_subquery(name: str):
+    """`(SELECT MIN(<name>) FROM fw_query_params)`: a scalar that is NULL when the table is empty and never an error."""
+    from sqlglot import exp
+    col = exp.column(exp.to_identifier(name), table=exp.to_identifier(_QP_TABLE))
+    sel = exp.select(exp.Min(this=col)).from_(exp.to_table(_QP_TABLE))
+    return exp.Subquery(this=sel)
+
+
 def _table_key(tbl) -> str:
     return "__".join(p for p in (tbl.catalog, tbl.db, tbl.name) if p).lower()
 
@@ -1411,6 +1434,16 @@ def _normalize_queries(old_text: str, new_text: str, dialect: str | None):
                     tbl.set("catalog", None)
                     changed[i] = True
         notes.append("tables named " + ", ".join(clash) + " under different project/dataset paths are kept apart (one table per full path)")
+    # 4. named query parameters (@name): one value per input, shared by old and new, read from a generated one-row-or-more table
+    params = sorted({prm.this.name for tree in sides for prm in tree.find_all(exp.Parameter) if _is_named_param(prm)})
+    if params:
+        for i, tree in enumerate(sides):
+            for prm in list(tree.find_all(exp.Parameter)):
+                if _is_named_param(prm):
+                    prm.replace(_param_subquery(prm.this.name))
+            changed[i] = True
+        notes.append("query parameter(s) " + ", ".join("@" + n for n in params) + " are generated like a column and varied across "
+                     "inputs; old and new always get the same value (the value type is inferred from how the parameter is used)")
     if not any(changed):
         return old_text, new_text, [], None
     out = [tree.sql(dialect=dialect) if c else text for tree, c, text in zip(sides, changed, (old_text, new_text))]
