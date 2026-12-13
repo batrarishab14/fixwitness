@@ -20,8 +20,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .adapter import Table, register
-from .generate import date_cutoff_tables, extract_date_cutoffs, generate_inputs, source_literals
-from .pandas_adapter import _kind_for, _has_module, _ndarray_to_table, _pick, _split
+from .generate import (
+    date_cutoff_tables,
+    extract_date_cutoffs,
+    float_skew_tables,
+    generate_inputs,
+    harvest_py_strings,
+    source_literals,
+    string_literal_tables,
+)
+from .pandas_adapter import _args_hints, _kind_for, _has_module, _ndarray_to_table, _pick, _split
 
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
 _COL = re.compile(r"""pl\.col\(\s*["']([A-Za-z_]\w*)["']\s*\)|\[\s*["']([A-Za-z_]\w*)["']\s*\]""")
@@ -133,13 +141,22 @@ class PolarsAdapter:
         # the adapter is a process-wide singleton: start a new comparison from empty, or literals from earlier files leak into this one
         prev = [] if side == "before" else list(getattr(self, "_literals", []))
         self._literals = list(dict.fromkeys(prev + source_literals(file)))
-        d_new, ts_new = extract_date_cutoffs(Path(file).read_text(encoding="utf-8"))
-        prev_d, prev_ts = ([], []) if side == "before" else getattr(self, "_date_cutoffs", ([], []))
-        self._date_cutoffs = (list(dict.fromkeys(prev_d + d_new)), list(dict.fromkeys(prev_ts + ts_new)))
+        src_text = Path(file).read_text(encoding="utf-8")
         spec = importlib.util.spec_from_file_location(f"fw_polars_{side}_{abs(hash(file))}", file)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         self._schema_hint = getattr(mod, "SCHEMA", None)
+        arg_temps, arg_keys = _args_hints(getattr(mod, "FIXWITNESS_ARGS", None))
+        d_new, ts_new = extract_date_cutoffs(src_text, extra_cutoffs=arg_temps)
+        prev_d, prev_ts = ([], []) if side == "before" else getattr(self, "_date_cutoffs", ([], []))
+        self._date_cutoffs = (list(dict.fromkeys(prev_d + d_new)), list(dict.fromkeys(prev_ts + ts_new)))
+        s_new, col_s_new = harvest_py_strings(src_text)
+        prev_s = [] if side == "before" else list(getattr(self, "_str_literals", []))
+        self._str_literals = list(dict.fromkeys(prev_s + s_new + arg_keys))
+        prev_col_s = {} if side == "before" else {k: list(v) for k, v in getattr(self, "_col_str_literals", {}).items()}
+        for k, vs in col_s_new.items():
+            prev_col_s[k] = list(dict.fromkeys(prev_col_s.get(k, []) + vs))
+        self._col_str_literals = prev_col_s
         return _Artifact(_pick(mod, func, file), f"{file}:{func}")
 
     def infer_schema(self, artifact: _Artifact) -> dict:
@@ -155,7 +172,12 @@ class PolarsAdapter:
         from .pandas_adapter import with_unique_tables
         base = with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
         d_cuts, ts_cuts = getattr(self, "_date_cutoffs", ([], []))
-        return base + date_cutoff_tables(schema, d_cuts, ts_cuts)
+        extra = (
+            float_skew_tables(schema)
+            + string_literal_tables(schema, getattr(self, "_str_literals", []), getattr(self, "_col_str_literals", {}))
+            + date_cutoff_tables(schema, d_cuts, ts_cuts)
+        )
+        return base + extra[:10]
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, combine, frame_variants, tables_for
