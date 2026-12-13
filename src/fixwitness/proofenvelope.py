@@ -19,7 +19,7 @@ ENVELOPE_KEYS = ("schema_version", "tool", "status", "verdict", "target", "repla
 PARITY_KEYS = tuple(k for k in ENVELOPE_KEYS if k != "tool")  # identical across CLI, Action and MCP
 
 _VERDICT = {"PASS": "PASS", "EQUIVALENT": "PASS", "SAME": "PASS", "FAIL": "FAIL", "DIFFERENT": "FAIL",
-            "DIFFERS": "FAIL", "FAIL_DIVERGENCE": "FAIL", "ORDER_DIVERGENCE": "FAIL", "REVIEW": "REVIEW"}
+            "DIFFERS": "FAIL", "FAIL_DIVERGENCE": "FAIL", "ORDER_DIVERGENCE": "FAIL", "REVIEW": "REVIEW", "ILLEGAL_INPUT": "REVIEW"}
 
 _entry_override: list[str] = []
 

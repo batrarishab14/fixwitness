@@ -97,9 +97,12 @@ def _check_sql(path: Path, base: str, before: str | None, schema: str | None, di
     schema_note = None
     schema_path = Path(schema) if schema else find_schema_file(path)
     schema_dict = None
+    constraints = None
     if schema_path:
         try:
             schema_dict = sqlequiv.parse_schema(schema_path.read_text(encoding="utf-8"), dialect)
+            from fixwitness.constraints import parse_constraints
+            constraints = parse_constraints(schema_path.read_text(encoding="utf-8"), dialect) or None
         except Exception as exc:
             return _result("UNVERIFIED", reason=f"could not read the schema {schema_path}: {exc}",
                            fix="give CREATE TABLE statements or JSON {table: {column: type}}")
@@ -122,7 +125,7 @@ def _check_sql(path: Path, base: str, before: str | None, schema: str | None, di
                            fix=f"add {path.stem}.schema.sql or schema.sql with CREATE TABLE statements "
                                "(or pass schema=)")
     try:
-        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema_dict, dialect, dialect, max_cases, seed, ordered)
+        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema_dict, dialect, dialect, max_cases, seed, ordered, None, True, constraints)
     except Exception as exc:
         return _result("UNVERIFIED", reason=f"the check failed: {type(exc).__name__}: {exc}", fix="run `fixwitness sql-equiv` for details")
     out = {"schema_note": schema_note, "record": rec}
