@@ -69,25 +69,29 @@ class VerdictTests(unittest.TestCase):
         new = _write(self.d, "new.py", head + f"def f({params}):\n    {new_body}\n")
         return verify_change(new + ":f", None, old + ":f", None, None, 3, False, None)
 
-    def test_null_in_not_null_is_illegal_input(self):
+    def test_null_in_not_null_is_pass_with_caveat(self):
         sch = 'SCHEMA = {"id": {"kind": "int", "not_null": True}, "v": {"kind": "float", "not_null": True}}'
         res = self.pair(sch, "return df.dropna(subset=['v'])", "return df")
-        self.assertEqual(res["verdict"], "ILLEGAL_INPUT", summary_text(res))
-        self.assertIn("not a pass", summary_text(res))
+        self.assertEqual(res["verdict"], "PASS", summary_text(res))   # PASS with a caveat
+        self.assertIn("CAVEAT", summary_text(res))
+        self.assertTrue(res["assumed_constraints"])
+        self.assertTrue(res["illegal_counterexample"])
 
     def test_same_without_constraint_fails(self):
         res = self.pair('SCHEMA = {"id": "int", "v": "float"}', "return df.dropna(subset=['v'])", "return df")
         self.assertEqual(res["verdict"], "FAIL")
 
-    def test_duplicate_key_is_illegal_input(self):
+    def test_duplicate_key_is_pass_with_caveat(self):
         sch = 'SCHEMA = {"id": {"kind": "int", "unique": True, "not_null": True}, "v": "int"}'
         res = self.pair(sch, "return df.drop_duplicates('id')", "return df")
-        self.assertEqual(res["verdict"], "ILLEGAL_INPUT", summary_text(res))
+        self.assertEqual(res["verdict"], "PASS", summary_text(res))
+        self.assertTrue(res.get("caveat"))
 
-    def test_min_is_illegal_input(self):
+    def test_min_is_pass_with_caveat(self):
         sch = 'SCHEMA = {"id": "int", "q": {"kind": "int", "min": 0, "not_null": True}}'
         res = self.pair(sch, "return df[df['q'] >= 0]", "return df")
-        self.assertEqual(res["verdict"], "ILLEGAL_INPUT", summary_text(res))
+        self.assertEqual(res["verdict"], "PASS", summary_text(res))
+        self.assertTrue(res.get("caveat"))
 
     def test_real_bug_on_legal_input_still_fails(self):
         sch = 'SCHEMA = {"id": {"kind": "int", "not_null": True, "unique": True}, "q": {"kind": "int", "not_null": True, "min": 0}}'
@@ -109,17 +113,18 @@ class VerdictTests(unittest.TestCase):
         res = self.pair(sch, "return left.merge(right, on='id', how='left')",
                         "return left.merge(right.drop_duplicates('id'), on='id', how='left')",
                         params="left: pd.DataFrame, right: pd.DataFrame")
-        self.assertEqual(res["verdict"], "ILLEGAL_INPUT", summary_text(res) if "counterexample" in res else res)
+        self.assertEqual(res["verdict"], "PASS", res)
+        self.assertTrue(res.get("caveat"))
         flat = ('SCHEMA = {"id": {"kind": "int", "not_null": True}, "a": {"kind": "int", "not_null": True}, "b": {"kind": "int", "not_null": True}}')
         res = self.pair(flat, "return left.merge(right, on='id', how='left')",
                         "return left.merge(right.drop_duplicates('id'), on='id', how='left')",
                         params="left: pd.DataFrame, right: pd.DataFrame")
         self.assertEqual(res["verdict"], "FAIL")   # no uniqueness declared: duplicates are legal and the change is real
 
-    def test_illegal_input_replays(self):
+    def test_caveat_pass_replays(self):
         sch = 'SCHEMA = {"id": {"kind": "int", "not_null": True}, "v": {"kind": "float", "not_null": True}}'
         res = self.pair(sch, "return df.dropna(subset=['v'])", "return df")
-        self.assertEqual(res["verdict"], "ILLEGAL_INPUT")
+        self.assertEqual(res["verdict"], "PASS")
         again = replay_record(res["record"], str(self.d / "old.py") + ":f")
         self.assertTrue(again["reproduced"], again)
 

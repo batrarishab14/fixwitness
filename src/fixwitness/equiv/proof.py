@@ -24,6 +24,8 @@ def _digest(obj) -> str:
 def table_digest(table: Table, ordered: bool = False) -> str:
     """Hash of the normalised table. Unless row order matters, rows are sorted first: an engine returns
     the rows of a GROUP BY in a different order from run to run, and the proof must replay."""
+    if getattr(table, "frames", None) is not None and len(table.frames) > 1:   # several frame parameters: every frame counts
+        return _digest([table_digest(t if t is not None else Table([], []), True) for t in table.frames])
     norm = normalize_table(table)
     rows = [list(r) for r in norm.rows]
     if not ordered:

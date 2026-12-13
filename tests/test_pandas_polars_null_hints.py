@@ -45,7 +45,8 @@ class PandasPolarsNullHints(unittest.TestCase):
         r = _run("M09")
         self.assertLessEqual(r["inputs_old_crashed"], 3)   # before the fix, old code ran on an unindexed frame with Int64 NA
         legal = _run("M09", {"a": {"kind": "int", "not_null": True}, "b": "float", "c": "str"})
-        self.assertEqual(legal["verdict"], "ILLEGAL_INPUT")   # no difference when the key is never null
+        self.assertEqual(legal["verdict"], "PASS")   # no difference when the key is never null: PASS with a caveat
+        self.assertTrue(legal.get("caveat"))
 
     def test_m12_only_nullable_int64_is_unsure_not_fail(self):
         r = _run("M12")

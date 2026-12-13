@@ -346,6 +346,14 @@ def _independent_frame(base: Table, schema: dict | None, seed: int, keep_keys: b
 
 
 def frame_variants(fn, tables: list[Table], schema: dict | None = None, force_col_check: bool = False) -> list[list]:
+    """The extra frame sets (see `_frame_variants`). When a declared schema is active (equiv.declared.set_filter) each one
+    is first made legal (NULLs in not_null columns, repeated keys, values under min ...) or dropped: a variant that breaks a
+    declared constraint is not an input the data can hold. The illegal track turns the filter off."""
+    from .declared import filter_variants
+    return filter_variants(_frame_variants(fn, tables, schema, force_col_check))
+
+
+def _frame_variants(fn, tables: list[Table], schema: dict | None = None, force_col_check: bool = False) -> list[list]:
     """Extra frame sets to run besides the default one:
       - empty / None second frames and independently drawn second frames (when there are several frame params),
       - empty-all, empty-first, and single-column-dropped variants (when `.columns` or `.get(` is present)."""
