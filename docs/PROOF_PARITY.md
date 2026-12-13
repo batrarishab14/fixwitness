@@ -16,6 +16,10 @@ never replaces them: `verdict`, `status`, `proof_id`, `digest` and the rest keep
 }
 ```
 
+A PASS that holds only while the schema's declared constraints hold also carries `caveat` (one sentence) and `assumed_constraints`
+(the constraints the smallest differing input breaks, e.g. `["t.v NOT NULL"]`) in the envelope; both are absent on every other proof.
+The record keeps the illegal counterexample (`illegal_counterexample`) and replay checks it.
+
 `schema_version, status, verdict, digest` are identical for the same evidence from the CLI, the GitHub Action (which runs the CLI with
 `FIXWITNESS_ENTRY=action`) and the MCP server; `tests/test_proof_parity.py` shows it.
 
