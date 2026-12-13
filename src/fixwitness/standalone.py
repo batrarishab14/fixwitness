@@ -1161,7 +1161,8 @@ def verify_command(args) -> int:
         rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text, args.dialect,
                          args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove)
         if args.proof and rec.get("format"):
-            Path(args.proof).write_text(json.dumps(rec, indent=2), encoding="utf-8")
+            from fixwitness.proofenvelope import add
+            Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
         if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
             Path(args.emit_repro).write_text(rec["repro_sql"], encoding="utf-8")
         if args.json:

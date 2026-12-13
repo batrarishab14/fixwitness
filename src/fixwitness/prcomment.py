@@ -174,6 +174,8 @@ def build(folder: Path, full_report: str = "", bump: str = "") -> str:
         target, proof, path = worst
         code = proof.get("reason_code")
         lines.append(f"{_sentence(verdict, target, proof)} (`{target}`" + (f", `{code}`" if code else "") + ")")
+        if verdict == "PASS" and proof.get("caveat"):
+            lines += ["", f"**Caveat:** {proof['caveat']}. If the real table does not enforce these constraints, treat this as a failure."]
         cl = card_lines(proof, path if path.is_file() else None)
         lines += ["", "> " + "  \n> ".join(f"Replay: `{c[8:]}`" if c.startswith("Replay: ") else c for c in cl)]
         if bump:

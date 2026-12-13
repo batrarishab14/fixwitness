@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **PASS with a caveat (SQL)**: when two queries agree on every legal generated input and differ only on input that breaks a constraint the schema declares (NOT NULL, PRIMARY KEY, UNIQUE), the verdict is now `equivalent` / `PASS` (exit 0) with a visible caveat line and two machine-readable fields, `caveat` and `assumed_constraints` (also in the proof envelope; the illegal counterexample stays in the record and is replayed). `ILLEGAL_INPUT` (exit 3, REVIEW) remains only when fewer than 20 legal inputs ran, so the legal search is too small to trust. Shown by `sql-equiv`, `verify`, `check-edit` / `check_edit` and the PR comment. `verify --proof` on SQL now writes the envelope like the other writers.
 - **Proof envelope** (`docs/PROOF_PARITY.md`): every proof/record gets one additive `envelope` key (schema_version, tool, status, verdict, target, replay, digest), the same from the CLI, the Action and the MCP server; `fixwitness replay` and MCP `replay_proof` now replay core proofs, `equiv-record/1` and sql-equiv records. Action input `offline`.
 - `check_edits` (CLI `check-edits`, MCP tool `check_edits`): check a multi-file edit and every model downstream of it, models combined down to the base tables.
 - Fix: join keys are now found through subqueries and CTEs, so join fan-out is generated for combined queries.

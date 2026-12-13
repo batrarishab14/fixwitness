@@ -17,6 +17,7 @@ from pathlib import Path
 ENVELOPE_VERSION = "fixwitness-envelope/1"
 ENVELOPE_KEYS = ("schema_version", "tool", "status", "verdict", "target", "replay", "digest")
 PARITY_KEYS = tuple(k for k in ENVELOPE_KEYS if k != "tool")  # identical across CLI, Action and MCP
+OPTIONAL_KEYS = ("caveat", "assumed_constraints")  # present only on a PASS that rests on declared constraints; also identical across entry points
 
 _VERDICT = {"PASS": "PASS", "EQUIVALENT": "PASS", "SAME": "PASS", "FAIL": "FAIL", "DIFFERENT": "FAIL",
             "DIFFERS": "FAIL", "FAIL_DIVERGENCE": "FAIL", "ORDER_DIVERGENCE": "FAIL", "REVIEW": "REVIEW", "ILLEGAL_INPUT": "REVIEW"}
@@ -79,8 +80,12 @@ def build(record: dict, *, target: str | None = None, proof_path: str | Path | N
         verdict, status = "FAIL", "ORDER_DIVERGENCE"
     status = str(status or record.get("reason_code") or verdict)
     cmd = replay_cmd or (f"fixwitness replay {proof_path}" if proof_path else "")
-    return {"schema_version": ENVELOPE_VERSION, "tool": current_tool(), "status": status, "verdict": verdict,
-            "target": target if target is not None else _target(record), "replay": cmd, "digest": _digest(record)}
+    env = {"schema_version": ENVELOPE_VERSION, "tool": current_tool(), "status": status, "verdict": verdict,
+           "target": target if target is not None else _target(record), "replay": cmd, "digest": _digest(record)}
+    if verdict == "PASS" and record.get("caveat"):   # a PASS that is only true while the declared constraints hold
+        env["caveat"] = record["caveat"]
+        env["assumed_constraints"] = list(record.get("assumed_constraints") or [])
+    return env
 
 
 def add(record: dict, **kw) -> dict:
