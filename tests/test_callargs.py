@@ -3,7 +3,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from fixwitness.equiv.callargs import bind, frame_params, tables_for
+from fixwitness.equiv.callargs import bind, combine, frame_params, tables_for
 from fixwitness.equiv.adapter import Table, Unrepresentable
 from fixwitness.equiv.engine import verify_change
 
@@ -15,6 +15,24 @@ except ImportError:
 
 def _fn_two_frames(end_df, start_df, n: int, key: str): ...
 def _fn_dict(df, calibration: dict): ...
+
+
+class CombineMixedShapeTests(unittest.TestCase):
+    """R_027: the mixed-shape path compared repr() strings, so 0.0 vs -0.0 (equal in every engine) flagged."""
+
+    def _mixed(self, a, b):
+        # run 0 returns columns [x], run 1 returns columns [y]: shapes differ, so the repr fallback is used
+        return combine([Table(["x"], [(a,)]), Table(["y"], [(b,)])])
+
+    def test_signed_zero_equal(self):
+        self.assertEqual(self._mixed(0.0, 1.0).rows, self._mixed(-0.0, 1.0).rows)
+
+    def test_nan_and_none_equal(self):
+        self.assertEqual(self._mixed(float("nan"), 1.0).rows, self._mixed(None, 1.0).rows)
+
+    def test_real_difference_still_differs(self):
+        self.assertNotEqual(self._mixed(0.0, 1.0).rows, self._mixed(0.5, 1.0).rows)
+        self.assertNotEqual(self._mixed(0.0, 1.0).rows, self._mixed(0.0, 2.0).rows)
 
 
 class CallArgsTests(unittest.TestCase):
