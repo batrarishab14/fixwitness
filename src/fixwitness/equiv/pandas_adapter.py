@@ -196,6 +196,11 @@ _LITERALS = [
     re.compile(r"\.(?:agg|aggregate)\(\s*\{([^}]*)\}"),
 ]
 _STR = re.compile(r"[\"']([A-Za-z_]\w*)[\"']")
+# keyword arguments whose string value names a column; every other keyword string (kind="mergesort", how="inner",
+# keep="first", na_position="last") is an option value, not a column
+_COLUMN_KWARGS = ("by", "on", "subset", "columns", "index", "values", "key", "left_on", "right_on", "id_vars", "value_vars")
+_OPTION_KWARG = re.compile(r"\b(?!(?:%s)\s*=)[A-Za-z_]\w*\s*=\s*(?:\"[^\"]*\"|'[^']*')" % "|".join(_COLUMN_KWARGS))
+_SUFFIXES = re.compile(r"\bsuffixes\s*=\s*\([^)]*\)?")  # suffixes=("_x", "_y"): the call regex stops at its first ")"
 
 
 def guess_schema(source: str) -> dict:
@@ -203,7 +208,7 @@ def guess_schema(source: str) -> dict:
     keys = set()
     for rx in _LITERALS:
         for m in rx.finditer(source):
-            chunk = m.group(1)
+            chunk = _OPTION_KWARG.sub("", _SUFFIXES.sub("", m.group(1)))
             for name in _STR.findall(chunk) or ([chunk] if re.fullmatch(r"[A-Za-z_]\w*", chunk) else []):
                 if name in ("sum", "mean", "max", "min", "count", "first", "last", "inner", "left", "right", "outer"):
                     continue

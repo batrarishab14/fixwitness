@@ -41,10 +41,14 @@ _KEYCALL = re.compile(r"(?:group_by|sort|unique|join|partition_by)\(([^)]*)\)")
 _STR = re.compile(r"[\"']([A-Za-z_]\w*)[\"']")
 
 
+# option keywords (suffix="_right", validate="m:1") carry strings that are not columns
+_OPTION_KWARG = re.compile(r"\b(?!(?:by|on|subset|left_on|right_on|index|columns|values)\s*=)[A-Za-z_]\w*\s*=\s*(?:\"[^\"]*\"|'[^']*')")
+
+
 def guess_schema(source: str) -> dict:
     cols: dict[str, str] = {}
     for m in _KEYCALL.finditer(source):
-        for name in _STR.findall(m.group(1)):
+        for name in _STR.findall(_OPTION_KWARG.sub("", m.group(1))):
             if name not in ("inner", "left", "right", "full", "outer", "first", "last", "any", "none"):
                 cols[name] = _kind_for(name)
     for m in _COL.finditer(source):
