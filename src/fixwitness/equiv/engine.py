@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .declared import frames_of as declared_frames
 from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for
 from .generate import generate_inputs
 from .proof import build_proof, replay_matches, verify_digest
@@ -138,6 +139,112 @@ def _inconclusive(reason: str, status: str = "UNSURE", **extra) -> dict:
     return {"verdict": "INCONCLUSIVE", "status": status, "reason": reason, **extra}
 
 
+def _frame_json(t) -> dict:
+    return _table_json(t) if t is not None else {"columns": [], "rows": []}
+
+
+def _shrink_frames(art_b, art_a, adapter_b, adapter_a, frames: list, ordered: bool, accept=None) -> list:
+    """Drop rows one at a time (every frame) while the two sides still differ; `accept(trial)` may veto a trial."""
+    frames = list(frames)
+    for fi, t in enumerate(frames):
+        if t is None:
+            continue
+        rows = list(t.rows)
+        i = 0
+        while i < len(rows):
+            trial_t = Table(t.columns, rows[:i] + rows[i + 1:])
+            trial = frames[:fi] + [trial_t] + frames[fi + 1:]
+            diff = []
+            if accept is None or accept(trial):
+                try:
+                    b = adapter_b.run(art_b, trial)
+                    try:
+                        a = adapter_a.run(art_a, trial)
+                    except Exception as exc:
+                        a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+                    diff = compare_tables(b, a, ordered)
+                except Exception:
+                    diff = []
+            if diff:
+                rows = list(trial_t.rows)
+            else:
+                i += 1
+        frames[fi] = Table(t.columns, rows)
+    return frames
+
+
+def _counterexample(art_b, art_a, adapter_b, adapter, frames: list, names: list, ordered: bool) -> dict:
+    b = adapter_b.run(art_b, frames)
+    try:
+        a = adapter.run(art_a, frames)
+    except Exception as exc:
+        a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+    d0 = compare_tables(b, a, ordered)[0]
+    ce = {"input": _frame_json(frames[0]), "before": _table_json(b), "after": _table_json(a),
+          "difference": {"kind": d0.kind, "detail": d0.detail, "column": d0.column,
+                         "before": _jsonable(d0.before), "after": _jsonable(d0.after)}}
+    if len(frames) > 1:
+        ce["frames"] = {(names[i] if i < len(names) else f"frame{i}"): _frame_json(t) for i, t in enumerate(frames)}
+    return ce
+
+
+MIN_LEGAL_INPUTS = 3   # fewer legal input sets than this and the legal search is too small to trust a PASS
+
+
+def _illegal_track(art_b, art_a, adapter_b, adapter, inputs: list, illegal: list, resolved: dict, names: list,
+                   decl, ordered: bool) -> dict | None:
+    """Run the inputs that break a declared constraint (and the unfiltered frame variants of every input). None when
+    nothing differs. `{"fail": counterexample}` when the difference survives on legal data, `{"illegal": ce}` when it needs
+    data the declared schema forbids."""
+    from . import declared
+    declared.set_filter(None, None)
+    for inp in [i for i, _ in illegal] + list(inputs):
+        frames = declared.frames_of(inp)
+        try:
+            b = adapter_b.run(art_b, frames)
+        except Exception:
+            continue
+        try:
+            a = adapter.run(art_a, frames)
+        except Exception as exc:
+            a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+        if not compare_tables(b, a, ordered):
+            continue
+        small = _shrink_frames(art_b, art_a, adapter_b, adapter, frames, ordered)
+        broke = declared.breaks(resolved, names, small)
+        declared.set_filter(resolved, names)   # does the smallest input still differ on legal variants only?
+        try:
+            legal_diff = False
+            if not broke:
+                try:
+                    sb = adapter_b.run(art_b, small)
+                    try:
+                        sa = adapter.run(art_a, small)
+                    except Exception as exc:
+                        sa = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+                    legal_diff = bool(compare_tables(sb, sa, ordered))
+                except Exception:
+                    legal_diff = False
+        finally:
+            declared.set_filter(None, None)
+        ce = _counterexample(art_b, art_a, adapter_b, adapter, small, names, ordered)
+        if not broke and legal_diff:
+            return {"fail": ce}
+        ce["breaks"] = broke or [f"{n}: {c}" for n, f in resolved.items() for c in _declared_list(n, f)]
+        return {"illegal": ce}
+    return None
+
+
+def _declared_list(name: str, f) -> list:
+    out = [f"{name}.{c} not_null" for c in f.not_null]
+    out += [f"{name}.{c} unique" for c in f.unique]
+    out += [f"{name}({', '.join(k)}) unique_together" for k in f.unique_together]
+    out += [f"{name}.{c} min={lo}" for c, lo in f.minimum.items()]
+    if f.min_rows:
+        out.append(f"{name} min_rows={f.min_rows}")
+    return [x[len(name) + 1:] if x.startswith(name + ".") else x for x in out]
+
+
 def verify_change(path: str, base: str = "HEAD", before_path: str | None = None, schema=None,
                   sample_path: str | None = None, n: int = 3, ordered: bool = False,
                   adapter_name: str | None = None, _use_constraints: bool = True) -> dict:
@@ -145,6 +252,14 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
     Constraints declared in SCHEMA (not_null / unique / min, see pyconstraints) keep generated frames legal. A FAIL that
     only appears without them is returned as status ILLEGAL_INPUT (verdict ILLEGAL_INPUT), never PASS."""
+    from . import declared
+    try:
+        return _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints)
+    finally:
+        declared.set_filter(None, None)   # the legality filter never leaks into the next check
+
+
+def _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints) -> dict:
     result = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints)
     cons = result.pop("_constraints", None)
     spec = result.pop("_spec", None)
@@ -152,13 +267,20 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         again = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, False)
         again.pop("_constraints", None)
         if again.get("verdict") == "FAIL":
-            ce = again["counterexample"]
-            again["record"]["schema_spec"] = spec   # replay with the same declared constraints
-            again["record"]["constraints"] = cons
-            again["record"]["status"] = "ILLEGAL_INPUT"
-            result = {**again, "verdict": "ILLEGAL_INPUT", "status": "ILLEGAL_INPUT", "constraints": cons,
-                      "legal_inputs_checked": result.get("inputs_checked"),
-                      "counterexample": {**ce, "note": "found only without the declared constraints; the legal run showed no difference"}}
+            ce = {**again["counterexample"], "note": "found only without the declared constraints; the legal run showed no difference"}
+            assumed = [f"{t}.{c} {o}" + (f"={v}" if o == "min" else "") for t, cc in cons.items() for c, opts in cc.items() for o, v in opts.items()]
+            if result.get("inputs_checked", 0) >= MIN_LEGAL_INPUTS:
+                # the legal search is large enough to trust: PASS (exit 0) with a caveat; the illegal counterexample is kept and replayed
+                caveat = (f"equivalent on all legal inputs ({result['inputs_checked']} run); differs only if a declared constraint is "
+                          f"violated ({'; '.join(assumed)}), which the schema declares impossible")
+                result.update(caveat=caveat, assumed_constraints=assumed, illegal_counterexample=ce, constraints=cons)
+                result["record"].update(caveat=caveat, assumed_constraints=assumed, illegal_counterexample=ce)
+            else:
+                again["record"]["schema_spec"] = spec   # replay with the same declared constraints
+                again["record"]["constraints"] = cons
+                again["record"]["status"] = "ILLEGAL_INPUT"
+                result = {**again, "verdict": "ILLEGAL_INPUT", "status": "ILLEGAL_INPUT", "constraints": cons,
+                          "legal_inputs_checked": result.get("inputs_checked"), "counterexample": ce}
     elif cons:
         result["constraints"] = cons
     return result
@@ -237,7 +359,19 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             return _inconclusive(f"could not load code: {exc}", path=path, adapter=pair_adapter_name)
 
         sample = read_sample(sample_path) if sample_path else None
-        sch = parse_schema(schema) if schema else {}
+        from . import declared
+        decl = None
+        try:
+            decl = declared.parse_declared(schema) if schema else None
+            if decl is None and not schema:   # a module's own SCHEMA = {...} in the declared format
+                for _a in (adapter, adapter_b):
+                    h = getattr(_a, "_schema_hint", None)
+                    if declared.looks_declared(h):
+                        decl = declared.parse_declared(h)
+                        break
+            sch = decl.kinds() if decl else (parse_schema(schema) if schema else {})
+        except declared.DeclaredError as exc:
+            raise EquivError(str(exc))
         if not sch:
             hint = schema_from_comment(after_file) or schema_from_comment(before_file)
             if hint:
@@ -295,8 +429,25 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                     break
         for _a in {id(adapter): adapter, id(adapter_b): adapter_b}.values():
             _a.constraints = cons or None
-        inputs = adapter.make_inputs(sch, sample, n)
-        if cons and getattr(art_a, "fn", None) is not None:
+        resolved, names, illegal_inputs, repaired = None, [], [], 0
+        if decl is not None:
+            from .callargs import frame_params
+            fn = getattr(art_a, "fn", None) or getattr(art_b, "fn", None)
+            names = frame_params(fn) if fn is not None else [x for x in decl.frames if x]
+            try:
+                resolved = decl.resolve(names)
+                inputs, illegal_inputs, repaired = declared.build_inputs(adapter, decl, names, n, sample)
+            except declared.DeclaredError as exc:
+                raise EquivError(str(exc))
+            adapter.schema = dict(sch)
+            declared.set_filter(resolved, names)
+            if not inputs:
+                return _inconclusive("no input that satisfies the declared constraints could be generated"
+                                     + (f" ({len(illegal_inputs)} generated inputs broke them)" if illegal_inputs else ""),
+                                     status="ILLEGAL_INPUT" if illegal_inputs else "UNSURE", path=path, adapter=pair_adapter_name)
+        else:
+            inputs = adapter.make_inputs(sch, sample, n)
+        if decl is None and cons and getattr(art_a, "fn", None) is not None:
             from .callargs import frame_params
             from .pyconstraints import repair_frames
             first = frame_params(art_a.fn)[:1]
@@ -313,8 +464,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
         crashed_before, first_crash = 0, None
         for i, inp in enumerate(inputs):
+            run_args = declared_frames(inp)
             try:
-                b = adapter_b.run(art_b, [inp])
+                b = adapter_b.run(art_b, run_args)
             except Unrepresentable:
                 skipped += 1  # this stack cannot hold the input; say so, do not call it a bug
                 continue
@@ -325,7 +477,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 first_crash = first_crash or f"{type(exc).__name__}: {exc}"
                 continue
             try:
-                a = adapter.run(art_a, [inp])
+                a = adapter.run(art_a, run_args)
             except Unrepresentable:
                 skipped += 1
                 continue
@@ -359,14 +511,21 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                   "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before,
                   "old_crash_example": first_crash, "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
-                             "schema": sch, "sample_path": sample_path, "n": n, "ordered": ordered,
+                             "schema": decl.to_json() if decl is not None else sch, "sample_path": sample_path, "n": n, "ordered": ordered,
                              "adapter": pair_adapter_name, "status": status, "proof": proof}}
         if cons:
             result["_constraints"] = cons
             result["_spec"] = spec_used
             result["record"]["constraints"] = cons
             result["record"]["schema_spec"] = spec_used
-        if result["verdict"] == "FAIL":
+        if decl is not None:
+            result["constraint_inputs"] = {"legal": len(inputs), "illegal": len(illegal_inputs), "repaired_into_legal": repaired}
+        if result["verdict"] == "FAIL" and decl is not None:
+            k = next(i for i, d in enumerate(diffs) if d)
+            small = _shrink_frames(art_b, art_a, adapter_b, adapter, declared_frames(inputs[k]), ordered,
+                                   accept=lambda fr: not declared.breaks(resolved, names, fr))
+            result["counterexample"] = _counterexample(art_b, art_a, adapter_b, adapter, small, names, ordered)
+        elif result["verdict"] == "FAIL":
             k = next(i for i, d in enumerate(diffs) if d)
             small = _shrink(art_b, art_a, adapter_b, adapter, inputs[k], ordered)
             b = adapter_b.run(art_b, [small])
@@ -380,6 +539,25 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 "difference": {"kind": d0.kind, "detail": d0.detail, "column": d0.column,
                                "before": _jsonable(d0.before), "after": _jsonable(d0.after)},
             }
+        if decl is not None and result["verdict"] == "PASS" and illegal_inputs + inputs:
+            found = _illegal_track(art_b, art_a, adapter_b, adapter, inputs, illegal_inputs, resolved, names, decl, ordered)
+            if found and "fail" in found:   # the difference survives on legal data after all
+                result.update(verdict="FAIL", status="FAIL_DIVERGENCE", counterexample=found["fail"])
+            elif found:
+                ce = found["illegal"]
+                result["record"]["illegal_counterexample"] = ce
+                if len(inputs) >= MIN_LEGAL_INPUTS:
+                    result["caveat"] = (f"equivalent on all legal inputs ({len(inputs)} run); differs only if a declared constraint "
+                                        f"is violated ({'; '.join(ce['breaks'])}), which the schema declares impossible")
+                    result["assumed_constraints"] = list(ce["breaks"])
+                    result["illegal_counterexample"] = ce
+                    result["record"].update(caveat=result["caveat"], assumed_constraints=result["assumed_constraints"])
+                else:
+                    result.update(verdict="ILLEGAL_INPUT", status="ILLEGAL_INPUT", illegal_counterexample=ce, counterexample=ce,
+                                  legal_inputs_checked=len(inputs),
+                                  reason=f"differs only on input that breaks a declared constraint ({'; '.join(ce['breaks'])}) "
+                                         f"and only {len(inputs)} legal inputs ran, too few to call this a pass")
+                    result["record"]["status"] = "ILLEGAL_INPUT"
         return result
 
 
@@ -395,8 +573,22 @@ def replay_record(record: dict, before_path: str | None = None) -> dict:
     if "proof" not in again:
         return {"reproduced": False, "problems": [again.get("reason", "re-run failed")]}
     same = again["proof"]["digest"] == record["proof"]["digest"]
+    problems = [] if same else ["re-run produced different digests (code or inputs changed)"]
+    if same and record.get("illegal_counterexample") != again["record"].get("illegal_counterexample"):
+        same, problems = False, ["same digests, but the illegal-input counterexample differs"]
+    if same and record.get("assumed_constraints") != again["record"].get("assumed_constraints"):
+        same, problems = False, ["same digests, but the assumed constraints differ"]
     return {"reproduced": same, "verdict": again["verdict"], "original_proof_id": record["proof"]["digest"],
-            "problems": [] if same else ["re-run produced different digests (code or inputs changed)"]}
+            "problems": problems}
+
+
+def _frames_text(ce: dict) -> str:
+    frames = ce.get("frames") or {"input": ce["input"]}
+    out = ""
+    for fname, ft in frames.items():
+        out += f"\n frame {fname} ({len(ft['rows'])} rows): columns {ft['columns']}" + "".join(f"\n  {r}" for r in ft["rows"])
+    d = ce["difference"]
+    return out + f"\n difference: {d['detail']}"
 
 
 def summary_text(result: dict) -> str:
@@ -407,15 +599,25 @@ def summary_text(result: dict) -> str:
     lim = "".join(f"\nlimit: {x}" for x in result.get("limits") or [])
     if v == "PASS":
         what = "no difference found on the generated inputs (this is not a proof of equivalence)" if result.get("adapter") not in ("sql",) else "equivalent on the generated inputs"
-        return head + f"\n{what}\nproof digest {result['proof']['digest'][:16]}" + lim
+        cav = ""
+        if result.get("caveat"):
+            cav = f"\nCAVEAT: {result['caveat']}. Smallest input that breaks it:" + _frames_text(result["illegal_counterexample"]) + \
+                  "\nIf the real data does not enforce these constraints, treat this as a failure."
+        return head + f"\n{what}\nproof digest {result['proof']['digest'][:16]}" + cav + lim
     ce = result["counterexample"]
     d = ce["difference"]
     if v == "ILLEGAL_INPUT":
         head = (f"ILLEGAL_INPUT (not a pass): {result['path']} differs from {result['base']} only on input that breaks the declared "
                 f"SCHEMA constraints; {result.get('legal_inputs_checked')} legal inputs showed no difference. If the data does not really "
                 f"keep those constraints, treat this as a failure.\n" + head)
-    lines = [head, f"smallest differing input ({len(ce['input']['rows'])} rows): columns {ce['input']['columns']}"]
-    lines += [f"  {r}" for r in ce["input"]["rows"]]
+    if ce.get("frames"):
+        lines = [head, "smallest differing input:"]
+        for fname, ft in ce["frames"].items():
+            lines.append(f" frame {fname} ({len(ft['rows'])} rows): columns {ft['columns']}")
+            lines += [f"  {r}" for r in ft["rows"]]
+    else:
+        lines = [head, f"smallest differing input ({len(ce['input']['rows'])} rows): columns {ce['input']['columns']}"]
+        lines += [f"  {r}" for r in ce["input"]["rows"]]
     lines.append(f"difference: {d['detail']}" + (f" in column {d['column']}: {d['before']} -> {d['after']}" if d["column"] else ""))
     return "\n".join(lines) + lim
 
@@ -432,6 +634,9 @@ def dump_record(result: dict, out_dir: str) -> str:
     body["record"] = result.get("record")
     if "counterexample" in result:
         body["counterexample"] = result["counterexample"]
+    for k in ("caveat", "assumed_constraints", "illegal_counterexample", "constraint_inputs"):
+        if k in result:
+            body[k] = result[k]
     if "reason" in result:
         body["reason"] = result["reason"]
     from fixwitness.proofenvelope import add

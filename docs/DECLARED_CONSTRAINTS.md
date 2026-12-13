@@ -31,3 +31,26 @@ failure.** A declared constraint is a claim about your data: fixwitness cannot c
 
 `CREATE TABLE` statements given as `--schema` carry the constraints: `NOT NULL`, `PRIMARY KEY` (a composite key means the pair is unique),
 `UNIQUE` (several NULLs never collide). `NaN` in a `DOUBLE NOT NULL` column stays legal. A JSON schema declares none.
+
+## pandas / Polars
+
+Two ways to declare, both honoured (frame names are the function's frame parameters; one unnamed frame binds to the first):
+
+1. **Declared schema** (a JSON file or string as `--schema`, or `SCHEMA = {...}` in the module): per frame `columns` with `dtype`, `not_null`,
+   `unique`, `min`, plus `unique_together` (list of column lists) and `min_rows`.
+
+   ```json
+   {"orders": {"columns": {"id": {"dtype": "int", "not_null": true, "unique": true}, "qty": {"dtype": "float", "min": 0.0}},
+               "unique_together": [["id", "qty"]], "min_rows": 1},
+    "lookup": {"columns": {"id": {"dtype": "int", "not_null": true, "unique": true}}}}
+   ```
+2. **Per-column `SCHEMA`**: `SCHEMA = {"id": {"kind": "int", "not_null": True, "unique": True}}`, or one such dict per frame (`not_null`, `unique`, `min`).
+
+Semantics: `not_null` forbids None **and** NaN (this tool treats NaN as NULL on every stack). `unique` and `unique_together` ignore keys that contain
+a NULL. `min` is an inclusive lower bound on non-null numbers. A declared column missing from a frame, or fewer rows than `min_rows`, is an illegal
+input. Each frame is generated from its own declared kinds, frames are paired with matching keys, and every extra variant (NULL/NaN injection,
+empty frame, dropped column, shifted keys) is repaired to legality or dropped. The second track runs the unrepaired inputs and the unfiltered
+variants; a difference that only shows there gives PASS with a caveat (at least 3 legal input sets ran) or `ILLEGAL_INPUT` (exit 3).
+
+`scripts/declared_py_regression.py SET_DIR` runs a set laid out as `cases/<id>/{before,after}.py + meta.json` (declared schema in `meta.json`) as
+`FILE.py:function` pairs, plain and declared, and classifies each case. Numbers from a set that shaped the fix are labelled "dev-set re-run, tuned".
