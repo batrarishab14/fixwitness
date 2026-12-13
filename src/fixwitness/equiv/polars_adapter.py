@@ -182,13 +182,22 @@ class PolarsAdapter:
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, combine, frame_variants, tables_for
         tables = tables_for(artifact.fn, inputs)
+        cons = getattr(self, "constraints", None)
+        if cons:   # declared constraints: derived frames (shifted, duplicated keys) and every variant must be legal (pyconstraints)
+            from .callargs import frame_params
+            from .pyconstraints import repair_frames
+            fp = frame_params(artifact.fn)
+            tables = repair_frames(tables, fp, cons, self.schema) or tables
 
         def once(tabs):
             frames = [None if t is None else to_frame(t, self.schema, self.cross_framework) for t in tabs]
             return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
         outs = [once(tables)]
-        for tabs in frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False)):
+        variants = frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False))
+        if cons:
+            variants = [v for v in (repair_frames(v, fp, cons, self.schema) for v in variants) if v is not None]
+        for tabs in variants:
             try:
                 outs.append(once(tabs))
             except Exception as exc:

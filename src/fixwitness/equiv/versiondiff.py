@@ -277,7 +277,8 @@ def _schema_constant(src: str):
     try:
         for node in ast.parse(src).body:
             if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "SCHEMA" for t in node.targets):
-                return dict(ast.literal_eval(node.value))
+                from .pyconstraints import split_spec
+                return dict(split_spec(ast.literal_eval(node.value))[0])   # kinds only; constraints are for the verify path
     except (SyntaxError, ValueError):
         pass
     return None

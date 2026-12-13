@@ -434,13 +434,22 @@ class PandasAdapter:
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, combine, frame_variants, tables_for
         tables = tables_for(artifact.fn, inputs)
+        cons = getattr(self, "constraints", None)
+        if cons:   # declared constraints: derived frames (shifted, duplicated keys) and every variant must be legal (pyconstraints)
+            from .callargs import frame_params
+            from .pyconstraints import repair_frames
+            fp = frame_params(artifact.fn)
+            tables = repair_frames(tables, fp, cons, self.schema) or tables
 
         def once(tabs, index_mode):
             frames = [None if t is None else to_frame(t, self.schema, index_mode) for t in tabs]
             return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
         outs = [once(tables, artifact.index_mode)]
-        extra = [(t, artifact.index_mode) for t in frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False))]
+        variants = frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False))
+        if cons:
+            variants = [v for v in (repair_frames(v, fp, cons, self.schema) for v in variants) if v is not None]
+        extra = [(t, artifact.index_mode) for t in variants]
         if not self.cross_framework and self.index_variant:
             # Same data, non-default index: code that resets, drops, aligns on or returns the index differs here.
             extra.append((tables, "shuffled"))

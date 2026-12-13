@@ -1,0 +1,160 @@
+"""Optional per-column constraints for a Python SCHEMA, and the one legality check generated frames go through.
+
+    SCHEMA = {"id": {"kind": "int", "not_null": True, "unique": True}, "qty": {"kind": "int", "min": 0}, "note": "str"}
+    SCHEMA = {"orders": {"id": {"kind": "int", "unique": True}, ...}, "promos": {...}}   # one dict per frame parameter
+
+A column is a kind string (as before) or a dict with "kind" and optional not_null / unique / min. A per-table SCHEMA is keyed by
+the function's frame parameter names. The old flat form stays valid and declares nothing.
+Frames that break a declared constraint are repaired where possible (a NULL gets an ordinary value, a repeated value is
+changed) or left out; the unconstrained run happens separately and a divergence found only there is ILLEGAL_INPUT (engine.py).
+NaN counts as missing, as pandas does."""
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+_OPTS = {"kind", "not_null", "unique", "min"}
+KINDS = ("int", "float", "str", "bool", "date", "timestamp", "decimal")
+
+
+def _is_col_spec(v) -> bool:
+    return isinstance(v, str) or (isinstance(v, dict) and isinstance(v.get("kind"), str) and v["kind"] in KINDS and set(v) <= _OPTS)
+
+
+def split_spec(spec):
+    """(kinds {col: kind}, constraints {table_key: {col: {not_null, unique, min}}}). Table key '*' = every frame.
+    Anything that is not a dict (a 'a=int,b=str' string) declares no constraints and is returned as given."""
+    if not isinstance(spec, dict):
+        return spec, {}
+    if all(_is_col_spec(v) for v in spec.values()):
+        kinds, cons = {}, {}
+        for c, v in spec.items():
+            kinds[str(c)] = v if isinstance(v, str) else v["kind"]
+            opts = {k: v[k] for k in ("not_null", "unique", "min") if isinstance(v, dict) and k in v and v[k] is not None and v[k] is not False}
+            if opts:
+                cons[str(c)] = opts
+        return kinds, ({"*": cons} if cons else {})
+    if all(isinstance(v, dict) and v and all(_is_col_spec(x) for x in v.values()) for v in spec.values()):
+        kinds, cons = {}, {}
+        for t, cols in spec.items():
+            k, c = split_spec(cols)
+            for col, kind in k.items():
+                kinds.setdefault(col, kind)
+            if c:
+                cons[str(t)] = c["*"]
+        return kinds, cons
+    return spec, {}   # not a recognised shape: parse_schema reports it
+
+
+def _null(v) -> bool:
+    return v is None or (isinstance(v, float) and math.isnan(v))
+
+
+def table_breaks(columns: list[str], rows: list[tuple], colcons: dict) -> list[str]:
+    found = []
+    for c, o in colcons.items():
+        if c not in columns:
+            continue
+        j = columns.index(c)
+        vals = [r[j] for r in rows]
+        if o.get("not_null") and any(_null(v) for v in vals):
+            found.append(f"{c} not_null")
+        if o.get("unique"):
+            seen = [v for v in vals if not _null(v)]
+            if len(seen) != len(set(seen)):
+                found.append(f"{c} unique")
+        if "min" in o and any((not _null(v)) and isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) and v < o["min"] for v in vals):
+            found.append(f"{c} min {o['min']}")
+    return found
+
+
+def _for_frame(cons: dict, param: str | None) -> dict:
+    out = dict(cons.get("*", {}))
+    out.update(cons.get(param, {}) if param is not None else {})
+    return out
+
+
+def frames_break(frames: list, params: list[str], cons: dict) -> list[str]:
+    found = []
+    for i, t in enumerate(frames):
+        if t is None:
+            continue
+        p = params[i] if i < len(params) else None
+        found += [f"{p or 'frame'}.{x}" for x in table_breaks(list(t.columns), list(t.rows), _for_frame(cons, p))]
+    return found
+
+
+def _bump(v, step: int):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float, Decimal)):
+        return v + step
+    if isinstance(v, str):
+        return f"{v}_{step}"
+    if isinstance(v, datetime):
+        return v + timedelta(days=step)
+    if isinstance(v, date):
+        return v + timedelta(days=step)
+    return None
+
+
+def repair_table(table, colcons: dict, kinds: dict):
+    """A legal copy of the table, or None when it cannot be made legal."""
+    from .adapter import Table
+    cols = list(table.columns)
+    rows = [list(r) for r in table.rows]
+    try:
+        for c, o in colcons.items():
+            if c not in cols:
+                continue
+            j = cols.index(c)
+            if "min" in o:
+                for r in rows:
+                    if not _null(r[j]) and isinstance(r[j], (int, float, Decimal)) and not isinstance(r[j], bool) and r[j] < o["min"]:
+                        r[j] = type(r[j])(o["min"]) if not isinstance(r[j], Decimal) else Decimal(str(o["min"]))
+            if o.get("not_null"):
+                fill = next((r[j] for r in rows if not _null(r[j])), None)
+                if fill is None:
+                    fill = {"int": 1, "float": 1.0, "str": "a", "bool": True, "date": date(2024, 1, 1),
+                            "timestamp": datetime(2024, 1, 1), "decimal": Decimal("1")}.get(kinds.get(c, "int"))
+                    if "min" in o and isinstance(fill, (int, float)) and fill < o["min"]:
+                        fill = type(fill)(o["min"])
+                for r in rows:
+                    if _null(r[j]):
+                        r[j] = fill
+            if o.get("unique"):
+                seen = set()
+                for r in rows:
+                    v = r[j]
+                    step = 0
+                    while not _null(v) and v in seen:
+                        step += 1
+                        v = _bump(r[j], step)
+                        if v is None or step > 100:
+                            return None
+                    r[j] = v
+                    if not _null(v):
+                        seen.add(v)
+        out = Table(cols, [tuple(r) for r in rows])
+        return out if not table_breaks(cols, out.rows, colcons) else None
+    except Exception:
+        return None
+
+
+def repair_frames(frames: list, params: list[str], cons: dict, kinds: dict):
+    """Frames made legal, or None (leave the frame set out)."""
+    out = []
+    for i, t in enumerate(frames):
+        if t is None:
+            out.append(None)
+            continue
+        cc = _for_frame(cons, params[i] if i < len(params) else None)
+        if not cc or not table_breaks(list(t.columns), list(t.rows), cc):
+            out.append(t)
+            continue
+        fixed = repair_table(t, cc, kinds)
+        if fixed is None:
+            return None
+        out.append(fixed)
+    return out
