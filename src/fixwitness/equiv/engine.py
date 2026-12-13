@@ -201,6 +201,10 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             art_b = adapter_b.load(str(before_file) + suffix_b, "before")
             if adapter_b is not adapter and hasattr(adapter, "_literals"):
                 adapter._literals = []
+            if adapter_b is not adapter and hasattr(adapter, "_str_literals"):
+                adapter._str_literals = []
+            if adapter_b is not adapter and hasattr(adapter, "_col_str_literals"):
+                adapter._col_str_literals = {}
             art_a = adapter.load(str(after_file) + suffix, "after")
         except StackUnavailable as exc:
             return _inconclusive(f"UNVERIFIED: {exc}", path=path, adapter=pair_adapter_name)
@@ -239,6 +243,14 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
         if adapter_b is not adapter and hasattr(adapter, "_literals") and hasattr(adapter_b, "_literals"):
             adapter._literals = list(dict.fromkeys(list(getattr(adapter_b, "_literals", [])) + list(getattr(adapter, "_literals", []))))
+        # Merge harvested string literals across pandas<->polars pairs (motivated by O-M08).
+        if adapter_b is not adapter and hasattr(adapter, "_str_literals") and hasattr(adapter_b, "_str_literals"):
+            adapter._str_literals = list(dict.fromkeys(list(getattr(adapter_b, "_str_literals", [])) + list(getattr(adapter, "_str_literals", []))))
+        if adapter_b is not adapter and hasattr(adapter, "_col_str_literals") and hasattr(adapter_b, "_col_str_literals"):
+            merged_col_lits = {k: list(v) for k, v in getattr(adapter_b, "_col_str_literals", {}).items()}
+            for k, vs in getattr(adapter, "_col_str_literals", {}).items():
+                merged_col_lits[k] = list(dict.fromkeys(merged_col_lits.get(k, []) + list(vs)))
+            adapter._col_str_literals = merged_col_lits
         if adapter_b is not adapter and hasattr(adapter, "_date_cutoffs") and hasattr(adapter_b, "_date_cutoffs"):
             db, tsb = adapter_b._date_cutoffs
             da, tsa = adapter._date_cutoffs
