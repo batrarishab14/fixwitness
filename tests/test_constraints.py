@@ -5,14 +5,19 @@ from fixwitness import sqlequiv
 from fixwitness.constraints import breaks, parse_constraints, repair, split_inputs
 
 try:
-    import duckdb  # noqa: F401
     import sqlglot  # noqa: F401
 except ImportError:
+    sqlglot = None
+try:
+    import duckdb  # noqa: F401
+except ImportError:
     duckdb = None
+needs_sqlglot = unittest.skipIf(sqlglot is None, "needs sqlglot (the main test job does not install it)")
 
 DDL = "create table t (id integer primary key, v integer not null, w integer, u text unique);"
 
 
+@needs_sqlglot
 class ParseTests(unittest.TestCase):
     def test_column_and_table_level(self):
         c = parse_constraints("create table t (a int primary key, b text not null, c int unique, d int, "
@@ -30,8 +35,11 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parse_constraints("create table t (a int null, b int);"), {})
 
 
+@needs_sqlglot
 class BreaksTests(unittest.TestCase):
-    cons = parse_constraints(DDL)
+    @classmethod
+    def setUpClass(cls):
+        cls.cons = parse_constraints(DDL)
 
     def test_not_null_and_pk_null(self):
         self.assertTrue(breaks({"t": [{"id": 1, "v": None, "w": None, "u": None}]}, self.cons))
@@ -55,8 +63,12 @@ class BreaksTests(unittest.TestCase):
         self.assertEqual(breaks({"t": [{"x": float("nan")}]}, c), [])
 
 
+@needs_sqlglot
 class RepairTests(unittest.TestCase):
-    cons = parse_constraints(DDL)
+    @classmethod
+    def setUpClass(cls):
+        cls.cons = parse_constraints(DDL)
+
     schema = {"t": {"id": "integer", "v": "integer", "w": "integer", "u": "text"}}
 
     def test_repair_fixes_nulls_and_duplicates_and_leaves_nullable(self):
@@ -76,7 +88,7 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(len(legal), 1)
 
 
-@unittest.skipIf(duckdb is None, "needs duckdb and sqlglot")
+@unittest.skipIf(duckdb is None or sqlglot is None, "needs duckdb and sqlglot")
 class VerdictTests(unittest.TestCase):
     def run_check(self, old, new, ddl, constrained=True):
         schema = sqlequiv.parse_schema(ddl)
