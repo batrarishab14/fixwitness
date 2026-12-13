@@ -199,7 +199,8 @@ def _parse_offset_call(call: ast.Call, env: dict):
     return units or None
 
 
-def extract_date_cutoffs(source: str, extra_anchors: list | None = None) -> tuple[list[date], list[datetime]]:
+def extract_date_cutoffs(source: str, extra_anchors: list | None = None,
+                         extra_cutoffs: list | None = None) -> tuple[list[date], list[datetime]]:
     """Dates/timestamps straddling computed cutoffs (cutoff - 1 unit, tie, cutoff + 1 unit), from offset calls in the source."""
     try:
         tree = ast.parse(source)
@@ -224,6 +225,13 @@ def extract_date_cutoffs(source: str, extra_anchors: list | None = None) -> tupl
         if isinstance(a, (date, datetime)) and a not in anchors:
             anchors.append(a)
     direct_cutoffs: list[datetime] = []
+    # Include date/timestamp arguments passed via FIXWITNESS_ARGS / bind() (motivated by O-M22).
+    for c in extra_cutoffs or ():
+        if isinstance(c, (date, datetime)):
+            dt = c if isinstance(c, datetime) else datetime(c.year, c.month, c.day)
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+            direct_cutoffs.append(dt)
     offsets: list = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -262,6 +270,13 @@ def extract_date_cutoffs(source: str, extra_anchors: list | None = None) -> tupl
             ts = cand.replace(tzinfo=timezone.utc)
             if ts not in out_ts:
                 out_ts.append(ts)
+        # Also include 00:00:00 and 23:59:59 on the cutoff day itself for timestamp columns (motivated by O-M22).
+        day_start = datetime(cutoff_dt.year, cutoff_dt.month, cutoff_dt.day, 0, 0, 0, tzinfo=timezone.utc)
+        day_end = datetime(cutoff_dt.year, cutoff_dt.month, cutoff_dt.day, 23, 59, 59, tzinfo=timezone.utc)
+        if day_start not in out_ts:
+            out_ts.append(day_start)
+        if day_end not in out_ts:
+            out_ts.append(day_end)
 
     for dt in direct_cutoffs:
         add_straddle(dt, timedelta(days=1))
@@ -451,3 +466,224 @@ def _bound_key_table(cols: list, schema: dict, pools: dict) -> Table | None:
         rows.append(tuple(2 if c in keys else (_SKEW[j] if schema[c] == "int" else nonnull[c][(j + idx) % len(nonnull[c])])
                           for idx, c in enumerate(cols)))
     return Table(cols, rows)
+
+
+_FLOAT_SKEW = (0.0, 0.0, 10.0)       # mean 3.333..., median 0.0 (motivated by O-M01)
+_FLOAT_SKEW_ALT = (1.0, 2.0, 100.0)  # mean 34.333..., median 2.0 (motivated by O-M01)
+_STR_METHODS = {"startswith", "starts_with", "endswith", "ends_with", "contains", "match", "fullmatch", "replace"}
+_STR_IN_METHODS = {"isin", "is_in"}
+
+
+def _col_from_expr(node: ast.AST, col_env: dict[str, str]) -> str | None:
+    """Resolve a column name from `df['c']`, `pl.col('c')`, `df.c`, chained methods, or local alias."""
+    cur = node
+    for _ in range(8):
+        if isinstance(cur, ast.Name) and cur.id in col_env:
+            return col_env[cur.id]
+        if isinstance(cur, ast.Subscript) and isinstance(cur.slice, ast.Constant) and isinstance(cur.slice.value, str):
+            if isinstance(cur.value, ast.Name):
+                return cur.value.id if False else cur.slice.value
+            cur = cur.value
+            continue
+        if isinstance(cur, ast.Call):
+            tail = _call_tail(cur.func)
+            if tail == "col" and cur.args and isinstance(cur.args[0], ast.Constant) and isinstance(cur.args[0].value, str):
+                return cur.args[0].value
+            if isinstance(cur.func, ast.Attribute):
+                cur = cur.func.value
+                continue
+        if isinstance(cur, ast.Attribute):
+            if isinstance(cur.value, ast.Name) and cur.attr not in ("str", "dt", "loc", "iloc", "columns", "index"):
+                return cur.attr
+            cur = cur.value
+            continue
+        break
+    return None
+
+
+def _keep_str_lit(val: object) -> str | None:
+    if not isinstance(val, str):
+        return None
+    if not val or len(val) > 60 or "\x00" in val or "\n" in val or "\r" in val:
+        return None
+    if _ISO_DATE_RE.match(val.strip()) or _ISO_TS_RE.match(val.strip()):
+        return None
+    return val
+
+
+def harvest_py_strings(source: str) -> tuple[list[str], dict[str, list[str]]]:
+    """Harvest string literals from comparisons, string methods, .query(), and dict lookups (motivated by O-M05/O-M07/O-M08/O-M15)."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return [], {}
+    col_env: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            c = _col_from_expr(node.value, col_env)
+            if c:
+                col_env[node.targets[0].id] = c
+
+    unassoc: list[str] = []
+    by_col: dict[str, list[str]] = {}
+
+    def record(lit: str, col: str | None) -> None:
+        if lit not in unassoc:
+            unassoc.append(lit)
+        if col:
+            lst = by_col.setdefault(col, [])
+            if lit not in lst:
+                lst.append(lit)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare):
+            parts = [node.left, *node.comparators]
+            cols = [c for p in parts if (c := _col_from_expr(p, col_env)) is not None]
+            target_col = cols[0] if len(cols) == 1 else None
+            for p in parts:
+                if isinstance(p, ast.Constant) and (lit := _keep_str_lit(p.value)) is not None:
+                    record(lit, target_col)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            attr = node.func.attr
+            if attr in _STR_METHODS:
+                target_col = _col_from_expr(node.func.value, col_env)
+                for arg in node.args[:2]:
+                    if isinstance(arg, ast.Constant) and (lit := _keep_str_lit(arg.value)) is not None:
+                        record(lit, target_col)
+            elif attr in _STR_IN_METHODS and node.args:
+                target_col = _col_from_expr(node.func.value, col_env)
+                arg0 = node.args[0]
+                if isinstance(arg0, (ast.List, ast.Tuple, ast.Set)):
+                    for elt in arg0.elts:
+                        if isinstance(elt, ast.Constant) and (lit := _keep_str_lit(elt.value)) is not None:
+                            record(lit, target_col)
+            elif attr == "query" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                for m in re.finditer(r"[\"']([^\"']+)[\"']", node.args[0].value):
+                    if (lit := _keep_str_lit(m.group(1))) is not None:
+                        record(lit, None)
+            elif attr == "get" and node.args and isinstance(node.args[0], ast.Constant):
+                # Dict lookup `.get("k")` (motivated by O-M15).
+                if not isinstance(node.func.value, ast.Name) or node.func.value.id not in ("df", "pl", "pd"):
+                    if (lit := _keep_str_lit(node.args[0].value)) is not None:
+                        record(lit, None)
+        elif isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+            # Dict subscript `params["gold"]` when receiver is not a frame variable (motivated by O-M15).
+            if isinstance(node.value, ast.Name) and node.value.id not in ("df", "pl", "pd", "out", "result"):
+                if (lit := _keep_str_lit(node.slice.value)) is not None:
+                    record(lit, None)
+
+    return unassoc[:24], {k: v[:16] for k, v in by_col.items()}
+
+
+def _string_variants(lit: str) -> list[str]:
+    """Build targeted variants of a harvested string literal (motivated by O-M05, O-M07, O-M08, O-M15)."""
+    out: list[str] = []
+
+    def add(v: str | None) -> None:
+        if v is not None and v not in out:
+            out.append(v)
+
+    add(lit)
+    add(f" {lit} ")
+    add(lit.swapcase())
+    if len(lit) > 1:
+        add(lit[:-1])
+        add(lit[:-1] + ("z" if lit[-1] != "z" else "y"))
+    add(lit + "x")
+    if "_" in lit:
+        add(lit.replace("_", "-"))
+    elif "-" in lit:
+        add(lit.replace("-", "_"))
+    return out
+
+
+def string_literal_tables(schema: dict, str_literals: list[str], col_literals: dict[str, list[str]]) -> list[Table]:
+    """At most 6 small tables placing harvested string literals and variants into string columns (motivated by O-M05/O-M07/O-M08/O-M15)."""
+    str_cols = [c for c, k in schema.items() if k == "str"]
+    if not str_cols or (not str_literals and not col_literals):
+        return []
+    cols = list(schema)
+    per_col: dict[str, list[str]] = {c: [] for c in str_cols}
+    matched_lits: set[str] = set()
+    for c in str_cols:
+        for lit in col_literals.get(c, ()):
+            matched_lits.add(lit)
+            for v in _string_variants(lit):
+                if v not in per_col[c]:
+                    per_col[c].append(v)
+    fallback_lits = [lit for lit in str_literals if lit not in matched_lits]
+    for lit in fallback_lits:
+        for v in _string_variants(lit):
+            for c in str_cols:
+                if v not in per_col[c]:
+                    per_col[c].append(v)
+    active = {c: vs[:24] for c, vs in per_col.items() if vs}
+    if not active:
+        return []
+
+    def base_cell(c: str, idx: int):
+        k = schema[c]
+        if k == "str":
+            return f"k{idx}"
+        if k == "int":
+            return idx + 1
+        if k == "float":
+            return float(idx) + 2.5
+        if k == "decimal":
+            return Decimal(idx + 2)
+        if k == "bool":
+            return idx % 2 == 0
+        if k == "date":
+            return date(2024, 1, 1) + timedelta(days=idx)
+        return datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(hours=idx)
+
+    max_len = max(len(vs) for vs in active.values())
+    chunk = 8
+    out: list[Table] = []
+    for start in range(0, max_len, chunk):
+        if len(out) >= 6:
+            break
+        nrows = min(chunk, max_len - start)
+        rows = []
+        for r in range(nrows):
+            idx = start + r
+            rows.append(tuple(active[c][idx % len(active[c])] if c in active else base_cell(c, idx) for c in cols))
+        out.append(Table(cols, rows))
+    return out[:6]
+
+
+def float_skew_tables(schema: dict) -> list[Table]:
+    """At most 2 repeated-key tables with skewed float values so mean and median differ (motivated by O-M01)."""
+    if not any(k == "float" for k in schema.values()):
+        return []
+    cols = list(schema)
+    key_cands = [c for c in cols if schema[c] in ("str", "int")] or [cols[0]]
+    out: list[Table] = []
+    for t_idx, key in enumerate(key_cands[:2]):
+        skew = _FLOAT_SKEW if t_idx == 0 else _FLOAT_SKEW_ALT
+        key_vals = [f"g{i}" for i in range(2)] if schema[key] == "str" else ([1, 2] if schema[key] == "int" else [1.0, 2.0])
+        rows = []
+        for kv in key_vals:
+            for j in range(3):
+                row = []
+                for c in cols:
+                    k = schema[c]
+                    if c == key:
+                        row.append(kv)
+                    elif k == "float":
+                        row.append(skew[j])
+                    elif k == "int":
+                        row.append(j + 1)
+                    elif k == "str":
+                        row.append(f"v{j}")
+                    elif k == "decimal":
+                        row.append(Decimal(j + 1))
+                    elif k == "bool":
+                        row.append(j % 2 == 0)
+                    elif k == "date":
+                        row.append(date(2024, 1, 1) + timedelta(days=j))
+                    else:
+                        row.append(datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(hours=j))
+                rows.append(tuple(row))
+        out.append(Table(cols, rows))
+    return out[:2]
