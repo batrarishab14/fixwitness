@@ -1109,14 +1109,20 @@ def _versions() -> dict[str, str]:
 def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                       ordered: bool = False,
-                      sample_rows: dict[str, list[dict]] | None = None, prove: bool = True) -> dict:
-    """Run both queries on generated inputs and return the proof record (see module docstring)."""
+                      sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
+                      constraints: dict[str, dict] | None = None) -> dict:
+    """Run both queries on generated inputs and return the proof record (see module docstring).
+    `constraints` (see fixwitness.constraints.parse_constraints): inputs that break a declared constraint are run in a
+    separate second track; a divergence found only there gives the verdict `illegal_input`, never `different`."""
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
               "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove, "versions": _versions()}
     if sample_rows:
         sample_rows = coerce_sample_rows(sample_rows, schema)
         record["sample_rows"] = sample_rows
+    constraints = {t: c for t, c in (constraints or {}).items() if t in schema} or None
+    if constraints:
+        record["constraints"] = constraints
     # schema-qualified names (a.orders, db.sch.orders) are rewritten to the schema's names; the record keeps the user's text
     old_sql = sanitize_refs(old_sql, schema, old_dialect)
     new_sql = sanitize_refs(new_sql, schema, new_dialect)
@@ -1153,6 +1159,11 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                              harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
                              harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect))
+    illegal: list = []
+    if constraints:
+        from fixwitness.constraints import split_inputs
+        inputs, illegal, repaired = split_inputs(inputs, schema, constraints, Input)
+        record["constraint_inputs"] = {"legal": len(inputs), "illegal": len(illegal), "repaired_into_legal": repaired}
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     first_error = ""
     order_candidate: dict | None = None
@@ -1201,6 +1212,11 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                                            "why": "same rows, different row order"}
                 else:
                     unobserved_order_diff = True
+    if constraints and illegal and both_failed != ran and not drops:
+        found = _illegal_track(old_sql, new_sql, old_dialect, new_dialect, schema, constraints, illegal, ordered)
+        if found is not None:
+            record.update(found, inputs_run=ran)
+            return record
     if both_failed == ran:
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
                       f"(first error: {first_error}). Usual causes: a table or column missing from the schema, "
@@ -1228,6 +1244,33 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     return record
 
 
+def _illegal_track(old_sql, new_sql, od, nd, schema, constraints, illegal, ordered) -> dict | None:
+    """Run the inputs that break a declared constraint. None when nothing differs on them. A divergence that survives
+    shrinking only with the constraint broken gives `illegal_input` (the smallest input and what it breaks are shown);
+    one that shrinks to a legal input is a real `different`."""
+    from fixwitness.constraints import breaks
+    for inp, why in illegal:
+        o, n = _run(old_sql, od, schema, inp.tables), _run(new_sql, nd, schema, inp.tables)
+        reason = compare(o, n, ordered)
+        if not reason:
+            continue
+        small = _shrink(schema, inp.tables, old_sql, new_sql, od, nd, ordered)
+        so, sn = _run(old_sql, od, schema, small), _run(new_sql, nd, schema, small)
+        reason = compare(so, sn, ordered) or reason
+        broke = breaks(small, constraints)
+        ce = {"label": inp.label, "tables": {t: _csv(schema[t], r).decode() for t, r in small.items()},
+              "old_result": so[1] if isinstance(so[1], str) else _table_csv(so[1]),
+              "new_result": sn[1] if isinstance(sn[1], str) else _table_csv(sn[1]), "why": reason}
+        if not broke:
+            return {"verdict": "different", "detail": reason, "counterexample": ce}
+        ce["breaks"] = broke
+        return {"verdict": "illegal_input",
+                "detail": f"{reason}; but only on input that breaks a declared constraint ({'; '.join(broke)}); "
+                          "no legal input differed. Check the constraint is enforced in the real table",
+                "illegal_counterexample": ce}
+    return None
+
+
 def replay_proof(record: dict) -> tuple[bool, str]:
     """Re-run a saved record. True when it reproduces: same verdict, and for `different` the same counterexample."""
     if record.get("format") != PROOF_FORMAT:
@@ -1237,13 +1280,15 @@ def replay_proof(record: dict) -> tuple[bool, str]:
             return False, f"the {side} SQL in the record does not match its hash"
     again = check_equivalence(record["old"]["sql"], record["new"]["sql"], record["schema"], record["old"]["dialect"],
                               record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"],
-                              record.get("sample_rows"), record.get("prove", True))
+                              record.get("sample_rows"), record.get("prove", True), record.get("constraints"))
     if again["verdict"] != record["verdict"]:
         return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
     if again.get("inputs_digest") != record.get("inputs_digest"):
         return False, "the generated inputs changed (generator version differs); the verdict still matches"
     if record["verdict"] == "different" and again["counterexample"] != record["counterexample"]:
         return False, "same verdict, but the counterexample differs"
+    if record["verdict"] == "illegal_input" and again.get("illegal_counterexample") != record.get("illegal_counterexample"):
+        return False, "same verdict, but the illegal-input counterexample differs"
     if record.get("order_divergence") != again.get("order_divergence"):
         return False, "same multiset verdict, but the order_divergence witness differs"
     if record.get("order_divergence"):
@@ -1261,6 +1306,17 @@ def render(record: dict) -> str:
             lines.append(f"  table {t}:\n" + "\n".join("    " + l for l in text.strip().splitlines()))
         lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
         lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
+    elif v == "illegal_input":
+        ce = record["illegal_counterexample"]
+        lines.append(f"NOT a pass and not a plain failure: the queries differ only on input that breaks the declared constraints "
+                     f"({'; '.join(ce['breaks'])}). Smallest such input ({ce['label']}):")
+        for t, text in ce["tables"].items():
+            lines.append(f"  table {t}:\n" + "\n".join("    " + l for l in text.strip().splitlines()))
+        lines.append("  old result:\n" + "\n".join("    " + l for l in ce["old_result"].strip().splitlines()))
+        lines.append("  new result:\n" + "\n".join("    " + l for l in ce["new_result"].strip().splitlines()))
+        ci = record.get("constraint_inputs") or {}
+        lines.append(f"Legal inputs run: {record.get('inputs_run', 0)} (no difference). If the table does not really enforce these "
+                     f"constraints, treat this as a failure ({ci.get('illegal', 0)} generated inputs were illegal).")
     elif v == "unverified":
         lines.append("Run the queries on their own engine (`fixwitness migrate`) or rewrite the flagged construct, then check again.")
     elif v == "equivalent" and record.get("order_divergence"):

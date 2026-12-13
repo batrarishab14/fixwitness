@@ -566,17 +566,20 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
         print("fixwitness sql-equiv: give OLD.sql NEW.sql --schema SCHEMA (or --replay proof.json)", file=sys.stderr)
         return 2
     sd = args.dialect
-    schema = sqlequiv.parse_schema(Path(args.schema).read_text(encoding="utf-8"), args.schema_dialect or sd)
+    schema_text = Path(args.schema).read_text(encoding="utf-8")
+    schema = sqlequiv.parse_schema(schema_text, args.schema_dialect or sd)
+    from fixwitness.constraints import parse_constraints
+    constraints = parse_constraints(schema_text, args.schema_dialect or sd)
     record = sqlequiv.check_equivalence(Path(args.old).read_text(encoding="utf-8"), Path(args.new).read_text(encoding="utf-8"),
                                         schema, args.old_dialect or sd, args.new_dialect or sd, args.max_cases or 200,
                                         args.seed if args.seed is not None else 1337, args.ordered,
                                         sqlequiv.load_sample_rows(args.rows, schema) if args.rows else None,
-                                        not args.no_prove)
+                                        not args.no_prove, constraints or None)
     if args.proof:
         from fixwitness.proofenvelope import add
         Path(args.proof).write_text(_json.dumps(add(record, proof_path=args.proof), indent=2), encoding="utf-8")
     print(_json.dumps(record, indent=2) if args.json else sqlequiv.render(record))
-    return {"equivalent": 0, "different": 1}.get(record["verdict"], 2)
+    return {"equivalent": 0, "different": 1, "illegal_input": 3}.get(record["verdict"], 2)   # 3: differs only on input that breaks a declared constraint
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
