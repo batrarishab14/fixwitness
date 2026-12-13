@@ -30,10 +30,10 @@ statement that existing tools cannot do this is **not verified** and is not made
 
 ## What the evidence is
 - Demo: FAIL on the wrong rewrite (107 of 110 inputs differ), PASS on the correct one (110 of 110). Ran in a clean venv, 30 Nov 2026.
-- Real packages (116 Fivetran dbt releases): 27 of 63 real bug fixes caught (43%), 11 of 32 on the held-out half, 0 false alarms in 26 refactors
+- Real packages (116 Fivetran dbt releases): the earlier catch counts could not be reproduced by a command and are no longer quoted; see benchmark/BASELINE.md for the measured SQL sets
   (study/RUN15_COMPARISON.md, benchmark/realrepo/holdout.csv, results.csv on branch `study-results-run33`).
 - Not measured: how it compares with the tools above on the same task; any user's time saved; dbt upgrade checks on real production projects (the mechanism exists for DuckDB and reproduced one engine-version difference).
 
 ## Limits
-Not a proof. Misses bugs whose rows are absent from the sample (60% of the real bug fixes in the study were not caught). SQL is translated to
+Not a proof. Misses bugs whose rows are absent from the sample (the real-package study found this to be the main reason for missed bugs). SQL is translated to
 DuckDB with sqlglot, not run on Snowflake or Databricks. No outside users yet.
