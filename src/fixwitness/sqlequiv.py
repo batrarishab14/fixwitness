@@ -256,8 +256,9 @@ class _BoundsList(list):
     """List of harvested numeric bounds carrying expression-inverted and cast-boundary targets."""
 
     def __init__(self, items=(), expr_bounds: list[tuple[str, list[float | int]]] | None = None,
-                 cast_bounds: list[tuple[str, int]] | None = None):
+                 cast_bounds: list[tuple[str, int]] | None = None, prod_bounds: list | None = None):
         super().__init__(items)
+        self.prod_bounds: list[tuple[str, str, float | int]] = list(prod_bounds or [])
         self.expr_bounds: list[tuple[str, list[float | int]]] = list(expr_bounds or [])
         self.cast_bounds: list[tuple[str, int]] = list(cast_bounds or [])
 
@@ -429,11 +430,12 @@ def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> l
     out: list[tuple[str | None, float | int]] = []
     expr_bounds: list[tuple[str, list[float | int]]] = []
     cast_bounds: list[tuple[str, int]] = []
+    prod_bounds: list[tuple[str, str, float | int]] = []
     bare_int_lits: dict[str, list[int]] = {}
     cast_cols_seen: set[str] = set()
 
     def add(col, v):
-        for x in (v - 1, v, v + 1, 0):
+        for x in (v - 1, v, v + 1, 0, -v, -v - 1):  # -v, -v-1: `x*x > 25` vs `x > 5` differs only on negatives (N2-M17)
             if (col, x) not in out:
                 out.append((col, x))
 
@@ -486,6 +488,10 @@ def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> l
                     # derived expressions such as round(amount) >= 1000 (dev-set fix, motivated by the threshold-on-expression miss)
                     for col_name in dict.fromkeys(col.name.lower() for col in c.find_all(exp.Column)):
                         add(col_name, v)
+                    if isinstance(c, exp.Mul) and isinstance(c.left, exp.Column) and isinstance(c.right, exp.Column):
+                        pb = (c.left.name.lower(), c.right.name.lower(), v)  # a * b >= 1000: needs a row where the product is 999, 1000, 1001
+                        if pb[0] != pb[1] and pb not in prod_bounds:
+                            prod_bounds.append(pb)
                     inv = _invert_single_col_expr(c, v, num)
                     if inv is not None and inv not in expr_bounds:
                         expr_bounds.append(inv)
@@ -496,7 +502,7 @@ def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> l
         for iv in bare_int_lits.get(cc, []):
             if (cc, iv) not in cast_bounds:
                 cast_bounds.append((cc, iv))
-    return _BoundsList(out[:limit], expr_bounds=expr_bounds[:4], cast_bounds=cast_bounds[:4])
+    return _BoundsList(out[:limit], expr_bounds=expr_bounds[:4], cast_bounds=cast_bounds[:4], prod_bounds=prod_bounds[:4])
 
 
 def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 24) -> list[tuple[str, str | None, str, float | int]]:
@@ -607,6 +613,27 @@ def _expr_threshold_inputs(schema, base, pools, expr_bounds) -> list[Input]:
                         continue
                     out.append(Input(f"{t}.{c} = {typed_v!r} in one row (expr threshold)",
                                      {**base, t: [{**base[t][0], c: typed_v}] + base[t][1:]}))
+    return out
+
+
+def _product_threshold_inputs(schema, base, pools, prod_bounds) -> list[Input]:
+    """One row per table where `a * b` is L-1, L and L+1 (a = target, b = 1, and the other way round) (N2-M24)."""
+    out: list[Input] = []
+    for a, b, lit in prod_bounds or []:
+        for t, cols in schema.items():
+            low = {c.lower(): c for c in cols}
+            if not base.get(t) or a not in low or b not in low:
+                continue
+            ca, cb = low[a], low[b]
+            if cols[ca] not in ("integer", "number") or cols[cb] not in ("integer", "number"):
+                continue
+            for target in (lit - 1, lit, lit + 1):
+                for x, y in ((target, 1), (1, target)):
+                    row = {**base[t][0], ca: x, cb: y}
+                    for col, kind in ((ca, cols[ca]), (cb, cols[cb])):
+                        if kind == "number":
+                            row[col] = float(row[col])
+                    out.append(Input(f"{t}: {ca} * {cb} = {target!r} in one row (product threshold)", {**base, t: [row] + base[t][1:]}))
     return out
 
 
@@ -802,8 +829,11 @@ def _agg_threshold_inputs(schema, base, agg_thresholds) -> list[Input]:
     """One input per table and threshold where the aggregate lands on literal-1, literal and literal+1 (every row of the table
     carries the same value, so SUM = value * rows). Dev-set fix, motivated by `having sum(amount) > 1000` vs `> 1500`."""
     out: list[Input] = []
+    rounds = getattr(agg_thresholds, "round_aggs", None) or []
     for agg_func, col_name, _, lit in agg_thresholds or []:
-        for target in (lit - 1, lit, lit + 1):
+        # `round(avg(x), 1) >= 5.0` against `avg(x) >= 5.0` differs only for an average in [4.95, 5.0): add L - 0.4 * unit (N2-M15)
+        near = [round(lit - 0.4 * 10 ** (-n), n + 3) for oc, n in rounds if col_name is None or col_name in oc]
+        for target in (lit - 1, lit, lit + 1, *near):
             for t, cols in schema.items():
                 nrows = len(base.get(t) or [])
                 if not nrows:
@@ -825,6 +855,11 @@ def _agg_threshold_inputs(schema, base, agg_thresholds) -> list[Input]:
                         val = int(round(target)) if k == "integer" else float(target)
                         rows = [{**r, c: val} for r in base[t]]
                     out.append(Input(f"{t}.{c}: {agg_func} target {target!r} (agg boundary)", {**base, t: rows}))
+                    # same again with every other column copied from the first row, so a GROUP BY puts all rows in one group
+                    # and the aggregate really lands on the target (N2-M14: the rows above sit in different groups)
+                    same = [{**base[t][0], c: r[c]} for r in rows]
+                    if same != rows:
+                        out.append(Input(f"{t}.{c}: {agg_func} target {target!r}, one group (agg boundary)", {**base, t: same}))
     return out
 
 
@@ -1231,14 +1266,17 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     gap_buckets = [
         _expr_threshold_inputs(schema, base, pools, getattr(bounds, "expr_bounds", None)),
         _cast_boundary_inputs(schema, base, pools, getattr(bounds, "cast_bounds", None)),
+        _product_threshold_inputs(schema, base, pools, getattr(bounds, "prod_bounds", None)),
         _timestamp_date_inputs(schema, base, pools, dates),
         _window_order_inputs(schema, base, pools, getattr(agg_thresholds, "window_specs", None))
         + _round_agg_inputs(schema, base, getattr(agg_thresholds, "round_aggs", None)),
     ]
+    # round-robin over every bucket, so a long fan-out list cannot push the timestamp, expression and aggregate inputs
+    # past the 40 cap (N2-M18: 40 fan-out inputs on tables the query never reads left no room for timestamp boundaries)
+    gap_buckets = [_fanout_literal_inputs(schema, classes, pools, extra_text, dates, bounds),
+                   _agg_threshold_inputs(schema, base, agg_thresholds)] + gap_buckets
     interleaved = [b[idx] for idx in range(max((len(b) for b in gap_buckets), default=0)) for b in gap_buckets if idx < len(b)]
-    for inp in (_fanout_literal_inputs(schema, classes, pools, extra_text, dates, bounds)
-                + _agg_threshold_inputs(schema, base, agg_thresholds)
-                + interleaved):
+    for inp in interleaved:
         key = json.dumps(inp.tables, sort_keys=True, default=str)
         if key not in existing:
             existing.add(key)

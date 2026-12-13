@@ -56,7 +56,8 @@ _IO_METHODS = {
 }
 
 
-def _dotted_name(node: ast.AST, aliases: dict[str, str], imported: dict[str, str]) -> str | None:
+def _dotted_name(node: ast.AST, aliases: dict[str, str], imported: dict[str, str],
+                 shadowed: frozenset = frozenset()) -> str | None:
     parts: list[str] = []
     cur = node
     while isinstance(cur, ast.Attribute):
@@ -66,6 +67,8 @@ def _dotted_name(node: ast.AST, aliases: dict[str, str], imported: dict[str, str
         return None
     root = cur.id
     parts.reverse()
+    if root in shadowed and root not in imported and root not in aliases:
+        return None  # a parameter named like a module (`requests`, `socket`) is data, not the module (O2-M25)
     if root in imported:
         base = imported[root]
         return ".".join([base, *parts]) if parts else base
@@ -163,11 +166,16 @@ def check_purity(source: str, func_name: str | None = None) -> str | None:
             if fn_imp:
                 return fn_imp
 
+        shadowed: frozenset = frozenset()
+        if isinstance(root_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            a = root_node.args
+            shadowed = frozenset(x.arg for x in [*a.posonlyargs, *a.args, *a.kwonlyargs, *filter(None, [a.vararg, a.kwarg])])
+
         for node in ast.walk(root_node):
             if isinstance(node, ast.Global):
                 return "mutates global state"
             if isinstance(node, ast.Attribute):
-                dotted = _dotted_name(node, local_aliases, local_imported)
+                dotted = _dotted_name(node, local_aliases, local_imported, shadowed)
                 if dotted and (dotted.startswith("os.environ") or dotted in ("sys.stdin", "sys.argv")):
                     return f"accesses {dotted}"
             if isinstance(node, ast.Call):
@@ -180,7 +188,7 @@ def check_purity(source: str, func_name: str | None = None) -> str | None:
                             return hit
                     elif name in _IMPURE_BUILTINS:
                         return f"calls {name}()"
-                dotted = _dotted_name(node.func, local_aliases, local_imported)
+                dotted = _dotted_name(node.func, local_aliases, local_imported, shadowed)
                 if dotted:
                     hit = _check_dotted(dotted)
                     if hit:
