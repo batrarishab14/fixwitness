@@ -401,6 +401,19 @@ def frame_variants(fn, tables: list[Table], schema: dict | None = None, force_co
     return out[:_MAX_EXTRA_VARIANTS]
 
 
+def _canon_cell(v):
+    """A cell in a form whose repr compares by value: NaN/NaT -> None, signed zero -> 0.0 (0.0 == -0.0 in every engine)."""
+    from .types import normalize_cell
+    n = normalize_cell(v)
+    if isinstance(n, float) and n == 0:
+        return 0.0
+    return n
+
+
+def _canon_row(r) -> str:
+    return repr(tuple(_canon_cell(v) for v in r))
+
+
 def combine(outs: list) -> Table:
     """One Table from several runs of the same input (default first); rows are tagged with the run number.
     A run that raised is represented by its exception type and message, so old/new compare like for like."""
@@ -418,5 +431,5 @@ def combine(outs: list) -> Table:
         elif not o.rows:
             rows.append((i, repr(o.columns), ""))
         else:
-            rows.extend((i, repr(o.columns), repr(tuple(r))) for r in o.rows)
+            rows.extend((i, repr(o.columns), _canon_row(r)) for r in o.rows)
     return Table(["__variant", "__columns", "__row"], rows)
