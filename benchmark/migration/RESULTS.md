@@ -3,6 +3,11 @@
 Run by CI (`migration-bench` workflow) on commit 7f71d51, merged as 64ff597. Raw rows: `results.csv`; the full log is on the
 `migration-results` branch. Earlier run on the previous code: `results_run1_two_settings.csv`.
 
+> **Re-run 13 Dec 2026 on main dbc182b** (Python 3.12; pandas 3.1.2, polars 2.2.0; `python benchmark/migration/run_migration_bench.py`; raw rows `results_rerun_13dec.csv`;
+> same author-written cases, untuned since the 28 Nov profile work). Wrong migrations caught as FAIL: sample test 8 of 9, fixwitness default 8 of 9, `--profile migration` 8 of 9.
+> The ninth, `T1 keeps_null_group`, comes out REVIEW in every setting (the 20-row sample has no NULL customer), so it is flagged but not failed.
+> Correct migrations wrongly flagged as FAIL: 0 of 8 in every setting (the `tuned` settings also give REVIEW on T3 and T7). The 9 of 9 and the 4 of 8 / 2 of 8 rows below are the 28 Nov record and no longer reproduce.
+
 ## What was measured
 8 small pandas tasks (CSV in, CSV out), each migrated to Polars one correct way and one or two wrong ways, 17 migrations in all.
 Each wrong migration models a documented pandas/Polars difference: NULL group kept, `pl.len()` for `count()`, Polars' default quantile
