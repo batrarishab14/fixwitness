@@ -19,6 +19,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import random
 import re
 from dataclasses import dataclass, field
@@ -243,22 +244,181 @@ def _typical(schema: dict[str, dict[str, str]], rnd: random.Random, rows: int = 
 _DATE_LITERAL = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 
 
+class _DatesList(list):
+    """List of harvested dates carrying the raw base literals for timestamp boundary expansion."""
+
+    def __init__(self, items=(), base_dates: list[str] | None = None):
+        super().__init__(items)
+        self.base_dates: list[str] = list(base_dates or [])
+
+
+class _BoundsList(list):
+    """List of harvested numeric bounds carrying expression-inverted and cast-boundary targets."""
+
+    def __init__(self, items=(), expr_bounds: list[tuple[str, list[float | int]]] | None = None,
+                 cast_bounds: list[tuple[str, int]] | None = None):
+        super().__init__(items)
+        self.expr_bounds: list[tuple[str, list[float | int]]] = list(expr_bounds or [])
+        self.cast_bounds: list[tuple[str, int]] = list(cast_bounds or [])
+
+
+class _AggList(list):
+    """List of harvested aggregate thresholds carrying window-order and round-in-agg targets."""
+
+    def __init__(self, items=(), window_specs: list[tuple[tuple[str, ...], list[str]]] | None = None,
+                 round_aggs: list[tuple[tuple[str, ...], int]] | None = None):
+        super().__init__(items)
+        self.window_specs: list[tuple[tuple[str, ...], list[str]]] = list(window_specs or [])
+        self.round_aggs: list[tuple[tuple[str, ...], int]] = list(round_aggs or [])
+
+
 def harvest_dates(*sqls: str) -> list[str]:
     """Dates written in the queries, plus the day before and after each: a boundary rewrite
     (`between` vs `<`, `>=` vs `>`) only shows on exactly these days."""
     from datetime import date, timedelta
     out: list[str] = []
+    base_dates: list[str] = []
     for sql in sqls:
         for lit in _DATE_LITERAL.findall(sql or ""):
             try:
                 d = date.fromisoformat(lit)
             except ValueError:
                 continue
+            iso = d.isoformat()
+            if iso not in base_dates:
+                base_dates.append(iso)
             for k in (0, -1, 1):
                 v = (d + timedelta(days=k)).isoformat()
                 if v not in out:
                     out.append(v)
-    return out
+    return _DatesList(out, base_dates=base_dates)
+
+
+_INT_CAST_RE = re.compile(r"^(BIG|SMALL|TINY|MEDIUM)?INT(EGER|2|4|8)?\b|^(SIGNED|UNSIGNED)\b")
+
+
+def _invert_single_col_expr(expr, lit: float | int, num_fn) -> tuple[str, list[float | int]] | None:
+    """Closed-form inverse of a single-column expression `f(x)` for targets `L - 1, L, L + 1` (dev-set fix: N-M08)."""
+    from sqlglot import exp
+    cols = list(expr.find_all(exp.Column))
+    if not cols:
+        return None
+    col_ids = {((c.table or "").lower(), c.name.lower()) for c in cols}
+    if len(col_ids) != 1:
+        return None
+    col_name = cols[0].name.lower()
+
+    def unwrap(n):
+        while isinstance(n, exp.Paren):
+            n = n.this
+        return n
+
+    def is_col(n) -> bool:
+        return isinstance(unwrap(n), exp.Column)
+
+    def solve(node, targets: list[float], base_l: float | None) -> list[float] | None:
+        node = unwrap(node)
+        if isinstance(node, exp.Column):
+            return list(targets)
+        if isinstance(node, exp.Neg):
+            return solve(node.this, [-t for t in targets], -base_l if base_l is not None else None)
+        if isinstance(node, exp.Abs) or (isinstance(node, exp.Anonymous) and node.name.upper() == "ABS" and len(node.expressions) == 1):
+            arg = node.this if isinstance(node, exp.Abs) else node.expressions[0]
+            expanded = [v for t in targets if t >= 0 for v in ((-t, t) if t > 0 else (0.0,))]
+            return solve(arg, expanded, None)
+        if isinstance(node, exp.Add):
+            for side, other in ((node.left, node.right), (node.right, node.left)):
+                c = num_fn(other)
+                if c is not None and not list(other.find_all(exp.Column)):
+                    return solve(side, [t - c for t in targets], base_l - c if base_l is not None else None)
+            return None
+        if isinstance(node, exp.Sub):
+            c_r = num_fn(node.right)
+            if c_r is not None and not list(node.right.find_all(exp.Column)):
+                return solve(node.left, [t + c_r for t in targets], base_l + c_r if base_l is not None else None)
+            c_l = num_fn(node.left)
+            if c_l is not None and not list(node.left.find_all(exp.Column)):
+                return solve(node.right, [c_l - t for t in targets], c_l - base_l if base_l is not None else None)
+            return None
+        if isinstance(node, exp.Mul):
+            if is_col(node.left) and is_col(node.right):
+                roots: list[float] = []
+                if base_l is not None and base_l >= 0:
+                    r0 = math.sqrt(base_l)
+                    roots.extend([-r0, -(r0 + 1.0), -(r0 - 1.0), r0, r0 - 1.0, r0 + 1.0])
+                    fl, ce = float(math.floor(r0)), float(math.ceil(r0))
+                    roots.extend([-ce, -fl, fl, ce])
+                for t in targets:
+                    if t == 0:
+                        roots.extend([-1.0, 0.0, 1.0])
+                    elif t > 0:
+                        r = math.sqrt(t)
+                        roots.extend([-r, r])
+                return roots
+            for side, other in ((node.left, node.right), (node.right, node.left)):
+                c = num_fn(other)
+                if c is not None and c != 0 and not list(other.find_all(exp.Column)):
+                    next_t = [t / c for t in targets]
+                    if base_l is not None:
+                        q = base_l / c
+                        next_t.extend([q - 1.0, q, q + 1.0])
+                    return solve(side, next_t, base_l / c if base_l is not None else None)
+            return None
+        if isinstance(node, exp.Div):
+            c = num_fn(node.right)
+            if c is not None and c != 0 and not list(node.right.find_all(exp.Column)):
+                return solve(node.left, [t * c for t in targets], base_l * c if base_l is not None else None)
+            return None
+        is_sq = (isinstance(node, exp.Pow) and is_col(node.this) and num_fn(node.expression) == 2) or (
+            isinstance(node, exp.Anonymous) and (
+                (node.name.upper() == "SQUARE" and len(node.expressions) == 1 and is_col(node.expressions[0]))
+                or (node.name.upper() in ("POW", "POWER") and len(node.expressions) == 2 and is_col(node.expressions[0]) and num_fn(node.expressions[1]) == 2)
+            )
+        )
+        if is_sq:
+            arg = node.this if isinstance(node, exp.Pow) else node.expressions[0]
+            return solve(exp.Mul(this=arg.copy(), expression=arg.copy()), targets, base_l)
+        return None
+
+    raw = solve(expr, [float(lit - 1), float(lit), float(lit + 1)], float(lit))
+    if not raw:
+        return None
+    vals: list[float | int] = []
+    for v in raw:
+        if math.isnan(v) or math.isinf(v):
+            continue
+        rv = int(round(v)) if abs(v - round(v)) < 1e-9 else round(v, 6)
+        if rv not in vals:
+            vals.append(rv)
+    return (col_name, vals[:8]) if vals else None
+
+
+def _extract_cast_or_round_col(node, num_fn) -> str | None:
+    """Column name inside CAST(col AS INT|BIGINT), FLOOR, CEIL, ROUND(col[, 0]), or TRUNC (dev-set fix: N-M23)."""
+    from sqlglot import exp
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, (exp.Cast, exp.TryCast)) and isinstance(node.this, exp.Column):
+        to = node.args.get("to")
+        if to is not None and _INT_CAST_RE.match(to.sql().upper()):
+            return node.this.name.lower()
+    if isinstance(node, (exp.Floor, exp.Ceil)) and isinstance(node.this, exp.Column):
+        return node.this.name.lower()
+    if isinstance(node, exp.Round) and isinstance(node.this, exp.Column):
+        dec = node.args.get("decimals")
+        if dec is None or num_fn(dec) == 0:
+            return node.this.name.lower()
+    if isinstance(node, exp.Anonymous) and node.name.upper() in ("FLOOR", "CEIL", "CEILING", "TRUNC", "TRUNCATE", "ROUND"):
+        args = node.expressions
+        if len(args) == 1 and isinstance(args[0], exp.Column):
+            return args[0].name.lower()
+        if len(args) == 2 and isinstance(args[0], exp.Column) and node.name.upper() in ("TRUNC", "TRUNCATE", "ROUND") and num_fn(args[1]) == 0:
+            return args[0].name.lower()
+    if hasattr(exp, "Trunc") and isinstance(node, exp.Trunc) and isinstance(node.this, exp.Column):
+        dec = node.args.get("decimals")
+        if dec is None or num_fn(dec) == 0:
+            return node.this.name.lower()
+    return None
 
 
 def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> list[tuple[str | None, float | int]]:
@@ -267,6 +427,10 @@ def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> l
     differs on exactly these values. The column is the bare column name (lower case), or a column inside a derived expression.
     NULL is already in every pool."""
     out: list[tuple[str | None, float | int]] = []
+    expr_bounds: list[tuple[str, list[float | int]]] = []
+    cast_bounds: list[tuple[str, int]] = []
+    bare_int_lits: dict[str, list[int]] = {}
+    cast_cols_seen: set[str] = set()
 
     def add(col, v):
         for x in (v - 1, v, v + 1, 0):
@@ -297,6 +461,11 @@ def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> l
             tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
         except Exception:
             continue
+        for n in tree.walk():
+            nd = n[0] if isinstance(n, tuple) else n
+            cc = _extract_cast_or_round_col(nd, num)
+            if cc:
+                cast_cols_seen.add(cc)
         for node in tree.find_all(exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.In, exp.Between):
             pairs = []
             if isinstance(node, exp.Between):
@@ -311,11 +480,23 @@ def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> l
                     continue
                 if isinstance(c, exp.Column):
                     add(c.name.lower(), v)
+                    if float(v).is_integer():
+                        bare_int_lits.setdefault(c.name.lower(), []).append(int(v))
                 elif num(c) is None:
                     # derived expressions such as round(amount) >= 1000 (dev-set fix, motivated by the threshold-on-expression miss)
                     for col_name in dict.fromkeys(col.name.lower() for col in c.find_all(exp.Column)):
                         add(col_name, v)
-    return out[:limit]
+                    inv = _invert_single_col_expr(c, v, num)
+                    if inv is not None and inv not in expr_bounds:
+                        expr_bounds.append(inv)
+                    cast_col = _extract_cast_or_round_col(c, num)
+                    if cast_col is not None and float(v).is_integer() and (cast_col, int(v)) not in cast_bounds:
+                        cast_bounds.append((cast_col, int(v)))
+    for cc in sorted(cast_cols_seen):
+        for iv in bare_int_lits.get(cc, []):
+            if (cc, iv) not in cast_bounds:
+                cast_bounds.append((cc, iv))
+    return _BoundsList(out[:limit], expr_bounds=expr_bounds[:4], cast_bounds=cast_bounds[:4])
 
 
 def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 24) -> list[tuple[str, str | None, str, float | int]]:
@@ -323,6 +504,8 @@ def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 
     scalar subquery, so that generate_inputs can make tables whose aggregate lands on literal-1, literal and literal+1."""
     from sqlglot import exp
     out: list[tuple[str, str | None, str, float | int]] = []
+    win_by_part: dict[tuple[str, ...], list[str]] = {}
+    round_aggs: list[tuple[tuple[str, ...], int]] = []
     flip = {"GT": "LT", "GTE": "LTE", "LT": "GT", "LTE": "GTE", "EQ": "EQ", "NEQ": "NEQ"}
     agg_types = {exp.Sum: "sum", exp.Avg: "avg", exp.Min: "min", exp.Max: "max", exp.Count: "count"}
 
@@ -353,6 +536,33 @@ def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 
             tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
         except Exception:
             continue
+        # Item D(i): window/ranking functions with PARTITION BY and ORDER BY (dev-set fix: P-B11)
+        for w in tree.find_all(exp.Window):
+            w_ord = w.args.get("order")
+            if w_ord is None or not getattr(w_ord, "expressions", None):
+                continue
+            p_cols = [c.name.lower() for pe in (w.args.get("partition_by") or []) for c in pe.find_all(exp.Column)]
+            part_key = tuple(dict.fromkeys(p_cols))
+            o_cols = [c.name.lower() for oe in w_ord.expressions for c in oe.find_all(exp.Column)]
+            bucket = win_by_part.setdefault(part_key, [])
+            for oc in o_cols:
+                if oc not in bucket:
+                    bucket.append(oc)
+        # Item D(ii): ROUND(expr, n) inside or feeding an aggregate (dev-set fix: P-B14)
+        if any(True for _ in tree.find_all(exp.AggFunc)):
+            for rnd_node in tree.find_all(exp.Round, exp.Anonymous):
+                if isinstance(rnd_node, exp.Anonymous) and rnd_node.name.upper() != "ROUND":
+                    continue
+                inner = rnd_node.this if isinstance(rnd_node, exp.Round) else (rnd_node.expressions[0] if rnd_node.expressions else None)
+                dec = rnd_node.args.get("decimals") if isinstance(rnd_node, exp.Round) else (rnd_node.expressions[1] if len(rnd_node.expressions) > 1 else None)
+                if inner is None:
+                    continue
+                n_val = 0 if dec is None else num(dec)
+                if n_val is None or not float(n_val).is_integer() or not (0 <= int(n_val) <= 6):
+                    continue
+                op_cols = tuple(dict.fromkeys(c.name.lower() for c in inner.find_all(exp.Column)))
+                if 1 <= len(op_cols) <= 2 and (op_cols, int(n_val)) not in round_aggs:
+                    round_aggs.append((op_cols, int(n_val)))
         for node in tree.find_all(exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE):
             op_name = type(node).__name__.upper()
             for lhs, rhs, op in ((node.left, node.right, op_name), (node.right, node.left, flip.get(op_name, op_name))):
@@ -372,7 +582,166 @@ def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 
                 item = (agg_name, cols[0] if cols else None, op, v)
                 if item not in out:
                     out.append(item)
-    return out[:limit]
+    window_specs = [(pk, ocs) for pk, ocs in win_by_part.items() if len(ocs) >= 2][:2]
+    return _AggList(out[:limit], window_specs=window_specs, round_aggs=round_aggs[:2])
+
+
+def _expr_threshold_inputs(schema, base, pools, expr_bounds) -> list[Input]:
+    """Values putting single-column expressions at L-1, L, L+1 including negative roots (dev-set fix: N-M08)."""
+    out: list[Input] = []
+    for col_name, vals in expr_bounds or []:
+        for t, cols in schema.items():
+            if not base.get(t):
+                continue
+            for c, k in cols.items():
+                if k not in ("integer", "number") or c.lower() != col_name:
+                    continue
+                for v in vals:
+                    if k == "integer":
+                        if not float(v).is_integer():
+                            continue
+                        typed_v: float | int = int(v)
+                    else:
+                        typed_v = float(v)
+                    if typed_v in pools[k]:
+                        continue
+                    out.append(Input(f"{t}.{c} = {typed_v!r} in one row (expr threshold)",
+                                     {**base, t: [{**base[t][0], c: typed_v}] + base[t][1:]}))
+    return out
+
+
+def _cast_boundary_inputs(schema, base, pools, cast_bounds) -> list[Input]:
+    """Fractional values around integer boundary L for CAST/FLOOR/CEIL/ROUND/TRUNC (dev-set fix: N-M23)."""
+    out: list[Input] = []
+    for col_name, lit in cast_bounds or []:
+        fracs = [round(lit + d, 6) for d in (-0.5, -0.1, 0.1, 0.5, 0.9)]
+        for t, cols in schema.items():
+            if not base.get(t):
+                continue
+            for c, k in cols.items():
+                if k != "number" or c.lower() != col_name:
+                    continue
+                for v in fracs:
+                    if v in pools[k]:
+                        continue
+                    out.append(Input(f"{t}.{c} = {v!r} in one row (cast boundary)",
+                                     {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+    return out
+
+
+def _timestamp_date_inputs(schema, base, pools, dates) -> list[Input]:
+    """Intra-day and day-boundary timestamps around harvested dates D (dev-set fix: N-M24)."""
+    from datetime import date, timedelta
+    ts_cols = [(t, c) for t, cols in schema.items() if base.get(t) for c, k in cols.items() if k == "timestamp"]
+    if not ts_cols or not dates:
+        return []
+    base_dates = getattr(dates, "base_dates", None) or list(dates)[:2]
+    out: list[Input] = []
+    for iso in base_dates[:2]:
+        try:
+            d = date.fromisoformat(iso)
+        except ValueError:
+            continue
+        d_prev = (d - timedelta(days=1)).isoformat()
+        d_next = (d + timedelta(days=1)).isoformat()
+        stamps = [f"{iso} 00:00:00", f"{iso} 00:00:01", f"{iso} 12:00:00", f"{iso} 23:59:59",
+                  f"{d_prev} 23:59:59", f"{d_next} 00:00:00"]
+        for t, c in ts_cols:
+            for ts in stamps:
+                if ts in pools["timestamp"]:
+                    continue
+                out.append(Input(f"{t}.{c} = {ts!r} in one row (timestamp boundary)",
+                                 {**base, t: [{**base[t][0], c: ts}] + base[t][1:]}))
+    return out
+
+
+def _ordered_domain(pools, kind: str, count: int) -> list:
+    """Sorted distinct non-NULL values for `kind`, padded deterministically if the pool has fewer than `count` items."""
+    vals = sorted({v for v in pools.get(kind, []) if v is not None})
+    if len(vals) >= count:
+        return vals[:count]
+    fallbacks = {
+        "integer": [1, 2, 3],
+        "number": [10.0, 20.0, 30.0],
+        "date": ["2024-01-01", "2024-06-15", "2024-12-31"],
+        "timestamp": ["2024-01-01 00:00:00", "2024-06-15 12:00:00", "2024-12-31 23:59:59"],
+        "text": ["a", "b", "c"],
+    }
+    for fb in fallbacks.get(kind, [1, 2, 3]):
+        if fb not in vals:
+            vals.append(fb)
+    return sorted(vals)[:count]
+
+
+def _window_order_inputs(schema, base, pools, window_specs) -> list[Input]:
+    """2- and 3-row same-partition inputs with opposing ORDER BY columns and first-column tie variant (dev-set fix: P-B11)."""
+    orderable = {"integer", "number", "date", "timestamp", "text"}
+    out: list[Input] = []
+    for part_key, order_cols in window_specs or []:
+        for t, cols in schema.items():
+            if not base.get(t):
+                continue
+            by_low = {c.lower(): c for c in cols}
+            if not all(pk in by_low for pk in part_key):
+                continue
+            p_cols = [by_low[pk] for pk in part_key]
+            o_cols = [by_low[oc] for oc in order_cols if oc in by_low and cols[by_low[oc]] in orderable]
+            if len(o_cols) < 2:
+                continue
+            for nrows in (2, 3):
+                for tie_first in (False, True):
+                    rows = []
+                    for ri in range(nrows):
+                        row = dict(base[t][0])
+                        for pc in p_cols:
+                            row[pc] = _ordered_domain(pools, cols[pc], 1)[0]
+                        if tie_first:
+                            first_vals = _ordered_domain(pools, cols[o_cols[0]], 3)
+                            row[o_cols[0]] = first_vals[min(1, len(first_vals) - 1)]
+                            for j, oc in enumerate(o_cols[1:]):
+                                vs = _ordered_domain(pools, cols[oc], nrows)
+                                row[oc] = vs[ri] if j == 0 else vs[nrows - 1 - ri]
+                        else:
+                            for j, oc in enumerate(o_cols):
+                                vs = _ordered_domain(pools, cols[oc], nrows)
+                                row[oc] = vs[ri] if j == 0 else vs[nrows - 1 - ri]
+                        for other_c, other_k in cols.items():
+                            if other_c not in p_cols and other_c not in o_cols and other_k in orderable:
+                                ovs = _ordered_domain(pools, other_k, nrows)
+                                row[other_c] = ovs[ri % len(ovs)]
+                        rows.append(row)
+                    mode = "tie on first order col" if tie_first else "opposing order cols"
+                    out.append(Input(f"{t}: window order disagreement ({nrows} rows, {mode})", {**base, t: rows}))
+    return out
+
+
+def _round_agg_inputs(schema, base, round_aggs) -> list[Input]:
+    """3-row same-group inputs giving (n+1)-decimal values just below and above half a unit (dev-set fix: P-B14)."""
+    out: list[Input] = []
+    for op_cols, n in round_aggs or []:
+        unit = 10 ** (-n)
+        sub = 10 ** (-(n + 1))
+        below = round(33 * unit + 4 * sub, n + 1)
+        above = round(33 * unit + 5 * sub, n + 1)
+        for t, cols in schema.items():
+            if not base.get(t):
+                continue
+            by_low = {c.lower(): c for c in cols}
+            if not all(oc in by_low for oc in op_cols):
+                continue
+            num_ops = [by_low[oc] for oc in op_cols if cols[by_low[oc]] == "number"]
+            if not num_ops:
+                continue
+            primary = num_ops[0]
+            secondary = next((by_low[oc] for oc in op_cols if by_low[oc] != primary), None)
+            for val, tag in ((below, "below half"), (above, "above half")):
+                tmpl = dict(base[t][0])
+                tmpl[primary] = val
+                if secondary is not None:
+                    tmpl[secondary] = 1.0 if cols[secondary] == "number" else 1
+                rows = [dict(tmpl) for _ in range(3)]
+                out.append(Input(f"{t}.{primary}: round({n}) {tag} ({val!r} x 3 rows)", {**base, t: rows}))
+    return out
 
 
 def _fanout_literal_inputs(schema, classes, pools, extra_text, dates, bounds) -> list[Input]:
@@ -859,8 +1228,17 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     # appended last, fixed values, no rnd draws, at most 40 (dev-set fix: M06 fan-out with a filter literal, thresholds on aggregates)
     existing = {json.dumps(i.tables, sort_keys=True, default=str) for i in prefix}
     extra: list[Input] = []
+    gap_buckets = [
+        _expr_threshold_inputs(schema, base, pools, getattr(bounds, "expr_bounds", None)),
+        _cast_boundary_inputs(schema, base, pools, getattr(bounds, "cast_bounds", None)),
+        _timestamp_date_inputs(schema, base, pools, dates),
+        _window_order_inputs(schema, base, pools, getattr(agg_thresholds, "window_specs", None))
+        + _round_agg_inputs(schema, base, getattr(agg_thresholds, "round_aggs", None)),
+    ]
+    interleaved = [b[idx] for idx in range(max((len(b) for b in gap_buckets), default=0)) for b in gap_buckets if idx < len(b)]
     for inp in (_fanout_literal_inputs(schema, classes, pools, extra_text, dates, bounds)
-                + _agg_threshold_inputs(schema, base, agg_thresholds)):
+                + _agg_threshold_inputs(schema, base, agg_thresholds)
+                + interleaved):
         key = json.dumps(inp.tables, sort_keys=True, default=str)
         if key not in existing:
             existing.add(key)

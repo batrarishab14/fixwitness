@@ -245,15 +245,21 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
                 return res
         facts.problems.append(f"column {col.name} not found in derived table {n}")
         return []
+    # Check explicit projections before SELECT * so window/computed aliases (e.g. `SELECT *, ROW_NUMBER() ... AS rn`)
+    # resolve to their own expressions rather than being misattributed to the underlying table (dev-set fix: P-B11).
+    has_star = False
     for proj in getattr(sel, "expressions", []):
         if isinstance(proj, exp.Star):
-            return _resolve(exp.column(col.name), s, facts, depth + 1)
+            has_star = True
+            continue
         if proj.alias_or_name == col.name:
             inner = [c for c in proj.find_all(exp.Column) if c.parent is not None]
             res = []
             for c in inner:
                 res += _resolve(c, s, facts, depth + 1)
             return res
+    if has_star:
+        return _resolve(exp.column(col.name), s, facts, depth + 1)
     facts.problems.append(f"column {col.name} not found in derived table {n}")
     return []
 
@@ -464,10 +470,26 @@ def _evidence(col, key, scope, facts: _Facts):
         gp = p.parent
         if isinstance(gp, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE)):
             _vs(gp.expression if gp.this is p else gp.this, key, scope, facts)
-    elif isinstance(p, (exp.Extract, exp.DateTrunc, exp.Year, exp.Month, exp.Day)):
-        facts.vote(key, "date", 3)
+    elif isinstance(p, (exp.Extract, exp.DateTrunc, exp.Year, exp.Month, exp.Day)) or type(p).__name__ in ("Hour", "Minute", "Second"):
+        # Sub-day EXTRACT / DATE_TRUNC proves timestamp even if another expression casts to DATE (dev-set fix: P-B15).
+        if _is_subday_temporal(p):
+            facts.vote(key, "timestamp", 5)
+        else:
+            facts.vote(key, "date", 3)
     elif isinstance(p, exp.Case):
         pass
+
+
+_SUBDAY_UNITS = {"HOUR", "MINUTE", "SECOND", "MILLISECOND", "MICROSECOND", "NANOSECOND", "EPOCH", "TIMEZONE", "TIMEZONE_HOUR", "TIMEZONE_MINUTE"}
+
+
+def _is_subday_temporal(node) -> bool:
+    from sqlglot import exp
+    if type(node).__name__ in ("Hour", "Minute", "Second"):
+        return True
+    unit = node.args.get("unit") if isinstance(node, exp.DateTrunc) else node.this
+    uname = (unit.this if isinstance(unit, exp.Literal) else getattr(unit, "name", "") or "").upper()
+    return uname in _SUBDAY_UNITS
 
 
 def _vs(other, key, scope, facts: _Facts):
@@ -477,7 +499,7 @@ def _vs(other, key, scope, facts: _Facts):
         return
     k = _lit_kind(other)
     if k:
-        facts.vote(key, k, 3)
+        facts.vote(key, k, 5 if k == "timestamp" else 3)
         return
     if isinstance(other, exp.Column):
         # a correlated column is listed by the outer scope too: take the scope that owns its alias
