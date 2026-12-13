@@ -1207,6 +1207,6 @@ def verify_command(args) -> int:
             print(f"fixwitness verify [{res.get('status', '')}]: {summary_text(res)}")
             if emit_repro and res.get("repro_py"):
                 print(f"reproducer written to {emit_repro}: run `python {emit_repro}`")
-        return {"PASS": 0, "FAIL": 1}.get(res["verdict"], 2)
+        return {"PASS": 0, "FAIL": 1, "ILLEGAL_INPUT": 3}.get(res["verdict"], 2)
     print("fixwitness verify: give two .sql files or two .py files", file=sys.stderr)
     return 2

@@ -46,6 +46,8 @@ def parse_schema(spec) -> dict:
     if isinstance(spec, str):
         pairs = [p.strip() for p in spec.split(",") if p.strip()]
         spec = dict(p.split("=", 1) for p in pairs if "=" in p)
+    from .pyconstraints import split_spec
+    spec, _ = split_spec(spec)   # {"id": {"kind": "int", "not_null": True}} and per-table dicts: kinds only here
     schema = {str(k).strip(): str(v).strip() for k, v in (spec or {}).items()}
     for col, kind in schema.items():
         if kind not in KINDS:
@@ -138,8 +140,31 @@ def _inconclusive(reason: str, status: str = "UNSURE", **extra) -> dict:
 
 def verify_change(path: str, base: str = "HEAD", before_path: str | None = None, schema=None,
                   sample_path: str | None = None, n: int = 3, ordered: bool = False,
-                  adapter_name: str | None = None) -> dict:
-    """Compare `path` in the working tree with its `base` version (or `before_path`)."""
+                  adapter_name: str | None = None, _use_constraints: bool = True) -> dict:
+    """Compare `path` in the working tree with its `base` version (or `before_path`).
+
+    Constraints declared in SCHEMA (not_null / unique / min, see pyconstraints) keep generated frames legal. A FAIL that
+    only appears without them is returned as status ILLEGAL_INPUT (verdict ILLEGAL_INPUT), never PASS."""
+    result = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints)
+    cons = result.pop("_constraints", None)
+    spec = result.pop("_spec", None)
+    if _use_constraints and cons and result.get("verdict") == "PASS":
+        again = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, False)
+        again.pop("_constraints", None)
+        if again.get("verdict") == "FAIL":
+            ce = again["counterexample"]
+            again["record"]["schema_spec"] = spec   # replay with the same declared constraints
+            again["record"]["constraints"] = cons
+            again["record"]["status"] = "ILLEGAL_INPUT"
+            result = {**again, "verdict": "ILLEGAL_INPUT", "status": "ILLEGAL_INPUT", "constraints": cons,
+                      "legal_inputs_checked": result.get("inputs_checked"),
+                      "counterexample": {**ce, "note": "found only without the declared constraints; the legal run showed no difference"}}
+    elif cons:
+        result["constraints"] = cons
+    return result
+
+
+def _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, use_constraints) -> dict:
     load_builtin_adapters()
     from .callargs import reset_dict_args
     reset_dict_args()
@@ -261,7 +286,26 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             for _art in (art_b, art_a):
                 if hasattr(_art, "force_col_check"):
                     _art.force_col_check = both_col_check
+        cons, spec_used = {}, None
+        if use_constraints:
+            from .pyconstraints import split_spec
+            for src in (schema, getattr(adapter, "_schema_hint", None), getattr(adapter_b, "_schema_hint", None)):
+                if isinstance(src, dict) and src:
+                    cons, spec_used = split_spec(src)[1], src
+                    break
+        for _a in {id(adapter): adapter, id(adapter_b): adapter_b}.values():
+            _a.constraints = cons or None
         inputs = adapter.make_inputs(sch, sample, n)
+        if cons and getattr(art_a, "fn", None) is not None:
+            from .callargs import frame_params
+            from .pyconstraints import repair_frames
+            first = frame_params(art_a.fn)[:1]
+            legal = []
+            for inp in inputs:
+                fixed = repair_frames([inp], first, cons, sch)
+                if fixed is not None:
+                    legal.append(fixed[0])
+            inputs = legal or inputs
         if adapter_b is not adapter and hasattr(adapter_b, "schema"):
             # cross-framework pair: the before-side adapter never saw make_inputs. Same-adapter pairs (incl. SQL,
             # whose .schema is a table->columns dict, not the core schema) must not be overwritten.
@@ -317,6 +361,11 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
                              "schema": sch, "sample_path": sample_path, "n": n, "ordered": ordered,
                              "adapter": pair_adapter_name, "status": status, "proof": proof}}
+        if cons:
+            result["_constraints"] = cons
+            result["_spec"] = spec_used
+            result["record"]["constraints"] = cons
+            result["record"]["schema_spec"] = spec_used
         if result["verdict"] == "FAIL":
             k = next(i for i, d in enumerate(diffs) if d)
             small = _shrink(art_b, art_a, adapter_b, adapter, inputs[k], ordered)
@@ -341,7 +390,7 @@ def replay_record(record: dict, before_path: str | None = None) -> dict:
     if not verify_digest(record["proof"]):
         return {"reproduced": False, "problems": ["the proof was edited after it was written"]}
     again = verify_change(record["path"], record["base"], before_path or record.get("before_path"),
-                          record["schema"], record.get("sample_path"), record["n"], record["ordered"],
+                          record.get("schema_spec") or record["schema"], record.get("sample_path"), record["n"], record["ordered"],
                           record["adapter"])
     if "proof" not in again:
         return {"reproduced": False, "problems": [again.get("reason", "re-run failed")]}
@@ -361,6 +410,10 @@ def summary_text(result: dict) -> str:
         return head + f"\n{what}\nproof digest {result['proof']['digest'][:16]}" + lim
     ce = result["counterexample"]
     d = ce["difference"]
+    if v == "ILLEGAL_INPUT":
+        head = (f"ILLEGAL_INPUT (not a pass): {result['path']} differs from {result['base']} only on input that breaks the declared "
+                f"SCHEMA constraints; {result.get('legal_inputs_checked')} legal inputs showed no difference. If the data does not really "
+                f"keep those constraints, treat this as a failure.\n" + head)
     lines = [head, f"smallest differing input ({len(ce['input']['rows'])} rows): columns {ce['input']['columns']}"]
     lines += [f"  {r}" for r in ce["input"]["rows"]]
     lines.append(f"difference: {d['detail']}" + (f" in column {d['column']}: {d['before']} -> {d['after']}" if d["column"] else ""))
