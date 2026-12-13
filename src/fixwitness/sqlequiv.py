@@ -921,6 +921,35 @@ def _resolve_column(col, scope, low: dict[str, str], schema, depth: int = 0):
     return None
 
 
+def _param_subquery_column(node):
+    """The Column inside `(SELECT MIN(fw_query_params.p) FROM fw_query_params)`, else None."""
+    from sqlglot import exp
+    if isinstance(node, exp.Paren):
+        node = node.this
+    if not isinstance(node, exp.Subquery) or not isinstance(node.this, exp.Select):
+        return None
+    sel = node.this
+    if len(sel.expressions) != 1 or not isinstance(sel.expressions[0], exp.Min):
+        return None
+    col = sel.expressions[0].this
+    if isinstance(col, exp.Column) and col.table.lower() == "fw_query_params":
+        return col
+    return None
+
+
+def _sole_owner(col, scope, low, schema):
+    """(table, column) for an unqualified Column when exactly one table of the scope has that column; else None."""
+    from sqlglot import exp
+    hits = []
+    for src in scope.sources.values():
+        if isinstance(src, exp.Table):
+            t = low.get(src.name.lower())
+            c = next((c for c in schema.get(t, {}) if c.lower() == col.name.lower()), None) if t else None
+            if t and c:
+                hits.append((t, c))
+    return hits[0] if len(hits) == 1 else None
+
+
 def _equated_base_columns(tree, low, schema):
     """Pairs `a.x = b.y` where both sides trace back to columns of two different schema tables."""
     from sqlglot import exp
@@ -933,6 +962,15 @@ def _equated_base_columns(tree, low, schema):
     for scope in scopes:
         for eq in scope.find_all(exp.EQ):
             l, r = eq.this, eq.expression
+            # `col = @param`: the parameter is a generated value, so the column gets matching values (else the filter is never true)
+            for side, other in ((l, r), (r, l)):
+                pcol = _param_subquery_column(side)
+                if pcol is not None and isinstance(other, exp.Column):
+                    a = _resolve_column(other, scope, low, schema) if other.table else _sole_owner(other, scope, low, schema)
+                    t = low.get(pcol.table.lower())
+                    c = next((c for c in schema.get(t, {}) if c.lower() == pcol.name.lower()), None) if t else None
+                    if a and t and c:
+                        out.append((a[0], a[1], t, c))
             if not (isinstance(l, exp.Column) and isinstance(r, exp.Column) and l.table and r.table):
                 continue
             a, b = _resolve_column(l, scope, low, schema), _resolve_column(r, scope, low, schema)
@@ -1551,6 +1589,11 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         for side, r in (("old", o), ("new", n)):
             if r[0] == "unreadable":
                 record.update(verdict="error", detail=f"the {side} query could not be read or translated: {r[1]}")
+                return record
+            if r[0] == "error" and "Required module" in str(r[1]):
+                # DuckDB needs an optional package (e.g. pytz for TIMESTAMPTZ) that is not installed: not a behaviour change
+                record.update(verdict="error", inputs_run=ran, detail=f"the {side} query needs an optional DuckDB dependency that is "
+                              f"not installed ({str(r[1]).splitlines()[0][:160]}); install it and run again")
                 return record
         if ran == 0 and (o[0] == "error") != (n[0] == "error"):  # fails even on ordinary rows: invalid, not a behaviour change
             side, r = ("old", o) if o[0] == "error" else ("new", n)
