@@ -31,7 +31,128 @@ _SAFE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SAFE_VAR_STR = re.compile(r"^[A-Za-z0-9_ .:\-]*$")   # a var() default is pasted as text: no quotes, no SQL punctuation
 
 
-def _eval_safe_jinja_expr(inner: str) -> str:
+@dataclass
+class _JinjaContext:
+    var_defaults: dict = field(default_factory=dict)     # var_name -> default_value
+    table_sources: dict = field(default_factory=dict)    # tbl_lower -> set of source names
+    table_packages: dict = field(default_factory=dict)   # tbl_lower -> set of ref package names
+    table_raw_name: dict = field(default_factory=dict)   # tbl_lower -> first seen table name
+
+
+def _strip_jinja_delims(raw: str) -> str:
+    s = raw.strip()
+    if s.startswith("-"):
+        s = s[1:].lstrip()
+    if s.endswith("-"):
+        s = s[:-1].rstrip()
+    return s
+
+
+def _is_safe_literal_node(node) -> bool:
+    import ast
+    if isinstance(node, ast.Constant):
+        v = node.value
+        if isinstance(v, float) and not (v == v and v not in (float("inf"), float("-inf"))):
+            return False
+        return isinstance(v, (str, int, float, bool, type(None)))
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return (isinstance(node.operand, ast.Constant)
+                and isinstance(node.operand.value, (int, float))
+                and not isinstance(node.operand.value, bool))
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return all(_is_safe_literal_node(elt) for elt in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(k is not None and _is_safe_literal_node(k) and _is_safe_literal_node(v)
+                   for k, v in zip(node.keys, node.values))
+    return False
+
+
+def _extract_var_default(tree, inner: str, ctx: _JinjaContext | None, no_default_msg: str, bad_default_msg: str):
+    import ast
+    if not tree.args or not (isinstance(tree.args[0], ast.Constant) and isinstance(tree.args[0].value, str)):
+        raise InferenceError(no_default_msg)
+    var_name = tree.args[0].value
+    if len(tree.args) == 2 and not tree.keywords:
+        node = tree.args[1]
+    elif len(tree.args) == 1 and len(tree.keywords) == 1 and tree.keywords[0].arg == "default":
+        node = tree.keywords[0].value
+    else:
+        raise InferenceError(no_default_msg)
+    try:
+        val = ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError) as exc:
+        raise InferenceError(bad_default_msg) from exc
+    if val is None or isinstance(val, bool):
+        pass
+    elif isinstance(val, (int, float)) and val == val and val not in (float("inf"), float("-inf")):
+        pass
+    elif isinstance(val, str) and _SAFE_VAR_STR.match(val):
+        pass
+    else:
+        raise InferenceError(bad_default_msg)
+    if ctx is not None:
+        if var_name in ctx.var_defaults:
+            prev = ctx.var_defaults[var_name]
+            if prev != val or (isinstance(prev, bool) != isinstance(val, bool)):
+                raise InferenceError(f"Jinja var {var_name} has different defaults in old and new")
+        else:
+            ctx.var_defaults[var_name] = val
+    return val
+
+
+def _eval_safe_jinja_cond(cond: str, ctx: _JinjaContext | None = None) -> bool:
+    """Evaluate a restricted boolean Jinja condition over literals and defaulted var() calls only."""
+    import ast
+    nope = "Jinja control flow or tag ({% ... %}) cannot be rendered without dbt context"
+    if not cond:
+        raise InferenceError(nope)
+    try:
+        tree = ast.parse(cond, mode="eval").body
+    except (SyntaxError, ValueError) as exc:
+        raise InferenceError(nope) from exc
+
+    def eval_node(node):
+        if isinstance(node, ast.Constant):
+            v = node.value
+            if isinstance(v, float) and not (v == v and v not in (float("inf"), float("-inf"))):
+                raise InferenceError(nope)
+            if isinstance(v, (str, int, float, bool, type(None))):
+                return v
+            raise InferenceError(nope)
+        if isinstance(node, ast.UnaryOp):
+            if isinstance(node.op, ast.Not):
+                return not bool(eval_node(node.operand))
+            if isinstance(node.op, (ast.UAdd, ast.USub)) and isinstance(node.operand, ast.Constant) \
+                    and isinstance(node.operand.value, (int, float)) and not isinstance(node.operand.value, bool):
+                return +node.operand.value if isinstance(node.op, ast.UAdd) else -node.operand.value
+            raise InferenceError(nope)
+        if isinstance(node, ast.BoolOp):
+            if isinstance(node.op, ast.And):
+                vals = [bool(eval_node(v)) for v in node.values]
+                return all(vals)
+            if isinstance(node.op, ast.Or):
+                vals = [bool(eval_node(v)) for v in node.values]
+                return any(vals)
+            raise InferenceError(nope)
+        if isinstance(node, ast.Compare):
+            if not all(isinstance(op, (ast.Eq, ast.NotEq)) for op in node.ops):
+                raise InferenceError(nope)
+            left = eval_node(node.left)
+            res = True
+            for op, comp in zip(node.ops, node.comparators):
+                right = eval_node(comp)
+                eq = (left == right) and (isinstance(left, bool) == isinstance(right, bool))
+                res = res and (eq if isinstance(op, ast.Eq) else not eq)
+                left = right
+            return res
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "var":
+            return _extract_var_default(node, cond, ctx, nope, nope)
+        raise InferenceError(nope)
+
+    return bool(eval_node(tree))
+
+
+def _eval_safe_jinja_expr(inner: str, ctx: _JinjaContext | None = None) -> str:
     """Render only trivially safe dbt expressions: ref('t'), source('s', 't'), var('k', literal). Never evaluates code."""
     import ast
     nope = f"Jinja expression {{{{ {inner} }}}} cannot be rendered without dbt context"
@@ -46,26 +167,36 @@ def _eval_safe_jinja_expr(inner: str) -> str:
         return all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in tree.args) and len(tree.args) == n
 
     fn = tree.func.id
+    if fn == "config":
+        if any(kw.arg is None or not _is_safe_literal_node(kw.value) for kw in tree.keywords):
+            raise InferenceError(nope)
+        if not all(_is_safe_literal_node(a) for a in tree.args):
+            raise InferenceError(nope)
+        return ""
     if fn in ("ref", "source"):
         if tree.keywords or not (strs(1) or strs(2) if fn == "ref" else strs(2)):
             raise InferenceError(nope)
         tbl = tree.args[-1].value
         if not _SAFE_IDENT.match(tbl):
             raise InferenceError(f"Jinja {fn} target {tbl!r} is not a simple table name")
+        if ctx is not None:
+            low = tbl.lower()
+            ctx.table_raw_name.setdefault(low, tbl)
+            if fn == "source":
+                ctx.table_sources.setdefault(low, set()).add(tree.args[0].value)
+            elif len(tree.args) == 2:
+                ctx.table_packages.setdefault(low, set()).add(tree.args[0].value)
+            if len(ctx.table_sources.get(low, ())) > 1 or len(ctx.table_packages.get(low, ())) > 1:
+                raise InferenceError(f"ambiguous table name {ctx.table_raw_name[low]} from different sources")
         return tbl
     if fn == "var":
-        if not tree.args or not (isinstance(tree.args[0], ast.Constant) and isinstance(tree.args[0].value, str)):
-            raise InferenceError(nope)
-        if len(tree.args) == 2 and not tree.keywords:
-            node = tree.args[1]
-        elif len(tree.args) == 1 and len(tree.keywords) == 1 and tree.keywords[0].arg == "default":
-            node = tree.keywords[0].value
-        else:
-            raise InferenceError(f"Jinja expression {{{{ {inner} }}}} has no default value")
-        try:
-            val = ast.literal_eval(node)
-        except (ValueError, TypeError, SyntaxError) as exc:
-            raise InferenceError(f"Jinja expression {{{{ {inner} }}}} default is not a literal") from exc
+        val = _extract_var_default(
+            tree,
+            inner,
+            ctx,
+            f"Jinja expression {{{{ {inner} }}}} has no default value",
+            f"Jinja expression {{{{ {inner} }}}} default is not a literal",
+        )
         if val is None:
             return "NULL"
         if isinstance(val, bool):
@@ -78,12 +209,67 @@ def _eval_safe_jinja_expr(inner: str) -> str:
     raise InferenceError(nope)
 
 
-def _render_jinja(text: str) -> str:
-    """Render safe dbt constructs and comments; any control flow or other expression is refused (InferenceError)."""
+def _find_if_branches(text: str, start_pos: int, first_cond: str):
+    """Locate [(cond_or_None, body_start, body_end), ...] and the position after {% endif %}, or None if unclosed."""
+    depth = 1
+    branches: list[tuple[str | None, int, int]] = []
+    cur_cond: str | None = first_cond
+    cur_start = start_pos
+    seen_else = False
+    pos = start_pos
+    while pos < len(text):
+        found = [(i, t) for i, t in ((text.find(t, pos), t) for t in ("{#", "{%", "{{")) if i != -1]
+        if not found:
+            return None
+        idx, tok = min(found)
+        if tok == "{#":
+            end = text.find("#}", idx + 2)
+            if end == -1:
+                return None
+            pos = end + 2
+        elif tok == "{{":
+            end = text.find("}}", idx + 2)
+            if end == -1:
+                return None
+            pos = end + 2
+        else:
+            end = text.find("%}", idx + 2)
+            if end == -1:
+                return None
+            inner = _strip_jinja_delims(text[idx + 2:end])
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\b(.*)$", inner, re.S)
+            kw = m.group(1) if m else ""
+            rest = m.group(2).strip() if m else ""
+            if kw == "if":
+                depth += 1
+            elif kw == "endif":
+                depth -= 1
+                if depth == 0:
+                    branches.append((cur_cond, cur_start, idx))
+                    return branches, end + 2
+            elif depth == 1 and kw == "elif":
+                if seen_else:
+                    return None
+                branches.append((cur_cond, cur_start, idx))
+                cur_cond = rest
+                cur_start = end + 2
+            elif depth == 1 and kw == "else":
+                if seen_else or rest:
+                    return None
+                branches.append((cur_cond, cur_start, idx))
+                cur_cond = None
+                cur_start = end + 2
+                seen_else = True
+            pos = end + 2
+    return None
+
+
+def _render_block(text: str, ctx: _JinjaContext | None = None, errors: list | None = None, best_effort: bool = False) -> str:
     if "{{" not in text and "{%" not in text and "{#" not in text:
         return text
     out: list = []
     pos = 0
+    tag_nope = "Jinja control flow or tag ({% ... %}) cannot be rendered without dbt context"
     while pos < len(text):
         found = [(i, t) for i, t in ((text.find(t, pos), t) for t in ("{#", "{%", "{{")) if i != -1]
         if not found:
@@ -94,18 +280,103 @@ def _render_jinja(text: str) -> str:
         if tok == "{#":
             end = text.find("#}", idx + 2)
             if end == -1:
-                raise InferenceError("unclosed Jinja comment {# ... #}")
+                msg = "unclosed Jinja comment {# ... #}"
+                if not best_effort:
+                    raise InferenceError(msg)
+                if errors is not None:
+                    errors.append(msg)
+                out.append(" ")
+                break
             out.append(" ")
             pos = end + 2
         elif tok == "{%":
-            raise InferenceError("Jinja control flow or tag ({% ... %}) cannot be rendered without dbt context")
+            end = text.find("%}", idx + 2)
+            if end == -1:
+                if not best_effort:
+                    raise InferenceError(tag_nope)
+                if errors is not None:
+                    errors.append(tag_nope)
+                out.append(" ")
+                break
+            inner = _strip_jinja_delims(text[idx + 2:end])
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\b(.*)$", inner, re.S)
+            kw = m.group(1) if m else ""
+            rest = m.group(2).strip() if m else ""
+            if kw == "if":
+                parsed_if = _find_if_branches(text, end + 2, rest)
+                if parsed_if is None:
+                    if not best_effort:
+                        raise InferenceError(tag_nope)
+                    if errors is not None:
+                        errors.append(tag_nope)
+                    out.append(" ")
+                    pos = end + 2
+                    continue
+                branches, after_endif = parsed_if
+                try:
+                    chosen: tuple[int, int] | None = None
+                    for cond, bstart, bend in branches:
+                        if cond is None:
+                            if chosen is None:
+                                chosen = (bstart, bend)
+                        elif _eval_safe_jinja_cond(cond, ctx) and chosen is None:
+                            chosen = (bstart, bend)
+                    if chosen is not None:
+                        out.append(_render_block(text[chosen[0]:chosen[1]], ctx, errors, best_effort))
+                except InferenceError as exc:
+                    if not best_effort:
+                        raise
+                    if errors is not None:
+                        errors.append(str(exc))
+                    _render_block(text[end + 2:after_endif - 2], ctx, errors, True)
+                    out.append(" ")
+                pos = after_endif
+            else:
+                if not best_effort:
+                    raise InferenceError(tag_nope)
+                if errors is not None:
+                    errors.append(tag_nope)
+                out.append(" ")
+                pos = end + 2
         else:
             end = text.find("}}", idx + 2)
             if end == -1:
-                raise InferenceError("unclosed Jinja expression {{ ... }}")
-            out.append(_eval_safe_jinja_expr(text[idx + 2:end].strip().strip("-").strip()))
+                msg = "unclosed Jinja expression {{ ... }}"
+                if not best_effort:
+                    raise InferenceError(msg)
+                if errors is not None:
+                    errors.append(msg)
+                out.append(" ")
+                break
+            try:
+                out.append(_eval_safe_jinja_expr(_strip_jinja_delims(text[idx + 2:end]), ctx))
+            except InferenceError as exc:
+                if not best_effort:
+                    raise
+                if errors is not None:
+                    errors.append(str(exc))
+                out.append(" ")
             pos = end + 2
     return "".join(out)
+
+
+def _render_jinja(text: str) -> str:
+    """Render safe dbt constructs and comments; any control flow or other expression is refused (InferenceError)."""
+    return _render_block(text, _JinjaContext())
+
+
+def _render_jinja_pair(old_text: str, new_text: str) -> tuple[str, str]:
+    ctx = _JinjaContext()
+    return _render_block(old_text, ctx), _render_block(new_text, ctx)
+
+
+def _collect_jinja_blockers(old_text: str, new_text: str) -> tuple[list[str], str, str]:
+    """Collect all unrenderable Jinja reasons across old and new, plus best-effort rendered SQL texts."""
+    ctx = _JinjaContext()
+    errors: list[str] = []
+    best_old = _render_block(old_text, ctx, errors, best_effort=True)
+    best_new = _render_block(new_text, ctx, errors, best_effort=True)
+    return list(dict.fromkeys(errors)), best_old, best_new
 
 
 @dataclass
@@ -118,6 +389,8 @@ class _Facts:
     scopes: list = field(default_factory=list)
     sourceless: list = field(default_factory=list)   # columns whose scope has no source at all (only used for table-less queries)
     params: set = field(default_factory=set)     # function parameters in scope: not columns
+    struct_fields: dict = field(default_factory=dict)  # (table, col) -> set of field path tuples
+    declared: dict = field(default_factory=dict)       # {table: {column: kind}}
 
     def vote(self, key, kind, weight=1):
         self.votes.setdefault(key, {}).setdefault(kind, 0)
@@ -157,6 +430,8 @@ def _lit_kind(node):
             return "number"
         if s.startswith(("VARCHAR", "TEXT", "CHAR", "STRING")):
             return "text"
+        if s.startswith("BOOL"):
+            return "boolean"
     if isinstance(node, (exp.CurrentDate,)):
         return "date"
     if isinstance(node, (exp.CurrentTimestamp,)):
@@ -166,26 +441,56 @@ def _lit_kind(node):
     return None
 
 
+def _extend_field_keys(base_keys: list, path: tuple, facts: _Facts) -> list:
+    out = []
+    for k in base_keys:
+        if k[0] == "_derived":
+            continue
+        full_path = (k[2] if len(k) == 3 else ()) + path
+        facts.tables.add(k[0])
+        facts.struct_fields.setdefault((k[0], k[1]), set()).add(full_path)
+        out.append((k[0], k[1], full_path))
+    return out
+
+
 def _resolve(col, scope, facts: _Facts, depth: int = 0):
     """[(table, column)] the column reads, tracing through CTEs and derived tables; records problems."""
     from sqlglot import exp
     if depth > 8:
         return []
-    srcs = scope.sources
+    parts = [p.name for p in col.parts]
     if col.table:
         sc = scope
         while sc is not None and col.table not in sc.sources:   # correlated subquery: the alias lives in an outer scope
             sc = sc.parent
         src = sc.sources.get(col.table) if sc is not None else None
-        if src is None:
+        if src is not None:
+            cands = [(col.table, src)]
+        else:
+            # head.field[.field]: the head may be a STRUCT column that exactly one table in scope owns
+            head = parts[0]
+            sc2 = scope
+            while sc2 is not None and head not in sc2.sources:
+                sc2 = sc2.parent
+            owners = None
+            if sc2 is None and len(parts) >= 2:
+                hcands = [(n, s) for n, (_, s) in scope.selected_sources.items()]
+                if len(hcands) == 1:
+                    owners = hcands
+                elif len(hcands) > 1:
+                    owners = _possible_owners(head, hcands, scope, facts.declared)
+            if owners and len(owners) == 1:
+                base_keys = _resolve_in(exp.column(head), owners[0], scope, facts, depth)
+                if base_keys:
+                    return _extend_field_keys(base_keys, tuple(parts[1:]), facts)
+                return []
             facts.problems.append(f"column {_col_text(col)} names an unknown table alias")
             return []
-        cands = [(col.table, src)]
     else:
         # only sources the SELECT reads: `sources` also lists CTEs that are merely defined in its WITH
         cands = [(n, src) for n, (_, src) in scope.selected_sources.items()]
     if cands and not col.table and (len(cands) > 1 or col.name in facts.params):
-        owners = _possible_owners(col.name, cands, scope)
+        owners = _possible_owners(col.name, cands, scope, facts.declared)
         if owners is None:
             facts.problems.append(f"column {col.name} is not qualified and more than one table is in scope")
             return []
@@ -210,6 +515,82 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
     return _resolve_in(col, cands[0], scope, facts, depth) if cands else []
 
 
+def _legacy_projected(proj, s, facts: _Facts, depth: int):
+    """Behaviour before Brief Q: follow every column the projected expression reads (kind comes from other evidence)."""
+    res = []
+    for c in [c for c in proj.find_all(__import__("sqlglot").exp.Column) if c.parent is not None]:
+        res += _resolve(c, s, facts, depth + 1)
+    return res
+
+
+def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth: int):
+    """Resolve a CTE/derived-table projection item when its kind is provable, else record refusal."""
+    from sqlglot import exp
+    expr = proj.this if isinstance(proj, exp.Alias) else proj
+    while isinstance(expr, exp.Paren):
+        expr = expr.this
+    if isinstance(expr, exp.Column):
+        return _resolve(expr, s, facts, depth + 1)
+    if isinstance(expr, exp.Cast):
+        for c in expr.this.find_all(exp.Column):
+            if c.parent is not None:
+                _resolve(c, s, facts, depth + 1)
+        k = _lit_kind(expr)
+        if k is not None:
+            dkey = ("_derived", id(proj))
+            facts.vote(dkey, k, 3)
+            return [dkey]
+        return _legacy_projected(proj, s, facts, depth)
+    if isinstance(expr, exp.Count):
+        for c in expr.find_all(exp.Column):
+            if c.parent is not None:
+                _resolve(c, s, facts, depth + 1)
+        dkey = ("_derived", id(proj))
+        facts.vote(dkey, "integer", 3)
+        return [dkey]
+    if isinstance(expr, (exp.Sum, exp.Avg)):
+        arg = expr.this
+        while isinstance(arg, exp.Paren):
+            arg = arg.this
+        if _lit_kind(arg) in ("integer", "number", "numeric"):
+            for c in arg.find_all(exp.Column):
+                if c.parent is not None:
+                    _resolve(c, s, facts, depth + 1)
+            dkey = ("_derived", id(proj))
+            facts.vote(dkey, "number", 3)
+            return [dkey]
+        if isinstance(arg, exp.Column):
+            akeys = _resolve(arg, s, facts, depth + 1)
+            if akeys and not any(
+                len(k) == 2 and facts.declared.get(k[0], {}).get(k[1]) not in (None, "integer", "number")
+                for k in akeys
+            ):
+                dkey = ("_derived", id(proj))
+                facts.vote(dkey, "number", 3)
+                return [dkey]
+        return _legacy_projected(proj, s, facts, depth)
+    lit_k = _lit_kind(expr)
+    if lit_k is not None:
+        dkey = ("_derived", id(proj))
+        facts.vote(dkey, lit_k, 3)
+        return [dkey]
+    if isinstance(expr, (exp.Min, exp.Max)):
+        arg = expr.this
+        while isinstance(arg, exp.Paren):
+            arg = arg.this
+        if isinstance(arg, exp.Column):
+            return _resolve(arg, s, facts, depth + 1)
+        arg_k = _lit_kind(arg)
+        if arg_k is not None:
+            for c in arg.find_all(exp.Column):
+                if c.parent is not None:
+                    _resolve(c, s, facts, depth + 1)
+            dkey = ("_derived", id(proj))
+            facts.vote(dkey, arg_k, 3)
+            return [dkey]
+    return _legacy_projected(proj, s, facts, depth)
+
+
 def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
     from sqlglot import exp
     n, s = cand
@@ -221,6 +602,27 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
     if isinstance(sel, exp.Unnest):
         # UNNEST(arr) AS x: x is an element of the array column(s), which are resolved on their own
         if col.name.lower() in (_unnest_names(sel) or ()):
+            off = sel.args.get("offset")
+            off_name = (off.name if isinstance(off, exp.Identifier) else "offset").lower() if off else None
+            if off_name and col.name.lower() == off_name:
+                dkey = ("_derived", ("unnest_offset", id(sel)))
+                facts.vote(dkey, "integer", 3)
+                return [dkey]
+            if len(sel.expressions) == 1 and isinstance(sel.expressions[0], exp.Column):
+                ucol = sel.expressions[0]
+                if ucol.table:
+                    arr_keys = _resolve(ucol, scope, facts, depth + 1)
+                else:
+                    other_cands = [(cn, cs) for cn, (_, cs) in scope.selected_sources.items() if cn != n]
+                    if len(other_cands) == 1:
+                        arr_keys = _resolve_in(ucol, other_cands[0], scope, facts, depth + 1)
+                    elif len(other_cands) > 1:
+                        owners = _possible_owners(ucol.name, other_cands, scope, facts.declared)
+                        arr_keys = _resolve_in(ucol, owners[0], scope, facts, depth + 1) if owners and len(owners) == 1 else []
+                    else:
+                        arr_keys = []
+                if arr_keys:
+                    return _extend_field_keys(arr_keys, ("[]",), facts)
             return []
         facts.problems.append(f"column {col.name} not found in unnest {n}")
         return []
@@ -239,10 +641,7 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
     if alias_cols is not None:
         for idx, ac in enumerate(alias_cols):
             if ac.lower() == col.name.lower() and idx < len(getattr(sel, "expressions", [])):
-                res = []
-                for c in [c for c in sel.expressions[idx].find_all(exp.Column) if c.parent is not None]:
-                    res += _resolve(c, s, facts, depth + 1)
-                return res
+                return _resolve_projected_expr(sel.expressions[idx], s, n, col.name, facts, depth)
         facts.problems.append(f"column {col.name} not found in derived table {n}")
         return []
     # Check explicit projections before SELECT * so window/computed aliases (e.g. `SELECT *, ROW_NUMBER() ... AS rn`)
@@ -253,11 +652,7 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
             has_star = True
             continue
         if proj.alias_or_name == col.name:
-            inner = [c for c in proj.find_all(exp.Column) if c.parent is not None]
-            res = []
-            for c in inner:
-                res += _resolve(c, s, facts, depth + 1)
-            return res
+            return _resolve_projected_expr(proj, s, n, col.name, facts, depth)
     if has_star:
         return _resolve(exp.column(col.name), s, facts, depth + 1)
     facts.problems.append(f"column {col.name} not found in derived table {n}")
@@ -345,7 +740,7 @@ def _join_on_owner(name: str, maybe: list, joins: list):
     return unique if len(unique) == 1 else None
 
 
-def _possible_owners(name, cands, scope):
+def _possible_owners(name, cands, scope, declared: dict | None = None):
     """The sources that own the unqualified `name`, or None when that cannot be decided.
 
     A source is excluded only when provable: a CTE / derived table with a fully known projection list that lacks the
@@ -357,7 +752,11 @@ def _possible_owners(name, cands, scope):
     shows, maybe = [], []
     for n, src in cands:
         if isinstance(src, exp.Table):
-            maybe.append((n, src))
+            if declared and src.name in declared:
+                if low in {c.lower() for c in declared[src.name]}:
+                    shows.append((n, src))
+            else:
+                maybe.append((n, src))
             continue
         known = _known_projection(src)
         if known is None:
@@ -427,7 +826,8 @@ def _collect(tree, facts: _Facts):
         for col in scope.columns:
             keys = _resolve(col, scope, facts)
             for key in keys:
-                facts.tables.add(key[0])
+                if key[0] != "_derived":
+                    facts.tables.add(key[0])
                 facts.votes.setdefault(key, {})
                 _evidence(col, key, scope, facts)
 
@@ -470,6 +870,10 @@ def _evidence(col, key, scope, facts: _Facts):
         gp = p.parent
         if isinstance(gp, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE)):
             _vs(gp.expression if gp.this is p else gp.this, key, scope, facts)
+    elif isinstance(p, exp.Cast):
+        k = _lit_kind(p)
+        if k:
+            facts.vote(key, k, 3)
     elif isinstance(p, (exp.Extract, exp.DateTrunc, exp.Year, exp.Month, exp.Day)) or type(p).__name__ in ("Hour", "Minute", "Second"):
         # Sub-day EXTRACT / DATE_TRUNC proves timestamp even if another expression casts to DATE (dev-set fix: P-B15).
         if _is_subday_temporal(p):
@@ -573,33 +977,78 @@ def _tableless_problem(trees: list, facts: _Facts) -> str:
     return ""
 
 
-def infer_sql_schema(*sqls: str, dialect: str | None = None, declared: dict | None = None) -> tuple[dict, list]:
-    """({table: {column: kind}}, notes). Raises InferenceError when the schema cannot be inferred with confidence.
-    `declared` ({table: {column: kind}}) pins tables whose columns are KNOWN (function parameters with their declared
-    types): those kinds are never inferred, and a query reading another column of such a table is refused."""
+def _build_struct_type(field_kinds: dict[tuple[str, ...], str], dialect: str | None = None) -> str | None:
+    """Build a DuckDB nested type string from proven field paths, or None if invalid/conflicting."""
+    from sqlglot import exp
+
+    def render(mapping: dict[tuple[str, ...], str]) -> str | None:
+        if () in mapping:
+            if len(mapping) > 1:
+                return None
+            return _duck_type(mapping[()])
+        if list(mapping) == [("[]",)]:
+            return f"{_duck_type(mapping[('[]',)])}[]"
+        if any(p[0] == "[]" for p in mapping):
+            sub = {p[1:]: k for p, k in mapping.items()}
+            inner = render(sub)
+            return f"{inner}[]" if inner else None
+        grouped: dict[str, dict[tuple[str, ...], str]] = {}
+        for path, kind in mapping.items():
+            grouped.setdefault(path[0], {})[path[1:]] = kind
+        parts = []
+        for fname, sub in grouped.items():
+            ty = render(sub)
+            if ty is None:
+                return None
+            parts.append(f"{fname} {ty}")
+        return f"STRUCT({', '.join(parts)})"
+
+    duck_str = render(field_kinds)
+    if not duck_str:
+        return None
+    try:
+        exp.DataType.build(duck_str, dialect="duckdb")
+    except Exception:
+        return None
+    return f"nested:{duck_str}"
+
+
+def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: dict | None = None) -> tuple[dict | None, list, list[str]]:
+    """Return (schema_or_none, notes, problems_list) without stopping on the first inference problem."""
     try:
         import sqlglot
     except ImportError as exc:
-        raise InferenceError("inferring a schema needs sqlglot (pip install sqlglot), or pass --schema FILE") from exc
-    sqls = tuple(_render_jinja(x) for x in sqls)
+        return None, [], ["inferring a schema needs sqlglot (pip install sqlglot), or pass --schema FILE"]
+    try:
+        if len(sqls) == 2:
+            sqls = _render_jinja_pair(sqls[0], sqls[1])
+        else:
+            sqls = tuple(_render_jinja(x) for x in sqls)
+    except InferenceError as exc:
+        return None, [], [str(exc)]
     facts = _Facts()
     facts.tables.update(declared or {})
+    facts.declared = dict(declared or {})
     all_trees: list = []
+    parse_errors: list[str] = []
     for sql in sqls:
         try:
             trees = [t for t in sqlglot.parse(sql, read=dialect) if t is not None]
         except Exception as exc:
-            raise InferenceError(f"could not read the SQL: {exc}") from exc
+            parse_errors.append(f"could not read the SQL: {exc}")
+            continue
         for tree in trees:
             _collect(tree, facts)
         all_trees.extend(trees)
+    if parse_errors:
+        return None, [], list(dict.fromkeys(parse_errors + facts.problems))
     if facts.problems:
-        raise InferenceError("; ".join(dict.fromkeys(facts.problems)) + ". Pass --schema FILE (CREATE TABLE statements).")
+        return None, [], list(dict.fromkeys(facts.problems))
     if not facts.tables:
         why = _tableless_problem(all_trees, facts)
         if why:
-            raise InferenceError(f"no table is read by the SQL and it cannot be run on its own ({why}). Pass --schema FILE.")
-        return {}, ["the SQL reads no table: it was run once with no inputs"]
+            return None, [], [f"no table is read by the SQL and it cannot be run on its own ({why}). Pass --schema FILE."]
+        return {}, ["the SQL reads no table: it was run once with no inputs"], []
     # union-find over linked columns (join keys, IN subqueries) so both sides get one kind
     parent: dict = {}
 
@@ -620,27 +1069,82 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None, declared: dict | No
         for m in members:
             for k, w in facts.votes.get(m, {}).items():
                 votes[k] = votes.get(k, 0) + w
+        if any(len(m) == 3 for m in members) and not votes:
+            continue   # nested struct field / array element without evidence must not be guessed by name
         # name hints from every member decide ties and gaps (e.g. orders.customer_id = customers.id)
-        kind = _decide(max((m[1] for m in members), key=lambda n: bool(_INT_NAME.search(n) or _DATE_NAME.search(n))), votes)
+        kind = _decide(max((str(m[1]) for m in members), key=lambda n: bool(_INT_NAME.search(n) or _DATE_NAME.search(n))), votes)
         for m in members:
             kind_of[m] = kind
+    nested_problems: list[str] = []
+    nested_kinds: dict[tuple[str, str], str] = {}
+    for (t, c), paths in facts.struct_fields.items():
+        if declared and t in declared and c in declared[t]:
+            continue
+        if paths == {("[]",)}:
+            elem_kind = kind_of.get((t, c, ("[]",)))
+            if elem_kind is not None:
+                nested_kinds[(t, c)] = f"nested:{_duck_type(elem_kind)}[]"
+            continue
+        field_kinds: dict[tuple[str, ...], str] = {}
+        missing = False
+        for p in sorted(paths):
+            fk = kind_of.get((t, c, p))
+            if fk is None:
+                if p == ("[]",):
+                    missing = True
+                    break
+                field_name = ".".join(x for x in p if x != "[]")
+                nested_problems.append(f"struct field {c}.{field_name} has no provable type")
+                missing = True
+            else:
+                field_kinds[p] = fk
+        if not missing and field_kinds:
+            built = _build_struct_type(field_kinds, dialect)
+            if built is None:
+                nested_problems.append(f"struct column {c} has conflicting field accesses")
+            else:
+                nested_kinds[(t, c)] = built
+    if nested_problems:
+        return None, [], list(dict.fromkeys(nested_problems))
     schema: dict = {}
-    for (t, c) in set(facts.votes) | set(kind_of):
-        schema.setdefault(t, {})[c] = kind_of.get((t, c)) or _decide(c, facts.votes.get((t, c), {}))
+    for key in set(facts.votes) | set(kind_of):
+        if key[0] == "_derived" or len(key) != 2:
+            continue
+        t, c = key
+        schema.setdefault(t, {})[c] = nested_kinds.get((t, c)) or kind_of.get((t, c)) or _decide(c, facts.votes.get((t, c), {}))
+    for (t, c), nk in nested_kinds.items():
+        schema.setdefault(t, {})[c] = nk
     for t, cols in (declared or {}).items():
         extra = sorted(set(schema.get(t, {})) - set(cols))
         if extra:
-            raise InferenceError(f"the function body reads {', '.join(extra)}, which is not a declared parameter")
+            return None, [], [f"the function body reads {', '.join(extra)}, which is not a declared parameter"]
         schema[t] = dict(cols)   # declared types only: never an inferred or guessed kind
     bare = sorted(t for t in facts.tables if not schema.get(t))
     if bare:
-        raise InferenceError(f"table(s) {', '.join(bare)} are read only with SELECT * or without named columns, "
-                             "so their columns cannot be inferred. Pass --schema FILE (CREATE TABLE statements).")
+        return None, [], [f"table(s) {', '.join(bare)} are read only with SELECT * or without named columns, "
+                          "so their columns cannot be inferred. Pass --schema FILE (CREATE TABLE statements)."]
     notes = [f"schema INFERRED from the SQL (not from your real tables): "
              + "; ".join(f"{t}({', '.join(f'{c} {k}' for c, k in sorted(cols.items()))})" for t, cols in sorted(schema.items()))]
     starred = sorted(facts.star)
     if starred:
         notes.append(f"SELECT * on {', '.join(starred)}: only the columns the queries name are generated")
+    return schema, notes, []
+
+
+def infer_sql_schema(*sqls: str, dialect: str | None = None, declared: dict | None = None) -> tuple[dict, list]:
+    """({table: {column: kind}}, notes). Raises InferenceError when the schema cannot be inferred with confidence.
+    `declared` ({table: {column: kind}}) pins tables whose columns are KNOWN (function parameters with their declared
+    types): those kinds are never inferred, and a query reading another column of such a table is refused."""
+    schema, notes, problems = _infer_sql_schema_collect(*sqls, dialect=dialect, declared=declared)
+    if problems:
+        if len(problems) == 1 and (
+            problems[0].startswith(("inferring a schema", "could not read the SQL:", "no table is read", "the function body reads", "table(s) "))
+            or problems[0].startswith("Jinja ")
+            or problems[0].startswith("unclosed Jinja ")
+            or problems[0].startswith("ambiguous table name ")
+        ):
+            raise InferenceError(problems[0])
+        raise InferenceError("; ".join(problems) + ". Pass --schema FILE (CREATE TABLE statements).")
     return schema, notes
 
 
@@ -992,25 +1496,61 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     return list(dict.fromkeys(reasons))
 
 
+def _replays_clean_in_duckdb(script: str) -> bool:
+    try:
+        import duckdb
+        con = duckdb.connect()
+        con.execute(script)
+        return True
+    except Exception:
+        return False
+
+
 def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     from fixwitness import sqlequiv
+    raw_old, raw_new = old_text, new_text
+    jinja_reasons, best_old, best_new = _collect_jinja_blockers(raw_old, raw_new)
+    blockers: list[dict] = [{"stage": "jinja", "reason": r} for r in jinja_reasons]
+
+    def best_effort_downstream(skip_inference: bool = False, schema_for_gate: dict | None = None):
+        nonlocal blockers
+        if not skip_inference and not schema_text and schema_for_gate is None:
+            _, _, inf_probs = _infer_sql_schema_collect(best_old, best_new, dialect=dialect)
+            blockers.extend({"stage": "inference", "reason": r} for r in inf_probs)
+        g_schema = schema_for_gate or {}
+        g_reasons = dialect_gate([best_old, best_new], dialect, g_schema)
+        for r in g_reasons:
+            if schema_for_gate is None and r.startswith("integer division:"):
+                r = r + " (schema unknown)"
+            blockers.append({"stage": "gate", "reason": r})
+
     try:
-        old_text, new_text = _render_jinja(old_text), _render_jinja(new_text)
+        old_text, new_text = _render_jinja_pair(old_text, new_text)
     except InferenceError as exc:
+        try:
+            _prepare(best_old, best_new, dialect)
+            best_effort_downstream(skip_inference=False, schema_for_gate=None)
+        except (NotAQuery, NotComparable) as c_exc:
+            blockers.append({"stage": "classify", "reason": str(c_exc)})
+            best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
-                "schema_source": "none", "warnings": []}
+                "schema_source": "none", "warnings": [], "blockers": blockers}
     inferred_notes: list = []
     try:
         prep = _prepare(old_text, new_text, dialect)
     except NotAQuery as exc:
+        blockers.append({"stage": "classify", "reason": str(exc)})
+        best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "UNSURE", "not_a_query": str(exc), "schema_source": "none", "notes": [],
-                "detail": f"nothing was run: not a query, nothing to compare ({exc})"}
+                "detail": f"nothing was run: not a query, nothing to compare ({exc})", "blockers": blockers}
     except NotComparable as exc:
+        blockers.append({"stage": "classify", "reason": str(exc)})
+        best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "UNSURE", "schema_source": "none", "notes": [],
-                "detail": f"nothing was run: {exc}"}
+                "detail": f"nothing was run: {exc}", "blockers": blockers}
     pinned: dict = {}
     gate_texts = [old_text, new_text]     # the gate also reads the files as given (a rewrite must never hide a construct from it)
     norm_notes: list = []
@@ -1029,15 +1569,22 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         if prep:
             inferred_notes = udf_notes + [n for n in inferred_notes if not n.startswith("schema INFERRED")]
     except (InferenceError, sqlequiv.EquivError) as exc:
+        if schema_text:
+            blockers.append({"stage": "inference", "reason": str(exc)})
+        else:
+            _, _, inf_probs = _infer_sql_schema_collect(old_text, new_text, dialect=dialect, declared=pinned)
+            blockers.extend({"stage": "inference", "reason": r} for r in (inf_probs or [str(exc)]))
+        best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
-                "schema_source": "none", "warnings": []}
+                "schema_source": "none", "warnings": [], "blockers": blockers}
     reasons = dialect_gate([old_text, new_text], dialect, schema)
     if not prep and norm_notes:
         reasons = list(dict.fromkeys(reasons + dialect_gate(gate_texts, dialect, schema)))
     if reasons:
+        blockers.extend({"stage": "gate", "reason": r} for r in reasons)
         return {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
                 "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
-                "notes": inferred_notes, "dialect_gate": reasons, "warnings": []}
+                "notes": inferred_notes, "dialect_gate": reasons, "warnings": [], "blockers": blockers}
     from fixwitness.constraints import parse_constraints
     constraints = parse_constraints(schema_text, dialect) if schema_text else None
     rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
@@ -1053,6 +1600,12 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE", "illegal_input": "ILLEGAL_INPUT"}.get(rec["verdict"], "UNSURE")
     if rec["status"] in ("FAIL_DIVERGENCE", "ORDER_DIVERGENCE"):
         rec["repro_sql"] = repro_sql(rec)
+        if rec["schema_source"] == "inferred" and any(k.startswith("nested:") for cols in schema.values() for k in cols.values()):
+            if not _replays_clean_in_duckdb(rec["repro_sql"]):
+                rec["verdict"] = "unverified"
+                rec["status"] = "UNSURE"
+                rec["detail"] = "nothing was run: divergence on inferred nested type did not replay cleanly in DuckDB"
+                rec.pop("repro_sql", None)
     if rec["status"] not in ("UNSURE", "NEEDS_SCHEMA"):
         from fixwitness.finops import finops_warnings
         san_old = sqlequiv.sanitize_refs(old_text, schema, dialect)
@@ -1071,10 +1624,15 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         rec["warnings"] = finops_warnings(old_text, new_text, schema, dialect, dialect, inputs, rec["notes"])
     else:
         rec["warnings"] = []
+    rec["blockers"] = []
     return rec
 
 
 _DUCK = {"integer": "BIGINT", "number": "DOUBLE", "text": "VARCHAR", "date": "DATE", "timestamp": "TIMESTAMP", "boolean": "BOOLEAN"}
+
+
+def _duck_type(kind: str) -> str:
+    return kind[len("nested:"):] if kind.startswith("nested:") else _DUCK.get(kind, "VARCHAR")
 
 
 def _csv_cells(text: str) -> list:
@@ -1112,6 +1670,8 @@ def _csv_cells(text: str) -> list:
 def _lit(v, kind: str) -> str:
     if v is None or (v == "" and kind != "text"):   # an empty field in a non-text column is NULL
         return "NULL"
+    if kind.startswith("nested:"):
+        return "CAST('" + v.replace("'", "''") + f"' AS {kind[len('nested:'):]})"
     if kind in ("integer", "number"):
         return v
     if kind == "boolean":
@@ -1128,7 +1688,7 @@ def repro_sql(rec: dict) -> str:
     out = ["-- fixwitness reproducer: runs in plain DuckDB (duckdb < repro.sql); fixwitness is not needed.",
            f"-- smallest input found: {ce['label']}", ""]
     for t, cols in schema.items():
-        out.append(f"CREATE TABLE {t} (" + ", ".join(f'"{c}" {_DUCK.get(k, "VARCHAR")}' for c, k in cols.items()) + ");")
+        out.append(f"CREATE TABLE {t} (" + ", ".join(f'"{c}" {_duck_type(k)}' for c, k in cols.items()) + ");")
         rows = _csv_cells(ce["tables"].get(t, "")) if t in ce["tables"] else []
         header, body = (rows[0], rows[1:]) if rows else ([], [])
         for r in body:
