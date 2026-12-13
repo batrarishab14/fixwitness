@@ -191,3 +191,64 @@ def split_inputs(inputs: list, schema: dict, constraints: dict, make):
                 legal.append(make(f"{i.label} (repaired to satisfy declared constraints)", fixed))
                 repaired += 1
     return legal, illegal, repaired
+
+
+def from_contracts(contracts: list[dict]) -> dict[str, dict]:
+    """The project's own dbt tests (see dbtmode.Graph.contracts: not_null, unique, unique_combination_of_columns) as
+    constraints, keyed by the input table. accepted_values is not a constraint this module can generate against."""
+    out: dict[str, dict] = {}
+    for c in contracts or []:
+        info = out.setdefault(c["table"], {"not_null": [], "unique": [], "primary_key": None})
+        cols = list(c["columns"])
+        if c["test"] == "not_null":
+            info["not_null"].extend(x for x in cols if x not in info["not_null"])
+        elif c["test"] in ("unique", "unique_combination_of_columns") and cols not in info["unique"]:
+            info["unique"].append(cols)
+    return {t: i for t, i in out.items() if i["not_null"] or i["unique"]}
+
+
+def intersect(a: dict[str, dict], b: dict[str, dict]) -> dict[str, dict]:
+    """Constraints both sides promise (a constraint only one side declares is not relied on)."""
+    out = {}
+    for t in a.keys() & b.keys():
+        nn = [c for c in a[t]["not_null"] if c in b[t]["not_null"]]
+        uq = [u for u in a[t]["unique"] if u in b[t]["unique"]]
+        if nn or uq:
+            out[t] = {"not_null": nn, "unique": uq, "primary_key": None}
+    return out
+
+
+def merge(a: dict[str, dict], b: dict[str, dict]) -> dict[str, dict]:
+    """Union; keys are matched case-insensitively and take the first spelling."""
+    out = {t: {"not_null": list(i["not_null"]), "unique": [list(u) for u in i["unique"]], "primary_key": i.get("primary_key")} for t, i in a.items()}
+    low = {t.lower(): t for t in out}
+    for t, i in b.items():
+        k = low.get(t.lower())
+        if k is None:
+            out[t] = {"not_null": list(i["not_null"]), "unique": [list(u) for u in i["unique"]], "primary_key": i.get("primary_key")}
+            low[t.lower()] = t
+            continue
+        have_nn = {c.lower() for c in out[k]["not_null"]}
+        out[k]["not_null"] += [c for c in i["not_null"] if c.lower() not in have_nn]
+        have_u = {tuple(x.lower() for x in u) for u in out[k]["unique"]}
+        out[k]["unique"] += [list(u) for u in i["unique"] if tuple(x.lower() for x in u) not in have_u]
+    return out
+
+
+def for_schema(constraints: dict[str, dict], schema: dict[str, dict[str, str]]) -> dict[str, dict]:
+    """Restrict to the schema's tables (case-insensitive table and column names), renamed to the schema's spelling."""
+    out = {}
+    tl = {t.lower(): t for t in schema}
+    for t, i in (constraints or {}).items():
+        st = tl.get(t.lower())
+        if st is None:
+            continue
+        cl = {c.lower(): c for c in schema[st]}
+        nn = list(dict.fromkeys(cl[c.lower()] for c in i["not_null"] if c.lower() in cl))
+        uq = []
+        for u in i["unique"]:
+            if all(c.lower() in cl for c in u) and [cl[c.lower()] for c in u] not in uq:
+                uq.append([cl[c.lower()] for c in u])
+        if nn or uq:
+            out[st] = {"not_null": nn, "unique": uq, "primary_key": None}
+    return out
