@@ -90,7 +90,7 @@ def _pandas_frame(name: str, text: str, types: dict):
 def _polars_frame(name: str, text: str, types: dict):
     import polars as pl
     header, kinds, rows = typed_rows(name, text, types)
-    schema = {c: {"integer": pl.Int64, "number": pl.Float64, "date": pl.Date}.get(k, pl.String)
+    schema = {c: {"integer": pl.Int64, "number": pl.Float64, "date": pl.Date}.get(k, getattr(pl, "String", None) or pl.Utf8)
               for c, k in zip(header, kinds)}
     return pl.DataFrame(rows, schema=schema, orient="row")
 

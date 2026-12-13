@@ -33,9 +33,8 @@ METHOD = (
 
 
 LIMITATION = (
-    "Not a proof. The inputs are variations of the first rows of your sample. In the real-package study, fixwitness "
-    "caught 27 of 63 known real bug fixes (43%, hand-confirmed); most misses were bugs whose rows the sample "
-    "did not contain. A PASS means no difference was found on these inputs."
+    "Not a proof. The inputs are variations of the first rows of your sample. In a study of real "
+    "package releases, most of the misses were bugs whose rows the sample did not contain. A PASS means no difference was found on these inputs."
 )
 
 
