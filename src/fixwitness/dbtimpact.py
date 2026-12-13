@@ -120,9 +120,11 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
 
 
 def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str, notes: list[str],
-                   dialect: str, max_cases: int, seed: int) -> dict:
+                   dialect: str, max_cases: int, seed: int, constraints: dict | None = None) -> dict:
+    from fixwitness.constraints import for_schema
+    cons = for_schema(constraints, schema) if constraints else None
     try:
-        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False)
+        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False, None, True, cons or None)
     except Exception as exc:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": f"the check failed: {type(exc).__name__}: {exc}", "inputs_source": inputs_source}
@@ -140,6 +142,9 @@ def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str,
         out = {"status": "DIFFERS", "reason": ce["why"] + (_INFERRED if inferred else ""), "input_tables": ce["tables"],
                "old_result": ce["old_result"], "new_result": ce["new_result"], "inputs": rec.get("inputs_run", 0),
                "inputs_source": inputs_source, "record": rec}
+    elif v == "illegal_input":   # differs only on data that breaks a declared constraint: never a SAME, shown beside the legal run
+        return {"status": "UNVERIFIED", "reason_code": "ILLEGAL_INPUT", "reason": rec["detail"], "inputs_source": inputs_source,
+                "illegal_counterexample": rec["illegal_counterexample"], "inputs": rec.get("inputs_run", 0), "record": rec}
     else:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": rec.get("detail", "the engine returned an error"), "inputs_source": inputs_source}
@@ -184,6 +189,13 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
             return {"status": "UNVERIFIED", "reason_code": "NEEDS_SCHEMA",
                     "reason": f"could not parse --schema: {type(exc).__name__}: {exc}",
                     "models": [], "not_checked": _not_checked(g0, g1, False)}
+
+    # declared constraints: the --schema file's PRIMARY KEY / UNIQUE / NOT NULL, plus the dbt tests (not_null, unique,
+    # unique_combination_of_columns) that BOTH projects carry (reuses dbtmode's contract tracing, not a second model)
+    from fixwitness import constraints as _cons
+    declared = _cons.parse_constraints(schema_text, adapter) if schema_text and schema_text.strip() else {}
+    project_tests = _cons.intersect(_cons.from_contracts(g0.contracts), _cons.from_contracts(g1.contracts))
+    all_constraints = _cons.merge(declared, project_tests)
 
     changed = dbtmode.changed_models(g0, g1)
     if not changed:
@@ -248,10 +260,10 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                 if reasons:
                     row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
                     continue
-            res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed)
+            res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints)
             rec = res.pop("record", None)
             row.update(res)
-            if rec is not None and res["status"] == "DIFFERS" and out_dir:
+            if rec is not None and (res["status"] == "DIFFERS" or res.get("reason_code") == "ILLEGAL_INPUT") and out_dir:
                 d = Path(out_dir)
                 d.mkdir(parents=True, exist_ok=True)
                 rp = d / f"dbt-impact-{m}.json"
