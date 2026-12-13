@@ -441,3 +441,44 @@ def combine(outs: list) -> Table:
         else:
             rows.extend((i, repr(o.columns), _canon_row(r)) for r in o.rows)
     return Table(["__variant", "__columns", "__row"], rows)
+
+
+_KEYED_METHODS = {"isin", "intersection", "difference", "union", "get_indexer", "get_loc", "intersection", "equals"}
+
+
+def keyed_frame_params(fn) -> list[str]:
+    """Frame parameters the function treats as already indexed by the key: it calls an Index set-operation on
+    `param.index` (`param.index.isin(...)`), or the parameter is called `indexed`. A frame without that index
+    makes the old code compare nothing, so the check would invent a difference."""
+    import ast
+    import textwrap
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, SyntaxError):
+        return []
+    frames = set(frame_params(fn))
+    out = []
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Attribute) and n.attr in _KEYED_METHODS and isinstance(n.value, ast.Attribute)
+                and n.value.attr == "index" and isinstance(n.value.value, ast.Name) and n.value.value.id in frames):
+            out.append(n.value.value.id)
+    out += [p for p in frames if "indexed" in p.lower()]
+    # a parameter the function re-indexes itself (`p = p.set_index(...)`) is not expected to arrive indexed
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute) \
+                and n.value.func.attr == "set_index":
+            for t in n.targets:
+                if isinstance(t, ast.Name) and t.id in out:
+                    out = [x for x in out if x != t.id]
+    return list(dict.fromkeys(out))
+
+
+def key_for(fn, kwargs: dict, schema: dict):
+    """The key column name: the value given to a key-like string parameter (`key`, `on`, ...), else the first id/key column."""
+    for name, val in kwargs.items():
+        if isinstance(val, str) and _is_key_name(name) and val in schema:
+            return val
+    for c in schema:
+        if _is_key_name(c) or re.search(r"(^id$|_id$)", c, re.I):
+            return c
+    return None

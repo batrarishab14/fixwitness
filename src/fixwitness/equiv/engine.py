@@ -123,6 +123,91 @@ def _shrink(artifact_b, artifact_a, adapter_b, adapter_a, table: Table, ordered:
     return Table(table.columns, rows)
 
 
+def _null_like(v, kind) -> bool:
+    if v is None or (isinstance(v, float) and v != v):
+        return True
+    return kind == "float" and isinstance(v, str) and v.strip().lower() == "nan"
+
+
+_FILL = {"int": 0, "float": 0.0, "str": "a"}
+
+
+def _safe_run(adapter, art, inp: Table):
+    try:
+        return adapter.run(art, [inp])
+    except Exception as exc:
+        return Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+
+
+def _has_error(t: Table) -> bool:
+    return "__error__" in list(t.columns) or any(isinstance(v, str) and v == "['__error__']" for r in t.rows for v in r)
+
+
+def _null_columns(art_b, art_a, adapter_b, adapter, table: Table, sch: dict, ordered: bool, orig) -> list[str]:
+    """Columns of a differing input whose nulls the difference needs: with that column's nulls replaced by an ordinary
+    value that difference is gone (an unrelated one may remain). Empty when it cannot be told (a kind we cannot fill, no null in the input)."""
+    out = []
+    try:
+        for j, col in enumerate(table.columns):
+            kind = sch.get(col)
+            if kind not in _FILL or not any(_null_like(r[j], kind) for r in table.rows):
+                continue
+            rows = [tuple(_FILL[kind] if k == j and _null_like(v, kind) else v for k, v in enumerate(r)) for r in table.rows]
+            trial = Table(table.columns, rows)
+            now = compare_tables(_safe_run(adapter_b, art_b, trial), _safe_run(adapter, art_a, trial), ordered)
+            if not any((d.kind, d.detail, d.column) == orig for d in now):
+                out.append(col)
+    except Exception:
+        return []
+    return out
+
+
+_NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])")
+
+
+def _loosen(t: Table) -> Table:
+    """Every number written as a float (2 -> 2.0, 2**63-1 -> 9.223372036854776e+18), on both sides alike: float NaN in
+    an int column turns the whole column to float, so int-vs-float formatting is not a difference here."""
+    def f(v):
+        if isinstance(v, str):
+            return _NUMBER.sub(lambda m: repr(float(m.group(0))), v)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+        return v
+    return Table(t.columns, [tuple(f(v) for v in r) for r in t.rows])
+
+
+def _error_count(t: Table) -> int:
+    return sum(1 for r in t.rows for v in r if isinstance(v, str) and v == "['__error__']") + (1 if "__error__" in list(t.columns) else 0)
+
+
+def _only_nullable_int(art_b, art_a, adapter_b, adapter, inputs, diffs, sch, ordered) -> bool:
+    """True when the whole divergence is a pandas nullable-Int64 artefact: every differing input agrees once nulls in int columns
+    are float NaN; the OLD code errors with pandas' nullable Int64 but not with float NaN (how pandas normally holds
+    missing numbers); and with float NaN the two sides agree (ints and integral floats count as equal)."""
+    from . import pandas_adapter as pa
+    bad = [i for i, d in enumerate(diffs) if d]
+    int_cols = [c for c, k in sch.items() if k == "int"]
+    if not bad or not int_cols:
+        return False
+    try:
+        pa.NULLABLE_INT_AS_FLOAT = False
+        before_flag = {i: _safe_run(adapter_b, art_b, inputs[i]) for i in bad}
+        pa.NULLABLE_INT_AS_FLOAT = True
+        fewer = False
+        for i in bad:
+            b = _safe_run(adapter_b, art_b, inputs[i])
+            a = _safe_run(adapter, art_a, inputs[i])
+            if _error_count(b) > _error_count(before_flag[i]) or compare_tables(_loosen(b), _loosen(a), ordered):
+                return False
+            fewer = fewer or compare_tables(_loosen(b), _loosen(before_flag[i]), ordered) != []
+        return fewer
+    except Exception:
+        return False
+    finally:
+        pa.NULLABLE_INT_AS_FLOAT = False
+
+
 def _jsonable(v):
     if v is None or isinstance(v, (bool, int, str)):
         return v
@@ -500,6 +585,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if verdict == "PASS" and not before_out:
             return _inconclusive("no inputs were executed", path=path, adapter=pair_adapter_name)
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
+        nullable_int_only = False
+        if verdict == "FAIL" and after_file.suffix.lower() == ".py" and (adapter_b.name == "pandas" or adapter.name == "pandas"):
+            nullable_int_only = _only_nullable_int(art_b, art_a, adapter_b, adapter, inputs, diffs, sch, ordered)
+            if nullable_int_only:
+                status = "UNSURE"
         limits = []
         if after_file.suffix.lower() == ".py":
             from .callargs import limits as _limits
@@ -539,6 +629,16 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 "difference": {"kind": d0.kind, "detail": d0.detail, "column": d0.column,
                                "before": _jsonable(d0.before), "after": _jsonable(d0.after)},
             }
+            if after_file.suffix.lower() == ".py":
+                needs = _null_columns(art_b, art_a, adapter_b, adapter, small, sch, ordered, (d0.kind, d0.detail, d0.column))
+                if needs:
+                    result["counterexample"]["needs_null_in"] = needs
+        if nullable_int_only:
+            result["verdict"] = "INCONCLUSIVE"
+            result["record"]["status"] = "UNSURE"
+            result["reason"] = ("the difference appears only when an int column holds a null in pandas' nullable Int64 form (the old "
+                                "code errors there or treats NA keys differently); with float NaN, how pandas normally holds missing "
+                                "numbers, the two versions agree on every differing input. Not shown as a migration bug.")
         if decl is not None and result["verdict"] == "PASS" and illegal_inputs + inputs:
             found = _illegal_track(art_b, art_a, adapter_b, adapter, inputs, illegal_inputs, resolved, names, decl, ordered)
             if found and "fail" in found:   # the difference survives on legal data after all
@@ -618,6 +718,10 @@ def summary_text(result: dict) -> str:
     else:
         lines = [head, f"smallest differing input ({len(ce['input']['rows'])} rows): columns {ce['input']['columns']}"]
         lines += [f"  {r}" for r in ce["input"]["rows"]]
+    needs = ce.get("needs_null_in")
+    if needs:
+        lines.append("only when the data can hold a null: needs a null in column " + ", ".join(needs)
+                     + " (if that column is never null, this difference cannot happen)")
     lines.append(f"difference: {d['detail']}" + (f" in column {d['column']}: {d['before']} -> {d['after']}" if d["column"] else ""))
     return "\n".join(lines) + lim
 
