@@ -95,19 +95,100 @@ class VerdictTests(unittest.TestCase):
         cons = parse_constraints(ddl) if constrained else None
         return sqlequiv.check_equivalence(old, new, schema, None, None, 200, 1337, False, None, False, cons)
 
-    def test_null_in_not_null_is_illegal_input_not_fail(self):
+    def test_null_in_not_null_is_pass_with_caveat_not_fail(self):
         ddl = "create table t (id integer primary key, v integer not null);"
         old, new = "select id, v from t where v is not null", "select id, v from t"
         self.assertEqual(self.run_check(old, new, ddl, constrained=False)["verdict"], "different")
         rec = self.run_check(old, new, ddl)
-        self.assertEqual(rec["verdict"], "illegal_input")
+        self.assertEqual(rec["verdict"], "equivalent")   # PASS with a caveat (the legal search is large enough to trust)
         self.assertTrue(rec["illegal_counterexample"]["breaks"])
+        self.assertEqual(rec["assumed_constraints"], rec["illegal_counterexample"]["breaks"])
+        self.assertIn("equivalent on all legal inputs", rec["caveat"])
+        self.assertIn("CAVEAT", sqlequiv.render(rec))
+
+    def test_too_small_legal_search_stays_illegal_input(self):
+        ddl = "create table t (id integer primary key, v integer not null);"
+        old, new = "select id, v from t where v is not null", "select id, v from t"
+        saved = sqlequiv.MIN_LEGAL_INPUTS
+        sqlequiv.MIN_LEGAL_INPUTS = 10 ** 6
+        try:
+            rec = self.run_check(old, new, ddl)
+        finally:
+            sqlequiv.MIN_LEGAL_INPUTS = saved
+        self.assertEqual(rec["verdict"], "illegal_input")
+        self.assertNotIn("caveat", rec)
         self.assertIn("NOT a pass", sqlequiv.render(rec))
 
-    def test_duplicate_pk_is_illegal_input(self):
+    def test_caveat_pass_exit_status_envelope_and_replay(self):
+        import io, json, tempfile, contextlib
+        from pathlib import Path
+        from fixwitness import cli
+        from fixwitness.proofenvelope import add, dispatch_replay
+        d = Path(tempfile.mkdtemp())
+        (d / "o.sql").write_text("select id, v from t where v is not null")
+        (d / "n.sql").write_text("select id, v from t")
+        (d / "s.sql").write_text("create table t (id integer primary key, v integer not null);")
+        proof = d / "proof.json"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["sql-equiv", str(d / "o.sql"), str(d / "n.sql"), "--schema", str(d / "s.sql"), "--proof", str(proof)])
+        self.assertEqual(code, 0)
+        self.assertIn("CAVEAT", out.getvalue())
+        rec = json.loads(proof.read_text())
+        self.assertEqual(rec["envelope"]["verdict"], "PASS")
+        self.assertEqual(rec["envelope"]["assumed_constraints"], rec["assumed_constraints"])
+        self.assertTrue(rec["envelope"]["caveat"])
+        self.assertTrue(dispatch_replay(rec)["reproduced"])
+        # tampering with the assumed constraints is detected by replay
+        rec["assumed_constraints"] = ["t.zzz NOT NULL"]
+        self.assertFalse(sqlequiv.replay_proof(rec)[0])
+
+    def test_verify_and_check_edit_show_caveat(self):
+        import io, json, tempfile, contextlib, subprocess
+        from pathlib import Path
+        from fixwitness import cli, checkedit
+        d = Path(tempfile.mkdtemp())
+        (d / "o.sql").write_text("select id, v from t where v is not null")
+        (d / "n.sql").write_text("select id, v from t")
+        (d / "s.sql").write_text("create table t (id integer primary key, v integer not null);")
+        proof = d / "p.json"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["verify", str(d / "o.sql"), str(d / "n.sql"), "--schema", str(d / "s.sql"), "--proof", str(proof)])
+        self.assertEqual(code, 0)
+        self.assertIn("[PASS]", out.getvalue())
+        self.assertIn("CAVEAT", out.getvalue())
+        rec = json.loads(proof.read_text())
+        self.assertEqual(rec["status"], "PASS")
+        self.assertEqual(rec["envelope"]["caveat"], rec["caveat"])
+        res = checkedit.check_edit(str(d / "n.sql"), before=str(d / "o.sql"), schema=str(d / "s.sql"))
+        self.assertEqual(res["status"], "SAME")
+        self.assertEqual(res["assumed_constraints"], rec["assumed_constraints"])
+        self.assertIn("CAVEAT", checkedit.render(res))
+        self.assertEqual(res["envelope"]["caveat"], rec["caveat"])
+
+    def test_pr_comment_shows_caveat(self):
+        from fixwitness import prcomment
+        import tempfile, json
+        from pathlib import Path
+        d = Path(tempfile.mkdtemp())
+        (d / "proof.json").write_text(json.dumps({"verdict": "PASS", "reasons": [], "differences": [],
+                                                  "caveat": "equivalent on all legal inputs; differs only if t.v NOT NULL is violated"}))
+        text = prcomment.build(d)
+        self.assertIn("**Caveat:**", text)
+        self.assertIn("**PASS**", text)
+
+    def test_equivalent_without_caveat_has_no_caveat_fields(self):
+        ddl = "create table t (id integer primary key, v integer not null);"
+        rec = self.run_check("select id, v + 1 as x from t", "select id, 1 + v as x from t", ddl)
+        self.assertNotIn("caveat", rec)
+        self.assertNotIn("assumed_constraints", rec)
+
+    def test_duplicate_pk_is_pass_with_caveat(self):
         ddl = "create table t (id integer primary key, v integer);"
         rec = self.run_check("select distinct id from t", "select id from t", ddl)
-        self.assertEqual(rec["verdict"], "illegal_input")
+        self.assertEqual(rec["verdict"], "equivalent")
+        self.assertIn("PRIMARY KEY", rec["caveat"])
 
     def test_real_bug_on_legal_input_still_fails(self):
         ddl = "create table t (id integer primary key, v integer not null);"
