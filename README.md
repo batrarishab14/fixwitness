@@ -327,7 +327,9 @@ A polars rewrite of a pandas function, for example, can match it on today's data
 |---|---|---|
 | The job runs | 0/20 | 0/8 |
 | Same output on the sample | 1/20 | 0/8 |
-| **fixwitness** | **20/20** | **0/8** |
+| **fixwitness** | **20/20** | **1/8** |
+
+Re-run on 13 Dec 2026 with `python benchmark/run_complex_bench.py --engine duckdb` (Python 3.12, duckdb 1.5.6, sqlglot 30.8.0): 20/20 and **1/8**, not the 0/8 shown in the earlier CI run. The one correct fix flagged is `C02-snowflake-dialect/case_when.sql`, a REVIEW (counted as a rejection here). The case set was written in the same session as the features it tests, so these are development results.
 
 `round_each`, which rounds each amount before summing, was missed until paired cases were added (two rows of the same group, each with an unusual value such as 0.005 + 0.005); fixwitness used to change one value at a time. The CI logs are on the [`ci-results`](../../tree/ci-results) branch. **Not re-run on 11 Dec 2026**: the run takes about 90 seconds per fix and needs dbt, PySpark and Parquet installed; a partial local run was stopped, so the table above is the recorded CI result, not a number from today. These are development results ([development log](study/DEVLOG_v0.6.md)): every fix above was written by us.
 
