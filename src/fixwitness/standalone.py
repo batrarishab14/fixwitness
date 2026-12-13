@@ -1016,7 +1016,9 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         return {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
                 "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
                 "notes": inferred_notes, "dialect_gate": reasons, "warnings": []}
-    rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove)
+    from fixwitness.constraints import parse_constraints
+    constraints = parse_constraints(schema_text, dialect) if schema_text else None
+    rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
     rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
     rec.setdefault("notes", []).extend(norm_notes + inferred_notes)
     if rec["verdict"] == "error":
@@ -1026,7 +1028,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     if rec["verdict"] == "equivalent" and rec.get("order_divergence"):
         rec["status"] = "ORDER_DIVERGENCE"
     else:
-        rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
+        rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE", "illegal_input": "ILLEGAL_INPUT"}.get(rec["verdict"], "UNSURE")
     if rec["status"] in ("FAIL_DIVERGENCE", "ORDER_DIVERGENCE"):
         rec["repro_sql"] = repro_sql(rec)
     if rec["status"] not in ("UNSURE", "NEEDS_SCHEMA"):
@@ -1178,7 +1180,7 @@ def verify_command(args) -> int:
                             if n.startswith("schema INFERRED") or n.startswith("SELECT *") or n == "order not defined by the query"))
         if rec.get("status") == "ORDER_DIVERGENCE":
             return 1
-        return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
+        return {"equivalent": 0, "different": 1, "illegal_input": 3}.get(rec["verdict"], 2)
     if new.suffix.lower() == ".py":
         from fixwitness.equiv.engine import EquivError, dump_record, summary_text, verify_change
         from fixwitness.equiv.repro import repro_py
