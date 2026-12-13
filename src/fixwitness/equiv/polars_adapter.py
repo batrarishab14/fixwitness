@@ -194,6 +194,8 @@ class PolarsAdapter:
             return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
         outs = [once(tables)]
+        if getattr(self, "default_only", False):   # engine's Int64 check: the plain frames only, no variants
+            return outs[0]
         variants = frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False))
         if cons:
             variants = [v for v in (repair_frames(v, fp, cons, self.schema) for v in variants) if v is not None]

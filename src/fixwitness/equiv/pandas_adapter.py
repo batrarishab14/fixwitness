@@ -88,6 +88,9 @@ def to_frame(table: Table, schema: dict | None, index_mode: str = "default"):
         raise Unrepresentable(f"{type(exc).__name__}: {exc}") from exc
 
 
+NULLABLE_INT_AS_FLOAT = False   # set only by the engine's Int64 check: build int columns holding nulls as float NaN
+
+
 def _to_frame(table, schema, index_mode, pd):
     df = pd.DataFrame(list(table.rows), columns=list(table.columns))
     for c, kind in (schema or {}).items():
@@ -102,6 +105,9 @@ def _to_frame(table, schema, index_mode, pd):
         elif kind == "int":
             # build from the exact Python ints: going through float64 loses 64-bit values
             has_null = any(v is None for v in col)
+            if has_null and NULLABLE_INT_AS_FLOAT:
+                df[c] = pd.array([float("nan") if v is None else v for v in col], dtype="float64")
+                continue
             arr = pd.array(col, dtype="Int64")
             df[c] = arr if has_null else arr.to_numpy(dtype="int64")
         elif kind == "float":
@@ -137,7 +143,7 @@ def to_table(result, cross_framework: bool = False) -> Table:
             and df.index.start == 0
             and df.index.step == 1
             and df.index.name is None
-        ) and list(df.index) != list(range(len(df)))
+        ) and not df.index.equals(pd.RangeIndex(len(df)))   # .equals: an Int64 index holding NA cannot be compared as a list
         if (has_named_or_multi or has_nondefault) and not cross_framework:  # polars has no index: it is not data there
             if "index" in df.columns and df.index.name is None and not isinstance(df.index, pd.MultiIndex):
                 df = df.copy()
@@ -443,9 +449,18 @@ class PandasAdapter:
 
         def once(tabs, index_mode):
             frames = [None if t is None else to_frame(t, self.schema, index_mode) for t in tabs]
-            return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+            kwargs = bind(artifact.fn, frames, self.schema)
+            from .callargs import keyed_frame_params, key_for
+            for pname in keyed_frame_params(artifact.fn):   # the function reads the key from the frame's index: give it one
+                fr, col = kwargs.get(pname), key_for(artifact.fn, kwargs, self.schema)
+                if fr is not None and col in getattr(fr, "columns", ()):
+                    kwargs[pname] = fr.set_index(col, drop=False)
+                    kwargs[pname].index.name = None
+            return to_table(artifact.fn(**kwargs), self.cross_framework)
 
         outs = [once(tables, artifact.index_mode)]
+        if getattr(self, "default_only", False):   # engine's Int64 check: the plain frames only, no variants
+            return outs[0]
         variants = frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False))
         if cons:
             variants = [v for v in (repair_frames(v, fp, cons, self.schema) for v in variants) if v is not None]
