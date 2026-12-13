@@ -17,6 +17,8 @@ Nothing here was submitted to a third party by this file. Where a claim depends 
 
 ### 2a. Real bug fixes in released packages (benchmark)
 
+*Not re-run on 13 Dec 2026:* the Fivetran study needs the package clones and the held-out rows (not read here). It is a committed record from 2 Dec 2026, not a current measurement; the re-runnable SQL numbers are in benchmark/BASELINE.md.
+
 - **27 of 63 known real bug fixes caught (43%)**, each read by hand against its release note. Current code, run 15 (2 Dec 2026). Source: `study/RUN15_COMPARISON.md`, `README.md` (line about "27 of 63"). Status: **H**.
 - **11 of 32 on the held-out half (34%)**. That is 11 divided by 32. The held-out half was never used for tuning. Source: `study/RUN15_COMPARISON.md`. Status: **H** (the number is also in `README.md`). The held-out rows are not reproduced in this file.
 - Earlier runs gave lower counts (for example 24 of 63 at run 9, `study/RUN9_COMPARISON.md`). `docs/CTO_BRIEF.md` still shows the run 9 number and is out of date.

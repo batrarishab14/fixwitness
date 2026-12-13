@@ -132,7 +132,7 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | SQL moved between warehouses (Snowflake to Databricks tested in the example) | works; runs on DuckDB via sqlglot, not on real warehouses |
 | pandas to Polars rewrite (`--profile migration`) | works; small author-written benchmark, see below |
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
-| Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 8 of 8 documented release-note changes caught, 0 of 6 controls flagged, cases written by us from upstream release notes (see below); PostgreSQL only run with the same version on both sides here |
+| Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 6 of 8 documented release-note changes caught, 2 more reported as loud (the API was removed, so the code crashes after the upgrade) and 0 of 6 controls flagged; cases written by us from upstream release notes, tuned (see below); PostgreSQL only run with the same version on both sides here |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works; measured on real packages, numbers below |
 
 **Numbers:** the measured SQL results, with who wrote the cases and whether the generator was tuned on them, are in [benchmark/BASELINE.md](benchmark/BASELINE.md), re-run by `scripts/check_benchmark_numbers.py`. A study on Fivetran's public dbt packages was run earlier; its headline counts could not be reproduced by a command in this repository and were removed (see the section below).
@@ -222,7 +222,7 @@ fixwitness verify [UNSURE]: UNVERIFIED - nothing was run (dialect gate, no verdi
 - **No dbt Jinja.** `verify` does not render `ref()`, `source()` or `config()`: `select id from {{ ref('orders') }}` returns `NEEDS_SCHEMA` with a parse error (recorded). Use `fixwitness check` for dbt projects.
 - **Python options.** `--dialect`, `--max-cases`, `--seed`, `--no-prove` and `--emit-repro` are read only on the `.sql` path; `--schema`, `--ordered`, `--proof` and `--json` work on both. The Python check needs the functions to be in a file a pandas, Polars or PySpark adapter recognises.
 - **Replay.** `verify` has no `--replay` option. Replay a SQL proof with `fixwitness sql-equiv --replay proof.json` (recorded: `reproduces: different (0 rows vs 1 rows)`, exit 0). Replay a Python record with `fixwitness equiv --replay pyproof/equiv-record.json` (recorded: `reproduced`, exit 0); it takes the file, not the folder.
-- **Measured recall.** On the author-written SQL sets in [benchmark/BASELINE.md](benchmark/BASELINE.md) (all cases written by Claude, same family as the tool's author; tuned or untuned is labelled per set there), the checker catches 66 of 68 documented bugs and flagged 0 of 16 equivalent rewrites in `benchmark/equiv`. Nobody outside wrote those cases.
+- **Measured recall.** On the author-written SQL sets in [benchmark/BASELINE.md](benchmark/BASELINE.md) (all cases written by Claude, same family as the tool's author; tuned or untuned is labelled per set there), the checker catches 67 of 68 documented bugs (mixed tuned and untuned, per set in that file) and flagged 0 of 16 equivalent rewrites in `benchmark/equiv`. Nobody outside wrote those cases.
 
 ## One command for the whole change
 
@@ -298,7 +298,7 @@ That model's refactor swapped `count(*)` for `count(o.amount)`. On today's data 
 | **fixwitness** | **10/11** | **0/6** |
 | **fixwitness + expected result for the incident** | **11/11** | **0/6** |
 
-Re-run on 11 Dec 2026 with `python benchmark/run_sql_bench.py` (SQLite engine, Python 3.13): 10/11 and 0/6 for fixwitness, 0/11 for the two plain checks, 11/11 with the expected result. These are development results on SQLite: the SQL input classes were refined on this benchmark ([development log](study/DEVLOG_v0.6.md)). The held-out evaluation in [`study/PROTOCOL_v0.6.md`](study/PROTOCOL_v0.6.md) measures them on new tasks.
+Re-run on 13 Dec 2026 with `python benchmark/run_sql_bench.py` (engine `auto`, which chose DuckDB 1.5.6; Python 3.12; the 11 Dec SQLite-engine run was not repeated): 10/11 and 0/6 for fixwitness, 0/11 for the two plain checks, 11/11 with the expected result (about 68 minutes on a loaded 4-core machine). These are development results: the SQL input classes were refined on this benchmark ([development log](study/DEVLOG_v0.6.md)). The held-out evaluation in [`study/PROTOCOL_v0.6.md`](study/PROTOCOL_v0.6.md) measures them on new tasks.
 
 **How it runs SQL:**
 - **Engine:** DuckDB when it is installed (`pip install duckdb`), otherwise SQLite from Python's standard library. Both versions always run on the same engine, which is recorded in the proof.
@@ -707,8 +707,12 @@ Polars' different default quantile, NULLs sorted first, a population standard de
 | | Wrong migrations caught | Correct migrations wrongly flagged |
 |---|---|---|
 | Running the sample only | 8 of 9 | 0 of 8 |
-| fixwitness, default settings | 9 of 9 | 8 of 8 |
-| fixwitness, `--profile migration` | 9 of 9 | 0 of 8 |
+| fixwitness, default settings | 8 of 9 FAIL, the ninth (kept NULL group) is a REVIEW | 0 of 8 |
+| fixwitness, `--profile migration` | 8 of 9 FAIL, the ninth (kept NULL group) is a REVIEW | 0 of 8 |
+
+Re-run 13 December 2026 on main dbc182b (Python 3.12, pandas 3.1.2, polars 2.2.0 as installed that day), numbers read from `benchmark/migration/results_rerun_13dec.csv`. The
+28 November table in `benchmark/migration/RESULTS.md` said 9 of 9 caught for fixwitness and 8 of 8 wrongly flagged for the previous code's default; neither
+reproduces on current main (see the note at the top of that file).
 
 Read the limits: the migrations are written by the author, there are 8 tasks and one library pair, and the profile was
 tuned after seeing these runs. On this benchmark fixwitness beats the plain sample test by one migration (the one that needs a
@@ -730,7 +734,7 @@ fixwitness check --before sla_snowflake.sql --after sla_databricks.sql --table t
 |---|---|
 | Row count (`python reconcile.py`) | 3 vs 3: match |
 | Total tickets | 7 vs 7: match |
-| fixwitness | **FAIL**: `within_sla` for 'high' changes from 2 to 3, and `avg_days_to_resolve` becomes negative (107 of 110 inputs differ) |
+| fixwitness | **FAIL**: `within_sla` for 'high' changes from 2 to 3, and `avg_days_to_resolve` becomes negative (111 valid inputs differ) |
 | fixwitness on a correct rewrite (`sla_databricks_correct.sql`) | PASS: 114 of 114 inputs give the same output |
 
 Each side is translated with sqlglot to DuckDB and run there, so this checks the logic of the rewrite, **not the warehouses themselves**.
@@ -794,12 +798,16 @@ Both sides would then run without it and look equal. `sql-equiv` (and `upgrade d
 what came out (keywords the parser cannot print back, clause nodes and numbers that vanish in translation, opaque statements), and
 answer `unverified`, never `equivalent`, while any is found. The committed SQL benchmark verdicts are unchanged by the guard (`scripts/check_benchmark_numbers.py`). The guard is conservative, so a harmless rewrite can still produce `unverified`.
 
-**Measured** (`benchmark/upgrade_release_notes/`, `python benchmark/upgrade_release_notes/run.py`, 8 December 2026): 14 cases,
+**Measured** (`benchmark/upgrade_release_notes/`, `python benchmark/upgrade_release_notes/run.py`, re-run 13 December 2026 on Python 3.12, duckdb 1.5.6, sqlglot 30.8.0): 14 cases,
 8 documented behaviour changes (pandas 1.5.3 to 2.2.3, Polars 0.19.19 or 0.20.25 to 1.9.0, DuckDB 0.7.1 to 1.1.3) and 6 controls.
 The cases were **written by us** (Claude, for the project owner) from changes named in the upstream release notes; nobody outside
 wrote them. First run, untuned: 6 of 8 caught, 0 of 6 controls flagged (one miss was our wrong release, one was the tool comparing
-`ORDER BY` results as unordered). After fixing the tool and our labels: 8 of 8, 0 of 6 (**tuned**, not out-of-sample; two of our
-"controls" were wrong in run 2 because DuckDB's NULL ordering really changed). PostgreSQL: only a same-install control has been run;
+`ORDER BY` results as unordered). After fixing the tool and our labels (8 December): 8 of 8, 0 of 6 (**tuned**, not out-of-sample; two of our
+"controls" were wrong in run 2 because DuckDB's NULL ordering really changed). **Re-run 13 December: 6 of 8 caught, 0 of 6 controls flagged.**
+The other two (`p03_frame_append`, pandas 2.0 removed `DataFrame.append`; `l02_cumsum_removed`, Polars 1.0 removed `cumsum`) now
+come out `unverified`, not `fail`, because since PR 134 a crash on one side only is reported as a loud change, not a silent difference. A removed API is
+still a real upgrade break, only a loud one. The same re-run found that the Polars harness used `pl.String`, which Polars 0.19 does not have, so
+`l01_value_counts_name` crashed on the old side; that is fixed (`Utf8` fallback) and the case is caught again. PostgreSQL: only a same-install control has been run;
 no real PostgreSQL version bump has been measured.
 
 ## Limits

@@ -74,7 +74,7 @@ class _Artifact:
 
 def _dtype(kind: str):
     import polars as pl
-    return {"int": pl.Int64, "float": pl.Float64, "str": pl.String, "bool": pl.Boolean,
+    return {"int": pl.Int64, "float": pl.Float64, "str": getattr(pl, "String", None) or pl.Utf8, "bool": pl.Boolean,
             "date": pl.Date, "timestamp": pl.Datetime("us", "UTC"), "decimal": pl.Decimal(38, 2)}[kind]
 
 

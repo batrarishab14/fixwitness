@@ -9,8 +9,8 @@ from fixwitness.upgradecheck import run_upgrade
 
 HERE = Path(__file__).resolve().parent
 PD = dict(before="1.5.3", after="2.2.3", python="3.11", extra_before="numpy<2", extra_after="numpy<2")
-PL = dict(before="0.20.25", after="1.9.0")
-PL0 = dict(before="0.19.19", after="0.20.25")   # run 2: the value_counts rename happened in 0.20.0, not 1.0 (label error in run 1)
+PL = dict(before="0.20.25", after="1.9.0", python="3.11")
+PL0 = dict(before="0.19.19", after="0.20.25", python="3.11")   # run 2: the value_counts rename happened in 0.20.0, not 1.0 (label error in run 1)
 DK = dict(before="0.7.1", after="1.1.3", python="3.11", schema=str(HERE / "schema_sql.sql"))
 CASES = [  # (file, stack, kwargs, expect_change, release note)
     ("p01_groupby_sum_text_col.py:f", "pandas", PD, True, "pandas 2.0.0 whatsnew"),

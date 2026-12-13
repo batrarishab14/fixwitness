@@ -5,13 +5,15 @@ Owner posts these; nothing here has been posted. Post only after the install lin
 
 ## Verified numbers (the only ones allowed in the posts)
 
+> **13 Dec 2026 re-check:** the Fivetran figures (27 of 63, 11 of 32, 0 of 26, 116 releases) are committed records from 2 Dec 2026 and were NOT re-run (they need the package clones and the held-out rows). Do not post them as current measurements; use benchmark/BASELINE.md numbers instead.
+
 | Number | Source (computed 30 Nov 2026) |
 |---|---|
 | 27 of 63 real bug fixes caught (43%), hand-read against release notes | study/RUN15_COMPARISON.md; benchmark/realrepo/runs/run5/bug_inspections.csv (22 matches) + 3 later catches named in RUN8/RUN9/RUN15_COMPARISON.md; all 25 are FAIL in results.csv on branch `study-results-run33` |
 | 11 of 32 on the half never tuned on | study/RUN15_COMPARISON.md; benchmark/realrepo/holdout.csv |
 | 0 false alarms in 26 real refactors (2 FAIL, both read as real) | results.csv on `study-results-run33` (24 PASS + 2 FAIL of 43 refactor releases); benchmark/realrepo/inspections.csv |
 | 116 releases processed (28 "not checked") | results.csv on `study-results-run33` |
-| Snowflake to Databricks demo: 3 vs 3 rows and 7 vs 7 total match; fixwitness FAIL, 107 of 110 inputs differ; correct rewrite PASS 110 of 110 | ran in a clean venv, 30 Nov 2026; examples/migration_dialect |
+| Snowflake to Databricks demo: 3 vs 3 rows and 7 vs 7 total match; fixwitness FAIL, 111 valid inputs differ; correct rewrite PASS 114 of 114 | re-run 13 Dec 2026, Python 3.12, duckdb 1.5.6, sqlglot 30.8.0; examples/migration_dialect |
 | pandas to Polars: 9 of 9 wrong caught, 0 of 8 correct flagged with `--profile migration` (17 migrations, author-written) | benchmark/migration/RESULTS.md |
 
 Not allowed: claims of dbt upgrade checking on real production projects (only DuckDB, one reproduced engine difference), real Snowflake or Databricks runs (not done), any outside user count (none), the Zendesk #284
@@ -28,7 +30,7 @@ Example in the repo: an SLA report keeps Snowflake's `datediff('day', start, end
 `datediff(end, start)`. Rows: 3 vs 3. Total tickets: 7 vs 7. Every duration has flipped sign.
 
 fixwitness runs the old and the new query on about a hundred edge-case inputs built from your sample data, compares outputs cell by cell, and
-shows the smallest input that differs: FAIL, 107 of 110 inputs differ, `avg_days_to_resolve` 1.7 -> -1.7. The correct rewrite passes, 110 of 110.
+shows the smallest input that differs: FAIL, 111 valid inputs differ, `avg_days_to_resolve` 1.7 -> -1.7. The correct rewrite passes, 114 of 114.
 
 ```
 pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"
@@ -60,7 +62,7 @@ warehouses, besides counts and sums?"
 
 > Open-source tool for the "did my rewrite change my numbers" question: runs the old and new SQL on edge-case inputs built from your sample and shows
 > the smallest input that differs. Demo: a Snowflake to Databricks `datediff` argument-order mistake passes row-count and total checks (3 vs 3, 7 vs 7)
-> and fails here (107 of 110 inputs differ). On 116 real Fivetran package releases it caught 27 of 63 real bug fixes with 0 false alarms in 26 refactors.
+> and fails here (111 valid inputs differ). On 116 real Fivetran package releases it caught 27 of 63 real bug fixes with 0 false alarms in 26 refactors.
 > Not a proof, runs on DuckDB not real warehouses, dbt upgrade checks only on DuckDB. github.com/batrarishab14/fixwitness. How do you check dbt upgrades today?
 
 ---

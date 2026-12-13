@@ -380,7 +380,7 @@ def _pandas_df_code(var_name: str, cols: list[str], decoded_rows: list[list], sc
 def _polars_df_code(var_name: str, cols: list[str], decoded_rows: list[list], schema: dict) -> list[str]:
     out = [
         "import polars as _fw_pl",
-        "_fw_pl_dtypes = {'int': _fw_pl.Int64, 'float': _fw_pl.Float64, 'str': _fw_pl.String, "
+        "_fw_pl_dtypes = {'int': _fw_pl.Int64, 'float': _fw_pl.Float64, 'str': getattr(_fw_pl, 'String', None) or _fw_pl.Utf8, "
         "'bool': _fw_pl.Boolean, 'date': _fw_pl.Date, 'timestamp': _fw_pl.Datetime('us', 'UTC'), "
         "'decimal': _fw_pl.Decimal(38, 2)}",
         f"{var_name} = _fw_pl.DataFrame({{",
