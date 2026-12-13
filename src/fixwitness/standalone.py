@@ -908,7 +908,74 @@ def _round_trips(texts, dialect) -> bool:
         return False
 
 
-def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
+_WAIVABLE_TRANSFER_KEYS = frozenset({"div", "sum", "offset"})
+
+
+def _norm_sql(node, dialect: str | None) -> str:
+    cloned = node.copy()
+    for sub in cloned.walk():
+        sub = sub[0] if isinstance(sub, tuple) else sub
+        sub.comments = None
+    return cloned.sql(dialect=dialect or None)
+
+
+def _visible_ctes(node) -> dict:
+    ctes: dict = {}
+    cur = node
+    while cur is not None:
+        w = cur.args.get("with_") or cur.args.get("with")
+        if w is not None:
+            for cte in getattr(w, "expressions", None) or []:
+                name = cte.alias_or_name.lower() if hasattr(cte, "alias_or_name") else ""
+                if name and name not in ctes:
+                    ctes[name] = cte
+        cur = cur.parent
+    return ctes
+
+
+def _collect_cte_closure(root_expr, dialect: str | None, visited: frozenset = frozenset()) -> tuple:
+    from sqlglot import exp
+    deps: set = set()
+    for tbl in root_expr.find_all(exp.Table):
+        if tbl.db or tbl.catalog or not tbl.name:
+            continue
+        cte = _visible_ctes(tbl).get(tbl.name.lower())
+        if cte is None or cte.this is None:
+            continue
+        deps.add((cte.alias_or_name.lower(), _norm_sql(cte.this, dialect)))
+        if id(cte) not in visited:
+            deps.update(_collect_cte_closure(cte.this, dialect, visited | {id(cte)}))
+    return tuple(sorted(deps))
+
+
+def _innermost_select(node):
+    from sqlglot import exp
+    cur = node.parent
+    while cur is not None and not isinstance(cur, exp.Select):
+        cur = cur.parent
+    return cur
+
+
+def _build_scope_matcher(old_trees: list, new_trees: list, dialect: str | None):
+    from collections import Counter
+    from sqlglot import exp
+
+    def sigs_for(trees: list) -> dict:
+        out = {}
+        for tree in trees:
+            for sel in tree.find_all(exp.Select):
+                out[id(sel)] = (_norm_sql(sel, dialect), _collect_cte_closure(sel, dialect))
+        return out
+
+    old_sigs = sigs_for(old_trees)
+    new_sigs = sigs_for(new_trees)
+    old_counts = Counter(old_sigs.values())
+    new_counts = Counter(new_sigs.values())
+    matched_ids = {sid for sid, sig in {**old_sigs, **new_sigs}.items() if old_counts[sig] == new_counts[sig] > 0}
+    return lambda node: (sel := _innermost_select(node)) is not None and id(sel) in matched_ids
+
+
+def dialect_gate(texts: list, dialect: str | None, schema: dict, scope: dict | None = None) -> list:
     """Reasons a DuckDB verdict may not transfer to the warehouse. Any reason makes the status UNSURE: no verdict.
     Strict on purpose (0 false alarms matters more than recall): QUALIFY, JSON and array functions, integer
     division, LIMIT or window ORDER BY on a NULLable key without NULLS FIRST/LAST, any dialect but DuckDB with a
@@ -919,32 +986,74 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
         from sqlglot import exp
     except ImportError:
         return ["sqlglot is missing, so dialect-specific constructs cannot be checked"]
+    parsed_per_text: list[list] = []
+    parse_ok = True
+    for text in texts:
+        try:
+            trees = [t for t in sqlglot.parse(text, read=dialect or None) if t is not None]
+            parsed_per_text.append(trees)
+            if not trees:
+                parse_ok = False
+        except Exception:
+            parsed_per_text.append([])
+            parse_ok = False
+    in_matched = None
+    if scope is not None and len(texts) == 2 and parse_ok:
+        in_matched = _build_scope_matcher(parsed_per_text[0], parsed_per_text[1], dialect)
+    waived: list = []
     if dialect not in _SAFE_DIALECTS:
-        from fixwitness.transfer import WAREHOUSES, transfer_notes
+        from fixwitness.transfer import PREFIX, WAREHOUSES, _rules, transfer_notes
         if dialect in WAREHOUSES:
             notes = transfer_notes(list(texts), dialect)
             only_head = len(notes) == 1 and notes[0].endswith("no construct known to differ was found in the SQL")
-            if only_head and _round_trips(texts, dialect):
+            round_trips = _round_trips(texts, dialect)
+            if only_head and round_trips:
                 pass   # every construct maps to DuckDB through sqlglot and none is a known difference: run (the verdict keeps its transfer note)
+            elif in_matched is not None and not only_head:
+                unwaived_notes: list = []
+                cand_waived: list = []
+                for key, cls, pred, msg, probes in _rules(dialect):
+                    matches = [n for trees in parsed_per_text for tree in trees for n in tree.find_all(cls) if pred(n)]
+                    if not matches:
+                        continue
+                    note_str = f"{PREFIX}{msg} [probes: {', '.join(probes)}]"
+                    if key in _WAIVABLE_TRANSFER_KEYS and all(in_matched(n) for n in matches):
+                        cand_waived.append(note_str)
+                    else:
+                        unwaived_notes.append(note_str)
+                if not round_trips:
+                    reasons += notes + ["sqlglot could not map every construct to DuckDB"]
+                    waived.extend(cand_waived)
+                elif unwaived_notes:
+                    reasons += notes
+                    waived.extend(cand_waived)
+                else:
+                    waived.extend(cand_waived)
             else:
                 reasons += notes + (["sqlglot could not map every construct to DuckDB"] if only_head else [])
         else:
             reasons.append(f"dialect {dialect}: a DuckDB result has not been measured against it")
     int_cols = {c for cols in schema.values() for c, k in cols.items() if k == "integer"}
     float_cols = {c for cols in schema.values() for c, k in cols.items() if k == "number"}
-    for text in texts:
-        try:
-            trees = [t for t in sqlglot.parse(text, read=dialect or None) if t is not None]
-        except Exception:
-            continue
+    for text, trees in zip(texts, parsed_per_text):
         for tree in trees:
             for node in tree.walk():
                 node = node[0] if isinstance(node, tuple) else node
                 if isinstance(node, exp.Qualify):
-                    reasons.append("QUALIFY: tie and NULL handling differ between warehouses")
+                    r = "QUALIFY: tie and NULL handling differ between warehouses"
+                    if in_matched is not None and in_matched(node):
+                        waived.append(r)
+                    else:
+                        reasons.append(r)
+                elif isinstance(node, exp.Explode):
+                    reasons.append("Explode: array/JSON semantics differ between engines")
                 elif isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.ParseJSON, exp.JSONObject, exp.JSONArray,
-                                       exp.Array, exp.Unnest, exp.ArrayAgg, exp.Explode)) or isinstance(node, exp.Bracket):
-                    reasons.append(f"{type(node).__name__}: array/JSON semantics differ between engines")
+                                       exp.Array, exp.Unnest, exp.ArrayAgg)) or isinstance(node, exp.Bracket):
+                    r = f"{type(node).__name__}: array/JSON semantics differ between engines"
+                    if in_matched is not None and in_matched(node):
+                        waived.append(r)
+                    else:
+                        reasons.append(r)
                 elif isinstance(node, exp.Div):
                     def floaty(n):
                         if isinstance(n, exp.Paren):
@@ -957,7 +1066,11 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                             return n.name in float_cols and n.name not in int_cols
                         return False
                     if not (floaty(node.this) or floaty(node.expression)):
-                        reasons.append("integer division: the result type of `/` on integers differs between engines")
+                        r = "integer division: the result type of `/` on integers differs between engines"
+                        if in_matched is not None and in_matched(node):
+                            waived.append(r)
+                        else:
+                            reasons.append(r)
                 elif isinstance(node, exp.Order):
                     owner = node.parent
                     if isinstance(owner, (exp.Window, exp.Select)) and (isinstance(owner, exp.Window) or owner.args.get("limit")):
@@ -965,9 +1078,19 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                             # sqlglot fills in nulls_first from the dialect, so the user's own text is what counts
                             if isinstance(o, exp.Ordered) and not re.search(r"nulls\s+(first|last)", text, re.I) and \
                                     not isinstance(o.this, exp.Literal):
-                                reasons.append("ORDER BY in a window or with LIMIT without NULLS FIRST/LAST: "
-                                               "NULL ordering differs between engines")
-    return list(dict.fromkeys(reasons))
+                                r = ("ORDER BY in a window or with LIMIT without NULLS FIRST/LAST: "
+                                     "NULL ordering differs between engines")
+                                if in_matched is not None and in_matched(node):
+                                    waived.append(r)
+                                else:
+                                    reasons.append(r)
+    unwaived = list(dict.fromkeys(reasons))
+    waived_unique = list(dict.fromkeys(waived))
+    if scope is not None:
+        scope["waived"] = waived_unique
+    if unwaived:
+        return list(dict.fromkeys(unwaived + waived_unique))
+    return []
 
 
 def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
@@ -1009,18 +1132,37 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     except (InferenceError, sqlequiv.EquivError) as exc:
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
                 "schema_source": "none", "warnings": []}
-    reasons = dialect_gate([old_text, new_text], dialect, schema)
+    gate_scope: dict | None = None
+    try:
+        import sqlglot
+        if all(sqlglot.parse(t, read=dialect or None) for t in (old_text, new_text)):
+            gate_scope = {"waived": []}
+    except Exception:
+        gate_scope = None
+    reasons = dialect_gate([old_text, new_text], dialect, schema, scope=gate_scope)
+    waived = gate_scope["waived"] if gate_scope else []
     if not prep and norm_notes:
+        # the files as given are gated without any waiver: a rewrite must never hide a construct from the gate
         reasons = list(dict.fromkeys(reasons + dialect_gate(gate_texts, dialect, schema)))
     if reasons:
-        return {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
-                "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
-                "notes": inferred_notes, "dialect_gate": reasons, "warnings": []}
+        out = {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
+               "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
+               "notes": inferred_notes, "dialect_gate": reasons, "warnings": []}
+        if waived:
+            out["dialect_gate_waived"] = waived
+        return out
     from fixwitness.constraints import parse_constraints
     constraints = parse_constraints(schema_text, dialect) if schema_text else None
     rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
     rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
     rec.setdefault("notes", []).extend(norm_notes + inferred_notes)
+    if waived:
+        rec["dialect_gate_waived"] = waived
+        rec["confidence"] = "reduced"
+        rec["notes"].append(
+            "REDUCED CONFIDENCE: dialect gate waived for constructs in selects identical in old and new and not downstream "
+            "of any change; the verdict does not cover those constructs' behaviour on the warehouse"
+        )
     if rec["verdict"] == "error":
         rec["verdict"] = "unverified"
         rec["detail"] = str(rec.get("detail", ""))
@@ -1104,7 +1246,10 @@ def repro_sql(rec: dict) -> str:
     ce = rec.get("counterexample") or rec["order_divergence"]
     schema = rec["schema"]
     out = ["-- fixwitness reproducer: runs in plain DuckDB (duckdb < repro.sql); fixwitness is not needed.",
-           f"-- smallest input found: {ce['label']}", ""]
+           f"-- smallest input found: {ce['label']}"]
+    if rec.get("dialect_gate_waived"):
+        out.append("-- dialect gate waived: " + "; ".join(rec["dialect_gate_waived"]))
+    out.append("")
     for t, cols in schema.items():
         out.append(f"CREATE TABLE {t} (" + ", ".join(f'"{c}" {_DUCK.get(k, "VARCHAR")}' for c, k in cols.items()) + ");")
         rows = _csv_cells(ce["tables"].get(t, "")) if t in ce["tables"] else []
