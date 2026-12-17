@@ -723,6 +723,10 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--no-prove", action="store_true", help="skip the proof stage and always sample")
     vf.add_argument("--proof", help="write the replayable record here (SQL: a file; Python: a directory)")
     vf.add_argument("--emit-repro", metavar="FILE", help="on a divergence, write a standalone DuckDB script (DDL, rows, both queries, EXCEPT diff)")
+    vf.add_argument("--project", metavar="DIR", help="dbt project root for both files: its macros and vars feed the render step for templated .sql")
+    vf.add_argument("--project-old", metavar="DIR", help="dbt project root of the OLD file (e.g. a checkout of the parent commit)")
+    vf.add_argument("--project-new", metavar="DIR", help="dbt project root of the NEW file")
+    vf.add_argument("--model-name", help="dbt model name for templated .sql (default: the NEW file name without .sql)")
     vf.add_argument("--json", action="store_true")
     vf.set_defaults(func=cmd_verify)
 
