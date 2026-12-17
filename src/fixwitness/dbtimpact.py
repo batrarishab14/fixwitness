@@ -158,6 +158,50 @@ def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str,
     return out
 
 
+def _needs_undeclared_key(o: str, n: str, schema: dict, ce: dict, declared: dict | None, dialect: str) -> str | None:
+    """A DIFFERS whose counterexample needs duplicate values in a join-key column that no constraint declares unique.
+
+    Re-runs the counterexample with those duplicates removed (first row per value kept). If the two queries then agree,
+    the divergence depends on a key that may well be unique in the real table, so the verdict is UNSURE (the caller says
+    which column), never a DIFFERS. Returns the description, or None when the divergence does not depend on it."""
+    import csv
+    import io
+    try:
+        classes = sqlequiv.join_key_classes(schema, o, n, dialect=dialect)
+        raw = {t: [{k: (v if v != "" else None) for k, v in r.items()} for r in csv.DictReader(io.StringIO(txt))]
+               for t, txt in (ce.get("input_tables") or {}).items() if t in schema}
+        tables = sqlequiv.coerce_sample_rows(raw, schema)
+        declared_unique = {(t, tuple(cols)) for t, info in (declared or {}).items() for cols in info.get("unique", [])}
+        dup: list[tuple[str, str]] = []
+        for group in classes:
+            for t, c in group:
+                if t not in tables or (t, (c,)) in declared_unique:
+                    continue
+                vals = [r.get(c) for r in tables[t] if r.get(c) is not None]
+                if len(vals) != len(set(map(repr, vals))):
+                    dup.append((t, c))
+        if not dup:
+            return None
+        reduced = {t: list(rows) for t, rows in tables.items()}
+        for t, c in dup:
+            seen: set = set()
+            keep = []
+            for r in reduced[t]:
+                v = r.get(c)
+                if v is not None:
+                    if repr(v) in seen:
+                        continue
+                    seen.add(repr(v))
+                keep.append(r)
+            reduced[t] = keep
+        ro, rn = sqlequiv._run(o, dialect, schema, reduced), sqlequiv._run(n, dialect, schema, reduced)
+        if ro[0] != "ok" or rn[0] != "ok" or sqlequiv.compare(ro, rn, False) is not None:
+            return None
+        return ", ".join(f"{t}.{c}" for t, c in dup)
+    except Exception:
+        return None
+
+
 def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> list[str]:
     items: list[str] = []
     py = sorted(set(g0.skipped) | set(g1.skipped))
@@ -266,6 +310,14 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                     row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
                     continue
             res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints)
+            if res["status"] == "DIFFERS":
+                key = _needs_undeclared_key(o, n, schema, res, all_constraints, adapter)
+                if key:
+                    res.update(status="UNVERIFIED", reason_code="UNDECLARED_KEY",
+                               reason=f"the difference needs duplicate values in {key}, which no schema or dbt test declares "
+                                      "unique. If that column is a key in your real table this is not a change; declare it "
+                                      "(--schema with PRIMARY KEY/UNIQUE, or a dbt unique test) to settle it. First difference: "
+                                      + res["reason"])
             rec = res.pop("record", None)
             row.update(res)
             if rec is not None and (res["status"] == "DIFFERS" or res.get("reason_code") == "ILLEGAL_INPUT") and out_dir:
