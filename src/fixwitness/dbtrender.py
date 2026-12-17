@@ -1,0 +1,225 @@
+"""dbt render step: turn a templated dbt model into plain SQL using only what the project itself defines.
+
+No dbt install, no warehouse, no network. Jinja runs in a sandbox; every name that is not defined here or in the
+project's own macros is an error, and an error is reported as UNSURE (never guessed). Rules:
+  - ref('m') / ref('pkg', 'm') and source('s', 't') become the bare table name.
+  - config(...) is ignored; var('k', default) uses the project's `vars:` or the default, no value is an error.
+  - project macros (the macro-paths of dbt_project.yml) are loaded and callable by bare name and as project.name;
+    adapter.dispatch('m') resolves to duckdb__m or default__m in the project. Package macros that are not on disk
+    (dbt_utils, ...) are unknown and make the model UNSURE.
+  - a small built-in `dbt` namespace gives the type_* macros as DuckDB type names.
+  - `target` only knows `type` (duckdb); target.name, target.schema ... are errors (the real value is unknown).
+  - is_incremental() is False.
+  - Any Jinja token left in the output is an error.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+
+class RenderError(Exception):
+    """The model cannot be rendered with what the project defines."""
+
+
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_MACRO_BLOCK = re.compile(r"{%-?\s*macro\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(.*?{%-?\s*endmacro\s*-?%}", re.S)
+_COMMENT = re.compile(r"{#.*?#}", re.S)
+_LEFTOVER = re.compile(r"{{|{%|{#")
+
+BUILTIN_TYPES = {
+    "type_string": "VARCHAR", "type_int": "INTEGER", "type_bigint": "BIGINT", "type_boolean": "BOOLEAN",
+    "type_float": "DOUBLE", "type_numeric": "DECIMAL(28,6)", "type_timestamp": "TIMESTAMP",
+}
+
+
+class Project:
+    """Macros and vars of one dbt project directory (or just the built-ins when root is None)."""
+
+    def __init__(self, root: str | Path | None = None):
+        self.root = Path(root) if root else None
+        self.name = ""
+        self.vars: dict = {}
+        self.macros: dict[str, str] = {}      # macro name -> the {% macro %} ... {% endmacro %} source
+        if self.root is not None:
+            self._load()
+
+    def _load(self) -> None:
+        cfg = self.root / "dbt_project.yml"
+        paths = ["macros"]
+        if cfg.is_file():
+            try:
+                import yaml
+                data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
+            except Exception as exc:                      # unreadable config: say so rather than guess
+                raise RenderError(f"dbt_project.yml cannot be read: {exc}") from exc
+            self.name = str(data.get("name") or "")
+            self.vars = {k: v for k, v in (data.get("vars") or {}).items() if not isinstance(v, dict)} \
+                if isinstance(data.get("vars"), dict) else {}
+            paths = data.get("macro-paths") or data.get("macro_paths") or paths
+        for p in paths:
+            for f in sorted((self.root / str(p)).rglob("*.sql")):
+                try:
+                    text = f.read_text(encoding="utf-8")
+                except OSError:
+                    continue
+                for m in _MACRO_BLOCK.finditer(_COMMENT.sub("", text)):
+                    self.macros.setdefault(m.group(1), m.group(0))
+
+
+class _Locked:
+    """An object that only exposes the attributes it was given; anything else is an error."""
+
+    def __init__(self, label: str, **attrs):
+        object.__setattr__(self, "_label", label)
+        object.__setattr__(self, "_attrs", attrs)
+
+    def __getattr__(self, item):
+        attrs = object.__getattribute__(self, "_attrs")
+        if item in attrs:
+            return attrs[item]
+        raise RenderError(f"{object.__getattribute__(self, '_label')}.{item} is not known without a real dbt run")
+
+    def __getitem__(self, item):
+        return self.__getattr__(item)
+
+
+class _Return(Exception):
+    def __init__(self, value):
+        self.value = value
+
+
+def _make_env(project: Project, model_name: str | None = None):
+    try:
+        from jinja2 import StrictUndefined
+        from jinja2.exceptions import TemplateError
+        from jinja2.sandbox import SandboxedEnvironment
+    except ImportError as exc:
+        raise RenderError("the jinja2 package is not installed (pip install jinja2)") from exc
+
+    env = SandboxedEnvironment(undefined=StrictUndefined, autoescape=False, keep_trailing_newline=True)
+    glb = env.globals
+
+    def table_name(label: str, *args):
+        if not args or len(args) > 2 or not all(isinstance(a, str) for a in args):
+            raise RenderError(f"{label}() needs string arguments")
+        name = args[-1]
+        if not _IDENT.match(name):
+            raise RenderError(f"{label} target {name!r} is not a simple table name")
+        return name
+
+    def var(name, *default):
+        if name in project.vars:
+            val = project.vars[name]
+        elif default:
+            val = default[0]
+        else:
+            raise RenderError(f"var({name!r}) has no value in dbt_project.yml and no default")
+        return val
+
+    def raise_error(msg="", *_):
+        raise RenderError(f"macro raised: {msg}")
+
+    def do_return(value):
+        raise _Return(value)
+
+    def wrap(name: str, source: str):
+        tpl = env.from_string(source)
+        mod = tpl.module                  # free names inside the macro resolve through env.globals at call time
+        fn = getattr(mod, name)
+
+        def call(*a, **kw):
+            try:
+                out = fn(*a, **kw)
+            except _Return as r:
+                return r.value
+            except RenderError:
+                raise
+            except TemplateError as exc:
+                raise RenderError(f"macro {name}: {exc}") from exc
+            return str(out)
+        call.__name__ = name
+        return call
+
+    glb.update(
+        ref=lambda *a: table_name("ref", *a),
+        source=lambda *a: (table_name("source", *a) if len(a) == 2 else (_ for _ in ()).throw(RenderError("source() needs two arguments"))),
+        var=var, config=lambda *a, **k: "", log=lambda *a, **k: "", print=lambda *a, **k: "",
+        is_incremental=lambda: False, execute=True,
+        target=_Locked("target", type="duckdb"),
+        exceptions=_Locked("exceptions", raise_compiler_error=raise_error, warn=lambda *a, **k: ""),
+        this=_Locked("this"),
+    )
+    glb["return"] = do_return                 # `return` is a Python keyword: expose it under its dbt name
+
+    compiled: dict = {}
+
+    def resolve(n: str):
+        if n not in compiled:
+            compiled[n] = wrap(n, project.macros[n])
+        return compiled[n]
+
+    def stub(n: str):
+        def call(*a, **kw):
+            return resolve(n)(*a, **kw)
+        call.__name__ = n
+        return call
+    for n in project.macros:                  # compiled on first call, so macros can call each other in any order
+        glb[n] = stub(n)
+
+    def dispatch(name, package=None):
+        for prefix in ("duckdb__", "default__"):
+            if prefix + name in project.macros:
+                return stub(prefix + name)
+        raise RenderError(f"adapter.dispatch({name!r}) has no duckdb__ or default__ macro in the project")
+    glb["adapter"] = _Locked("adapter", dispatch=dispatch)
+    dbt_ns = {k: (lambda v=v: v) for k, v in BUILTIN_TYPES.items()}
+
+    def listagg(measure, delimiter_text="','", order_by_clause=None, limit_num=None):
+        if limit_num:
+            raise RenderError("dbt.listagg with limit_num is not available")
+        return f"string_agg({measure}, {delimiter_text}{' ' + order_by_clause if order_by_clause else ''})"
+    dbt_ns["listagg"] = listagg
+    if model_name:
+        glb["model"] = _Locked("model", name=model_name, alias=model_name, identifier=model_name)
+    glb["dbt"] = _Locked("dbt", **dbt_ns)
+
+    class Ns:
+        def __getattr__(self, item):
+            if item in project.macros:
+                return stub(item)
+            raise RenderError(f"macro {item} is not defined in the project (package macros are not available)")
+    for pkg in {project.name} - {""}:
+        glb[pkg] = Ns()
+    return env
+
+
+def render_model(text: str, project: Project | None = None, model_name: str | None = None) -> str:
+    """Plain SQL for one model, or RenderError. A text with no Jinja is returned unchanged."""
+    if not _LEFTOVER.search(text):
+        return text
+    project = project or Project(None)
+    env = _make_env(project, model_name)
+    body = _MACRO_BLOCK.sub("", text)         # macros defined in the model file are dropped; the project copy is used
+    from jinja2.exceptions import TemplateError
+    try:
+        out = env.from_string(body).render()
+    except _Return as exc:
+        raise RenderError("return() used outside a macro") from exc
+    except RenderError:
+        raise
+    except TemplateError as exc:
+        raise RenderError(f"{type(exc).__name__}: {exc}") from exc
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise RenderError(f"{type(exc).__name__}: {exc}") from exc
+    m = _LEFTOVER.search(out)
+    if m:
+        raise RenderError(f"Jinja token left after rendering: {out[m.start():m.start() + 40]!r}")
+    if not out.strip():
+        raise RenderError("rendered to nothing (a macro definition, not a model)")
+    return out
+
+
+def render_pair(old_text: str, new_text: str, old_project: Project | None = None, new_project: Project | None = None,
+                model_name: str | None = None) -> tuple[str, str]:
+    return render_model(old_text, old_project, model_name), render_model(new_text, new_project or old_project, model_name)
