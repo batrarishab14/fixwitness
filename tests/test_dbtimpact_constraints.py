@@ -68,3 +68,42 @@ class ContractConversionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+JOIN0 = ('select p.pod_id, p.cpu from "main"."raw_pods" p')
+JOIN1 = ('select p.pod_id, p.cpu, o.tier from "main"."raw_pods" p left join "main"."raw_pools" o on p.pool_id = o.pool_id')
+JOIN_MART = 'select pool_id, sum(cpu) as c from "main"."int_use" group by pool_id'
+
+
+@unittest.skipUnless(HAVE, "needs duckdb and sqlglot")
+class UndeclaredKeyTests(unittest.TestCase):
+    """P-C02: a LEFT JOIN that adds an unused column fans out only when the right table repeats its join key. Without a
+    declared key that is UNVERIFIED (UNDECLARED_KEY), not DIFFERS; a declared key makes it SAME; a change that
+    does not need the duplicates still DIFFERS."""
+    SRC = {"raw_pods": {}, "raw_pools": {}}
+
+    def run_impact(self, schema, new_sql=JOIN1):
+        m0 = _manifest({"int_use": M(JOIN0.replace("p.cpu", "p.cpu, p.pool_id"), ["raw_pods"]),
+                        "mart": M(JOIN_MART, ["int_use"])}, self.SRC)
+        m1 = _manifest({"int_use": M(new_sql.replace("p.cpu", "p.cpu, p.pool_id", 1), ["raw_pods", "raw_pools"]),
+                        "mart": M(JOIN_MART, ["int_use"])}, self.SRC)
+        return dbtimpact.dbt_impact(m0, m1, schema_text=schema)
+
+    def row(self, res, name):
+        return next(r for r in res["models"] if r["model"] == name)
+
+    def test_no_declared_key_is_unverified_not_differs(self):
+        mart = self.row(self.run_impact(None), "mart")
+        self.assertEqual(mart["status"], "UNVERIFIED")
+        self.assertEqual(mart["reason_code"], "UNDECLARED_KEY")
+        self.assertIn("raw_pools.pool_id", mart["reason"])
+
+    def test_declared_key_makes_it_same(self):
+        schema = ("create table raw_pods (pod_id integer, cpu integer, pool_id integer);"
+                  "create table raw_pools (pool_id integer primary key, tier text);")
+        self.assertEqual(self.row(self.run_impact(schema), "mart")["status"], "SAME")
+
+    def test_a_difference_that_does_not_need_duplicates_still_differs(self):
+        res = self.run_impact(None, JOIN1.replace("o.tier", "o.tier, 1 as extra").replace(
+            "left join", "inner join"))
+        self.assertEqual(self.row(res, "mart")["status"], "DIFFERS")
