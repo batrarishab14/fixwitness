@@ -1559,7 +1559,8 @@ def _replays_clean_in_duckdb(script: str) -> bool:
 
 
 def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
-               max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True) -> dict:
+               max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
+               project_old: str | None = None, project_new: str | None = None, model_name: str | None = None) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     from fixwitness import sqlequiv
@@ -1579,16 +1580,35 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                 r = r + " (schema unknown)"
             blockers.append({"stage": "gate", "reason": r})
 
+    render_notes: list = []
+    render_fail = None
     try:
         old_text, new_text = _render_jinja_pair(old_text, new_text)
     except InferenceError as exc:
+        # opt-in second chance (--project): the dbt render step (project macros, vars, built-in type macros)
+        from fixwitness import dbtrender
+        try:
+            if not (project_old or project_new):
+                raise dbtrender.RenderError("")
+            po = dbtrender.Project(project_old)
+            pn = dbtrender.Project(project_new) if project_new else po
+            old_text, new_text = dbtrender.render_pair(raw_old, raw_new, po, pn, model_name)
+            render_notes.append("rendered by the dbt render step (project macros and vars, no dbt run)")
+        except dbtrender.RenderError as r_exc:
+            if project_old or project_new:
+                blockers.append({"stage": "render", "reason": str(r_exc)})
+                render_fail = f"render step: {r_exc} (the built-in renderer said: {exc})"
+            else:
+                render_fail = str(exc)
+    if render_fail is not None:
         try:
             _prepare(best_old, best_new, dialect)
             best_effort_downstream(skip_inference=False, schema_for_gate=None)
         except (NotAQuery, NotComparable) as c_exc:
             blockers.append({"stage": "classify", "reason": str(c_exc)})
             best_effort_downstream(skip_inference=True, schema_for_gate=None)
-        return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
+        return {"verdict": "unverified", "status": "UNSURE" if (project_old or project_new) else "NEEDS_SCHEMA",
+                "detail": f"nothing was run: {render_fail}", "notes": [],
                 "schema_source": "none", "warnings": [], "blockers": blockers}
     inferred_notes: list = []
     try:
@@ -1641,7 +1661,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     constraints = parse_constraints(schema_text, dialect) if schema_text else None
     rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
     rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
-    rec.setdefault("notes", []).extend(norm_notes + inferred_notes)
+    rec.setdefault("notes", []).extend(render_notes + norm_notes + inferred_notes)
     if rec["verdict"] == "error":
         rec["verdict"] = "unverified"
         rec["detail"] = str(rec.get("detail", ""))
@@ -1793,7 +1813,10 @@ def verify_command(args) -> int:
         from fixwitness import sqlequiv
         schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema else None
         rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text, args.dialect,
-                         args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove)
+                         args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove,
+                         getattr(args, "project_old", None) or getattr(args, "project", None),
+                         getattr(args, "project_new", None) or getattr(args, "project", None),
+                         getattr(args, "model_name", None) or new.stem)
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
