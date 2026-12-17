@@ -371,6 +371,14 @@ def _verify_with_constraints(path, base, before_path, schema, sample_path, n, or
     return result
 
 
+_SORT_CALL = re.compile(r"\.(sort_values|sort_index|sort|nlargest|nsmallest|top_k|bottom_k|arg_sort|argsort)\s*\(|\bsorted\s*\(")
+
+
+def _sorts_output(src: str) -> bool:
+    """True when the old code calls a sort / top-n function: its output row order is then deliberate."""
+    return bool(_SORT_CALL.search(src))
+
+
 def _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, use_constraints) -> dict:
     load_builtin_adapters()
     from .callargs import reset_dict_args
@@ -418,12 +426,16 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
 
         pair_adapter_name = adapter.name if adapter_b is adapter else f"{adapter_b.name}->{adapter.name}"
 
+        auto_ordered = False
         if after_file.suffix.lower() == ".py":
             for side_label, fpath, sfx in (("before", before_file, suffix_b), ("after", after_file, suffix)):
                 try:
                     src = fpath.read_text(encoding="utf-8")
                 except (OSError, UnicodeDecodeError) as exc:
                     return _inconclusive(f"could not read {side_label} code: {exc}", path=path, adapter=pair_adapter_name)
+                if side_label == "before" and not ordered and _sorts_output(src):
+                    ordered = True      # the old code orders its result on purpose: row order is part of the contract (R_044)
+                    auto_ordered = True
                 impure = check_purity(src, sfx.lstrip(":") or None)
                 if impure:
                     return _inconclusive(f"impure or nondeterministic {side_label} function: {impure}",
@@ -597,6 +609,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 limits.append("input columns were guessed from the code (heuristic); pass --schema or SCHEMA = {...} to fix them")
             if getattr(art_a, "fn", None) is not None:
                 limits += _limits(art_a.fn, sch, adapter_b is not adapter)
+        if auto_ordered:
+            limits.append("row order was compared because the old code sorts its result (pass nothing; this is automatic)")
         result = {"verdict": verdict, "status": status, "limits": limits, "adapter": pair_adapter_name, "path": path, "base": base,
                   "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before,
                   "old_crash_example": first_crash, "proof": proof,
