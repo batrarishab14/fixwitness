@@ -24,6 +24,7 @@ from .generate import (
     date_cutoff_tables,
     extract_date_cutoffs,
     float_skew_tables,
+    tie_and_dense_tables,
     generate_inputs,
     harvest_py_strings,
     source_literals,
@@ -177,7 +178,7 @@ class PolarsAdapter:
             + string_literal_tables(schema, getattr(self, "_str_literals", []), getattr(self, "_col_str_literals", {}))
             + date_cutoff_tables(schema, d_cuts, ts_cuts)
         )
-        return base + extra[:10]
+        return base + extra[:10] + tie_and_dense_tables(schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, combine, frame_variants, tables_for

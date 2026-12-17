@@ -687,3 +687,44 @@ def float_skew_tables(schema: dict) -> list[Table]:
                 rows.append(tuple(row))
         out.append(Table(cols, rows))
     return out[:2]
+
+
+_DENSE_FLOATS = (0.0005, 0.0015, 0.0025, 0.00049, -0.0005, 2.675, 1.005, 0.125, 7.5, -1.5, 0.4999, 1234.5678)
+
+
+def tie_and_dense_tables(schema: dict) -> list[Table]:
+    """Small NaN-free, NULL-free tables for rank/sort/round logic (motivated by R_034, R_036, R_044):
+    - one table per int/float/str column (at most 3) whose values tie in pairs while every other column differs row
+      to row in reverse order, so a sort/nlargest/rank without a full tie-break returns another order;
+    - one table of non-null fractional floats (values that sit on a rounding or truncation boundary after x1000 or
+      x100), so round-then-cast code runs on many inputs even when NaN inputs crash the old code.
+    Added after the existing tables; they change no existing input."""
+    cols = list(schema)
+    out: list[Table] = []
+
+    def cell(c: str, i: int, tie: bool):
+        k = schema[c]
+        if k == "int":
+            return (i // 2 + 1) if tie else 4 - i
+        if k == "float":
+            return float(i // 2) + 0.5 if tie else 4.0 - i + 0.25
+        if k == "str":
+            return f"t{i // 2}" if tie else f"s{3 - i}"
+        if k == "bool":
+            return i % 2 == 0
+        if k == "decimal":
+            return Decimal(4 - i)
+        if k == "date":
+            return date(2024, 1, 1) + timedelta(days=3 - i)
+        return datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(hours=3 - i)
+
+    tie_cols = [c for c in cols if schema[c] in ("int", "float", "str")][:3]
+    for tc in tie_cols:
+        out.append(Table(cols, [tuple(cell(c, i, c == tc) for c in cols) for i in range(4)]))
+    if any(k == "float" for k in schema.values()):
+        rows = []
+        for i, v in enumerate(_DENSE_FLOATS):
+            rows.append(tuple(v if schema[c] == "float" else
+                              (i + 1 if schema[c] == "int" else cell(c, i % 4, False)) for c in cols))
+        out.append(Table(cols, rows))
+    return out

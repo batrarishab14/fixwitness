@@ -554,8 +554,10 @@ def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 
             for oc in o_cols:
                 if oc not in bucket:
                     bucket.append(oc)
-        # Item D(ii): ROUND(expr, n) inside or feeding an aggregate (dev-set fix: P-B14)
-        if any(True for _ in tree.find_all(exp.AggFunc)):
+        # Item D(ii): ROUND(expr, n) inside or feeding an aggregate (dev-set fix: P-B14), or in a select list that
+        # multiplies or divides by another column (round-then-multiply vs multiply-then-round, dev-set fix: R_021)
+        if any(True for _ in tree.find_all(exp.AggFunc)) or any(True for _ in tree.find_all(exp.Round)) or any(
+                n.name.upper() == "ROUND" for n in tree.find_all(exp.Anonymous)):
             for rnd_node in tree.find_all(exp.Round, exp.Anonymous):
                 if isinstance(rnd_node, exp.Anonymous) and rnd_node.name.upper() != "ROUND":
                     continue
@@ -768,6 +770,14 @@ def _round_agg_inputs(schema, base, round_aggs) -> list[Input]:
                     tmpl[secondary] = 1.0 if cols[secondary] == "number" else 1
                 rows = [dict(tmpl) for _ in range(3)]
                 out.append(Input(f"{t}.{primary}: round({n}) {tag} ({val!r} x 3 rows)", {**base, t: rows}))
+                # every other numeric column set to 3: round(x, n) * k and round(x * k, n) only differ when k is not 1 (R_021)
+                others = [c for c in cols if c != primary and cols[c] in ("number", "integer")]
+                if others:
+                    mult = dict(tmpl)
+                    for c in others:
+                        mult[c] = 3.0 if cols[c] == "number" else 3
+                    out.append(Input(f"{t}.{primary}: round({n}) {tag} ({val!r}, other numeric columns 3)",
+                                     {**base, t: [dict(mult) for _ in range(3)]}))
     return out
 
 
