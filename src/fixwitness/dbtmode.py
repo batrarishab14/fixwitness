@@ -165,8 +165,8 @@ def _run(args: list[str], project: Path, env: dict, timeout: int) -> None:
         out = proc.stdout + proc.stderr
         if args[1:2] == ["deps"] and _NETWORK_DOWN.search(out):
             raise DbtError(f"`dbt deps` could not download the packages of {project.name}: no network, or the "
-                           "package hub (hub.getdbt.com) is blocked from this machine. Allow that host, or run "
-                           "`dbt deps` in your own project folder on a machine that can reach it and check there.")
+                           "package hub (hub.getdbt.com) is blocked from this machine. Allow that host. Run `dbt deps` "
+                           "in your own project folder on a machine that can reach it, and check there.")
         lines = [_clean(l) for l in out.strip().splitlines()]
         if any(l.startswith("Traceback (most recent call last)") for l in lines):
             # a Python stack trace is noise to the reader: keep dbt's own lines and the final exception line
