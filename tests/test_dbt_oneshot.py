@@ -1,50 +1,58 @@
-"""One-command run on dbt repos: dbt next to the venv's Python, models left out of a compile."""
+"""One-command run on dbt repos: dbt next to the venv's Python, models left out of a compile, no-input wording."""
 import json
 import os
 import sys
+import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
 from fixwitness import dbtmode
 
 
-def test_dbt_exe_found_next_to_python_when_not_on_path(tmp_path, monkeypatch):
-    fake_py = tmp_path / "bin" / "python"
-    fake_py.parent.mkdir()
-    fake_py.write_text("")
-    dbt = fake_py.parent / "dbt"
-    dbt.write_text("#!/bin/sh\n")
-    monkeypatch.setattr(sys, "executable", str(fake_py))
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    assert dbtmode.dbt_exe() == str(dbt)
+class DbtExeTests(unittest.TestCase):
+    def _python(self, tmp, with_dbt):
+        py = Path(tmp) / "bin" / "python"
+        py.parent.mkdir()
+        py.write_text("")
+        if with_dbt:
+            (py.parent / "dbt").write_text("#!/bin/sh\n")
+        return py
+
+    def test_found_next_to_python_when_not_on_path(self):
+        with tempfile.TemporaryDirectory() as t:
+            py = self._python(t, True)
+            with mock.patch.object(sys, "executable", str(py)), mock.patch.dict(os.environ, {"PATH": str(Path(t) / "none")}):
+                self.assertEqual(dbtmode.dbt_exe(), str(py.parent / "dbt"))
+
+    def test_none_when_missing(self):
+        with tempfile.TemporaryDirectory() as t:
+            py = self._python(t, False)
+            with mock.patch.object(sys, "executable", str(py)), mock.patch.dict(os.environ, {"PATH": str(Path(t) / "none")}):
+                self.assertIsNone(dbtmode.dbt_exe())
 
 
-def test_dbt_exe_none_when_missing(tmp_path, monkeypatch):
-    fake_py = tmp_path / "bin" / "python"
-    fake_py.parent.mkdir()
-    fake_py.write_text("")
-    monkeypatch.setattr(sys, "executable", str(fake_py))
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    assert dbtmode.dbt_exe() is None
+class ManifestTests(unittest.TestCase):
+    def _manifest(self, tmp, compiled):
+        nodes = {f"model.p.{n}": {"resource_type": "model", "name": n, "compiled_code": c,
+                                  "config": {"materialized": "table"}, "original_file_path": f"models/{n}.sql",
+                                  "depends_on": {"nodes": []}, "package_name": "p"} for n, c in compiled.items()}
+        path = Path(tmp) / "manifest.json"
+        path.write_text(json.dumps({"nodes": nodes, "sources": {}, "metadata": {"project_name": "p", "adapter_type": "duckdb"}}))
+        return path
+
+    def test_model_left_out_of_compile_is_skipped_not_fatal(self):
+        with tempfile.TemporaryDirectory() as t:
+            g = dbtmode.read_manifest(self._manifest(t, {"a": "select 1 as x", "b": None}), None)
+            self.assertIn("a", g.models)
+            self.assertNotIn("b", g.models)
+            self.assertTrue(any(s.startswith("b ") for s in g.skipped))
+
+    def test_parse_only_manifest_still_raises(self):
+        with tempfile.TemporaryDirectory() as t:
+            with self.assertRaises(dbtmode.DbtError):
+                dbtmode.read_manifest(self._manifest(t, {"a": None}), None)
 
 
-def _manifest(tmp_path, compiled):
-    nodes = {}
-    for name, code in compiled.items():
-        nodes[f"model.p.{name}"] = {"resource_type": "model", "name": name, "compiled_code": code,
-                                    "config": {"materialized": "table"}, "original_file_path": f"models/{name}.sql",
-                                    "depends_on": {"nodes": []}, "package_name": "p"}
-    path = tmp_path / "manifest.json"
-    path.write_text(json.dumps({"nodes": nodes, "sources": {}, "metadata": {"project_name": "p", "adapter_type": "duckdb"}}))
-    return path
-
-
-def test_model_left_out_of_compile_is_skipped_not_fatal(tmp_path):
-    g = dbtmode.read_manifest(_manifest(tmp_path, {"a": "select 1 as x", "b": None}), None)
-    assert "a" in g.models and "b" not in g.models
-    assert any(s.startswith("b ") for s in g.skipped)
-
-
-def test_parse_only_manifest_still_raises(tmp_path):
-    import pytest
-    with pytest.raises(dbtmode.DbtError):
-        dbtmode.read_manifest(_manifest(tmp_path, {"a": None}), None)
+if __name__ == "__main__":
+    unittest.main()

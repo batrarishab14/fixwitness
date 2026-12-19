@@ -136,6 +136,8 @@ def markdown(proof: dict, proof_file: str | None = None) -> str:
                      f"of kinds your data contains |")
         lines.append(f"| Edge cases your data does not contain | **REVIEW**: {beh['changed']} generated inputs differ "
                      f"({beh.get('unseen_edge_differences', beh['changed'])} of them on a case the data lacks today) |")
+    elif beh["identical"] + beh["changed"] == 0:
+        lines.append("| Data unchanged | not decided: no generated input could be compared |")
     else:
         lines.append(f"| Data unchanged | {_mark(same)}: {beh['identical']} of {beh['identical'] + beh['changed']} "
                      f"comparable valid inputs give the same output{apart} |")

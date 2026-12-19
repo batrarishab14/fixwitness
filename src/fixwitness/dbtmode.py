@@ -414,7 +414,21 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         common += ["--vars", json.dumps(flags)]
     if ((project / "packages.yml").exists() or (project / "dependencies.yml").exists()) \
             and not (project / "dbt_packages").exists():
-        _run([dbt, "deps", *common], project, env, timeout)
+        from fixwitness import depsfallback
+        if not depsfallback.hub_reachable():
+            # hub.getdbt.com is blocked: every hub package is a git repository, so fetch them from GitHub
+            try:
+                done = depsfallback.vendor(project, cache_dir())
+            except depsfallback.DepsError as exc:
+                raise DbtError(f"`dbt deps` could not download the packages of {project.name}: hub.getdbt.com cannot be "
+                               f"reached from this machine, and fetching them from GitHub failed too ({exc}). Allow "
+                               "hub.getdbt.com, or run `dbt deps` in your own project folder on a machine that can "
+                               "reach it, and check there.") from None
+            if notes is not None:
+                notes.append("dbt: hub.getdbt.com cannot be reached, so the packages were fetched from their GitHub "
+                             "repositories (" + "; ".join(done) + ")")
+        else:
+            _run([dbt, "deps", *common], project, env, timeout)
     manifest = out / "target" / "manifest.json"
     try:
         if _has_seeds(project):
