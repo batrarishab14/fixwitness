@@ -1,0 +1,33 @@
+{
+ "id": "D23",
+ "repo": "dbt_hubspot",
+ "sha": "0e3fea29a53594953c6e13ff1fd3705c04d1e6af",
+ "files": "models/intermediate/int_hubspot__owners_enhanced.sql;models/service/hubspot__conversations.sql;models/staging/stg_hubspot__conversation_thread.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "hubspot__conversations",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column email not found in derived table joined; column first_name not found in derived table joined; column last_name not found in derived table joined; column contact_company not found in derived table joined; column is_contact_deleted not found in derived table joined; column contact.contact_id co"
+  },
+  {
+   "model": "int_hubspot__owners_enhanced",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column owner_active_user_id not found in derived table teams_joined; column teams_joined.owner_active_user_id could not be resolved; column source_relation not found in derived table teams_joined; column teams_joined.source_relation could not be resolved. Pass --schema FILE (CREATE TABLE statements)"
+  },
+  {
+   "model": "stg_hubspot__conversation_thread",
+   "status": "SAME",
+   "proved": "False",
+   "inputs": "50",
+   "inputs_source": "inferred"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 58
+}

@@ -1,0 +1,20 @@
+{
+ "id": "D07",
+ "repo": "dbt_hubspot",
+ "sha": "58a09960a7f94bfb315fc61b8bd8f25de80aea49",
+ "files": "models/sales/intermediate/int_hubspot__deals_enhanced.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "int_hubspot__deals_enhanced",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column owner_active_user_id not found in derived table teams_joined; column teams_joined.owner_active_user_id could not be resolved; column source_relation not found in derived table teams_joined; column teams_joined.source_relation could not be resolved; column deal_pipeline_id not found in derived"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 60
+}
