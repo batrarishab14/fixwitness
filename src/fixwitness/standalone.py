@@ -1560,7 +1560,9 @@ def _replays_clean_in_duckdb(script: str) -> bool:
 
 def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
-               project_old: str | None = None, project_new: str | None = None, model_name: str | None = None) -> dict:
+               project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
+               manifest_old: str | None = None, manifest_new: str | None = None,
+               dbt_parse: bool = False) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     from fixwitness import sqlequiv
@@ -1590,10 +1592,23 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         try:
             if not (project_old or project_new):
                 raise dbtrender.RenderError("")
-            po = dbtrender.Project(project_old)
-            pn = dbtrender.Project(project_new) if project_new else po
+            mo = manifest_old
+            mn = manifest_new or manifest_old
+            if dbt_parse:
+                if mo is None and project_old:
+                    mo = dbtrender.run_dbt_parse(project_old)
+                if mn is None and project_new and project_new != project_old:
+                    mn = dbtrender.run_dbt_parse(project_new)
+                elif mn is None:
+                    mn = mo
+            po = dbtrender.Project(project_old, manifest=mo)
+            pn = dbtrender.Project(project_new, manifest=mn) if project_new else po
             old_text, new_text = dbtrender.render_pair(raw_old, raw_new, po, pn, model_name)
             render_notes.append("rendered by the dbt render step (project macros and vars, no dbt run)")
+            if po.manifest_path:
+                render_notes.append(f"rendered with graph from {po.manifest_path} (no dbt run)")
+            elif pn.manifest_path and pn.manifest_path != po.manifest_path:
+                render_notes.append(f"rendered with graph from {pn.manifest_path} (no dbt run)")
         except dbtrender.RenderError as r_exc:
             if project_old or project_new:
                 blockers.append({"stage": "render", "reason": str(r_exc)})
@@ -1816,7 +1831,10 @@ def verify_command(args) -> int:
                          args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove,
                          getattr(args, "project_old", None) or getattr(args, "project", None),
                          getattr(args, "project_new", None) or getattr(args, "project", None),
-                         getattr(args, "model_name", None) or new.stem)
+                         getattr(args, "model_name", None) or new.stem,
+                         manifest_old=getattr(args, "manifest_old", None) or getattr(args, "manifest", None),
+                         manifest_new=getattr(args, "manifest_new", None) or getattr(args, "manifest", None),
+                         dbt_parse=bool(getattr(args, "dbt_parse", False)))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
