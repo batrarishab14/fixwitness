@@ -1,0 +1,20 @@
+{
+ "id": "D29",
+ "repo": "dbt_stripe",
+ "sha": "823d1c035325f8be984df6550c9be8df458de44a",
+ "files": "models/stripe__customer_overview.sql;models/stripe__subscription_item_mrr_report.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "stripe__subscription_item_mrr_report",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column generated_number not found in derived table p0; column generated_number not found in derived table p1; column generated_number not found in derived table p2; column amount_off not found in derived table subscription_discount_bounds; column percent_off not found in derived table subscription_d"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 38
+}

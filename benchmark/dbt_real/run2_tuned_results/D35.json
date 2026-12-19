@@ -1,0 +1,21 @@
+{
+ "id": "D35",
+ "repo": "dbt-project-evaluator",
+ "sha": "95fffdeaab87a32e12fdd95adc5f8d5bc45a03f9",
+ "files": "models/staging/graph/stg_nodes.sql;models/staging/graph/stg_sources.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "DIFFERS",
+ "models": [
+  {
+   "model": "int_all_graph_resources",
+   "status": "DIFFERS",
+   "reason": "output column names changed: ['resource_id', 'resource_name', 'prefix', 'resource_type', 'file_path', 'directory_path', 'is_generic_test', 'file_name', 'model_type_prefix', 'model_type_folder', 'position_folder', 'column_name', 'is_test_unique_combination_of_columns', 'is_test_unique', 'is_test_not_",
+   "inputs": "1",
+   "inputs_source": "inferred"
+  }
+ ],
+ "verdict": "FAIL",
+ "why": "DIFFERS",
+ "seconds": 159
+}

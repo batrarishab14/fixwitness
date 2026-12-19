@@ -1,0 +1,47 @@
+{
+ "id": "D14",
+ "repo": "dbt_xero",
+ "sha": "c3b823fccc822a42f3d85fbb36644e39f3c708b7",
+ "files": "models/intermediate/int_xero__invoice_line_item_pivoted_tracking_categories.sql;models/intermediate/int_xero__journal_cash_line_pivoted_tracking_categories.sql;models/intermediate/int_xero__journal_line_pivoted_tracking_categories.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "DIFFERS",
+ "models": [
+  {
+   "model": "int_xero__invoice_line_item_pivoted_tracking_categories",
+   "status": "DIFFERS",
+   "reason": "output column names changed: ['invoice_id', 'line_item_id', 'source_relation', 'region', 'department', 'location', 'type', 'project'] -> ['invoice_id', 'line_item_id', 'source_relation']",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "int_xero__journal_cash_line_pivoted_tracking_categories",
+   "status": "DIFFERS",
+   "reason": "output column names changed: ['journal_id', 'journal_line_id', 'source_relation', 'region', 'department', 'location', 'type', 'project'] -> ['journal_id', 'journal_line_id', 'source_relation']",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "int_xero__journal_line_pivoted_tracking_categories",
+   "status": "DIFFERS",
+   "reason": "output column names changed: ['journal_id', 'journal_line_id', 'source_relation', 'region', 'department', 'location', 'type', 'project'] -> ['journal_id', 'journal_line_id', 'source_relation']",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "xero__cash_general_ledger",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column source_relation not found in derived table first_contact; column first_contact.source_relation could not be resolved; column region not found in derived table final; column department not found in derived table final; column location not found in derived table final; column project not found "
+  },
+  {
+   "model": "xero__invoice_line_items",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column region not found in derived table final; column department not found in derived table final; column location not found in derived table final; column project not found in derived table final; column type not found in derived table final. Pass --schema FILE (CREATE TABLE statements)."
+  }
+ ],
+ "verdict": "FAIL",
+ "why": "DIFFERS",
+ "seconds": 57
+}

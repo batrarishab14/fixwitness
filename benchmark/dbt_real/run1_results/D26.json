@@ -1,0 +1,26 @@
+{
+ "id": "D26",
+ "repo": "dbt_quickbooks",
+ "sha": "af1dbf8ee4b038fba17fe4550375edaea8e9c241",
+ "files": "models/transaction_lines/int_quickbooks__purchase_transactions.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "quickbooks__expenses_sales_enhanced",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column account_expense_customer_id is not qualified and more than one table is in scope; column item_expense_customer_id is not qualified and more than one table is in scope; column billable_status is not qualified and more than one table is in scope; column classification not found in derived table"
+  },
+  {
+   "model": "quickbooks__inventory_item_activity",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column account_expense_customer_id is not qualified and more than one table is in scope; column item_expense_customer_id is not qualified and more than one table is in scope. Pass --schema FILE (CREATE TABLE statements)."
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 48
+}

@@ -1,0 +1,20 @@
+{
+ "id": "D01",
+ "repo": "dbt-data-reliability",
+ "sha": "1bca3199339460e3ae4049a12c0aba735aae634f",
+ "files": "models/edr/run_results/elementary_test_results.sql;models/edr/run_results/model_run_results.sql;models/edr/run_results/test_result_rows.sql",
+ "compile_old": "OK 0 .",
+ "compile_new": "OK 0 .",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "model_run_results",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column invocation_id is not qualified and more than one table is in scope. Pass --schema FILE (CREATE TABLE statements)."
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 33
+}

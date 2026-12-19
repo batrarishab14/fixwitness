@@ -1,0 +1,26 @@
+{
+ "id": "D15",
+ "repo": "dbt_zendesk",
+ "sha": "e958dac916cd086f34debac5a63f34542467318b",
+ "files": "models/sla_policy/reply_time/int_zendesk__reply_time_business_hours.sql;models/sla_policy/reply_time/int_zendesk__reply_time_combined.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "int_zendesk__reply_time_business_hours",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column role not found in derived table final; column user_id not found in derived table final; column source_relation not found in derived table final; column ticket_id not found in derived table joined; column valid_starting_at not found in derived table joined; column is_public not found in derive"
+  },
+  {
+   "model": "int_zendesk__reply_time_combined",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column role not found in derived table final; column user_id not found in derived table final; column source_relation not found in derived table final; column ticket_id not found in derived table joined; column valid_starting_at not found in derived table joined; column is_public not found in derive"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 48
+}

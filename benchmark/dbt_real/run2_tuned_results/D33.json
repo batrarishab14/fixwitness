@@ -1,0 +1,20 @@
+{
+ "id": "D33",
+ "repo": "transfermarkt-datasets",
+ "sha": "6dfe4c9210e003d3c4256d806e6f6b14ed4083e7",
+ "files": "dbt/models/curated/transfers.sql",
+ "compile_old": "OK 0 dbt",
+ "compile_new": "OK 0 dbt",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "transfers",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column from_club_id not found in derived table transfers_data; column to_club_id not found in derived table transfers_data; column first_name not found in derived table json_players; column last_name not found in derived table json_players; column sub_position not found in derived table json_players"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 34
+}

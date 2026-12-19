@@ -1,0 +1,20 @@
+{
+ "id": "D18",
+ "repo": "dbt-data-reliability",
+ "sha": "c11e511c715df4500ced2cfd146b062c5bc65152",
+ "files": "models/edr/data_monitoring/anomaly_detection/metrics_anomaly_score.sql",
+ "compile_old": "OK 0 .",
+ "compile_new": "OK 0 .",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "metrics_anomaly_score",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "no table is read by the SQL and it cannot be run on its own (CURRENT_TIMESTAMP() is not deterministic). Pass --schema FILE."
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 46
+}

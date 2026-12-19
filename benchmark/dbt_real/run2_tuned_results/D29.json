@@ -1,0 +1,20 @@
+{
+ "id": "D29",
+ "repo": "dbt_stripe",
+ "sha": "823d1c035325f8be984df6550c9be8df458de44a",
+ "files": "models/stripe__customer_overview.sql;models/stripe__subscription_item_mrr_report.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "stripe__subscription_item_mrr_report",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column _fivetran_synced not found in derived table stg_stripe__coupon_tmp; column amount_off not found in derived table stg_stripe__coupon_tmp; column created not found in derived table stg_stripe__coupon_tmp; column currency not found in derived table stg_stripe__coupon_tmp; column duration not fou"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 60
+}

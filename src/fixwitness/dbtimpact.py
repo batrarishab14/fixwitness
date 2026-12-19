@@ -30,6 +30,32 @@ def _load_graph(manifest: str | Path | dict, project: str | Path | None) -> tupl
     return dbtmode.read_manifest(p, proj), json.loads(p.read_text(encoding="utf-8"))
 
 
+def merge_catalog(raw: dict, catalog: dict | str | Path | None) -> dict:
+    """Fill the empty `columns` of manifest seeds, sources and models with the types of a dbt catalog.json
+    (`dbt docs generate`: the warehouse's own column list, e.g. the seeded tables). Declared columns in the manifest win.
+    Returns raw (changed in place)."""
+    if catalog is None:
+        return raw
+    if not isinstance(catalog, dict):
+        catalog = json.loads(Path(catalog).read_text(encoding="utf-8"))
+    for section, cat_section in (("nodes", "nodes"), ("sources", "sources")):
+        cat = catalog.get(cat_section) or {}
+        for uid, node in (raw.get(section) or {}).items():
+            have = node.get("columns") or {}
+            got = (cat.get(uid) or {}).get("columns") or {}
+            if not got:
+                continue
+            merged = dict(have)
+            for cname, meta in got.items():
+                key = next((k for k in merged if k.lower() == cname.lower()), None)
+                if key is None:
+                    merged[cname] = {"name": meta.get("name", cname), "data_type": meta.get("type")}
+                elif not (merged[key] or {}).get("data_type") and meta.get("type"):
+                    merged[key] = dict(merged[key] or {}, data_type=meta["type"])
+            node["columns"] = merged
+    return raw
+
+
 def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph,
                       dialect: str | None) -> dict[str, dict[str, str]]:
     """Declared column kinds of seeds and sources in both manifests ({lower table: {lower column: kind}})."""
@@ -216,7 +242,8 @@ def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> li
 def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, out_dir: str | None = None,
-               old_project: str | Path | None = None, new_project: str | Path | None = None) -> dict:
+               old_project: str | Path | None = None, new_project: str | Path | None = None,
+               old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
@@ -281,6 +308,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
 
     bare0 = {m: dbtmode.bare_sql(g0, m) for m in g0.models}
     bare1 = {m: dbtmode.bare_sql(g1, m) for m in g1.models}
+    merge_catalog(raw0, old_catalog)
+    merge_catalog(raw1, new_catalog)
     manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter)
 
     for m in sorted(targets):
@@ -352,6 +381,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fixwitness dbt-impact", description="Check downstream dbt impact from compiled manifests.")
     p.add_argument("--base-manifest", required=True, help="the old compiled manifest.json")
     p.add_argument("--manifest", required=True, help="the new compiled manifest.json")
+    p.add_argument("--base-catalog", default=None, help="the old catalog.json (dbt docs generate): real column types of seeds/sources")
+    p.add_argument("--catalog", default=None, help="the new catalog.json (dbt docs generate)")
     p.add_argument("--schema", default=None, help="optional CREATE TABLE file for the source tables")
     p.add_argument("--dialect", default=None, help="override the dialect (default: the manifest's adapter_type)")
     p.add_argument("--max-cases", type=int, default=200)
@@ -361,7 +392,8 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
     res = dbt_impact(a.base_manifest, a.manifest, schema_text=schema_text, dialect=a.dialect,
-                     max_cases=a.max_cases, seed=a.seed, out_dir=a.out)
+                     max_cases=a.max_cases, seed=a.seed, out_dir=a.out,
+                     old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:

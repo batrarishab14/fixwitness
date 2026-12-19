@@ -1,0 +1,26 @@
+{
+ "id": "D08",
+ "repo": "dbt_jira",
+ "sha": "b6a52a2a75b71f7a5795eac1fc0578c547dd77c9",
+ "files": "models/intermediate/int_jira__project_metrics.sql;models/intermediate/int_jira__user_metrics.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "jira__project_enhanced",
+   "status": "UNVERIFIED",
+   "reason_code": "TOO_DEEP",
+   "reason": "models nested deeper than 6 (cycle?)"
+  },
+  {
+   "model": "jira__user_enhanced",
+   "status": "UNVERIFIED",
+   "reason_code": "TOO_DEEP",
+   "reason": "models nested deeper than 6 (cycle?)"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "TOO_DEEP",
+ "seconds": 52
+}

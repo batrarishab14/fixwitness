@@ -1,0 +1,398 @@
+{
+ "id": "D25",
+ "repo": "dbt_netsuite",
+ "sha": "1dc9b17278100a756153f251136f03d4e35af3ba",
+ "files": "models/netsuite2/netsuite2__transaction_details.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "DIFFERS",
+ "models": [
+  {
+   "model": "stg_netsuite2__accounting_book_subsidiaries",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounting_books",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounting_period_fiscal_cal",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounting_periods",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounts",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__classes",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__consolidated_exchange_rates",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__currencies",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__customer_subsidiary_relationships",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__customers",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__departments",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__employees",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__entities",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__entity_address",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__items",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__jobs",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__location_main_address",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__locations",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__nexuses",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__subsidiaries",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__transaction_accounting_lines",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__transaction_lines",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__transactions",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__vendor_categories",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__vendor_subsidiary_relationships",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__vendors",
+   "status": "DIFFERS",
+   "reason": "value differs",
+   "inputs": "1",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "netsuite2__transaction_details",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column source_relation not found in derived table joined; column transaction_id not found in derived table joined; column transaction_line_id not found in derived table joined; column subsidiary_id not found in derived table joined; column account_id not found in derived table joined; column general"
+  },
+  {
+   "model": "stg_netsuite2__account_types",
+   "status": "SAME",
+   "proved": "False",
+   "inputs": "50",
+   "inputs_source": "inferred"
+  },
+  {
+   "model": "stg_netsuite2__account_types_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "inferred"
+  },
+  {
+   "model": "stg_netsuite2__accounting_book_subsidiaries_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounting_books_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounting_period_fiscal_cal_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounting_periods_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__accounts_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__classes_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__consolidated_exchange_rates_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__currencies_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__customer_subsidiary_relationships_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__customers_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__departments_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__employees_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__entities_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__entity_address_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__items_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__jobs_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__location_main_address_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__locations_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__nexuses_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__subsidiaries_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__transaction_accounting_lines_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__transaction_lines_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__transactions_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__vendor_categories_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__vendor_subsidiary_relationships_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  },
+  {
+   "model": "stg_netsuite2__vendors_tmp",
+   "status": "SAME",
+   "proved": "True",
+   "inputs": "0",
+   "inputs_source": "declared"
+  }
+ ],
+ "verdict": "FAIL",
+ "why": "DIFFERS",
+ "seconds": 102
+}

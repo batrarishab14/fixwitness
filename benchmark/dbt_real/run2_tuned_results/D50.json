@@ -1,0 +1,28 @@
+{
+ "id": "D50",
+ "repo": "dbt-project-evaluator",
+ "sha": "bd6cd1b6eb8ed3fe64400e1dc259de8a28767bd6",
+ "files": "models/marts/core/int_direct_relationships.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "DIFFERS",
+ "models": [
+  {
+   "model": "int_all_graph_resources",
+   "status": "DIFFERS",
+   "reason": "output column names changed: ['resource_id', 'resource_name', 'prefix', 'resource_type', 'file_path', 'directory_path', 'is_generic_test', 'file_name', 'model_type_prefix', 'model_type_folder', 'position_folder', 'column_name', 'is_test_unique_combination_of_columns', 'is_test_unique', 'is_test_not_",
+   "inputs": "1",
+   "inputs_source": "inferred"
+  },
+  {
+   "model": "int_direct_relationships",
+   "status": "SAME",
+   "proved": "False",
+   "inputs": "50",
+   "inputs_source": "inferred"
+  }
+ ],
+ "verdict": "FAIL",
+ "why": "DIFFERS",
+ "seconds": 156
+}
