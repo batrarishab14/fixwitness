@@ -178,6 +178,12 @@ def _make_env(project: Project, model_name: str | None = None):
             val = default[0]
         else:
             raise RenderError(f"var({name!r}) has no value in dbt_project.yml and no default")
+        if isinstance(val, str) and ("{{" in val or "{%" in val):
+            # dbt renders a var's value as Jinja too (e.g. "{{ 5 if target.type in [...] else 4 }}")
+            try:
+                val = env.from_string(val).render()
+            except Exception as exc:
+                raise RenderError(f"var({name!r}) value is a Jinja expression that cannot be rendered: {exc}") from exc
         return val
 
     def raise_error(msg="", *_):
@@ -260,6 +266,16 @@ def _make_env(project: Project, model_name: str | None = None):
             raise RenderError("dbt.listagg with limit_num is not available")
         return f"string_agg({measure}, {delimiter_text}{' ' + order_by_clause if order_by_clause else ''})"
     dbt_ns["listagg"] = listagg
+
+    def concat(fields):  # dbt default__concat: join with ' || ' (no dbt-duckdb override exists)
+        if not isinstance(fields, (list, tuple)) or not all(isinstance(f, str) for f in fields):
+            raise RenderError("dbt.concat() needs a list of SQL strings")
+        return " || ".join(fields)
+    dbt_ns["concat"] = concat
+
+    def current_timestamp():  # dbt-duckdb duckdb__current_timestamp
+        return "now()"
+    dbt_ns["current_timestamp"] = current_timestamp
 
     def escape_single_quotes(s):  # escape single quotes for SQL string literals
         if not isinstance(s, str):
