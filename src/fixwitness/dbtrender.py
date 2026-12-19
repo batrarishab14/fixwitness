@@ -54,8 +54,17 @@ class Project:
             except Exception as exc:                      # unreadable config: say so rather than guess
                 raise RenderError(f"dbt_project.yml cannot be read: {exc}") from exc
             self.name = str(data.get("name") or "")
-            self.vars = {k: v for k, v in (data.get("vars") or {}).items() if not isinstance(v, dict)} \
-                if isinstance(data.get("vars"), dict) else {}
+            raw_vars = data.get("vars")
+            if isinstance(raw_vars, dict):
+                scoped = raw_vars.get(self.name) if self.name else None
+                self.vars = {
+                    k: v for k, v in raw_vars.items()
+                    if not (self.name and k == self.name and isinstance(v, dict))
+                }
+                if isinstance(scoped, dict):
+                    self.vars.update(scoped)
+            else:
+                self.vars = {}
             paths = data.get("macro-paths") or data.get("macro_paths") or paths
         for p in paths:
             for f in sorted((self.root / str(p)).rglob("*.sql")):
@@ -149,6 +158,7 @@ def _make_env(project: Project, model_name: str | None = None):
         target=_Locked("target", type="duckdb"),
         exceptions=_Locked("exceptions", raise_compiler_error=raise_error, warn=lambda *a, **k: ""),
         this=_Locked("this"),
+        run_query=lambda *a, **k: (_ for _ in ()).throw(RenderError("run_query needs a warehouse; cannot execute during offline render")),
     )
     glb["return"] = do_return                 # `return` is a Python keyword: expose it under its dbt name
 
