@@ -26,6 +26,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -86,12 +87,22 @@ ADAPTER_PIP = {"duckdb": "dbt-duckdb", "postgres": "dbt-postgres", "snowflake": 
                "bigquery": "dbt-bigquery"}
 
 
+def dbt_exe() -> str | None:
+    """The dbt command: on PATH, else the one installed next to this Python. The second case is a virtual
+    environment that was not activated (`.venv/bin/fixwitness check`), where `dbt` is not on PATH."""
+    found = shutil.which("dbt")
+    if found:
+        return found
+    sibling = Path(sys.executable).parent / ("dbt.exe" if os.name == "nt" else "dbt")
+    return str(sibling) if sibling.is_file() else None
+
+
 def dbt_available(adapter: str = "duckdb") -> bool:
     try:
         found = importlib.util.find_spec(f"dbt.adapters.{adapter}") is not None
     except ModuleNotFoundError:
         found = False
-    return shutil.which("dbt") is not None and found
+    return dbt_exe() is not None and found
 
 
 def _has_seeds(project: Path) -> bool:
@@ -153,9 +164,9 @@ def _run(args: list[str], project: Path, env: dict, timeout: int) -> None:
     if proc.returncode != 0:
         out = proc.stdout + proc.stderr
         if args[1:2] == ["deps"] and _NETWORK_DOWN.search(out):
-            raise DbtError(f"`dbt deps` could not download this project's packages in {project.name}: no network, "
-                           f"or the package hub is blocked. Run `dbt deps` once in {project} with network access, "
-                           "then run fixwitness again; it reuses the dbt_packages folder.")
+            raise DbtError(f"`dbt deps` could not download the packages of {project.name}: no network, or the "
+                           "package hub (hub.getdbt.com) is blocked from this machine. Allow that host, or run "
+                           "`dbt deps` in your own project folder on a machine that can reach it and check there.")
         lines = [_clean(l) for l in out.strip().splitlines()]
         if any(l.startswith("Traceback (most recent call last)") for l in lines):
             # a Python stack trace is noise to the reader: keep dbt's own lines and the final exception line
@@ -385,7 +396,9 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         _profile(profiles / "profiles.yml", profile, db, "main")
     env = dict(os.environ, DBT_PROFILES_DIR=str(profiles), DBT_SEND_ANONYMOUS_USAGE_STATS="false",
                DBT_TARGET_PATH=str(out / "target"), DBT_LOG_PATH=str(out / "logs"))
-    dbt = "dbt"
+    dbt = dbt_exe() or "dbt"
+    if dbt_bin is None and os.path.isabs(dbt):  # dbt starts its own helpers: keep its folder on PATH
+        env["PATH"] = str(Path(dbt).parent) + os.pathsep + env.get("PATH", "")
     if dbt_bin is not None:  # a dbt upgrade check: the dbt (and DuckDB) of that virtual environment
         env["PATH"] = str(dbt_bin) + os.pathsep + env.get("PATH", "")
         env.pop("PYTHONPATH", None)
@@ -438,12 +451,33 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
                                  f"not have seen them")
         # --full-refresh: the models were just built, so without it is_incremental() is true and
         # incremental models would compile as an update of themselves ({{ this }}).
-        try:
-            _run([dbt, "compile", "--full-refresh", *common], project, env, timeout)
-        except DbtError as exc:
-            if "full-refresh" not in str(exc) and "No such option" not in str(exc):
-                raise
-            _run([dbt, "compile", *common], project, env, timeout)  # a dbt without the option
+        # fixwitness reads models, not tests: a generic test that cannot compile on the sample data, or a model
+        # whose macro introspects the database, must not stop the other models from being compiled. Each
+        # failing node is left out and the compile is retried (at most 12 times); every omission is reported.
+        excluded: list[str] = []
+        def compile_with(extra: list[str]) -> None:
+            try:
+                _run([dbt, "compile", "--full-refresh", *extra, *common], project, env, timeout)
+            except DbtError as exc:
+                if "full-refresh" not in str(exc) and "No such option" not in str(exc):
+                    raise
+                _run([dbt, "compile", *extra, *common], project, env, timeout)  # a dbt without the option
+        while True:
+            try:
+                compile_with(["--exclude", *excluded] if excluded else [])
+                break
+            except DbtError as exc:
+                bad = re.search(r"(?:Compilation )?Error in (test|model) (\S+)", str(exc))
+                if not bad or len(excluded) >= 12:
+                    raise
+                node = bad.group(2) if bad.group(1) == "model" else "resource_type:test"
+                if node in excluded:
+                    raise
+                excluded.append(node)
+        if excluded and notes is not None:
+            notes.append(f"dbt: {project.name} did not fully compile on the sample data; left out of the compile: "
+                         + ", ".join(e.replace("resource_type:test", "data tests") for e in excluded)
+                         + " (fixwitness compares models, so only a change to a left-out model is not checked)")
     finally:
         if warehouse:
             from fixwitness.warehouse import drop_schemas
@@ -579,6 +613,11 @@ def read_manifest(manifest_path: Path, project: Path | None) -> Graph:
                 continue
             code = n.get("compiled_code") or n.get("compiled_sql")
             if code is None:
+                if any((m.get("compiled_code") or m.get("compiled_sql")) for m in nodes.values()
+                       if m.get("resource_type") == "model"):
+                    # fixwitness left this model out of the compile because it failed on the sample data
+                    g.skipped.append(f"{n['name']} (did not compile on the sample data)")
+                    continue
                 raise DbtError(f"the manifest has no compiled SQL for {n['name']}: run `dbt compile`, not `dbt parse`")
             g.models[n["name"]] = code
             g.paths[n["name"]] = n.get("original_file_path") or n.get("path") or ""
