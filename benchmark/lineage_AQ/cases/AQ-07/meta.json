@@ -1,0 +1,10 @@
+{
+  "id": "AQ-07",
+  "label": "correct",
+  "edited_model": "int",
+  "changed_downstream_model": "none",
+  "reason": "Rewriting LEFT JOIN ... WHERE c.lead_id IS NULL as WHERE NOT EXISTS produces the exact same anti-join result even with NULL keys or duplicate rows in converted_leads, leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    l.lead_id,\n    l.channel,\n    l.created_date\nfrom {{ ref('stg') }} as l\nleft join {{ source('raw', 'converted_leads') }} as c\n    on l.lead_id = c.lead_id\nwhere c.lead_id is null",
+  "edited_sql": "select\n    l.lead_id,\n    l.channel,\n    l.created_date\nfrom {{ ref('stg') }} as l\nwhere not exists (\n    select 1\n    from {{ source('raw', 'converted_leads') }} as c\n    where c.lead_id = l.lead_id\n)"
+}

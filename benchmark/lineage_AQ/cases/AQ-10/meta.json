@@ -1,0 +1,10 @@
+{
+  "id": "AQ-10",
+  "label": "correct",
+  "edited_model": "stg",
+  "changed_downstream_model": "none",
+  "reason": "Rewriting inclusive date bounds with BETWEEN and literal inequality checks with NOT IN ('void', 'reversed') is identical under SQL three-valued logic (including NULL status/date), leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    tx_id,\n    merchant_id,\n    tx_date,\n    status,\n    amount_usd\nfrom {{ source('raw', 'card_transactions') }}\nwhere tx_date >= '2026-01-01'\n  and tx_date <= '2026-12-31'\n  and status <> 'void'\n  and status <> 'reversed'",
+  "edited_sql": "select\n    tx_id,\n    merchant_id,\n    tx_date,\n    status,\n    amount_usd\nfrom {{ source('raw', 'card_transactions') }}\nwhere tx_date between '2026-01-01' and '2026-12-31'\n  and status not in ('void', 'reversed')"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "AQ-05",
+  "label": "wrong",
+  "edited_model": "int",
+  "changed_downstream_model": "mart",
+  "reason": "Moving e.severity = 'critical' from the LEFT JOIN ON clause to WHERE in int drops unmatched tickets with NULL severity, turning the join into an INNER JOIN and undercounting total_tickets in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    t.ticket_id,\n    t.customer_tier,\n    t.created_date,\n    e.escalation_id\nfrom {{ ref('stg') }} as t\nleft join {{ source('raw', 'escalations') }} as e\n    on t.ticket_id = e.ticket_id\n    and e.severity = 'critical'",
+  "edited_sql": "select\n    t.ticket_id,\n    t.customer_tier,\n    t.created_date,\n    e.escalation_id\nfrom {{ ref('stg') }} as t\nleft join {{ source('raw', 'escalations') }} as e\n    on t.ticket_id = e.ticket_id\nwhere e.severity = 'critical'"
+}

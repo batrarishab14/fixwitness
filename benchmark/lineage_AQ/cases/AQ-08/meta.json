@@ -1,0 +1,10 @@
+{
+  "id": "AQ-08",
+  "label": "correct",
+  "edited_model": "stg",
+  "changed_downstream_model": "none",
+  "reason": "Replacing COALESCE(credit_amount, 0) with CASE WHEN credit_amount IS NULL THEN 0 ELSE credit_amount END is semantically identical in ANSI SQL for all inputs, leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    billing_id,\n    account_id,\n    billing_month,\n    base_fee,\n    coalesce(credit_amount, 0) as credit_amount\nfrom {{ source('raw', 'billings') }}\nwhere billing_status = 'finalized'",
+  "edited_sql": "select\n    billing_id,\n    account_id,\n    billing_month,\n    base_fee,\n    case\n        when credit_amount is null then 0\n        else credit_amount\n    end as credit_amount\nfrom {{ source('raw', 'billings') }}\nwhere billing_status = 'finalized'"
+}

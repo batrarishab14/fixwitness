@@ -1,0 +1,10 @@
+{
+  "id": "AQ-03",
+  "label": "wrong",
+  "edited_model": "int",
+  "changed_downstream_model": "mart",
+  "reason": "Changing COUNT(DISTINCT order_id) to COUNT(order_id) in int counts line items instead of orders, inflating total_orders and lowering avg_order_value in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    store_id,\n    order_date,\n    count(distinct order_id) as order_count,\n    sum(net_price) as daily_revenue\nfrom {{ ref('stg') }}\ngroup by store_id, order_date",
+  "edited_sql": "select\n    store_id,\n    order_date,\n    count(order_id) as order_count,\n    sum(net_price) as daily_revenue\nfrom {{ ref('stg') }}\ngroup by store_id, order_date"
+}
