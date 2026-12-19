@@ -273,6 +273,29 @@ def _counterexample(art_b, art_a, adapter_b, adapter, frames: list, names: list,
     return ce
 
 
+def _variant_input(b, a, adapter):
+    """The input tables of the first generated variant whose rows differ between old (b) and new (a), or None.
+    Only adapters that record their variant inputs (pandas) have them; the variant id is the __variant column."""
+    runs = getattr(adapter, "_last_run_inputs", None)
+    if not runs or "__variant" not in b.columns or "__variant" not in a.columns:
+        return None
+    bi, ai = b.columns.index("__variant"), a.columns.index("__variant")
+
+    def by_variant(t, idx):
+        out = {}
+        for r in t.rows:
+            # 0 and 0.0 are the same value; NaN and None are the same missing value
+            out.setdefault(r[idx], []).append(tuple(None if v is None or v != v else v
+                                                    for j, v in enumerate(r) if j != idx))
+        return out
+
+    gb, ga = by_variant(b, bi), by_variant(a, ai)
+    for vid in sorted(set(gb) | set(ga), key=repr):
+        if gb.get(vid, []) != ga.get(vid, []) and isinstance(vid, int) and 0 <= vid < len(runs):  # list equality, row order kept
+            return runs[vid]
+    return None
+
+
 MIN_LEGAL_INPUTS = 3   # fewer legal input sets than this and the legal search is too small to trust a PASS
 
 
@@ -638,8 +661,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             except Exception as exc:
                 a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
             d0 = compare_tables(b, a, ordered)[0]
+            # the divergence may sit in a generated variant of the input (NaN, empty, zero, index): then the counterexample
+            # names that variant's input, so the reproducer runs the same data that differs
+            vin = _variant_input(b, a, adapter)
             result["counterexample"] = {
-                "input": _table_json(small), "before": _table_json(b), "after": _table_json(a),
+                "input": _table_json(vin[0] if vin else small), "before": _table_json(b), "after": _table_json(a),
+                **({"variant_input": True} if vin else {}),
                 "difference": {"kind": d0.kind, "detail": d0.detail, "column": d0.column,
                                "before": _jsonable(d0.before), "after": _jsonable(d0.after)},
             }

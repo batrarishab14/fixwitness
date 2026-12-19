@@ -195,6 +195,8 @@ class PolarsAdapter:
             return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
         outs = [once(tables)]
+        # the input each entry of outs ran on (entry 0 = the given inputs), so a counterexample can name the variant's input
+        self._last_run_inputs = [tables]
         if getattr(self, "default_only", False):   # engine's Int64 check: the plain frames only, no variants
             return outs[0]
         variants = frame_variants(artifact.fn, tables, self.schema, getattr(artifact, "force_col_check", False))
@@ -202,10 +204,12 @@ class PolarsAdapter:
             variants = [v for v in (repair_frames(v, fp, cons, self.schema) for v in variants) if v is not None]
         for tabs in variants:
             try:
-                outs.append(once(tabs))
+                res = once(tabs)
             except Exception as exc:
                 # an exception message is wording, not behaviour; between pandas and Polars even the type is the framework's own
-                outs.append(Table(["__error__"], [("error" if self.cross_framework else type(exc).__name__,)]))
+                res = Table(["__error__"], [("error" if self.cross_framework else type(exc).__name__,)])
+            outs.append(res)
+            self._last_run_inputs.append(tabs)
         return combine(outs)
 
 

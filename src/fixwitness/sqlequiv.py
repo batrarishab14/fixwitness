@@ -1475,6 +1475,10 @@ def _has_strict_total_order(sql: str, dialect: str | None, out_table) -> bool:
         return False
     finally:
         con.close()
+    # a sort key that is only true/false has two values: on a small sample the tuples can look unique, but the
+    # full data has ties, so engine tie-breaking decides the order. Not a strict total order.
+    if key_rows and all(all(isinstance(v, bool) for v in kr) for kr in key_rows):
+        return False
     norm_keys = [tuple(normalize_cell(v) for v in kr) for kr in key_rows]
     return len(set(norm_keys)) == len(norm_keys)
 
