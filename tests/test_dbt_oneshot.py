@@ -56,3 +56,18 @@ class ManifestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommandDependentTests(unittest.TestCase):
+    def test_change_to_flags_which_is_not_checked(self):
+        from types import SimpleNamespace
+        from fixwitness import plan
+        with tempfile.TemporaryDirectory() as t:
+            for side, text in (("a", "{% if execute %}x{% endif %}"), ("b", "{% if execute and flags.WHICH in ('run',) %}x{% endif %}")):
+                (Path(t) / side / "models").mkdir(parents=True)
+                (Path(t) / side / "models" / "m.sql").write_text(text)
+            g = SimpleNamespace(paths={"m": "models/m.sql"})
+            with self.assertRaises(plan.PlanError) as cm:
+                plan._refuse_command_dependent(g, g, (Path(t) / "a", Path(t) / "b"), ["m"])
+            self.assertIn("flags.WHICH", str(cm.exception))
+            plan._refuse_command_dependent(g, g, (Path(t) / "a", Path(t) / "a"), ["m"])  # unchanged: fine

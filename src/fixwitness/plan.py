@@ -644,6 +644,30 @@ def dbt_project_for(cfg: Config, target: Path | None, root: Path) -> Path | None
     return runnable_project(project) if project is not None else None
 
 
+def _model_source(project: Path | None, rel: str) -> str:
+    """The Jinja source of a model, in the project or in one of its packages."""
+    if project is None or not rel:
+        return ""
+    # a package's tests project (integration_tests/) builds the package that holds the model one level up
+    for base in (project, project.parent, project.parent.parent):
+        direct = base / rel
+        if direct.is_file():
+            return direct.read_text(encoding="utf-8", errors="replace")
+    return ""
+
+
+def _refuse_command_dependent(g0, g1, projects, changed: list[str]) -> None:
+    """A model that branches on the dbt command (`flags.WHICH`) renders differently under `dbt compile`, which
+    is how fixwitness reads the SQL, and under `dbt run`, which is how it is built. When the change touches that
+    branch the compiled SQL differs for a reason that does not exist in a real run, so a verdict would be wrong."""
+    for name in changed:
+        old, new = (_model_source(projects[0], g0.paths.get(name, "")), _model_source(projects[1], g1.paths.get(name, "")))
+        if old != new and ("flags.WHICH" in old or "flags.WHICH" in new):
+            raise PlanError(f"{name} branches on the dbt command (flags.WHICH) and the change touches it: under `dbt "
+                            "compile`, which fixwitness uses to read the SQL, it renders differently from `dbt run`, "
+                            "so the two compiled versions are not comparable. Not checked")
+
+
 def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: tuple[Path, Path],
                projects: tuple[Path | None, Path | None], inputs: dict, replay: dict, notes: list[str],
                search_roots: list[Path], upgrade: tuple | None = None) -> Plan:
@@ -663,6 +687,8 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
             raise PlanError("the two builds have no model in common")
     elif not changed:
         raise PlanError("no dbt model's compiled SQL changed between the two versions")
+    if upgrade is None:
+        _refuse_command_dependent(g0, g1, projects, changed)
     outputs = list(cfg.sql_outputs) if cfg.sql_outputs and cfg.sql_outputs != ["all"] else (
         sorted(g0.models) if cfg.sql_outputs == ["all"] else compared_models(g0, changed))
     if not outputs:
