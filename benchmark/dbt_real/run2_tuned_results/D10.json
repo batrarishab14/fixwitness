@@ -1,0 +1,26 @@
+{
+ "id": "D10",
+ "repo": "dbt_quickbooks",
+ "sha": "3a48f703cc42283e0601b9ceab8c6ef7e4daf59b",
+ "files": "models/double_entry_transactions/int_quickbooks__invoice_double_entry.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "int_quickbooks__invoice_double_entry",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column income_account_id not found in derived table parent; column source_relation not found in derived table parent; column parent_item_id not found in derived table items; column item_id not found in derived table parent; column source_relation not found in derived table items; column items.income"
+  },
+  {
+   "model": "quickbooks__general_ledger",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column expense_account_id not found in derived table items; column item_id not found in derived table items; column source_relation not found in derived table items; column asset_account_id not found in derived table items; column income_account_id not found in derived table items; column deposit_cu"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 127
+}

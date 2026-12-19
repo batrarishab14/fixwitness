@@ -1,0 +1,20 @@
+{
+ "id": "D41",
+ "repo": "dbt_quickbooks",
+ "sha": "23e20c2c694f0018dc87da9f277e8b6019f78dce",
+ "files": "models/double_entry_transactions/int_quickbooks__vendor_credit_double_entry.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "int_quickbooks__vendor_credit_double_entry",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column items.income_account_id could not be resolved; column items.expense_account_id could not be resolved; column income_account_id not found in derived table items; column expense_account_id not found in derived table items; column account_expense_customer_id is not qualified and more than one ta"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 121
+}

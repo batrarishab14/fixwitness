@@ -1,0 +1,26 @@
+{
+ "id": "D47",
+ "repo": "jaffle-shop",
+ "sha": "a637a8248e6816e4f843e8c605879a12edaa01b0",
+ "files": "models/marts/customers.sql;models/marts/order_items.sql;models/marts/orders.sql",
+ "compile_old": "OK 0 .",
+ "compile_new": "OK 0 .",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "order_items",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column id not found in derived table source; column order_id not found in derived table source; column sku not found in derived table source; column store_id not found in derived table source; column customer not found in derived table source; column subtotal not found in derived table source; colum"
+  },
+  {
+   "model": "orders",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column id not found in derived table source; column store_id not found in derived table source; column customer not found in derived table source; column subtotal not found in derived table source; column tax_paid not found in derived table source; column order_total not found in derived table sourc"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 41
+}

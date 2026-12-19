@@ -1,0 +1,27 @@
+{
+ "id": "D39",
+ "repo": "dbt_hubspot",
+ "sha": "8c09171614041caea1e3617ce3e52af1ce8b86d6",
+ "files": "models/marketing/hubspot__marketing_event_performance.sql;models/staging/stg_hubspot__conversation_thread.sql",
+ "compile_old": "OK 0 integration_tests",
+ "compile_new": "OK 0 integration_tests",
+ "overall": "UNVERIFIED",
+ "models": [
+  {
+   "model": "hubspot__marketing_event_performance",
+   "status": "UNVERIFIED",
+   "reason_code": "NEEDS_SCHEMA",
+   "reason": "column source_relation not found in derived table joined; column marketing_event_id not found in derived table joined. Pass --schema FILE (CREATE TABLE statements)."
+  },
+  {
+   "model": "stg_hubspot__conversation_thread",
+   "status": "SAME",
+   "proved": "False",
+   "inputs": "50",
+   "inputs_source": "inferred"
+  }
+ ],
+ "verdict": "NOT_DEFINITE",
+ "why": "NEEDS_SCHEMA",
+ "seconds": 88
+}

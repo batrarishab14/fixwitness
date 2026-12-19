@@ -7,7 +7,8 @@ from pathlib import Path
 repo, sha, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 PKGS = Path(os.environ.get("PKGS", "/home/user/pkgs"))
 TAGS = {"dbt_utils": ("dbt-utils", "1.3.0"), "fivetran_utils": ("dbt_fivetran_utils", "v0.4.14"),
-        "spark_utils": ("spark-utils", "0.3.3"), "audit_helper": ("dbt-audit-helper", None)}
+        "spark_utils": ("spark-utils", "0.3.3"), "audit_helper": ("dbt-audit-helper", None),
+        "dbt_date": ("dbt-date", None), "dbt_expectations": ("dbt-expectations", None)}
 out.mkdir(parents=True, exist_ok=True)
 wt = Path(tempfile.mkdtemp(prefix="wt_", dir=os.environ.get("WT", "/tmp")))
 def run(cmd, **kw): return subprocess.run(cmd, capture_output=True, text=True, **kw)
@@ -43,7 +44,10 @@ try:
     sd = run(["dbt", "seed", "--project-dir", str(proj), "--profiles-dir", str(prof), "--target-path", str(out / "target_seed"), "--log-path", str(out / "logs"), "--quiet"],
              env=dict(os.environ, DBT_SEND_ANONYMOUS_USAGE_STATS="false"), timeout=1500)
     (out / "dbt_seed.log").write_text(sd.stdout[-3000:] + sd.stderr[-2000:])
-    r = run(["dbt", "docs", "generate", "--project-dir", str(proj), "--profiles-dir", str(prof), "--target-path", str(tgt), "--log-path", str(out / "logs"), "--no-partial-parse", "--quiet"],
+    # run the models too (ignore failures): macros such as get_column_values need the upstream relations to exist, and the catalog then has model columns
+    run(["dbt", "run", "--exclude", "resource_type:test", "--project-dir", str(proj), "--profiles-dir", str(prof), "--target-path", str(out / "target_run"), "--log-path", str(out / "logs"), "--quiet"],
+        env=dict(os.environ, DBT_SEND_ANONYMOUS_USAGE_STATS="false"), timeout=1500)
+    r = run(["dbt", "docs", "generate", "--exclude", "resource_type:test", "--project-dir", str(proj), "--profiles-dir", str(prof), "--target-path", str(tgt), "--log-path", str(out / "logs"), "--no-partial-parse", "--quiet"],
             env=env, timeout=900)
     (out / "dbt_compile.log").write_text(r.stdout[-6000:] + "\n--- stderr\n" + r.stderr[-3000:])
     m = tgt / "manifest.json"
