@@ -14,7 +14,10 @@ project's own macros is an error, and an error is reported as UNSURE (never gues
 """
 from __future__ import annotations
 
+import json
 import re
+import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -33,16 +36,63 @@ BUILTIN_TYPES = {
 }
 
 
-class Project:
-    """Macros and vars of one dbt project directory (or just the built-ins when root is None)."""
+# Top-level manifest keys that dbt exposes on `graph`.
+_GRAPH_KEYS = ("nodes", "sources", "exposures", "metrics", "groups", "semantic_models", "saved_queries", "macros")
 
-    def __init__(self, root: str | Path | None = None):
+
+def load_graph(manifest_path: str | Path) -> dict:
+    """Load dbt's `graph` dict from a target/manifest.json. Only keys present in the file are copied, so a
+    missing key is an undefined-name error (StrictUndefined), never a guess."""
+    path = Path(manifest_path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise RenderError(f"manifest {path} cannot be read: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RenderError(f"manifest {path} is not a JSON object")
+    return {k: data[k] for k in _GRAPH_KEYS if k in data}
+
+
+def run_dbt_parse(project_dir: str | Path, timeout: int = 120) -> dict:
+    """Run `dbt parse` into a fresh temporary target directory and return the loaded graph (no shell).
+    Raises RenderError on a missing dbt, a timeout or a non-zero exit."""
+    proj = Path(project_dir)
+    with tempfile.TemporaryDirectory(prefix="fixwitness_dbt_parse_") as tmp_dir:
+        cmd = ["dbt", "parse", "--project-dir", str(proj), "--target-path", tmp_dir]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        except FileNotFoundError as exc:
+            raise RenderError("dbt is not installed or not on PATH") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise RenderError(f"dbt parse timed out after {timeout}s") from exc
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip()[:300]
+            raise RenderError(f"dbt parse failed (exit {proc.returncode}): {err}")
+        manifest_path = Path(tmp_dir) / "manifest.json"
+        if not manifest_path.is_file():
+            raise RenderError(f"dbt parse did not write {manifest_path.name}")
+        return load_graph(manifest_path)
+
+
+class Project:
+    """Macros and vars of one dbt project directory (or just the built-ins when root is None).
+    `manifest` (a path or an already-loaded dict) adds dbt's `graph` and the manifest node of each model."""
+
+    def __init__(self, root: str | Path | None = None, manifest: str | Path | dict | None = None):
         self.root = Path(root) if root else None
         self.name = ""
         self.vars: dict = {}
         self.macros: dict[str, str] = {}      # macro name -> the {% macro %} ... {% endmacro %} source
+        self.manifest_path: str | None = None
+        self.graph: dict | None = None
         if self.root is not None:
             self._load()
+        if manifest is not None:
+            if isinstance(manifest, dict):
+                self.graph = manifest
+            else:
+                self.manifest_path = str(manifest)
+                self.graph = load_graph(manifest)
 
     def _load(self) -> None:
         cfg = self.root / "dbt_project.yml"
@@ -223,7 +273,18 @@ def _make_env(project: Project, model_name: str | None = None):
         return f"replace({field}, {old}, {new})"
     dbt_ns["replace"] = sql_replace
     if model_name:
-        glb["model"] = _Locked("model", name=model_name, alias=model_name, identifier=model_name)
+        node_dict = None
+        if project.graph is not None:
+            for node in project.graph.get("nodes", {}).values():
+                if isinstance(node, dict) and node.get("resource_type") == "model" and node.get("name") == model_name:
+                    node_dict = node
+                    break
+        if node_dict is not None:
+            glb["model"] = _Locked("model", **node_dict)
+        else:
+            glb["model"] = _Locked("model", name=model_name, alias=model_name, identifier=model_name)
+    if project.graph is not None:
+        glb["graph"] = project.graph
     glb["dbt"] = _Locked("dbt", **dbt_ns)
 
     class Ns:
