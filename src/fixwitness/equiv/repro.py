@@ -583,7 +583,7 @@ def repro_py(result: dict, before_source: str, after_source: str) -> str:
                    else _pandas_df_code("_fw_new_in", cols, decoded_rows, schema))
 
     has_variant = "__variant" in list((ce.get("before") or {}).get("columns", [])) or "__variant" in list((ce.get("after") or {}).get("columns", []))
-    if has_variant and (old_is_polars or new_is_polars):
+    if has_variant and old_is_polars != new_is_polars and not ce.get("variant_input"):
         raise ValueError("a reproducer for a non-default-index divergence needs pandas on both sides")
     out.extend([
         "",
@@ -604,7 +604,8 @@ def repro_py(result: dict, before_source: str, after_source: str) -> str:
         "",
         "_fw_ok = _fw_case(_fw_old_in, _fw_new_in)",
     ])
-    if has_variant:
+    # the index variant (rotated / shuffled index) exists only for pandas; a pandas-only or Polars-only reproducer has no index to set
+    if has_variant and not (old_is_polars or new_is_polars):
         out.extend([
             "# same data with a non-default (rotated, reversed) index, as fixwitness also checks",
             "_fw_n = len(_fw_old_in)",

@@ -37,6 +37,8 @@ jobs:
         run: PYTHONPATH=src python -m unittest -v tests.test_transfer
       - name: PySpark adapter tests (local Spark, Java 17)
         run: PYTHONPATH=src python -m unittest -v tests.test_equiv_pyspark
+      - name: "Standalone, pandas, Polars and 13 Dec gap tests (the bare tests job skips them, since they need duckdb, pandas and polars)"
+        run: PYTHONPATH=src python -m unittest -v tests.test_standalone_py tests.test_standalone_order tests.test_sqlequiv_gaps_13dec tests.test_equiv_pandas tests.test_equiv_polars tests.test_proof_parity
       - name: Tests (SQL, pipelines, dialects, DataFrames, JSON, Parquet, dbt, whole changes)
         run: |
           set -o pipefail
