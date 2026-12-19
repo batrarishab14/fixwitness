@@ -1,0 +1,10 @@
+C01-dbt-pipeline             cte_mart               correct  runs=1 sample=1 fw=PASS         ok (107.3s)
+C01-dbt-pipeline             distinct_staging       wrong    runs=1 sample=1 fw=FAIL         ok (113.1s)
+C01-dbt-pipeline             left_join_mart         wrong    runs=1 sample=1 fw=FAIL         ok (113.6s)
+C01-dbt-pipeline             not_refunded           wrong    runs=1 sample=1 fw=FAIL         ok (105.1s)
+C01-dbt-pipeline             split_model            correct  runs=1 sample=1 fw=PASS         ok (99.4s)
+C02-snowflake-dialect        case_when.sql          correct  runs=1 sample=1 fw=PASS         ok (119.5s)
+C02-snowflake-dialect        count_star.sql         wrong    runs=1 sample=0 fw=FAIL         ok (198.1s)
+C02-snowflake-dialect        ilike.sql              wrong    runs=1 sample=1 fw=REVIEW       ok (145.2s)
+C02-snowflake-dialect        zero_null_amount.sql   wrong    runs=1 sample=1 fw=REVIEW       ok (129.1s)
+9 fixes, 0 where fixwitness disagrees with the label
