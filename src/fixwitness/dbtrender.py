@@ -97,7 +97,11 @@ def _make_env(project: Project, model_name: str | None = None):
     except ImportError as exc:
         raise RenderError("the jinja2 package is not installed (pip install jinja2)") from exc
 
-    env = SandboxedEnvironment(undefined=StrictUndefined, autoescape=False, keep_trailing_newline=True)
+    import json  # needed for tojson and fromjson sandbox globals
+    import re  # exposed on modules.re for regex matching in macros
+
+    # Enable Jinja do extension so macros can mutate lists/dicts via {% do ... %}
+    env = SandboxedEnvironment(undefined=StrictUndefined, autoescape=False, keep_trailing_newline=True, extensions=["jinja2.ext.do"])
     glb = env.globals
 
     def table_name(label: str, *args):
@@ -141,12 +145,28 @@ def _make_env(project: Project, model_name: str | None = None):
         call.__name__ = name
         return call
 
+    def tojson(x):  # serialize Python values to JSON text for dbt macros
+        try:
+            return json.dumps(x)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RenderError(f"tojson() failed: {exc}") from exc
+
+    def fromjson(s):  # parse JSON text into Python values for dbt macros
+        try:
+            return json.loads(s)
+        except (TypeError, ValueError) as exc:
+            raise RenderError(f"fromjson() failed: {exc}") from exc
+
     glb.update(
         ref=lambda *a: table_name("ref", *a),
         source=lambda *a: (table_name("source", *a) if len(a) == 2 else (_ for _ in ()).throw(RenderError("source() needs two arguments"))),
         var=var, config=lambda *a, **k: "", log=lambda *a, **k: "", print=lambda *a, **k: "",
         is_incremental=lambda: False, execute=True,
         target=_Locked("target", type="duckdb"),
+        flags=_Locked("flags", WHICH="compile"),  # dbt macros inspect flags.WHICH during compilation
+        modules=_Locked("modules", re=re),  # dbt exposes Python's re module via modules.re
+        tojson=tojson,  # global JSON serializer helper called by dbt macros
+        fromjson=fromjson,  # global JSON parser helper called by dbt macros
         exceptions=_Locked("exceptions", raise_compiler_error=raise_error, warn=lambda *a, **k: ""),
         this=_Locked("this"),
     )
@@ -180,6 +200,18 @@ def _make_env(project: Project, model_name: str | None = None):
             raise RenderError("dbt.listagg with limit_num is not available")
         return f"string_agg({measure}, {delimiter_text}{' ' + order_by_clause if order_by_clause else ''})"
     dbt_ns["listagg"] = listagg
+
+    def escape_single_quotes(s):  # escape single quotes for SQL string literals
+        if not isinstance(s, str):
+            raise RenderError("dbt.escape_single_quotes() needs a string argument")
+        return s.replace("'", "''")
+    dbt_ns["escape_single_quotes"] = escape_single_quotes
+
+    def sql_replace(field, old, new):  # render cross-db SQL replace(field, old, new) expression
+        if not all(isinstance(a, str) for a in (field, old, new)):
+            raise RenderError("dbt.replace() needs string arguments")
+        return f"replace({field}, {old}, {new})"
+    dbt_ns["replace"] = sql_replace
     if model_name:
         glb["model"] = _Locked("model", name=model_name, alias=model_name, identifier=model_name)
     glb["dbt"] = _Locked("dbt", **dbt_ns)
