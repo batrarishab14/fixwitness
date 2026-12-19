@@ -1,0 +1,6 @@
+# upgrade_modern: 20 bumps on current Python (frozen 19 Dec 2026, before any run)
+20 consecutive-release bumps (11 pandas 2.0.3 -> 3.1.2, 9 polars 1.30 -> 2.2) from PyPI, Python 3.11/3.12 (BUMPS_FROZEN.csv; 7 are patch = controls).
+pandas runs 5 wrappers (4 project functions copied verbatim from superset, airflow, taipy, great_expectations in pool 2; plus pyjanitor clean_names); polars runs 4 pyjanitor.polars wrappers (clean_names, row_to_names, complete, pivot_longer). Libraries pinned `--with pyjanitor==0.32.87` on both sides. Same-author caveat: wrapper arguments and bump list are ours. One untuned run follows; results in RESULTS.md.
+
+## v2 amendment (19 Dec, before any valid run)
+Run 1 (invalid_run1/) was a harness failure, not a measurement: 4 parallel workers raced on the shared environment cache, pyjanitor 0.32.87 needs pandas>=3 (cannot sit beside pandas 2.x), and polars 1.35.0, 1.41.0, 1.43.0, 1.44.0 have no installable wheel. v2 (BUMPS_FROZEN_v2.csv): serial run; pyjanitor only where pandas>=3 on both sides (pd_clean_names) and for polars; unusable polars versions replaced with the nearest installable. 21 bumps. Run 1 is kept and disclosed; its 16 pass/2 fail rows are not counted.
