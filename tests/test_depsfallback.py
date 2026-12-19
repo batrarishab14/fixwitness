@@ -25,6 +25,13 @@ class VersionTests(unittest.TestCase):
         self.assertIn("https://github.com/fivetran/dbt_fivetran_utils.git", d._candidates("fivetran/fivetran_utils"))
 
 
+try:
+    import yaml  # noqa: F401
+except ModuleNotFoundError:
+    yaml = None
+
+
+@unittest.skipIf(yaml is None, "PyYAML (installed with dbt-core) is needed")
 class VendorTests(unittest.TestCase):
     def test_local_packages_are_linked_and_lock_matches_folders(self):
         with tempfile.TemporaryDirectory() as t:
