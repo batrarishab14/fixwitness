@@ -1,0 +1,10 @@
+{
+  "id": "AQ-02",
+  "label": "wrong",
+  "edited_model": "int",
+  "changed_downstream_model": "mart",
+  "reason": "Changing INNER JOIN to LEFT JOIN in int keeps active subscriptions missing from verified_accounts, adding an 'unverified' row and extra MRR in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    s.subscription_id,\n    s.account_id,\n    a.segment,\n    s.monthly_fee_usd\nfrom {{ ref('stg') }} as s\ninner join {{ source('raw', 'verified_accounts') }} as a\n    on s.account_id = a.account_id\nwhere s.is_active = true",
+  "edited_sql": "select\n    s.subscription_id,\n    s.account_id,\n    a.segment,\n    s.monthly_fee_usd\nfrom {{ ref('stg') }} as s\nleft join {{ source('raw', 'verified_accounts') }} as a\n    on s.account_id = a.account_id\nwhere s.is_active = true"
+}

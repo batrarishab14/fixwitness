@@ -1,0 +1,396 @@
+=== FILE: lineage/AQ-01/stg.sql ===
+select
+    order_id,
+    customer_id,
+    order_date,
+    status,
+    amount_cents
+from {{ source('raw', 'orders') }}
+where deleted_at is null
+=== END ===
+=== FILE: lineage/AQ-01/int.sql ===
+select
+    order_id,
+    customer_id,
+    order_date,
+    amount_cents / 100.0 as order_amount
+from {{ ref('stg') }}
+where status = 'completed'
+=== END ===
+=== FILE: lineage/AQ-01/mart.sql ===
+select
+    customer_id,
+    count(order_id) as completed_orders,
+    sum(order_amount) as lifetime_revenue
+from {{ ref('int') }}
+group by customer_id
+=== END ===
+=== FILE: lineage/AQ-01/meta.json ===
+{
+  "id": "AQ-01",
+  "label": "wrong",
+  "edited_model": "stg",
+  "changed_downstream_model": "mart",
+  "reason": "Dropping WHERE deleted_at IS NULL in stg lets soft-deleted completed orders flow through int and inflate completed_orders and lifetime_revenue in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    order_id,\n    customer_id,\n    order_date,\n    status,\n    amount_cents\nfrom {{ source('raw', 'orders') }}\nwhere deleted_at is null",
+  "edited_sql": "select\n    order_id,\n    customer_id,\n    order_date,\n    status,\n    amount_cents\nfrom {{ source('raw', 'orders') }}"
+}
+=== END ===
+=== FILE: lineage/AQ-02/stg.sql ===
+select
+    subscription_id,
+    account_id,
+    plan_tier,
+    monthly_fee_usd,
+    is_active
+from {{ source('raw', 'subscriptions') }}
+where is_test_account = false
+=== END ===
+=== FILE: lineage/AQ-02/int.sql ===
+select
+    s.subscription_id,
+    s.account_id,
+    a.segment,
+    s.monthly_fee_usd
+from {{ ref('stg') }} as s
+inner join {{ source('raw', 'verified_accounts') }} as a
+    on s.account_id = a.account_id
+where s.is_active = true
+=== END ===
+=== FILE: lineage/AQ-02/mart.sql ===
+select
+    coalesce(segment, 'unverified') as segment,
+    count(subscription_id) as active_subscriptions,
+    sum(monthly_fee_usd) as mrr_usd
+from {{ ref('int') }}
+group by coalesce(segment, 'unverified')
+=== END ===
+=== FILE: lineage/AQ-02/meta.json ===
+{
+  "id": "AQ-02",
+  "label": "wrong",
+  "edited_model": "int",
+  "changed_downstream_model": "mart",
+  "reason": "Changing INNER JOIN to LEFT JOIN in int keeps active subscriptions missing from verified_accounts, adding an 'unverified' row and extra MRR in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    s.subscription_id,\n    s.account_id,\n    a.segment,\n    s.monthly_fee_usd\nfrom {{ ref('stg') }} as s\ninner join {{ source('raw', 'verified_accounts') }} as a\n    on s.account_id = a.account_id\nwhere s.is_active = true",
+  "edited_sql": "select\n    s.subscription_id,\n    s.account_id,\n    a.segment,\n    s.monthly_fee_usd\nfrom {{ ref('stg') }} as s\nleft join {{ source('raw', 'verified_accounts') }} as a\n    on s.account_id = a.account_id\nwhere s.is_active = true"
+}
+=== END ===
+=== FILE: lineage/AQ-03/stg.sql ===
+select
+    order_id,
+    line_item_id,
+    store_id,
+    order_date,
+    net_price
+from {{ source('raw', 'order_lines') }}
+where line_status <> 'voided'
+=== END ===
+=== FILE: lineage/AQ-03/int.sql ===
+select
+    store_id,
+    order_date,
+    count(distinct order_id) as order_count,
+    sum(net_price) as daily_revenue
+from {{ ref('stg') }}
+group by store_id, order_date
+=== END ===
+=== FILE: lineage/AQ-03/mart.sql ===
+select
+    store_id,
+    sum(order_count) as total_orders,
+    sum(daily_revenue) as total_revenue,
+    round(sum(daily_revenue) * 1.0 / nullif(sum(order_count), 0), 2) as avg_order_value
+from {{ ref('int') }}
+group by store_id
+=== END ===
+=== FILE: lineage/AQ-03/meta.json ===
+{
+  "id": "AQ-03",
+  "label": "wrong",
+  "edited_model": "int",
+  "changed_downstream_model": "mart",
+  "reason": "Changing COUNT(DISTINCT order_id) to COUNT(order_id) in int counts line items instead of orders, inflating total_orders and lowering avg_order_value in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    store_id,\n    order_date,\n    count(distinct order_id) as order_count,\n    sum(net_price) as daily_revenue\nfrom {{ ref('stg') }}\ngroup by store_id, order_date",
+  "edited_sql": "select\n    store_id,\n    order_date,\n    count(order_id) as order_count,\n    sum(net_price) as daily_revenue\nfrom {{ ref('stg') }}\ngroup by store_id, order_date"
+}
+=== END ===
+=== FILE: lineage/AQ-04/stg.sql ===
+select
+    invoice_id,
+    account_id,
+    invoice_month,
+    gross_amount,
+    coalesce(discount_amount, 0) as discount_amount
+from {{ source('raw', 'invoices') }}
+where status = 'paid'
+=== END ===
+=== FILE: lineage/AQ-04/int.sql ===
+select
+    invoice_id,
+    account_id,
+    invoice_month,
+    gross_amount - discount_amount as net_amount
+from {{ ref('stg') }}
+=== END ===
+=== FILE: lineage/AQ-04/mart.sql ===
+select
+    invoice_month,
+    count(invoice_id) as paid_invoices,
+    sum(net_amount) as net_revenue
+from {{ ref('int') }}
+group by invoice_month
+=== END ===
+=== FILE: lineage/AQ-04/meta.json ===
+{
+  "id": "AQ-04",
+  "label": "wrong",
+  "edited_model": "stg",
+  "changed_downstream_model": "mart",
+  "reason": "Removing COALESCE(discount_amount, 0) in stg causes gross_amount - discount_amount to become NULL in int, silently dropping those invoices from SUM(net_amount) in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    invoice_id,\n    account_id,\n    invoice_month,\n    gross_amount,\n    coalesce(discount_amount, 0) as discount_amount\nfrom {{ source('raw', 'invoices') }}\nwhere status = 'paid'",
+  "edited_sql": "select\n    invoice_id,\n    account_id,\n    invoice_month,\n    gross_amount,\n    discount_amount\nfrom {{ source('raw', 'invoices') }}\nwhere status = 'paid'"
+}
+=== END ===
+=== FILE: lineage/AQ-05/stg.sql ===
+select
+    ticket_id,
+    customer_tier,
+    created_date,
+    resolved_date
+from {{ source('raw', 'tickets') }}
+where channel <> 'spam'
+=== END ===
+=== FILE: lineage/AQ-05/int.sql ===
+select
+    t.ticket_id,
+    t.customer_tier,
+    t.created_date,
+    e.escalation_id
+from {{ ref('stg') }} as t
+left join {{ source('raw', 'escalations') }} as e
+    on t.ticket_id = e.ticket_id
+    and e.severity = 'critical'
+=== END ===
+=== FILE: lineage/AQ-05/mart.sql ===
+select
+    customer_tier,
+    count(ticket_id) as total_tickets,
+    count(escalation_id) as critical_escalations
+from {{ ref('int') }}
+group by customer_tier
+=== END ===
+=== FILE: lineage/AQ-05/meta.json ===
+{
+  "id": "AQ-05",
+  "label": "wrong",
+  "edited_model": "int",
+  "changed_downstream_model": "mart",
+  "reason": "Moving e.severity = 'critical' from the LEFT JOIN ON clause to WHERE in int drops unmatched tickets with NULL severity, turning the join into an INNER JOIN and undercounting total_tickets in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    t.ticket_id,\n    t.customer_tier,\n    t.created_date,\n    e.escalation_id\nfrom {{ ref('stg') }} as t\nleft join {{ source('raw', 'escalations') }} as e\n    on t.ticket_id = e.ticket_id\n    and e.severity = 'critical'",
+  "edited_sql": "select\n    t.ticket_id,\n    t.customer_tier,\n    t.created_date,\n    e.escalation_id\nfrom {{ ref('stg') }} as t\nleft join {{ source('raw', 'escalations') }} as e\n    on t.ticket_id = e.ticket_id\nwhere e.severity = 'critical'"
+}
+=== END ===
+=== FILE: lineage/AQ-06/stg.sql ===
+select
+    shipment_id,
+    warehouse_id,
+    order_id,
+    shipped_date,
+    carrier_status
+from {{ source('raw', 'shipments') }}
+where carrier_status = 'in_transit'
+   or carrier_status = 'delivered'
+=== END ===
+=== FILE: lineage/AQ-06/int.sql ===
+select
+    warehouse_id,
+    shipped_date,
+    order_id,
+    shipment_id
+from {{ ref('stg') }}
+where shipped_date >= '2026-01-01'
+=== END ===
+=== FILE: lineage/AQ-06/mart.sql ===
+select
+    warehouse_id,
+    count(distinct order_id) as shipped_orders,
+    count(shipment_id) as total_shipments
+from {{ ref('int') }}
+group by warehouse_id
+=== END ===
+=== FILE: lineage/AQ-06/meta.json ===
+{
+  "id": "AQ-06",
+  "label": "correct",
+  "edited_model": "stg",
+  "changed_downstream_model": "none",
+  "reason": "Wrapping stg in source/filtered CTEs and rewriting the OR predicate as IN ('in_transit', 'delivered') preserves identical columns and rows under SQL three-valued logic, leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    shipment_id,\n    warehouse_id,\n    order_id,\n    shipped_date,\n    carrier_status\nfrom {{ source('raw', 'shipments') }}\nwhere carrier_status = 'in_transit'\n   or carrier_status = 'delivered'",
+  "edited_sql": "with source as (\n    select\n        shipment_id,\n        warehouse_id,\n        order_id,\n        shipped_date,\n        carrier_status\n    from {{ source('raw', 'shipments') }}\n),\n\nfiltered as (\n    select\n        shipment_id,\n        warehouse_id,\n        order_id,\n        shipped_date,\n        carrier_status\n    from source\n    where carrier_status in ('in_transit', 'delivered')\n)\n\nselect * from filtered"
+}
+=== END ===
+=== FILE: lineage/AQ-07/stg.sql ===
+select
+    lead_id,
+    email_domain,
+    channel,
+    created_date
+from {{ source('raw', 'leads') }}
+where is_bot = false
+=== END ===
+=== FILE: lineage/AQ-07/int.sql ===
+select
+    l.lead_id,
+    l.channel,
+    l.created_date
+from {{ ref('stg') }} as l
+left join {{ source('raw', 'converted_leads') }} as c
+    on l.lead_id = c.lead_id
+where c.lead_id is null
+=== END ===
+=== FILE: lineage/AQ-07/mart.sql ===
+select
+    channel,
+    count(lead_id) as open_leads
+from {{ ref('int') }}
+group by channel
+=== END ===
+=== FILE: lineage/AQ-07/meta.json ===
+{
+  "id": "AQ-07",
+  "label": "correct",
+  "edited_model": "int",
+  "changed_downstream_model": "none",
+  "reason": "Rewriting LEFT JOIN ... WHERE c.lead_id IS NULL as WHERE NOT EXISTS produces the exact same anti-join result even with NULL keys or duplicate rows in converted_leads, leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    l.lead_id,\n    l.channel,\n    l.created_date\nfrom {{ ref('stg') }} as l\nleft join {{ source('raw', 'converted_leads') }} as c\n    on l.lead_id = c.lead_id\nwhere c.lead_id is null",
+  "edited_sql": "select\n    l.lead_id,\n    l.channel,\n    l.created_date\nfrom {{ ref('stg') }} as l\nwhere not exists (\n    select 1\n    from {{ source('raw', 'converted_leads') }} as c\n    where c.lead_id = l.lead_id\n)"
+}
+=== END ===
+=== FILE: lineage/AQ-08/stg.sql ===
+select
+    billing_id,
+    account_id,
+    billing_month,
+    base_fee,
+    coalesce(credit_amount, 0) as credit_amount
+from {{ source('raw', 'billings') }}
+where billing_status = 'finalized'
+=== END ===
+=== FILE: lineage/AQ-08/int.sql ===
+select
+    billing_id,
+    account_id,
+    billing_month,
+    base_fee - credit_amount as net_fee
+from {{ ref('stg') }}
+=== END ===
+=== FILE: lineage/AQ-08/mart.sql ===
+select
+    billing_month,
+    count(billing_id) as finalized_bills,
+    sum(net_fee) as total_net_revenue
+from {{ ref('int') }}
+group by billing_month
+=== END ===
+=== FILE: lineage/AQ-08/meta.json ===
+{
+  "id": "AQ-08",
+  "label": "correct",
+  "edited_model": "stg",
+  "changed_downstream_model": "none",
+  "reason": "Replacing COALESCE(credit_amount, 0) with CASE WHEN credit_amount IS NULL THEN 0 ELSE credit_amount END is semantically identical in ANSI SQL for all inputs, leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    billing_id,\n    account_id,\n    billing_month,\n    base_fee,\n    coalesce(credit_amount, 0) as credit_amount\nfrom {{ source('raw', 'billings') }}\nwhere billing_status = 'finalized'",
+  "edited_sql": "select\n    billing_id,\n    account_id,\n    billing_month,\n    base_fee,\n    case\n        when credit_amount is null then 0\n        else credit_amount\n    end as credit_amount\nfrom {{ source('raw', 'billings') }}\nwhere billing_status = 'finalized'"
+}
+=== END ===
+=== FILE: lineage/AQ-09/stg.sql ===
+select
+    sale_id,
+    region,
+    sale_date,
+    amount_usd
+from {{ source('raw', 'sales') }}
+where is_valid = true
+=== END ===
+=== FILE: lineage/AQ-09/int.sql ===
+select
+    region,
+    sale_date,
+    count(sale_id) as sale_count,
+    sum(amount_usd) as daily_sales_usd
+from {{ ref('stg') }}
+group by region, sale_date
+having region = 'EMEA'
+=== END ===
+=== FILE: lineage/AQ-09/mart.sql ===
+select
+    sale_date,
+    sum(sale_count) as emea_sales_count,
+    sum(daily_sales_usd) as emea_revenue_usd
+from {{ ref('int') }}
+group by sale_date
+=== END ===
+=== FILE: lineage/AQ-09/meta.json ===
+{
+  "id": "AQ-09",
+  "label": "correct",
+  "edited_model": "int",
+  "changed_downstream_model": "none",
+  "reason": "Moving region = 'EMEA' from HAVING to WHERE when region is a GROUP BY key filters the exact same rows/groups (including NULL handling), leaving int and mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    region,\n    sale_date,\n    count(sale_id) as sale_count,\n    sum(amount_usd) as daily_sales_usd\nfrom {{ ref('stg') }}\ngroup by region, sale_date\nhaving region = 'EMEA'",
+  "edited_sql": "select\n    region,\n    sale_date,\n    count(sale_id) as sale_count,\n    sum(amount_usd) as daily_sales_usd\nfrom {{ ref('stg') }}\nwhere region = 'EMEA'\ngroup by region, sale_date"
+}
+=== END ===
+=== FILE: lineage/AQ-10/stg.sql ===
+select
+    tx_id,
+    merchant_id,
+    tx_date,
+    status,
+    amount_usd
+from {{ source('raw', 'card_transactions') }}
+where tx_date >= '2026-01-01'
+  and tx_date <= '2026-12-31'
+  and status <> 'void'
+  and status <> 'reversed'
+=== END ===
+=== FILE: lineage/AQ-10/int.sql ===
+select
+    merchant_id,
+    tx_date,
+    count(tx_id) as tx_count,
+    sum(amount_usd) as gross_volume_usd
+from {{ ref('stg') }}
+where status = 'settled'
+group by merchant_id, tx_date
+=== END ===
+=== FILE: lineage/AQ-10/mart.sql ===
+select
+    merchant_id,
+    sum(tx_count) as settled_tx_count,
+    sum(gross_volume_usd) as annual_volume_usd
+from {{ ref('int') }}
+group by merchant_id
+=== END ===
+=== FILE: lineage/AQ-10/meta.json ===
+{
+  "id": "AQ-10",
+  "label": "correct",
+  "edited_model": "stg",
+  "changed_downstream_model": "none",
+  "reason": "Rewriting inclusive date bounds with BETWEEN and literal inequality checks with NOT IN ('void', 'reversed') is identical under SQL three-valued logic (including NULL status/date), leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    tx_id,\n    merchant_id,\n    tx_date,\n    status,\n    amount_usd\nfrom {{ source('raw', 'card_transactions') }}\nwhere tx_date >= '2026-01-01'\n  and tx_date <= '2026-12-31'\n  and status <> 'void'\n  and status <> 'reversed'",
+  "edited_sql": "select\n    tx_id,\n    merchant_id,\n    tx_date,\n    status,\n    amount_usd\nfrom {{ source('raw', 'card_transactions') }}\nwhere tx_date between '2026-01-01' and '2026-12-31'\n  and status not in ('void', 'reversed')"
+}
+=== END ===

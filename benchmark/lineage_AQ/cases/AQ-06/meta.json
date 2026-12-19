@@ -1,0 +1,10 @@
+{
+  "id": "AQ-06",
+  "label": "correct",
+  "edited_model": "stg",
+  "changed_downstream_model": "none",
+  "reason": "Wrapping stg in source/filtered CTEs and rewriting the OR predicate as IN ('in_transit', 'delivered') preserves identical columns and rows under SQL three-valued logic, leaving mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    shipment_id,\n    warehouse_id,\n    order_id,\n    shipped_date,\n    carrier_status\nfrom {{ source('raw', 'shipments') }}\nwhere carrier_status = 'in_transit'\n   or carrier_status = 'delivered'",
+  "edited_sql": "with source as (\n    select\n        shipment_id,\n        warehouse_id,\n        order_id,\n        shipped_date,\n        carrier_status\n    from {{ source('raw', 'shipments') }}\n),\n\nfiltered as (\n    select\n        shipment_id,\n        warehouse_id,\n        order_id,\n        shipped_date,\n        carrier_status\n    from source\n    where carrier_status in ('in_transit', 'delivered')\n)\n\nselect * from filtered"
+}

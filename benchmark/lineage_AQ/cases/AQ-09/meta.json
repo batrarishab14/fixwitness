@@ -1,0 +1,10 @@
+{
+  "id": "AQ-09",
+  "label": "correct",
+  "edited_model": "int",
+  "changed_downstream_model": "none",
+  "reason": "Moving region = 'EMEA' from HAVING to WHERE when region is a GROUP BY key filters the exact same rows/groups (including NULL handling), leaving int and mart unchanged.",
+  "author": "gemini",
+  "original_sql": "select\n    region,\n    sale_date,\n    count(sale_id) as sale_count,\n    sum(amount_usd) as daily_sales_usd\nfrom {{ ref('stg') }}\ngroup by region, sale_date\nhaving region = 'EMEA'",
+  "edited_sql": "select\n    region,\n    sale_date,\n    count(sale_id) as sale_count,\n    sum(amount_usd) as daily_sales_usd\nfrom {{ ref('stg') }}\nwhere region = 'EMEA'\ngroup by region, sale_date"
+}

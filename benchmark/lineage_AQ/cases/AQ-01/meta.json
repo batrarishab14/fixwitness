@@ -1,0 +1,10 @@
+{
+  "id": "AQ-01",
+  "label": "wrong",
+  "edited_model": "stg",
+  "changed_downstream_model": "mart",
+  "reason": "Dropping WHERE deleted_at IS NULL in stg lets soft-deleted completed orders flow through int and inflate completed_orders and lifetime_revenue in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    order_id,\n    customer_id,\n    order_date,\n    status,\n    amount_cents\nfrom {{ source('raw', 'orders') }}\nwhere deleted_at is null",
+  "edited_sql": "select\n    order_id,\n    customer_id,\n    order_date,\n    status,\n    amount_cents\nfrom {{ source('raw', 'orders') }}"
+}

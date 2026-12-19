@@ -1,0 +1,10 @@
+{
+  "id": "AQ-04",
+  "label": "wrong",
+  "edited_model": "stg",
+  "changed_downstream_model": "mart",
+  "reason": "Removing COALESCE(discount_amount, 0) in stg causes gross_amount - discount_amount to become NULL in int, silently dropping those invoices from SUM(net_amount) in mart.",
+  "author": "gemini",
+  "original_sql": "select\n    invoice_id,\n    account_id,\n    invoice_month,\n    gross_amount,\n    coalesce(discount_amount, 0) as discount_amount\nfrom {{ source('raw', 'invoices') }}\nwhere status = 'paid'",
+  "edited_sql": "select\n    invoice_id,\n    account_id,\n    invoice_month,\n    gross_amount,\n    discount_amount\nfrom {{ source('raw', 'invoices') }}\nwhere status = 'paid'"
+}
