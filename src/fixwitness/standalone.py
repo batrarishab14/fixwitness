@@ -882,7 +882,7 @@ def _evidence(col, key, scope, facts: _Facts):
     elif isinstance(p, (exp.Extract, exp.DateTrunc, exp.Year, exp.Month, exp.Day)) or type(p).__name__ in ("Hour", "Minute", "Second"):
         # Sub-day EXTRACT / DATE_TRUNC proves timestamp even if another expression casts to DATE (dev-set fix: P-B15).
         if _is_subday_temporal(p):
-            facts.vote(key, "timestamp", 5)
+            facts.vote(key, "timestamp", _SUBDAY_PROOF)   # proof, not a vote: a DATE has no hour, however many casts to DATE there are
         else:
             facts.vote(key, "date", 3)
     elif isinstance(p, exp.Timestamp) or type(p).__name__ == "TsOrDsToDatetime":
@@ -891,6 +891,7 @@ def _evidence(col, key, scope, facts: _Facts):
         pass
 
 
+_SUBDAY_PROOF = 1000
 _SUBDAY_UNITS = {"HOUR", "MINUTE", "SECOND", "MILLISECOND", "MICROSECOND", "NANOSECOND", "EPOCH", "TIMEZONE", "TIMEZONE_HOUR", "TIMEZONE_MINUTE"}
 
 
