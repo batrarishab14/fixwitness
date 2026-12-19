@@ -1,0 +1,3 @@
+# upgrade_modern: 20 bumps on current Python (frozen 19 Dec 2026, before any run)
+20 consecutive-release bumps (11 pandas 2.0.3 -> 3.1.2, 9 polars 1.30 -> 2.2) from PyPI, Python 3.11/3.12 (BUMPS_FROZEN.csv; 7 are patch = controls).
+pandas runs 5 wrappers (4 project functions copied verbatim from superset, airflow, taipy, great_expectations in pool 2; plus pyjanitor clean_names); polars runs 4 pyjanitor.polars wrappers (clean_names, row_to_names, complete, pivot_longer). Libraries pinned `--with pyjanitor==0.32.87` on both sides. Same-author caveat: wrapper arguments and bump list are ours. One untuned run follows; results in RESULTS.md.
