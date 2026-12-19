@@ -881,8 +881,8 @@ def _evidence(col, key, scope, facts: _Facts):
             facts.vote(key, k, 3)
     elif isinstance(p, (exp.Extract, exp.DateTrunc, exp.Year, exp.Month, exp.Day)) or type(p).__name__ in ("Hour", "Minute", "Second"):
         # Sub-day EXTRACT / DATE_TRUNC proves timestamp even if another expression casts to DATE (dev-set fix: P-B15).
-        if _is_subday_temporal(p):
-            facts.vote(key, "timestamp", 5)
+        if _is_subday_temporal(p):   # a proof, not a vote: repeated CAST(x AS DATE) in both queries must not outweigh it
+            facts.vote(key, "timestamp", 50)
         else:
             facts.vote(key, "date", 3)
     elif isinstance(p, exp.Timestamp) or type(p).__name__ == "TsOrDsToDatetime":
