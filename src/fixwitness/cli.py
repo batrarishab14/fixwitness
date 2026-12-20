@@ -673,7 +673,7 @@ def build_parser() -> argparse.ArgumentParser:
                         description="Run unedited code under an old and a new version of the library or engine, on generated inputs. "
                                     "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch.")
     up.add_argument("stack", choices=("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres"))
-    up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame; duckdb/postgres: QUERY.sql")
+    up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame, or taking no parameters (it builds its own data; called once per version); duckdb: QUERY.sql, or FILE.py:function with no parameters that calls duckdb; postgres: QUERY.sql")
     up.add_argument("--from", dest="from_version", metavar="VERSION", help="version you run today, e.g. 1.5.3")
     up.add_argument("--to", dest="to_version", metavar="VERSION", help="version you are moving to, e.g. 2.2.3")
     up.add_argument("--from-bin", help="postgres: bin folder of the install you run today (holds initdb, pg_ctl)")

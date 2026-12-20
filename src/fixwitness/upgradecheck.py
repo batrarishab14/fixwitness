@@ -4,6 +4,8 @@
     fixwitness upgrade polars  FILE.py:func --from 0.20.25 --to 1.9.0
     fixwitness upgrade numpy   FILE.py:func --from 1.26.4 --to 2.2.6
     fixwitness upgrade duckdb  QUERY.sql --schema S --from 1.1.3 --to 1.5.6
+    fixwitness upgrade pandas  FILE.py:run --from 2.0.3 --to 2.1.0     (zero-argument mode: run() takes no parameters and builds its own data)
+    fixwitness upgrade duckdb  FILE.py:run --from 0.9.2 --to 1.0.0     (Python code that calls duckdb, same zero-argument mode)
     fixwitness upgrade postgres QUERY.sql --schema S --from-bin /usr/lib/postgresql/15/bin --to-bin /usr/lib/postgresql/16/bin
 
 The code is never edited; only the library or engine changes. The result is one of
@@ -316,6 +318,200 @@ def _frame_upgrade(stack: str, path: str, schema_text: str | None, before: str, 
                 + "), so nothing was compared" if res.get("all_error") else "no difference on the generated inputs")}
 
 
+# ---------------------------------------------------------------- zero-argument mode: code that builds its own data
+# `FILE.py:func` where func takes NO parameters. It is called once per side, each side in its own environment, and the
+# returned value is turned into a table for the existing comparer (compare_tables). No new comparer.
+
+_ZERO_WORKER = r"""
+import sys, json, os, importlib.util, warnings, math
+from datetime import date, datetime, time
+from decimal import Decimal
+file, func, out = sys.argv[1], sys.argv[2], sys.argv[3]
+sys.stdout = sys.stderr   # user code that prints must not matter
+
+def enc(v):
+    if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+        return {"$": "float", "v": repr(v)}
+    if isinstance(v, bool) or v is None or isinstance(v, (int, float, str)):
+        return v
+    if isinstance(v, datetime):
+        return {"$": "dt", "v": v.isoformat()}
+    if isinstance(v, date):
+        return {"$": "date", "v": v.isoformat()}
+    if isinstance(v, time):
+        return {"$": "time", "v": v.isoformat()}
+    if isinstance(v, Decimal):
+        return {"$": "dec", "v": str(v)}
+    if isinstance(v, bytes):
+        return {"$": "bytes", "v": v.hex()}
+    if isinstance(v, (list, tuple)):
+        return {"$": "list", "v": [enc(x) for x in v]}
+    return {"$": "repr", "v": repr(v)}
+
+def cell(v):
+    t = type(v)
+    if t.__name__ in ("NaTType", "NAType"):
+        return None
+    if hasattr(v, "to_pydatetime"):
+        try:
+            return v.to_pydatetime()
+        except Exception:
+            return repr(v)
+    if t.__module__ == "numpy" and hasattr(v, "item"):
+        v = v.item()
+        return cell(v) if not isinstance(v, (int, float, str, bool, bytes, type(None))) else v
+    if isinstance(v, dict):
+        return repr(v)
+    return v
+
+def table(res):
+    mod, name = type(res).__module__.split(".")[0], type(res).__name__
+    if mod == "pandas" and name == "DataFrame":
+        df = res
+        cols = [str(c) for c in df.columns]
+        rows = [tuple(cell(x) for x in r) for r in df.itertuples(index=False, name=None)]
+        if type(df.index).__name__ != "RangeIndex":
+            cols = ["__index__"] + cols
+            rows = [(cell(i),) + r for i, r in zip(df.index, rows)]
+        return cols, rows
+    if mod == "pandas" and name == "Series":
+        cols = ["__index__", str(res.name) if res.name is not None else "value"]
+        return cols, [(cell(i), cell(v)) for i, v in zip(res.index, res.tolist())]
+    if mod == "pandas" and name.endswith("Index"):
+        return ["value"], [(cell(v),) for v in res.tolist()]
+    if mod == "polars" and name == "DataFrame":
+        return [str(c) for c in res.columns], [tuple(cell(x) for x in r) for r in res.rows()]
+    if mod == "polars" and name == "Series":
+        return [res.name or "value"], [(cell(v),) for v in res.to_list()]
+    if mod == "numpy" and name == "ndarray":
+        res = res.tolist()
+    if isinstance(res, dict):
+        return ["key", "value"], [(cell(k), cell(v)) for k, v in res.items()]
+    if isinstance(res, (list, tuple)):
+        if res and all(isinstance(r, (list, tuple)) for r in res) and len({len(r) for r in res}) == 1:
+            w = len(res[0])
+            return [f"c{i}" for i in range(w)], [tuple(cell(x) for x in r) for r in res]
+        return ["value"], [(cell(v),) for v in res]
+    return ["value"], [(cell(res),)]
+
+result = {}
+try:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        spec = importlib.util.spec_from_file_location("fw_zero_mod", file)
+        mod = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(file)))
+        spec.loader.exec_module(mod)
+        value = getattr(mod, func)()
+        cols, rows = table(value)
+    result = {"ok": True, "table": {"columns": cols, "rows": [[enc(c) for c in r] for r in rows]}}
+except BaseException as e:
+    caught = caught if "caught" in dir() else []
+    result = {"ok": False, "kind": type(e).__name__, "error": str(e)[:300]}
+result["warnings"] = sorted({f"{w.category.__name__}: {str(w.message)[:160]}" for w in caught})
+result["versions"] = {"python": sys.version.split()[0]}
+for p in sys.argv[4:]:
+    try:
+        from importlib import metadata
+        result["versions"][p] = metadata.version(p)
+    except Exception:
+        result["versions"][p] = None
+with open(out, "w") as f:
+    json.dump(result, f)
+"""
+
+
+def is_zero_arg(path: str) -> bool:
+    """True when FILE.py:func names a module-level function that takes no parameters."""
+    import ast
+    if ":" not in path:
+        return False
+    file, func = path.rsplit(":", 1)
+    try:
+        tree = ast.parse(Path(file).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func:
+            a = node.args
+            return not (a.posonlyargs or a.args or a.kwonlyargs)
+    return False
+
+
+def _run_zero_side(spec: str, file: str, func: str, packages: list[str], timeout: int = 600) -> dict:
+    from fixwitness.equiv.versiondiff import VersionDiffError, ensure_env
+    try:
+        exe = ensure_env(spec)
+    except VersionDiffError as exc:
+        raise UpgradeCheckError(str(exc)) from exc
+    with tempfile.TemporaryDirectory() as td:
+        out = os.path.join(td, "out.json")
+        try:
+            proc = subprocess.run([exe, "-c", _ZERO_WORKER, file, func, out, *packages], capture_output=True,
+                                  text=True, timeout=timeout, cwd=td)
+        except subprocess.TimeoutExpired as exc:
+            raise UpgradeCheckError(f"{spec}: timed out after {timeout}s") from exc
+        if not os.path.exists(out):
+            raise UpgradeCheckError(f"{spec}: worker died without a result: {(proc.stderr or '').strip()[-300:]}")
+        return json.loads(Path(out).read_text(encoding="utf-8"))
+
+
+def _warn_note(wb: list[str], wa: list[str]) -> str:
+    only_a, only_b = [w for w in wa if w not in wb], [w for w in wb if w not in wa]
+    bits = []
+    if only_a:
+        bits.append("warnings only after the upgrade: " + "; ".join(only_a))
+    if only_b:
+        bits.append("warnings only before the upgrade: " + "; ".join(only_b))
+    return " | ".join(bits)
+
+
+def _zero_arg_upgrade(stack: str, path: str, before: str, after: str, extra_before: str, extra_after: str,
+                      python: str | None, replay: str | None = None) -> dict:
+    from fixwitness.equiv.types import compare_tables
+    from fixwitness.equiv.versiondiff import table_from_json
+    file, func = path.rsplit(":", 1)
+    py = f"python={python} " if python else ""
+    spec_b = f"{py}{stack}=={before} {extra_before}".strip()
+    spec_a = f"{py}{stack}=={after} {extra_after}".strip()
+    rb = _run_zero_side(spec_b, file, func, [stack])
+    ra = _run_zero_side(spec_a, file, func, [stack])
+    vb, va = rb.get("versions", {}), ra.get("versions", {})
+    rec = {"format": FORMAT, "kind": stack, "mode": "zero-arg", "path": path, "from": before, "to": after,
+           "proof_stage": "off",
+           "versions": {"before": f"{stack} {vb.get(stack)} (python {vb.get('python')})",
+                        "after": f"{stack} {va.get(stack)} (python {va.get('python')})"},
+           "warnings": {"before": rb.get("warnings", []), "after": ra.get("warnings", [])},
+           "counterexample": None}
+    wn = _warn_note(rb.get("warnings", []), ra.get("warnings", []))
+    if not rb["ok"] and not ra["ok"]:
+        rec.update(verdict="error", detail=f"the code raises on both versions (before: {rb['kind']}: {rb['error']}; "
+                                           f"after: {ra['kind']}: {ra['error']}), so nothing was compared")
+    elif rb["ok"] != ra["ok"]:
+        side, bad = ("after", ra) if not ra["ok"] else ("before", rb)
+        what = "after the upgrade" if side == "after" else "on the old version only"
+        rec.update(verdict="fail", detail=f"raises {bad['kind']} {what}: {bad['error']}",
+                   counterexample={"zero_arg": True, "before": "ok" if side == "after" else f"raises {bad['kind']}: {bad['error']}",
+                                   "after": f"raises {bad['kind']}: {bad['error']}" if side == "after" else "ok",
+                                   "error_side": side})
+    else:
+        tb, ta = table_from_json(rb["table"]), table_from_json(ra["table"])
+        diffs = compare_tables(tb, ta, ordered=True)
+        if diffs:
+            rec.update(verdict="fail", detail="the same code returns different output: " + "; ".join(
+                f"{d.kind}: {d.detail}" + (f" (row {d.row}, {d.column}: {d.before!r} -> {d.after!r})" if d.kind == "cell" else "")
+                for d in diffs[:3]),
+                counterexample={"zero_arg": True, "columns_before": tb.columns, "columns_after": ta.columns,
+                                "before": [list(r) for r in tb.rows], "after": [list(r) for r in ta.rows]})
+        else:
+            rec.update(verdict="pass", detail="the function returns the same output on both versions (one call per side, no generated inputs)")
+    if wn:
+        rec["detail"] += f" [{wn}]"
+    if replay:
+        rec["replay"] = replay
+    return rec
+
+
 def _same_rows_other_order(cx: dict) -> bool:
     """True when before and after hold the same rows in a different order (a row-order-only difference)."""
     b, a = cx.get("before"), cx.get("after")
@@ -350,6 +546,14 @@ def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | 
     if not Path(path.split(":")[0]).is_file():
         return {"format": FORMAT, "kind": kind, "verdict": "error", "detail": f"{path.split(':')[0]} is not a file"}
     try:
+        if ":" in path and (kind == "duckdb" or kind in ("pandas", "polars", "pyspark", "numpy")) \
+                and path.rsplit(":", 1)[0].endswith(".py") and is_zero_arg(path):
+            # zero-argument mode: the code builds its own data; called once per side (duckdb: Python code calling duckdb)
+            replay = (f"fixwitness upgrade {kind} {path} --from {before} --to {after}"
+                      + (f" --python {python}" if python else "")
+                      + (f" --with-before '{extra_before}'" if extra_before else "")
+                      + (f" --with-after '{extra_after}'" if extra_after else ""))
+            return _zero_arg_upgrade(kind, path, before, after, extra_before, extra_after, python, replay)
         if kind in ("pandas", "polars", "pyspark", "numpy"):
             schema_text = Path(schema).read_text(encoding="utf-8") if schema and Path(schema).is_file() else schema
             return _frame_upgrade(kind, path, schema_text, before, after, n, ordered, extra_before, extra_after, python)
@@ -374,11 +578,18 @@ def render(rec: dict) -> str:
         lines.append(f"  {vers['before']}  ->  {vers['after']}")
     if v == "pass":
         lines.append(f"  {rec['detail']}.")
+        if rec.get("mode") == "zero-arg":
+            lines.append("  Zero-argument mode: the function was called once per version; nothing was generated.")
         lines.append("  This is evidence on generated inputs, not a proof. Inputs it cannot generate are not covered.")
     elif v == "fail":
         cx = rec["counterexample"] or {}
         lines.append("  The upgrade changes what this code returns.")
-        if "columns" in cx:   # pandas / polars
+        if cx.get("zero_arg"):
+            lines.append(f"  {rec['detail']}")
+            lines.append(f"  before: {cx['before']}\n  after:  {cx['after']}")
+            if rec.get("replay"):
+                lines.append(f"  replay: {rec['replay']}")
+        elif "columns" in cx:   # pandas / polars
             lines.append(f"  smallest input: columns {cx['columns']}, rows {cx['rows']}")
             lines.append(f"  before: {cx['before']}\n  after:  {cx['after']}")
         else:
