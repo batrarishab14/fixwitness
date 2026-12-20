@@ -174,14 +174,74 @@ def _check_equiv(path: Path, base: str, before: str | None, schema: str | None, 
                    fix="pass schema= (for example id=int,name=str) or put `# schema: id=int,name=str` in the file")
 
 
+VALID_INTENTS = ("preserve", "change")
+
+
+def loop_block(res: dict, intent: str | None, expect: str | None = None) -> dict:
+    """Build the loop contract block for a check_edit result.
+
+    Note: action 'report_change' reflects the agent's own claim that the diff
+    matches the requested change; it is NOT a verified semantic match.
+    """
+    status = res.get("status", "UNVERIFIED")
+    exp = expect.strip() if isinstance(expect, str) else ""
+    if intent not in VALID_INTENTS:
+        action = "retry"
+        next_step = (
+            f"unknown intent {intent!r}; use one of: preserve, change "
+            "and call check_edit again"
+        )
+    elif status == "UNVERIFIED":
+        action = "stop_and_report"
+        fix = res.get("fix") or "inspect the UNVERIFIED reason and fix the inputs"
+        next_step = f"edit is unchecked; tell the user it is UNVERIFIED ({fix})"
+    elif intent == "preserve":
+        if status == "SAME":
+            action = "accept"
+            next_step = "outputs match on checked inputs; you may accept the edit"
+        else:
+            action = "retry"
+            next_step = (
+                "output changed on the input shown; change the edit so old and "
+                "new match on it, then call again"
+            )
+    else:
+        if status == "SAME":
+            action = "retry"
+            next_step = (
+                "you said the output should change but no difference was found; "
+                "the edit probably does not do what was asked"
+            )
+        elif not exp:
+            action = "retry"
+            next_step = (
+                "intent is change without a non-blank expect description; "
+                "provide expect or revise the edit and call check_edit again"
+            )
+        else:
+            action = "report_change"
+            next_step = (
+                f"quote the expected change ({exp}) and the input and both "
+                "outputs in the final message so the user can confirm"
+            )
+    block = {"intent": intent, "action": action, "next_step": next_step}
+    if expect is not None:
+        block["expect"] = expect
+    return block
+
+
 def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema: str | None = None,
                dialect: str | None = None, ordered: bool = False, max_cases: int = 200, seed: int = 1337,
-               out_dir: str | None = ".fixwitness") -> dict:
+               out_dir: str | None = ".fixwitness",
+               intent: str | None = None, expect: str | None = None) -> dict:
     """Compare the edited file with its old version. Never raises on bad input; returns UNVERIFIED instead."""
     from fixwitness.equiv.engine import split_target
     p = Path(split_target(path)[0])
     if not p.is_file():
-        return _result("UNVERIFIED", reason=f"{path} is not a file", fix="pass the path of the file you edited")
+        res = _result("UNVERIFIED", reason=f"{path} is not a file", fix="pass the path of the file you edited")
+        if intent is not None:
+            res["loop"] = loop_block(res, intent, expect)
+        return res
     if p.suffix.lower() == ".sql":
         res = _check_sql(p, base, before, schema, dialect, ordered, max_cases, seed)
     else:
@@ -202,7 +262,10 @@ def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema:
         res["replay"] = ("fixwitness sql-equiv --replay " if kind == "sql-equiv" else "fixwitness equiv --replay ") + str(rp)
     res.pop("record", None)
     from fixwitness.proofenvelope import add
-    return add(res, target=str(path), replay_cmd=res.get("replay", ""))
+    out = add(res, target=str(path), replay_cmd=res.get("replay", ""))
+    if intent is not None:   # added after the envelope so the proof digest does not depend on how the caller asked
+        out["loop"] = loop_block(res, intent, expect)
+    return out
 
 
 def render(res: dict) -> str:
@@ -243,4 +306,7 @@ def render(res: dict) -> str:
         lines.append("Nothing was compared, so do not treat this as a pass.")
     if res.get("replay"):
         lines.append(f"Replay: {res['replay']}")
+    if isinstance(res.get("loop"), dict):
+        loop = res["loop"]
+        lines.append(f"Next ({loop.get('action')}): {loop.get('next_step')}")
     return "\n".join(lines)

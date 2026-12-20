@@ -232,7 +232,8 @@ def cmd_equiv(args: argparse.Namespace) -> int:
 def cmd_check_edit(args: argparse.Namespace) -> int:
     from fixwitness import checkedit
     res = checkedit.check_edit(args.path, args.base, args.before, args.schema, args.dialect, args.ordered,
-                               args.max_cases, args.seed, args.out_dir)
+                               args.max_cases, args.seed, args.out_dir,
+                               intent=args.intent, expect=args.expect)
     print(json.dumps(res, indent=2, default=repr) if args.json else checkedit.render(res))
     return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
 
@@ -646,6 +647,8 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--max-cases", type=int, default=200)
     ce.add_argument("--seed", type=int, default=1337)
     ce.add_argument("--out-dir", default=".fixwitness", help="where to write the replayable record")
+    ce.add_argument("--intent", choices=["preserve", "change"], default=None, help="edit intent for loop guidance")
+    ce.add_argument("--expect", default=None, help="expected change description when --intent change")
     ce.add_argument("--json", action="store_true")
     ce.set_defaults(func=cmd_check_edit)
     cs = sub.add_parser("check-edits", help="after a multi-file edit: which edited models, and which models that read them, now give different output?")

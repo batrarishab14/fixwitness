@@ -66,6 +66,8 @@ TOOLS = [
                 "ordered": {"type": "boolean", "description": "Row order is part of the result."},
                 "max_cases": {"type": "integer", "minimum": 10, "maximum": 5000},
                 "proof_dir": {"type": "string", "description": "Where to write the replayable record (default .fixwitness)."},
+                "intent": {"type": "string", "enum": ["preserve", "change"], "description": "Edit intent for loop guidance."},
+                "expect": {"type": "string", "description": "Expected change description when intent is change."},
             },
             "required": ["path"],
             "additionalProperties": False,
@@ -349,9 +351,12 @@ def _prove_change(args: dict) -> dict:
 
 def _check_edit(args: dict) -> dict:
     from fixwitness import checkedit
+    intent = args.get("intent") or "preserve"
+    expect = args.get("expect")
     res = checkedit.check_edit(args["path"], args.get("base") or "HEAD", args.get("before_path"), args.get("schema"),
                                args.get("dialect"), bool(args.get("ordered")), args.get("max_cases") or 200, 1337,
-                               args.get("proof_dir") or str(Path.cwd() / ".fixwitness"))
+                               args.get("proof_dir") or str(Path.cwd() / ".fixwitness"),
+                               intent=intent, expect=expect)
     return _text_result(checkedit.render(res), res)
 
 
