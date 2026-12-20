@@ -283,7 +283,8 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     res = upgradecheck.run_upgrade(kind, args.path, before=before, after=after, schema=args.schema, n=args.n,
                                    ordered=args.ordered, dialect=args.dialect, seed=args.seed,
                                    max_cases=args.max_cases, extra_before=args.with_before or args.with_both or "",
-                                   extra_after=args.with_after or args.with_both or "", python=args.python)
+                                   extra_after=args.with_after or args.with_both or "", python=args.python,
+                                   strict_warnings=args.strict_warnings)
     print(json.dumps(res, indent=2, default=repr) if args.json else upgradecheck.render(res))
     return upgradecheck.EXIT[res["verdict"]]
 
@@ -692,6 +693,7 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("--seed", type=int, default=1337)
     up.add_argument("--ordered", action="store_true", help="row order matters")
     up.add_argument("--json", action="store_true")
+    up.add_argument("--strict-warnings", action="store_true", help="treat new deprecation warnings on pass as warn (exit 3)")
     up.set_defaults(func=cmd_upgrade)
     eq = sub.add_parser("sql-equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
     eq.add_argument("old", nargs="?", help="the old query (.sql)")

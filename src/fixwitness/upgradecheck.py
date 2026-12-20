@@ -27,7 +27,13 @@ from pathlib import Path
 
 FORMAT = "fixwitness.upgrade/1"
 STACKS = ("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres")
-EXIT = {"pass": 0, "fail": 1, "unverified": 2, "error": 2}
+EXIT = {"pass": 0, "fail": 1, "unverified": 2, "error": 2, "warn": 3}
+
+_STRICT_WARN_CATS = (
+    "FutureWarning:",
+    "DeprecationWarning:",
+    "PendingDeprecationWarning:",
+)
 
 
 class UpgradeCheckError(Exception):
@@ -466,8 +472,19 @@ def _warn_note(wb: list[str], wa: list[str]) -> str:
     return " | ".join(bits)
 
 
+def _new_strict_warnings(warnings_obj: object) -> list[str]:
+    if not isinstance(warnings_obj, dict):
+        return []
+    wb = warnings_obj.get("before") or []
+    wa = warnings_obj.get("after") or []
+    if not isinstance(wb, list) or not isinstance(wa, list):
+        return []
+    set_b = set(wb)
+    return [w for w in wa if w not in set_b and isinstance(w, str) and w.startswith(_STRICT_WARN_CATS)]
+
+
 def _zero_arg_upgrade(stack: str, path: str, before: str, after: str, extra_before: str, extra_after: str,
-                      python: str | None, replay: str | None = None) -> dict:
+                      python: str | None, replay: str | None = None, strict_warnings: bool = False) -> dict:
     from fixwitness.equiv.types import compare_tables
     from fixwitness.equiv.versiondiff import table_from_json
     file, func = path.rsplit(":", 1)
@@ -509,6 +526,11 @@ def _zero_arg_upgrade(stack: str, path: str, before: str, after: str, extra_befo
         rec["detail"] += f" [{wn}]"
     if replay:
         rec["replay"] = replay
+    if strict_warnings and rec.get("verdict") == "pass":
+        new_warns = _new_strict_warnings(rec.get("warnings"))
+        if new_warns:
+            rec["verdict"] = "warn"
+            rec["strict_warnings"] = new_warns
     return rec
 
 
@@ -539,7 +561,8 @@ def _run_frame_pair(stack, path, schema_text, before, after, n, ordered, extra_b
 
 def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | None = None, n: int = 3,
                 ordered: bool = False, dialect: str | None = None, seed: int = 1337, max_cases: int = 100,
-                extra_before: str = "", extra_after: str = "", python: str | None = None) -> dict:
+                extra_before: str = "", extra_after: str = "", python: str | None = None,
+                strict_warnings: bool = False) -> dict:
     """Run one upgrade check. Never raises for a check that could not run: returns verdict "error" with the reason."""
     if kind not in STACKS:
         return {"format": FORMAT, "kind": kind, "verdict": "error", "detail": f"unknown stack {kind!r}; choose {', '.join(STACKS)}"}
@@ -553,7 +576,8 @@ def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | 
                       + (f" --python {python}" if python else "")
                       + (f" --with-before '{extra_before}'" if extra_before else "")
                       + (f" --with-after '{extra_after}'" if extra_after else ""))
-            return _zero_arg_upgrade(kind, path, before, after, extra_before, extra_after, python, replay)
+            return _zero_arg_upgrade(kind, path, before, after, extra_before, extra_after, python, replay,
+                                     strict_warnings=strict_warnings)
         if kind in ("pandas", "polars", "pyspark", "numpy"):
             schema_text = Path(schema).read_text(encoding="utf-8") if schema and Path(schema).is_file() else schema
             return _frame_upgrade(kind, path, schema_text, before, after, n, ordered, extra_before, extra_after, python)
@@ -571,7 +595,7 @@ def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | 
 
 def render(rec: dict) -> str:
     v = rec["verdict"]
-    head = {"pass": "PASS", "fail": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[v]
+    head = {"pass": "PASS", "fail": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR", "warn": "WARN"}[v]
     vers = rec.get("versions")
     lines = [f"fixwitness upgrade {rec.get('kind')}: {head}"]
     if vers:
@@ -581,6 +605,13 @@ def render(rec: dict) -> str:
         if rec.get("mode") == "zero-arg":
             lines.append("  Zero-argument mode: the function was called once per version; nothing was generated.")
         lines.append("  This is evidence on generated inputs, not a proof. Inputs it cannot generate are not covered.")
+    elif v == "warn":
+        new_warns = _new_strict_warnings(rec.get("warnings"))
+        if not new_warns and isinstance(rec.get("strict_warnings"), list):
+            new_warns = [w for w in rec["strict_warnings"] if isinstance(w, str)]
+        for w in new_warns:
+            lines.append(f"  {w[:160]}")
+        lines.append("  The output is identical on the generated inputs today; the new version warns that this code stops working in a later release.")
     elif v == "fail":
         cx = rec["counterexample"] or {}
         lines.append("  The upgrade changes what this code returns.")

@@ -66,7 +66,7 @@ class GuardTests(unittest.TestCase):
 
 class UpgradeResultTests(unittest.TestCase):
     def test_exit_codes(self):
-        self.assertEqual(upgradecheck.EXIT, {"pass": 0, "fail": 1, "unverified": 2, "error": 2})
+        self.assertEqual(upgradecheck.EXIT, {"pass": 0, "fail": 1, "unverified": 2, "error": 2, "warn": 3})
 
     def test_render_each_verdict(self):
         base = {"kind": "duckdb", "versions": {"before": "duckdb 0.7.1", "after": "duckdb 1.1.3"}, "detail": "d"}
