@@ -1160,7 +1160,8 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
                     sample: dict[str, list[dict]] | None = None,
                     bounds: list[tuple[str | None, float | int]] | None = None,
-                    agg_thresholds: list[tuple[str, str | None, str, float | int]] | None = None) -> list[Input]:
+                    agg_thresholds: list[tuple[str, str | None, str, float | int]] | None = None,
+                    witness_sqls: tuple[str, str] | None = None, witness_dialect: str | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
     rnd = random.Random(seed)
@@ -1331,6 +1332,18 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             extra.append(inp)
             if len(extra) >= 40:
                 break
+    # witness rows (see fixwitness.witness): every filter of each query true at once on rows sharing the join key, appended last
+    if witness_sqls:
+        from fixwitness.witness import witness_inputs
+        try:
+            wit = witness_inputs(schema, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect)
+        except Exception:
+            wit = []
+        for label, tables in wit:
+            key = json.dumps(tables, sort_keys=True, default=str)
+            if key not in existing:
+                existing.add(key)
+                extra.append(Input(label, tables))
     return prefix + extra
 
 
@@ -1626,7 +1639,8 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
                              harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
                              harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
-                             harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect))
+                             harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
+                             witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect)
     illegal: list = []
     if constraints:
         from fixwitness.constraints import split_inputs
