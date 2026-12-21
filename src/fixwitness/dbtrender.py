@@ -180,7 +180,7 @@ class _Return(Exception):
         self.value = value
 
 
-def _make_env(project: Project, model_name: str | None = None):
+def _make_env(project: Project, model_name: str | None = None, force_shims: bool = False):
     jinja2 = _need("jinja2", "dbt-render")
     StrictUndefined = jinja2.StrictUndefined
     TemplateError = _need("jinja2.exceptions", "dbt-render").TemplateError
@@ -318,6 +318,21 @@ def _make_env(project: Project, model_name: str | None = None):
             raise RenderError("dbt.replace() needs string arguments")
         return f"replace({field}, {old}, {new})"
     dbt_ns["replace"] = sql_replace
+    from fixwitness import dbtshims
+    shims_used: list[str] = []
+    for full_name, fn in dbtshims.SHIMS.items():
+        if not (force_shims or dbtshims.active(full_name)):
+            continue
+        if full_name.startswith("dbt."):
+            short = full_name.split(".", 1)[1]
+            if short not in project.macros and short not in dbt_ns:
+                def _make_shim(f, n):
+                    def _call(*a, **kw):
+                        if n not in shims_used:
+                            shims_used.append(n)
+                        return f(*a, **kw)
+                    return _call
+                dbt_ns[short] = _make_shim(fn, full_name)
     if model_name:
         node_dict = None
         if project.graph is not None:
@@ -332,6 +347,23 @@ def _make_env(project: Project, model_name: str | None = None):
     if project.graph is not None:
         glb["graph"] = project.graph
     glb["dbt"] = _Locked("dbt", **dbt_ns)
+    dbt_utils_ns: dict = {}
+    for full_name, fn in dbtshims.SHIMS.items():
+        if not (force_shims or dbtshims.active(full_name)):
+            continue
+        if full_name.startswith("dbt_utils."):
+            short = full_name.split(".", 1)[1]
+
+            def _make_utils_shim(f, n):
+                def _call(*a, **kw):
+                    if n not in shims_used:
+                        shims_used.append(n)
+                    return f(*a, **kw)
+                return _call
+            dbt_utils_ns[short] = _make_utils_shim(fn, full_name)
+    if dbt_utils_ns:
+        glb["dbt_utils"] = _Locked("dbt_utils", **dbt_utils_ns)
+    env.globals["_fixwitness_shims_used"] = shims_used
 
     class Ns:
         def __getattr__(self, item):
@@ -343,12 +375,13 @@ def _make_env(project: Project, model_name: str | None = None):
     return env
 
 
-def render_model(text: str, project: Project | None = None, model_name: str | None = None) -> str:
+def render_model(text: str, project: Project | None = None, model_name: str | None = None,
+                 force_shims: bool = False, notes: list[str] | None = None) -> str:
     """Plain SQL for one model, or RenderError. A text with no Jinja is returned unchanged."""
     if not _LEFTOVER.search(text):
         return text
     project = project or Project(None)
-    env = _make_env(project, model_name)
+    env = _make_env(project, model_name, force_shims=force_shims)
     body = _MACRO_BLOCK.sub("", text)         # macros defined in the model file are dropped; the project copy is used
     TemplateError = _need("jinja2.exceptions", "dbt-render").TemplateError
     try:
@@ -366,9 +399,14 @@ def render_model(text: str, project: Project | None = None, model_name: str | No
         raise RenderError(f"Jinja token left after rendering: {out[m.start():m.start() + 40]!r}")
     if not out.strip():
         raise RenderError("rendered to nothing (a macro definition, not a model)")
+    used = env.globals.get("_fixwitness_shims_used") or []
+    if used and notes is not None:
+        from fixwitness import dbtshims
+        notes.append(dbtshims.render_note(used))
     return out
 
 
 def render_pair(old_text: str, new_text: str, old_project: Project | None = None, new_project: Project | None = None,
-                model_name: str | None = None) -> tuple[str, str]:
-    return render_model(old_text, old_project, model_name), render_model(new_text, new_project or old_project, model_name)
+                model_name: str | None = None, force_shims: bool = False) -> tuple[str, str]:
+    return (render_model(old_text, old_project, model_name, force_shims=force_shims),
+            render_model(new_text, new_project or old_project, model_name, force_shims=force_shims))
