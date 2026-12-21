@@ -647,14 +647,29 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
     # Check explicit projections before SELECT * so window/computed aliases (e.g. `SELECT *, ROW_NUMBER() ... AS rn`)
     # resolve to their own expressions rather than being misattributed to the underlying table.
     has_star = False
+    star_tables: list[str] = []
     for proj in getattr(sel, "expressions", []):
         if isinstance(proj, exp.Star):
             has_star = True
+            continue
+        if isinstance(proj, exp.Column) and isinstance(proj.this, exp.Star):
+            if proj.table:
+                star_tables.append(proj.table)
+            else:
+                has_star = True
             continue
         if proj.alias_or_name == col.name:
             return _resolve_projected_expr(proj, s, n, col.name, facts, depth)
     if has_star:
         return _resolve(exp.column(col.name), s, facts, depth + 1)
+    if star_tables:
+        if len(star_tables) == 1:
+            return _resolve(exp.column(col.name, table=star_tables[0]), s, facts, depth + 1)
+        keys = []
+        for st in star_tables:
+            keys.extend(_resolve(exp.column(col.name, table=st), s, facts, depth + 1))
+        if keys:
+            return keys
     facts.problems.append(f"column {col.name} not found in derived table {n}")
     return []
 
@@ -1126,15 +1141,66 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
         if extra:
             return None, [], [f"the function body reads {', '.join(extra)}, which is not a declared parameter"]
         schema[t] = dict(cols)   # declared types only: never an inferred or guessed kind
+    star_notes: list[str] = []
+    expanded_tables: set[str] = set()
+    ctx = _STAR_CTX.get()
+    if not declared and facts.star and ctx is not None and ctx.get("star_active"):
+        from fixwitness import starcols
+        ctx["inferred_star"].clear()
+        ctx["star_unresolved_msg"] = None
+        parts = [q.strip().rstrip(";") for q in ctx.get("sqls", ()) if q and q.strip()]
+        joined = ";\n".join(parts)
+        manifest = ctx.get("manifest_new") if ctx.get("manifest_new") is not None else ctx.get("manifest_old")
+        exp_map = starcols.expand(ctx.get("project_old"), ctx.get("project_new"), manifest, ctx.get("model_name"), joined, dialect=dialect)
+        exp_low = {k.lower(): v for k, v in exp_map.items()}
+        unresolved: list[str] = []
+        for t in sorted(facts.star):
+            cols = exp_low.get(t.lower())
+            if cols:
+                expanded_tables.add(t)
+                old_tbl = schema.get(t, {})
+                old_low = {k.lower(): (k, v) for k, v in old_tbl.items()}
+                new_tbl: dict[str, str] = {}
+                used_low: set[str] = set()
+                for c in cols:
+                    cl = c.lower()
+                    if cl in old_low:
+                        orig_k, kind = old_low[cl]
+                        new_tbl[orig_k] = kind
+                        used_low.add(cl)
+                    else:
+                        new_tbl[c] = "text"
+                        star_notes.append(f"column {t}.{c} passes through SELECT * and is not read by any query: generated as text")
+                for orig_k, kind in old_tbl.items():
+                    if orig_k.lower() not in used_low:
+                        new_tbl[orig_k] = kind
+                schema[t] = new_tbl
+            elif not schema.get(t):
+                unresolved.append(t)
+            else:
+                ctx["inferred_star"].add(t)
+        if unresolved:
+            tlist = ", ".join(unresolved)
+            tmpl = ctx.get("emit_schema_template")
+            if tmpl:
+                starcols.write_schema_template(tmpl, schema, unresolved)
+                tail = f"(a template with the names you do know is at {tmpl})"
+            else:
+                tail = "(a template with the names you do know is available with --emit-schema-template FILE)"
+            msg = (f"SELECT * over {tlist} and its columns are not documented in the manifest "
+                   f"or readable from its model. Fix: add the columns to the model's yml or pass --schema FILE {tail}")
+            ctx["star_unresolved_msg"] = msg
+            return None, [], [msg]
     bare = sorted(t for t in facts.tables if not schema.get(t))
     if bare:
         return None, [], [f"table(s) {', '.join(bare)} are read only with SELECT * or without named columns, "
                           "so their columns cannot be inferred. Pass --schema FILE (CREATE TABLE statements)."]
     notes = [f"schema INFERRED from the SQL (not from your real tables): "
              + "; ".join(f"{t}({', '.join(f'{c} {k}' for c, k in sorted(cols.items()))})" for t, cols in sorted(schema.items()))]
-    starred = sorted(facts.star)
+    starred = sorted(facts.star - expanded_tables)
     if starred:
         notes.append(f"SELECT * on {', '.join(starred)}: only the columns the queries name are generated")
+    notes.extend(star_notes)
     return schema, notes, []
 
 
@@ -1145,7 +1211,7 @@ def infer_sql_schema(*sqls: str, dialect: str | None = None, declared: dict | No
     schema, notes, problems = _infer_sql_schema_collect(*sqls, dialect=dialect, declared=declared)
     if problems:
         if len(problems) == 1 and (
-            problems[0].startswith(("inferring a schema", "could not read the SQL:", "no table is read", "the function body reads", "table(s) "))
+            problems[0].startswith(("inferring a schema", "could not read the SQL:", "no table is read", "the function body reads", "table(s) ", "SELECT * over "))
             or problems[0].startswith("Jinja ")
             or problems[0].startswith("unclosed Jinja ")
             or problems[0].startswith("ambiguous table name ")
@@ -1556,13 +1622,100 @@ def _replays_clean_in_duckdb(script: str) -> bool:
         return False
 
 
+import contextvars
+
+_STAR_CTX: contextvars.ContextVar[dict | None] = contextvars.ContextVar("_star_ctx", default=None)
+
+
+def _is_star_expr(expr) -> bool:
+    from sqlglot import exp
+    return isinstance(expr, exp.Star) or (isinstance(expr, exp.Column) and isinstance(expr.this, exp.Star))
+
+
+def _output_order_uses_inferred_star(sql_text: str, dialect: str | None, inferred_star_tables: set[str]) -> bool:
+    """True when the outermost SELECT's column order depends on `*` or `t.*` over an inferred star table."""
+    if not inferred_star_tables:
+        return False
+    from sqlglot import exp, parse_one
+    from sqlglot.optimizer.scope import build_scope
+    try:
+        root = build_scope(parse_one(sql_text, read=dialect))
+    except Exception:
+        return False
+    if root is None:
+        return False
+    targets = {t.lower() for t in inferred_star_tables}
+
+    def scope_uses(scope, seen: set[int]) -> bool:
+        if id(scope) in seen:
+            return False
+        seen = seen | {id(scope)}
+        sel = scope.expression
+        while isinstance(sel, exp.Subquery):
+            sel = sel.this
+        if isinstance(sel, exp.SetOperation):
+            return any(scope_uses(b, seen) for b in _branch_scopes(scope))
+        if not isinstance(sel, exp.Select):
+            return False
+        for proj in sel.expressions:
+            if not _is_star_expr(proj):
+                continue
+            if isinstance(proj, exp.Column) and proj.table:
+                src = scope.selected_sources.get(proj.table)
+                if src is None:
+                    for k, v in scope.selected_sources.items():
+                        if k.lower() == proj.table.lower():
+                            src = v
+                            break
+                if src is None:
+                    continue
+                nodes = [src[1]]
+            else:
+                nodes = [v[1] for v in scope.selected_sources.values()]
+            for node in nodes:
+                if isinstance(node, exp.Table):
+                    if node.name.lower() in targets:
+                        return True
+                elif scope_uses(node, seen):
+                    return True
+        return False
+
+    return scope_uses(root, set())
+
+
 def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
                project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
                manifest_old: str | None = None, manifest_new: str | None = None,
-               dbt_parse: bool = False) -> dict:
+               dbt_parse: bool = False,
+               emit_schema_template: str | None = None) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
+    ctx = {
+        "project_old": project_old, "project_new": project_new,
+        "manifest_old": manifest_old, "manifest_new": manifest_new or manifest_old,
+        "model_name": model_name, "emit_schema_template": emit_schema_template,
+        "sqls": (old_text, new_text), "star_active": False,
+        "inferred_star": set(), "star_unresolved_msg": None,
+    }
+    token = _STAR_CTX.set(ctx)
+    try:
+        rec = _verify_sql_impl(old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove,
+                               project_old, project_new, model_name, manifest_old, manifest_new, dbt_parse)
+    finally:
+        _STAR_CTX.reset(token)
+    if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
+        rec["status"] = "NEEDS_SCHEMA"
+        rec["detail"] = f"nothing was run: {ctx['star_unresolved_msg']}"
+    return rec
+
+
+def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
+                     max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
+                     project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
+                     manifest_old: str | None = None, manifest_new: str | None = None,
+                     dbt_parse: bool = False) -> dict:
+    """Inner implementation of verify_sql."""
     from fixwitness import sqlequiv
     raw_old, raw_new = old_text, new_text
     jinja_reasons, best_old, best_new = _collect_jinja_blockers(raw_old, raw_new)
@@ -1599,6 +1752,10 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                     mn = dbtrender.run_dbt_parse(project_new)
                 elif mn is None:
                     mn = mo
+            _ctx = _STAR_CTX.get()
+            if _ctx is not None:
+                _ctx["manifest_old"] = mo
+                _ctx["manifest_new"] = mn
             po = dbtrender.Project(project_old, manifest=mo)
             pn = dbtrender.Project(project_new, manifest=mn) if project_new else po
             old_text, new_text = dbtrender.render_pair(raw_old, raw_new, po, pn, model_name)
@@ -1631,16 +1788,24 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         return {"verdict": "unverified", "status": "UNSURE" if (project_old or project_new) else "NEEDS_SCHEMA",
                 "detail": f"nothing was run: {render_fail}", "notes": [],
                 "schema_source": "none", "warnings": [], "blockers": blockers}
+    _ctx = _STAR_CTX.get()
+    if _ctx is not None:
+        _ctx["sqls"] = (old_text, new_text)
+        _ctx["star_active"] = True
     inferred_notes: list = []
     try:
         prep = _prepare(old_text, new_text, dialect)
     except NotAQuery as exc:
         blockers.append({"stage": "classify", "reason": str(exc)})
+        if _ctx is not None:
+            _ctx["star_active"] = False
         best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "UNSURE", "not_a_query": str(exc), "schema_source": "none", "notes": [],
                 "detail": f"nothing was run: not a query, nothing to compare ({exc})", "blockers": blockers}
     except NotComparable as exc:
         blockers.append({"stage": "classify", "reason": str(exc)})
+        if _ctx is not None:
+            _ctx["star_active"] = False
         best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "UNSURE", "schema_source": "none", "notes": [],
                 "detail": f"nothing was run: {exc}", "blockers": blockers}
@@ -1680,7 +1845,18 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                 "notes": inferred_notes, "dialect_gate": reasons, "warnings": [], "blockers": blockers}
     from fixwitness.constraints import parse_constraints
     constraints = parse_constraints(schema_text, dialect) if schema_text else None
-    rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
+    _ctx = _STAR_CTX.get()
+    columns_by_name = False
+    if not schema_text and not prep and _ctx is not None and _ctx.get("inferred_star"):
+        columns_by_name = (
+            _output_order_uses_inferred_star(old_text, dialect, _ctx["inferred_star"])
+            or _output_order_uses_inferred_star(new_text, dialect, _ctx["inferred_star"])
+        )
+    if columns_by_name:
+        inferred_notes.append("column order not compared: it comes from SELECT * over an inferred table")
+        rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None, columns_by_name=True)
+    else:
+        rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
     rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
     rec.setdefault("notes", []).extend(render_notes + norm_notes + inferred_notes)
     if rec["verdict"] == "error":
@@ -1840,7 +2016,8 @@ def verify_command(args) -> int:
                          getattr(args, "model_name", None) or new.stem,
                          manifest_old=getattr(args, "manifest_old", None) or getattr(args, "manifest", None),
                          manifest_new=getattr(args, "manifest_new", None) or getattr(args, "manifest", None),
-                         dbt_parse=bool(getattr(args, "dbt_parse", False)))
+                         dbt_parse=bool(getattr(args, "dbt_parse", False)),
+                         emit_schema_template=getattr(args, "emit_schema_template", None))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")

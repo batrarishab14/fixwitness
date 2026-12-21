@@ -94,16 +94,32 @@ def _sort_key(row):
     return tuple(("" if c is None else repr(c)) for c in row)
 
 
-def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20) -> list[Difference]:
+def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20, columns_by_name: bool = False) -> list[Difference]:
     """Compare two tables under the shared rules. Empty list means equivalent."""
     if after.columns == ["__error__"] and before.columns != ["__error__"]:
         # the new code raised where the old one ran: a behaviour change, reported as an error, not as a column rename
         return [Difference("error", f"new code raises an error: {after.rows[0][0] if after.rows else 'unknown error'}")]
-    if before.columns != after.columns:
+    order: list[int] | None = None
+    if columns_by_name:
+        b_low = [c.lower() for c in before.columns]
+        a_low = [c.lower() for c in after.columns]
+        if len(set(b_low)) != len(b_low) or len(set(a_low)) != len(a_low):
+            return [Difference("columns", f"output column names changed: duplicate columns ({before.columns} -> {after.columns})")]
+        b_set, a_set = set(b_low), set(a_low)
+        if b_set != a_set:
+            removed = [c for c in before.columns if c.lower() not in a_set]
+            added = [c for c in after.columns if c.lower() not in b_set]
+            parts = ([f"removed {removed}"] if removed else []) + ([f"added {added}"] if added else [])
+            return [Difference("columns", f"output column names changed: {', '.join(parts)}")]
+        idx_by_name = {c.lower(): idx for idx, c in enumerate(after.columns)}
+        order = [idx_by_name[c.lower()] for c in before.columns]
+    elif before.columns != after.columns:
         return [Difference("columns", f"output column names changed: {before.columns} -> {after.columns}")]
     if len(before.rows) != len(after.rows):
         return [Difference("row_count", f"{len(before.rows)} rows vs {len(after.rows)} rows")]
     rows_b, rows_a = list(before.rows), list(after.rows)
+    if order is not None:
+        rows_a = [tuple(r[k] for k in order) for r in rows_a]
     if not ordered:
         rows_b = sorted(rows_b, key=_sort_key)
         rows_a = sorted(rows_a, key=_sort_key)

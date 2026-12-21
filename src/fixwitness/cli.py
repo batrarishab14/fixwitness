@@ -738,6 +738,7 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--manifest-new", metavar="FILE", help="dbt manifest.json for the NEW file")
     vf.add_argument("--dbt-parse", action="store_true", help="run `dbt parse` into a temp dir to produce manifest.json when a project dir is given")
     vf.add_argument("--model-name", help="dbt model name for templated .sql (default: the NEW file name without .sql)")
+    vf.add_argument("--emit-schema-template", metavar="FILE", help="when SELECT * columns are unknown, write a CREATE TABLE template with known columns here")
     vf.add_argument("--json", action="store_true")
     vf.set_defaults(func=cmd_verify)
 

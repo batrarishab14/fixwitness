@@ -1506,7 +1506,12 @@ def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
     return False
 
 
-def compare(old, new, ordered: bool) -> str | None:
+import contextvars
+
+_COLUMNS_BY_NAME: contextvars.ContextVar[bool] = contextvars.ContextVar("_columns_by_name", default=False)
+
+
+def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | None:
     """None when the two runs agree (by the core's shared value rules), else a one-line difference."""
     from fixwitness.equiv import compare_tables
     if old[0] == "unreadable" or new[0] == "unreadable":
@@ -1516,7 +1521,7 @@ def compare(old, new, ordered: bool) -> str | None:
         return f"the {side} query fails on this input and the other does not"
     if old[0] == "error":
         return None  # both fail: not a difference in results
-    diffs = compare_tables(old[1], new[1], ordered)
+    diffs = compare_tables(old[1], new[1], ordered, columns_by_name=columns_by_name or _COLUMNS_BY_NAME.get())
     return diffs[0].detail if diffs else None
 
 
@@ -1592,10 +1597,28 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                       ordered: bool = False,
                       sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
                       constraints: dict[str, dict] | None = None,
-                      planner: bool = False) -> dict:
+                      planner: bool = False, columns_by_name: bool = False) -> dict:
     """Run both queries on generated inputs and return the proof record (see module docstring).
     `constraints` (see fixwitness.constraints.parse_constraints): inputs that break a declared constraint are run in a
-    separate second track; a divergence found only there gives the verdict `illegal_input`, never `different`."""
+    separate second track; a divergence found only there gives the verdict `illegal_input`, never `different`.
+    `columns_by_name`: compare output columns by lower-cased name instead of position."""
+    token = _COLUMNS_BY_NAME.set(bool(columns_by_name))
+    try:
+        record = _check_equivalence_impl(old_sql, new_sql, schema, old_dialect, new_dialect,
+                                         max_inputs, seed, ordered, sample_rows, prove, constraints, planner)
+    finally:
+        _COLUMNS_BY_NAME.reset(token)
+    if columns_by_name:
+        record["columns_by_name"] = True
+    return record
+
+
+def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
+                            new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
+                            ordered: bool = False,
+                            sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
+                            constraints: dict[str, dict] | None = None, planner: bool = False) -> dict:
+    """Inner implementation of check_equivalence."""
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
               "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove, "versions": _versions()}
@@ -1791,7 +1814,8 @@ def replay_proof(record: dict) -> tuple[bool, str]:
     again = check_equivalence(record["old"]["sql"], record["new"]["sql"], record["schema"], record["old"]["dialect"],
                               record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"],
                               record.get("sample_rows"), record.get("prove", True), record.get("constraints"),
-                              planner=bool(record.get("planner")))
+                              planner=bool(record.get("planner")),
+                              columns_by_name=bool(record.get("columns_by_name", False)))
     if again["verdict"] != record["verdict"]:
         return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
     if again.get("inputs_digest") != record.get("inputs_digest"):
