@@ -576,7 +576,8 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
                                         schema, args.old_dialect or sd, args.new_dialect or sd, args.max_cases or 200,
                                         args.seed if args.seed is not None else 1337, args.ordered,
                                         sqlequiv.load_sample_rows(args.rows, schema) if args.rows else None,
-                                        not args.no_prove, constraints or None)
+                                        not args.no_prove, constraints or None,
+                                        planner=args.planner)
     if args.proof:
         from fixwitness.proofenvelope import add
         Path(args.proof).write_text(_json.dumps(add(record, proof_path=args.proof), indent=2), encoding="utf-8")
@@ -708,6 +709,7 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--rows", help="your own sample rows, tried first: JSON {table: [{column: value}]} or a directory of <table>.csv")
     eq.add_argument("--ordered", action="store_true", help="row order is part of the result")
     eq.add_argument("--no-prove", action="store_true", help="skip the proof stage and always sample")
+    eq.add_argument("--planner", action="store_true", help="use the input planner (off by default; experimental)")
     eq.add_argument("--proof", help="write the replayable record to this file")
     eq.add_argument("--replay", help="re-run a record written by --proof")
     eq.add_argument("--json", action="store_true")

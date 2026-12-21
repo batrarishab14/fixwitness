@@ -1591,13 +1591,16 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                       ordered: bool = False,
                       sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
-                      constraints: dict[str, dict] | None = None) -> dict:
+                      constraints: dict[str, dict] | None = None,
+                      planner: bool = False) -> dict:
     """Run both queries on generated inputs and return the proof record (see module docstring).
     `constraints` (see fixwitness.constraints.parse_constraints): inputs that break a declared constraint are run in a
     separate second track; a divergence found only there gives the verdict `illegal_input`, never `different`."""
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
               "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove, "versions": _versions()}
+    if planner:
+        record["planner"] = {"version": 0, "mechanisms": []}
     if sample_rows:
         sample_rows = coerce_sample_rows(sample_rows, schema)
         record["sample_rows"] = sample_rows
@@ -1787,7 +1790,8 @@ def replay_proof(record: dict) -> tuple[bool, str]:
             return False, f"the {side} SQL in the record does not match its hash"
     again = check_equivalence(record["old"]["sql"], record["new"]["sql"], record["schema"], record["old"]["dialect"],
                               record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"],
-                              record.get("sample_rows"), record.get("prove", True), record.get("constraints"))
+                              record.get("sample_rows"), record.get("prove", True), record.get("constraints"),
+                              planner=bool(record.get("planner")))
     if again["verdict"] != record["verdict"]:
         return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
     if again.get("inputs_digest") != record.get("inputs_digest"):
