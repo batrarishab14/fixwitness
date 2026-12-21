@@ -55,6 +55,19 @@ def checks(root: Path, base: str | None = None, warehouse: str | None = None, co
         add(OK if has_ref else MISSING, f"git base {ref}" + ("" if has_ref else " not found"),
             None if has_ref else ("make a first commit" if ref == "HEAD" else f"git fetch origin {ref}"))
 
+    if (Path(root) / "dbt_project.yml").is_file():
+        missing_render = [pkg for mod, pkg in (("jinja2", "jinja2"), ("yaml", "pyyaml")) if not _has(mod)]
+        if missing_render:
+            add(MISSING,
+                f"dbt render step (jinja2, pyyaml, dbt): missing {', '.join(missing_render)}",
+                "pip install 'fixwitness-data[dbt-render]'")
+        else:
+            add(OK, "dbt render step (jinja2, pyyaml, dbt)")
+            from fixwitness.dbtrender import _find_dbt
+            if not _find_dbt():
+                add(INFO, "dbt executable not found (optional; needed only for --dbt-parse)",
+                    "pip install 'fixwitness-data[dbt]'")
+
     # What would be checked, and with which kind.
     kinds: set[str] = set()
     if inside:

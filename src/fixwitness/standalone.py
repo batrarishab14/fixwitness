@@ -1609,7 +1609,15 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                 render_notes.append(f"rendered with graph from {pn.manifest_path} (no dbt run)")
         except dbtrender.RenderError as r_exc:
             if project_old or project_new:
-                blockers.append({"stage": "render", "reason": str(r_exc)})
+                msg = str(r_exc)
+                blocker = {"stage": "render", "reason": msg}
+                if msg.startswith(("the dbt render step needs ", "dbt is not installed in this environment:")):
+                    import re
+                    m_fix = re.search(r"pip install 'fixwitness-data\[[^\]]+\]'", msg)
+                    if m_fix:
+                        blocker["kind"] = "missing_dependency"
+                        blocker["fix"] = m_fix.group(0)
+                blockers.append(blocker)
                 render_fail = f"render step: {r_exc} (the built-in renderer said: {exc})"
             else:
                 render_fail = str(exc)

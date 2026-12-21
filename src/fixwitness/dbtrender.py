@@ -15,14 +15,45 @@ project's own macros is an error, and an error is reported as UNSURE (never gues
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 
 class RenderError(Exception):
     """The model cannot be rendered with what the project defines."""
+
+
+_NO_DBT_MSG = (
+    "dbt is not installed in this environment: "
+    "pip install 'fixwitness-data[dbt]' (or run fixwitness from the environment that has dbt)"
+)
+
+
+def _need(module: str, extra_hint: str = "dbt-render"):
+    """Import module or raise RenderError naming the extra that installs it."""
+    try:
+        return __import__(module, fromlist=("__name__",))
+    except ImportError as exc:
+        base = module.split(".", 1)[0]
+        pkg = {"yaml": "pyyaml"}.get(base, base)
+        raise RenderError(
+            f"the dbt render step needs {pkg} and it is not installed: pip install 'fixwitness-data[{extra_hint}]'"
+        ) from exc
+
+
+def _find_dbt() -> str | None:
+    """Locate the dbt executable next to sys.executable first, then on PATH."""
+    exe_dir = Path(sys.executable).parent
+    for name in ("dbt", "dbt.exe"):
+        cand = exe_dir / name
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return str(cand)
+    return shutil.which("dbt")
 
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -56,13 +87,14 @@ def load_graph(manifest_path: str | Path) -> dict:
 def run_dbt_parse(project_dir: str | Path, timeout: int = 120) -> dict:
     """Run `dbt parse` into a fresh temporary target directory and return the loaded graph (no shell).
     Raises RenderError on a missing dbt, a timeout or a non-zero exit."""
+    dbt = _find_dbt() or "dbt"     # not found: let the run fail below with the same install message
     proj = Path(project_dir)
     with tempfile.TemporaryDirectory(prefix="fixwitness_dbt_parse_") as tmp_dir:
-        cmd = ["dbt", "parse", "--project-dir", str(proj), "--target-path", tmp_dir]
+        cmd = [dbt, "parse", "--project-dir", str(proj), "--target-path", tmp_dir]
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
         except FileNotFoundError as exc:
-            raise RenderError("dbt is not installed or not on PATH") from exc
+            raise RenderError(_NO_DBT_MSG) from exc
         except subprocess.TimeoutExpired as exc:
             raise RenderError(f"dbt parse timed out after {timeout}s") from exc
         if proc.returncode != 0:
@@ -98,8 +130,8 @@ class Project:
         cfg = self.root / "dbt_project.yml"
         paths = ["macros"]
         if cfg.is_file():
+            yaml = _need("yaml", "dbt-render")
             try:
-                import yaml
                 data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
             except Exception as exc:                      # unreadable config: say so rather than guess
                 raise RenderError(f"dbt_project.yml cannot be read: {exc}") from exc
@@ -149,12 +181,10 @@ class _Return(Exception):
 
 
 def _make_env(project: Project, model_name: str | None = None):
-    try:
-        from jinja2 import StrictUndefined
-        from jinja2.exceptions import TemplateError
-        from jinja2.sandbox import SandboxedEnvironment
-    except ImportError as exc:
-        raise RenderError("the jinja2 package is not installed (pip install jinja2)") from exc
+    jinja2 = _need("jinja2", "dbt-render")
+    StrictUndefined = jinja2.StrictUndefined
+    TemplateError = _need("jinja2.exceptions", "dbt-render").TemplateError
+    SandboxedEnvironment = _need("jinja2.sandbox", "dbt-render").SandboxedEnvironment
 
     import json  # needed for tojson and fromjson sandbox globals
     import re  # exposed on modules.re for regex matching in macros
@@ -320,7 +350,7 @@ def render_model(text: str, project: Project | None = None, model_name: str | No
     project = project or Project(None)
     env = _make_env(project, model_name)
     body = _MACRO_BLOCK.sub("", text)         # macros defined in the model file are dropped; the project copy is used
-    from jinja2.exceptions import TemplateError
+    TemplateError = _need("jinja2.exceptions", "dbt-render").TemplateError
     try:
         out = env.from_string(body).render()
     except _Return as exc:

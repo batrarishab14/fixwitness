@@ -178,7 +178,7 @@ class DbtRenderTests(unittest.TestCase):
             with self.assertRaisesRegex(RenderError, "dbt parse failed.*boom"):
                 run_dbt_parse(self.root)
         with mock.patch("fixwitness.dbtrender.subprocess.run", side_effect=FileNotFoundError):
-            with self.assertRaisesRegex(RenderError, "not on PATH"):
+            with self.assertRaisesRegex(RenderError, "not installed in this environment"):
                 run_dbt_parse(self.root)
 
 
