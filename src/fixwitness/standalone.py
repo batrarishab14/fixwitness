@@ -1688,7 +1688,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
                manifest_old: str | None = None, manifest_new: str | None = None,
                dbt_parse: bool = False,
-               emit_schema_template: str | None = None) -> dict:
+               emit_schema_template: str | None = None, shared_lineage: bool = False) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     ctx = {
@@ -1701,7 +1701,8 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     token = _STAR_CTX.set(ctx)
     try:
         rec = _verify_sql_impl(old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove,
-                               project_old, project_new, model_name, manifest_old, manifest_new, dbt_parse)
+                               project_old, project_new, model_name, manifest_old, manifest_new, dbt_parse,
+                               shared_lineage)
     finally:
         _STAR_CTX.reset(token)
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
@@ -1710,11 +1711,31 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     return rec
 
 
+def _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse):
+    """The dbt projects (with graph) for --shared-lineage when the render step did not need them."""
+    from fixwitness import dbtrender
+    mo = manifest_old
+    mn = manifest_new or manifest_old
+    try:
+        if dbt_parse:
+            if mo is None and project_old:
+                mo = dbtrender.run_dbt_parse(project_old)
+            if mn is None and project_new and project_new != project_old:
+                mn = dbtrender.run_dbt_parse(project_new)
+            elif mn is None:
+                mn = mo
+        po = dbtrender.Project(project_old, manifest=mo) if (project_old or mo is not None) else None
+        pn = (dbtrender.Project(project_new, manifest=mn) if (project_new or mn is not None) else po) or po
+    except Exception:  # unreadable manifest, no dbt: no graph, the caller reports UNSURE
+        return None, None
+    return po, pn
+
+
 def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
                      max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
                      project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
                      manifest_old: str | None = None, manifest_new: str | None = None,
-                     dbt_parse: bool = False) -> dict:
+                     dbt_parse: bool = False, shared_lineage: bool = False) -> dict:
     """Inner implementation of verify_sql."""
     from fixwitness import sqlequiv
     raw_old, raw_new = old_text, new_text
@@ -1735,6 +1756,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
 
     render_notes: list = []
     render_fail = None
+    lineage_projects = None
     try:
         old_text, new_text = _render_jinja_pair(old_text, new_text)
     except InferenceError as exc:
@@ -1758,6 +1780,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                 _ctx["manifest_new"] = mn
             po = dbtrender.Project(project_old, manifest=mo)
             pn = dbtrender.Project(project_new, manifest=mn) if project_new else po
+            lineage_projects = (po, pn)
             old_text, new_text = dbtrender.render_pair(raw_old, raw_new, po, pn, model_name)
             render_notes.append("rendered by the dbt render step (project macros and vars, no dbt run)")
             if po.manifest_path:
@@ -1788,6 +1811,21 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         return {"verdict": "unverified", "status": "UNSURE" if (project_old or project_new) else "NEEDS_SCHEMA",
                 "detail": f"nothing was run: {render_fail}", "notes": [],
                 "schema_source": "none", "warnings": [], "blockers": blockers}
+    lineage_roots: list | None = []
+    lineage_note = ""
+    if shared_lineage:
+        from fixwitness import sharedlineage
+        if lineage_projects is None:
+            lineage_projects = _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse)
+        old_text, new_text, lineage_roots, why = sharedlineage.inline_lineage(
+            old_text, new_text, lineage_projects[0], lineage_projects[1], dialect, model_name)
+        if why:
+            return {"verdict": "unverified", "status": "UNSURE", "detail": why, "notes": [], "schema_source": "none",
+                    "warnings": [], "blockers": [{"stage": "lineage", "reason": why}], "shared_lineage": True}
+        if lineage_roots is None:
+            lineage_roots, lineage_note = [], sharedlineage.NOTE_NOT_NEEDED
+        else:
+            lineage_note = sharedlineage.NOTE.format(roots=", ".join(lineage_roots))
     _ctx = _STAR_CTX.get()
     if _ctx is not None:
         _ctx["sqls"] = (old_text, new_text)
@@ -1859,6 +1897,10 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
     rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
     rec.setdefault("notes", []).extend(render_notes + norm_notes + inferred_notes)
+    if shared_lineage:
+        from fixwitness import sharedlineage
+        rec["shared_lineage"] = True
+        rec["notes"].append(lineage_note)
     if rec["verdict"] == "error":
         rec["verdict"] = "unverified"
         rec["detail"] = str(rec.get("detail", ""))
@@ -2017,7 +2059,8 @@ def verify_command(args) -> int:
                          manifest_old=getattr(args, "manifest_old", None) or getattr(args, "manifest", None),
                          manifest_new=getattr(args, "manifest_new", None) or getattr(args, "manifest", None),
                          dbt_parse=bool(getattr(args, "dbt_parse", False)),
-                         emit_schema_template=getattr(args, "emit_schema_template", None))
+                         emit_schema_template=getattr(args, "emit_schema_template", None),
+                         shared_lineage=bool(getattr(args, "shared_lineage", False)))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
