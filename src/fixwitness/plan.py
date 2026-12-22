@@ -659,10 +659,14 @@ def _model_source(project: Path | None, rel: str) -> str:
 def _refuse_command_dependent(g0, g1, projects, changed: list[str]) -> None:
     """A model that branches on the dbt command (`flags.WHICH`) renders differently under `dbt compile`, which
     is how fixwitness reads the SQL, and under `dbt run`, which is how it is built. When the change touches that
-    branch the compiled SQL differs for a reason that does not exist in a real run, so a verdict would be wrong."""
+    branch the compiled SQL differs for a reason that does not exist in a real run, so a verdict would be wrong.
+    A side whose SQL is the one `dbt run` rendered (dbtmode.RUN_RENDERED_KEY) is what a real run builds, so it
+    is comparable; the check refuses only while a side that branches on flags.WHICH still has compile SQL."""
     for name in changed:
         old, new = (_model_source(projects[0], g0.paths.get(name, "")), _model_source(projects[1], g1.paths.get(name, "")))
-        if old != new and ("flags.WHICH" in old or "flags.WHICH" in new):
+        compile_only = [src for src, g in ((old, g0), (new, g1))
+                        if "flags.WHICH" in src and name not in getattr(g, "run_rendered", set())]
+        if old != new and compile_only:
             raise PlanError(f"{name} branches on the dbt command (flags.WHICH) and the change touches it: under `dbt "
                             "compile`, which fixwitness uses to read the SQL, it renders differently from `dbt run`, "
                             "so the two compiled versions are not comparable. Not checked")

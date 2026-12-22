@@ -33,6 +33,7 @@ from pathlib import Path
 
 SEED_ROWS = 200      # seeds are samples: the first rows are enough, and keep every case small
 ORDER_FILE = "fixwitness_order.txt"
+RUN_RENDERED_KEY = "fixwitness_rendered_by"  # on a manifest node whose compiled SQL came from `dbt run`
 SEED_TYPES_FILE = "fixwitness_seed_types.json"  # beside manifest.json: the column types dbt gave each seed
 DEPS_FILE = "fixwitness_deps.json"    # each model's models, from dbt's graph: only what an output needs runs
 
@@ -55,6 +56,9 @@ class Graph:
     # "from"}. A generated input that breaks one is reviewed instead of failed: the project says such
     # data does not occur.
     contracts: list[dict] = field(default_factory=list)
+    # Models that branch on the dbt command (flags.WHICH) and whose SQL is the one `dbt run` rendered (see
+    # RUN_RENDERED_KEY), so it is the SQL a real run builds rather than the `dbt compile` rendering.
+    run_rendered: set[str] = field(default_factory=set)
 
 
 def find_project(path: Path, stop: Path) -> Path | None:
@@ -295,6 +299,7 @@ def tree_key(tree: Path, project: Path, warehouse: str | None, enable: dict | No
         dbt_version = version("dbt-core")
     except PackageNotFoundError:
         dbt_version = "?"
+    h.update(b"\0run-render-1")  # manifests from before flags.WHICH models took their `dbt run` SQL
     h.update(f"\0{project.relative_to(tree).as_posix()}\0{warehouse or 'duckdb'}\0{dbt_version}\0{json.dumps(enable or {}, sort_keys=True)}".encode())
     for name in sorted(os.environ):  # env_var() in the project can read these (only their hash is kept)
         if name.startswith("DBT_") and name not in ("DBT_PROFILES_DIR", "DBT_TARGET_PATH", "DBT_LOG_PATH"):
@@ -371,6 +376,42 @@ def _py(dbt_bin: Path | None) -> Path | None:
     return dbt_bin / ("python.exe" if os.name == "nt" else "python")
 
 
+def _command_dependent_sql(manifest: Path) -> dict[str, str]:
+    """The SQL `dbt run` rendered for each model that branches on the dbt command (`flags.WHICH`), read from
+    the manifest `dbt run` just wrote. `dbt compile` renders such a model through its other branch, so its
+    compiled SQL is not what a run builds; the run's own SQL is."""
+    try:
+        nodes = json.loads(manifest.read_text(encoding="utf-8")).get("nodes", {})
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for uid, n in nodes.items():
+        code = n.get("compiled_code") or n.get("compiled_sql")
+        if (n.get("resource_type") == "model" and code and "flags.WHICH" in (n.get("raw_code") or "")
+                and (n.get("config") or {}).get("materialized") != "ephemeral"):
+            out[uid] = code
+    return out
+
+
+def _use_run_sql(manifest: Path, run_sql: dict[str, str], project_name: str, notes: list[str] | None) -> None:
+    """Put the `dbt run` SQL of the models that branch on flags.WHICH into the compiled manifest, and mark them."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    used = []
+    for uid, code in run_sql.items():
+        n = data.get("nodes", {}).get(uid)
+        if not n or not (n.get("compiled_code") or n.get("compiled_sql")):
+            continue  # left out of the compile: it stays left out
+        n["compiled_code" if "compiled_code" in n else "compiled_sql"] = code
+        n[RUN_RENDERED_KEY] = "run"
+        used.append(n.get("name") or uid)
+    if not used:
+        return
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    if notes is not None:
+        notes.append(f"dbt: {', '.join(sorted(used))} in {project_name} branch on the dbt command (flags.WHICH); their "
+                     "SQL is the one `dbt run` rendered on the sample data, not the `dbt compile` rendering")
+
+
 def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[str] | None = None,
                     warehouse: str | None = None, enable: dict | None = None, dbt_bin: Path | None = None) -> Path:
     """dbt seed, dbt run and dbt compile, in a private DuckDB file or, with a warehouse URL, in a
@@ -430,6 +471,7 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         else:
             _run([dbt, "deps", *common], project, env, timeout)
     manifest = out / "target" / "manifest.json"
+    run_sql: dict[str, str] = {}
     try:
         if _has_seeds(project):
             # Sources that read the seeds through a schema variable: in DuckDB the target schema is
@@ -463,6 +505,7 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
                     notes.append(f"dbt: `dbt run` on the seeds failed in {project.name} ({first.strip()[:200]}); "
                                  f"models were still compiled, but macros that read a model's columns may "
                                  f"not have seen them")
+            run_sql = _command_dependent_sql(manifest)
         # --full-refresh: the models were just built, so without it is_incremental() is true and
         # incremental models would compile as an update of themselves ({{ this }}).
         # fixwitness reads models, not tests: a generic test that cannot compile on the sample data, or a model
@@ -488,6 +531,8 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
                 if node in excluded:
                     raise
                 excluded.append(node)
+        if run_sql:
+            _use_run_sql(manifest, run_sql, project.name, notes)
         if excluded and notes is not None:
             notes.append(f"dbt: {project.name} did not fully compile on the sample data; left out of the compile: "
                          + ", ".join(e.replace("resource_type:test", "data tests") for e in excluded)
@@ -635,6 +680,8 @@ def read_manifest(manifest_path: Path, project: Path | None) -> Graph:
                 raise DbtError(f"the manifest has no compiled SQL for {n['name']}: run `dbt compile`, not `dbt parse`")
             g.models[n["name"]] = code
             g.paths[n["name"]] = n.get("original_file_path") or n.get("path") or ""
+            if n.get(RUN_RENDERED_KEY) == "run":
+                g.run_rendered.add(n["name"])
             by_id[uid] = n["name"]
             if n.get("relation_name"):
                 g.relations[n["relation_name"]] = n["name"]

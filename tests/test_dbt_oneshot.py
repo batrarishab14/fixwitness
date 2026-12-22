@@ -71,3 +71,52 @@ class CommandDependentTests(unittest.TestCase):
                 plan._refuse_command_dependent(g, g, (Path(t) / "a", Path(t) / "b"), ["m"])
             self.assertIn("flags.WHICH", str(cm.exception))
             plan._refuse_command_dependent(g, g, (Path(t) / "a", Path(t) / "a"), ["m"])  # unchanged: fine
+
+
+class RunRenderedTests(unittest.TestCase):
+    """A model that branches on flags.WHICH is checked on the SQL `dbt run` rendered, not refused."""
+
+    def _sides(self, t):
+        for side, text in (("a", "{% if execute %}x{% endif %}"),
+                           ("b", "{% if execute and flags.WHICH in ('run',) %}x{% endif %}")):
+            (Path(t) / side / "models").mkdir(parents=True)
+            (Path(t) / side / "models" / "m.sql").write_text(text)
+        return Path(t) / "a", Path(t) / "b"
+
+    def test_run_rendered_side_is_comparable(self):
+        from types import SimpleNamespace
+        from fixwitness import plan
+        with tempfile.TemporaryDirectory() as t:
+            a, b = self._sides(t)
+            g0 = SimpleNamespace(paths={"m": "models/m.sql"}, run_rendered=set())
+            g1 = SimpleNamespace(paths={"m": "models/m.sql"}, run_rendered={"m"})
+            plan._refuse_command_dependent(g0, g1, (a, b), ["m"])  # the flags.WHICH side has its run SQL: fine
+            with self.assertRaises(plan.PlanError):  # the flags.WHICH side still has compile SQL: refused
+                plan._refuse_command_dependent(g1, g0, (a, b), ["m"])
+
+    def test_manifest_takes_the_run_sql_of_flags_which_models_only(self):
+        import json
+        from fixwitness import dbtmode
+        def node(name, raw, code, mat="table"):
+            return {"resource_type": "model", "name": name, "raw_code": raw, "compiled_code": code,
+                    "config": {"materialized": mat}, "original_file_path": f"models/{name}.sql",
+                    "depends_on": {"nodes": []}}
+        with tempfile.TemporaryDirectory() as t:
+            run = Path(t) / "run.json"
+            run.write_text(json.dumps({"metadata": {"adapter_type": "duckdb"}, "nodes": {
+                "model.p.w": node("w", "{% if flags.WHICH == 'run' %}1{% else %}2{% endif %}", "select 1"),
+                "model.p.e": node("e", "{{ flags.WHICH }}", "select 'run'", mat="ephemeral"),
+                "model.p.plain": node("plain", "select 3", "select 3 -- run")}}))
+            got = dbtmode._command_dependent_sql(run)
+            self.assertEqual(got, {"model.p.w": "select 1"})  # ephemeral and plain models are left as compiled
+            comp = Path(t) / "manifest.json"
+            comp.write_text(json.dumps({"metadata": {"adapter_type": "duckdb"}, "nodes": {
+                "model.p.w": node("w", "{% if flags.WHICH == 'run' %}1{% else %}2{% endif %}", "select 2"),
+                "model.p.plain": node("plain", "select 3", "select 3")}}))
+            notes = []
+            dbtmode._use_run_sql(comp, got, "p", notes)
+            g = dbtmode.read_manifest(comp, None)
+            self.assertEqual(g.models, {"w": "select 1", "plain": "select 3"})
+            self.assertEqual(g.run_rendered, {"w"})
+            self.assertTrue(any("flags.WHICH" in n for n in notes))
+            self.assertEqual(dbtmode._command_dependent_sql(Path(t) / "missing.json"), {})
