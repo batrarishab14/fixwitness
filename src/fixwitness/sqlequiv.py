@@ -1163,7 +1163,8 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     bounds: list[tuple[str | None, float | int]] | None = None,
                     agg_thresholds: list[tuple[str, str | None, str, float | int]] | None = None,
                     witness_sqls: tuple[str, str] | None = None, witness_dialect: str | None = None,
-                    specs: dict | None = None, planner: bool = False) -> list[Input]:
+                    specs: dict | None = None, planner: bool = False,
+                    plant_report: dict | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool.
     `specs` (input planner only, see fixwitness.planner.specs_from): legal-by-construction first rows, and the
@@ -1357,6 +1358,18 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         except Exception:
             wit = []
         for label, tables in wit:
+            key = json.dumps(tables, sort_keys=True, default=str)
+            if key not in existing:
+                existing.add(key)
+                extra.append(Input(label, tables))
+    if planner and witness_sqls:
+        from fixwitness.planner import plant, targets_from_harvest
+        try:
+            planted = plant(schema, specs, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect, base,
+                            targets_from_harvest(bounds, agg_thresholds), report=plant_report)
+        except Exception:
+            planted = []
+        for label, tables in planted:
             key = json.dumps(tables, sort_keys=True, default=str)
             if key not in existing:
                 existing.add(key)
@@ -1687,14 +1700,20 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         from fixwitness.planner import specs_from
         specs = specs_from(schema, constraints)
         record["planner"]["legal_base"] = True
+    pr: dict = {}
     inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
                              harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
                              harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect,
-                             specs=specs, planner=planner)
+                             specs=specs, planner=planner, plant_report=pr)
     if planner:
         from fixwitness.planner import budget_select
+        record.setdefault("planner", {})["plant"] = {
+            "targets": pr.get("targets", 0),
+            "inputs": pr.get("inputs", 0),
+            "unplanted": [list(u) for u in pr.get("unplanted", [])],
+        }
         # the planner may add up to 60 inputs above the legacy budget, so what it adds never pushes out an input main would run
         inputs, rep = budget_select(inputs, max_inputs + 60)
         record.setdefault("planner", {})["budget"] = rep
