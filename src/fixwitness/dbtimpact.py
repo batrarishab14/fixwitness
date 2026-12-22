@@ -216,7 +216,8 @@ def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> li
 def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, out_dir: str | None = None,
-               old_project: str | Path | None = None, new_project: str | Path | None = None) -> dict:
+               old_project: str | Path | None = None, new_project: str | Path | None = None,
+               render_failed: dict[str, str] | None = None) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
@@ -246,7 +247,18 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     project_tests = _cons.intersect(_cons.from_contracts(g0.contracts), _cons.from_contracts(g1.contracts))
     all_constraints = _cons.merge(declared, project_tests)
 
+    failed_map: dict[str, str] = dict(render_failed or {})
     changed = dbtmode.changed_models(g0, g1)
+    if not changed and failed_map:
+        # Models that could not be rendered offline compile to a placeholder, so "nothing changed" proves nothing
+        # about them (an edit to a macro, var or ephemeral model they read would be invisible).
+        return {"status": "UNVERIFIED", "reason_code": "RENDER_FAILED",
+                "reason": "no rendered model changed, but " + ", ".join(sorted(failed_map)) + " could not be rendered offline, "
+                          "so a change they read cannot be ruled out",
+                "models": [{"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": "edited",
+                            "status": "UNVERIFIED", "reason_code": "RENDER_FAILED", "reason": r}
+                           for m, r in sorted(failed_map.items())],
+                "not_checked": _not_checked(g0, g1, False)}
     if not changed:
         return {"status": "SAME", "reason": "no dbt model's compiled SQL changed between the two manifests",
                 "models": [], "not_checked": _not_checked(g0, g1, False)}
@@ -270,6 +282,16 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                 if r in g0.models and r in g1.models:
                     targets.setdefault(r, "downstream")
 
+    # Transitively propagate render failures in both old and new dependency graphs.
+    failed_closure: set[str] = set(failed_map.keys())
+    q = list(failed_closure)
+    while q:
+        cur = q.pop()
+        for r in rd0.get(cur, set()) | rd1.get(cur, set()):
+            if r not in failed_closure:
+                failed_closure.add(r)
+                q.append(r)
+
     results: list[dict] = []
     for m in changed:
         if m in g0.models and m not in g1.models:
@@ -279,6 +301,17 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                             "reason": ("model deleted but still read by " + ", ".join(still)) if still
                             else "model deleted and nothing reads it"})
 
+    for m in sorted(failed_map):
+        if m not in targets and not (m in g0.models and m not in g1.models):
+            results.append({
+                "model": m,
+                "path": g1.paths.get(m) or g0.paths.get(m) or "",
+                "role": "edited",
+                "status": "UNVERIFIED",
+                "reason_code": "RENDER_FAILED",
+                "reason": failed_map[m],
+            })
+
     bare0 = {m: dbtmode.bare_sql(g0, m) for m in g0.models}
     bare1 = {m: dbtmode.bare_sql(g1, m) for m in g1.models}
     manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter)
@@ -286,6 +319,10 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
         results.append(row)
+        if m in failed_closure:
+            reason = failed_map.get(m) or "upstream model failed to render"
+            row.update(status="UNVERIFIED", reason_code="RENDER_FAILED", reason=reason)
+            continue
         try:
             try:
                 o = checkedits._inline(bare0[m], bare0, adapter, (m,))
@@ -350,8 +387,12 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fixwitness dbt-impact", description="Check downstream dbt impact from compiled manifests.")
-    p.add_argument("--base-manifest", required=True, help="the old compiled manifest.json")
-    p.add_argument("--manifest", required=True, help="the new compiled manifest.json")
+    p.add_argument("--base-manifest", default=None, help="the old compiled manifest.json")
+    p.add_argument("--manifest", default=None, help="the new compiled manifest.json")
+    p.add_argument("--old-project", default=None, help="the old dbt project directory")
+    p.add_argument("--new-project", default=None, help="the new dbt project directory")
+    p.add_argument("--old-catalog", default=None, help="optional old catalog.json")
+    p.add_argument("--new-catalog", default=None, help="optional new catalog.json")
     p.add_argument("--schema", default=None, help="optional CREATE TABLE file for the source tables")
     p.add_argument("--dialect", default=None, help="override the dialect (default: the manifest's adapter_type)")
     p.add_argument("--max-cases", type=int, default=200)
@@ -360,8 +401,26 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", dest="as_json")
     a = p.parse_args(argv)
     schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
-    res = dbt_impact(a.base_manifest, a.manifest, schema_text=schema_text, dialect=a.dialect,
-                     max_cases=a.max_cases, seed=a.seed, out_dir=a.out)
+    if a.old_project or a.new_project or a.old_catalog or a.new_catalog:
+        from fixwitness.dbtproject import dbt_impact_projects
+        res = dbt_impact_projects(
+            old_project=a.old_project,
+            new_project=a.new_project,
+            old_manifest=a.base_manifest,
+            new_manifest=a.manifest,
+            dialect=a.dialect,
+            old_catalog=a.old_catalog,
+            new_catalog=a.new_catalog,
+            schema_text=schema_text,
+            max_cases=a.max_cases,
+            seed=a.seed,
+            out_dir=a.out,
+        )
+    else:
+        if not a.base_manifest or not a.manifest:
+            p.error("--base-manifest and --manifest are required unless --old-project/--new-project are provided")
+        res = dbt_impact(a.base_manifest, a.manifest, schema_text=schema_text, dialect=a.dialect,
+                         max_cases=a.max_cases, seed=a.seed, out_dir=a.out)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:

@@ -110,13 +110,15 @@ class Project:
     """Macros and vars of one dbt project directory (or just the built-ins when root is None).
     `manifest` (a path or an already-loaded dict) adds dbt's `graph` and the manifest node of each model."""
 
-    def __init__(self, root: str | Path | None = None, manifest: str | Path | dict | None = None):
+    def __init__(self, root: str | Path | None = None, manifest: str | Path | dict | None = None, adapter: str | None = None):
         self.root = Path(root) if root else None
         self.name = ""
         self.vars: dict = {}
         self.macros: dict[str, str] = {}      # macro name -> the {% macro %} ... {% endmacro %} source
+        self.package_macros: dict[str, dict[str, str]] = {}  # pkg -> {macro_name: macro_sql}
         self.manifest_path: str | None = None
         self.graph: dict | None = None
+        self.adapter: str = (adapter or "duckdb").lower()
         if self.root is not None:
             self._load()
         if manifest is not None:
@@ -125,6 +127,26 @@ class Project:
             else:
                 self.manifest_path = str(manifest)
                 self.graph = load_graph(manifest)
+            self._load_manifest_macros()
+
+    def _load_manifest_macros(self) -> None:
+        if not isinstance(self.graph, dict):
+            return
+        macros = self.graph.get("macros")
+        if not isinstance(macros, dict):
+            return
+        for m in macros.values():
+            if not isinstance(m, dict):
+                continue
+            pkg = str(m.get("package_name") or "")
+            name = str(m.get("name") or "")
+            sql = m.get("macro_sql")
+            if not name or not isinstance(sql, str):
+                continue
+            if pkg in ("", "dbt") or (self.name and pkg == self.name):
+                self.macros.setdefault(name, sql)
+                continue
+            self.package_macros.setdefault(pkg, {})[name] = sql
 
     def _load(self) -> None:
         cfg = self.root / "dbt_project.yml"
@@ -180,6 +202,24 @@ class _Return(Exception):
         self.value = value
 
 
+class _ConfigProxy:
+    """Like dbt's model.config / node.config: missing keys are None (falsy), not StrictUndefined."""
+
+    def __init__(self, data: dict | None):
+        self._data = data if isinstance(data, dict) else {}
+
+    def __getattr__(self, item: str):
+        if item.startswith("_"):
+            raise AttributeError(item)
+        return self._data.get(item)
+
+    def __getitem__(self, item: str):
+        return self._data.get(item)
+
+    def get(self, key: str, default=None):
+        return self._data.get(key, default)
+
+
 def _make_env(project: Project, model_name: str | None = None, force_shims: bool = False):
     jinja2 = _need("jinja2", "dbt-render")
     StrictUndefined = jinja2.StrictUndefined
@@ -193,13 +233,54 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
     env = SandboxedEnvironment(undefined=StrictUndefined, autoescape=False, keep_trailing_newline=True, extensions=["jinja2.ext.do"])
     glb = env.globals
 
-    def table_name(label: str, *args):
+    def _resolve_ref(args, kwargs):
         if not args or len(args) > 2 or not all(isinstance(a, str) for a in args):
-            raise RenderError(f"{label}() needs string arguments")
+            raise RenderError("ref() needs 1 or 2 string arguments")
+        _ = kwargs  # v= / version= accepted and ignored offline
+        pkg = args[0] if len(args) == 2 else None
         name = args[-1]
+        graph = project.graph or {}
+        nodes = graph.get("nodes") or {}
+        for node in nodes.values():
+            if not isinstance(node, dict) or node.get("resource_type") != "model":
+                continue
+            if node.get("name") != name:
+                continue
+            if pkg and node.get("package_name") != pkg:
+                continue
+            mat = (node.get("config") or {}).get("materialized")
+            if mat == "ephemeral":
+                raise RenderError(f"ref({name!r}) points to ephemeral model")
+            rel = node.get("relation_name")
+            if rel:
+                return rel
+            if _IDENT.match(name):
+                return name
+        if graph:
+            raise RenderError(f"ref({name!r}) not found in manifest")
         if not _IDENT.match(name):
-            raise RenderError(f"{label} target {name!r} is not a simple table name")
+            raise RenderError(f"ref target {name!r} is not a simple table name")
         return name
+
+    def _resolve_source(args):
+        if len(args) != 2 or not all(isinstance(a, str) for a in args):
+            raise RenderError("source() needs two string arguments")
+        src_name, tbl_name = args
+        graph = project.graph or {}
+        sources = graph.get("sources") or {}
+        for src in sources.values():
+            if isinstance(src, dict) and src.get("source_name") == src_name and src.get("name") == tbl_name:
+                rel = src.get("relation_name")
+                if rel:
+                    return rel
+                ident = src.get("identifier") or tbl_name
+                if _IDENT.match(ident):
+                    return ident
+        if graph:
+            raise RenderError(f"source({src_name!r}, {tbl_name!r}) not found in manifest")
+        if not _IDENT.match(tbl_name):
+            raise RenderError(f"source target {tbl_name!r} is not a simple table name")
+        return tbl_name
 
     def var(name, *default):
         if name in project.vars:
@@ -253,11 +334,11 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             raise RenderError(f"fromjson() failed: {exc}") from exc
 
     glb.update(
-        ref=lambda *a: table_name("ref", *a),
-        source=lambda *a: (table_name("source", *a) if len(a) == 2 else (_ for _ in ()).throw(RenderError("source() needs two arguments"))),
+        ref=lambda *a, **kw: _resolve_ref(a, kw),
+        source=lambda *a: _resolve_source(a),
         var=var, config=lambda *a, **k: "", log=lambda *a, **k: "", print=lambda *a, **k: "",
         is_incremental=lambda: False, execute=True,
-        target=_Locked("target", type="duckdb"),
+        target=_Locked("target", type=project.adapter),
         flags=_Locked("flags", WHICH="compile"),  # dbt macros inspect flags.WHICH during compilation
         modules=_Locked("modules", re=re),  # dbt exposes Python's re module via modules.re
         tojson=tojson,  # global JSON serializer helper called by dbt macros
@@ -270,24 +351,39 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
 
     compiled: dict = {}
 
-    def resolve(n: str):
-        if n not in compiled:
-            compiled[n] = wrap(n, project.macros[n])
-        return compiled[n]
+    def resolve(n: str, source_map: dict[str, str] | None = None, cache_key: str | None = None):
+        mapping = source_map if source_map is not None else project.macros
+        key = cache_key or n
+        if key not in compiled:
+            if n not in mapping:
+                raise RenderError(f"macro {key} is not defined")
+            compiled[key] = wrap(n, mapping[n])
+        return compiled[key]
 
-    def stub(n: str):
+    def stub(n: str, source_map: dict[str, str] | None = None, pkg: str | None = None):
+        cache_key = f"{pkg}.{n}" if pkg else n
+
         def call(*a, **kw):
-            return resolve(n)(*a, **kw)
-        call.__name__ = n
+            return resolve(n, source_map=source_map, cache_key=cache_key)(*a, **kw)
+        call.__name__ = cache_key
         return call
-    for n in project.macros:                  # compiled on first call, so macros can call each other in any order
+    for n in project.macros:                  # project macros take precedence for bare names
         glb[n] = stub(n)
 
     def dispatch(name, package=None):
-        for prefix in ("duckdb__", "default__"):
+        prefixes = (f"{project.adapter}__", "default__")
+        if package:
+            pkg_macros = project.package_macros.get(package)
+            if not pkg_macros:
+                raise RenderError(f"adapter.dispatch({name!r}, package={package!r}) has no macros")
+            for prefix in prefixes:
+                if prefix + name in pkg_macros:
+                    return stub(prefix + name, source_map=pkg_macros, pkg=package)
+            raise RenderError(f"adapter.dispatch({name!r}, package={package!r}) has no {project.adapter}__ or default__ macro")
+        for prefix in prefixes:
             if prefix + name in project.macros:
                 return stub(prefix + name)
-        raise RenderError(f"adapter.dispatch({name!r}) has no duckdb__ or default__ macro in the project")
+        raise RenderError(f"adapter.dispatch({name!r}) has no {project.adapter}__ or default__ macro in the project")
     glb["adapter"] = _Locked("adapter", dispatch=dispatch)
     dbt_ns = {k: (lambda v=v: v) for k, v in BUILTIN_TYPES.items()}
 
@@ -341,9 +437,11 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
                     node_dict = node
                     break
         if node_dict is not None:
-            glb["model"] = _Locked("model", **node_dict)
+            attrs = dict(node_dict)
+            attrs["config"] = _ConfigProxy(attrs.get("config"))
+            glb["model"] = _Locked("model", **attrs)
         else:
-            glb["model"] = _Locked("model", name=model_name, alias=model_name, identifier=model_name)
+            glb["model"] = _Locked("model", name=model_name, alias=model_name, identifier=model_name, config=_ConfigProxy({}))
     if project.graph is not None:
         glb["graph"] = project.graph
     glb["dbt"] = _Locked("dbt", **dbt_ns)
@@ -366,12 +464,19 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
     env.globals["_fixwitness_shims_used"] = shims_used
 
     class Ns:
+        def __init__(self, pkg_name: str, mapping: dict[str, str]):
+            self._pkg_name = pkg_name
+            self._mapping = mapping
+
         def __getattr__(self, item):
-            if item in project.macros:
-                return stub(item)
-            raise RenderError(f"macro {item} is not defined in the project (package macros are not available)")
+            if item in self._mapping:
+                return stub(item, source_map=self._mapping, pkg=self._pkg_name)
+            raise RenderError(f"macro {item} is not defined in {self._pkg_name}")
     for pkg in {project.name} - {""}:
-        glb[pkg] = Ns()
+        glb[pkg] = Ns(pkg, project.macros)
+    for pkg, mapping in project.package_macros.items():
+        if pkg not in glb:
+            glb[pkg] = Ns(pkg, mapping)
     return env
 
 
