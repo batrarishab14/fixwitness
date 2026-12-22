@@ -195,3 +195,119 @@ def column_pool(specs: dict[str, dict[str, ColumnSpec]] | None, t: str, c: str, 
     if sp is None or not constrained(sp):
         return pool
     return clamp_pool(sp, pool) or [fresh_value(sp, 0)]
+
+
+QUOTAS: dict[str, float] = {
+    "base": 0.05,  # anchor empty, single-row, typical, and sample fixtures
+    "null_dup": 0.10,  # catch NULL, duplicate-row, and all-equal edge cases
+    "multiplicity": 0.08,  # expose join cardinality and repeated-key bugs
+    "random": 0.15,  # keep broad fuzz coverage beyond targeted probes
+    "boundary": 0.10,  # cover value and single-row literal boundaries
+    "gap": 0.12,  # protect expr, cast, timestamp, round, and window gaps
+    "fanout": 0.08,  # retain literal fan-out join expansion probes
+    "agg_threshold": 0.08,  # guard aggregate threshold crossings
+    "witness": 0.06,  # preserve targeted witness rows separating queries
+    "plant": 0.06,  # preserve explicitly planted counterexamples
+}
+
+
+def mechanism_of(label: str) -> str:
+    """Classify an input label into its generating mechanism."""
+    if label.startswith("plant "):
+        return "plant"
+    if label.startswith("witness rows"):
+        return "witness"
+    if label.startswith("fan-out with literal"):
+        return "fanout"
+    if label.endswith("(agg boundary)"):
+        return "agg_threshold"
+    if (
+        label.endswith(
+            (
+                "(expr threshold)",
+                "(cast boundary)",
+                "(product threshold)",
+                "(timestamp boundary)",
+            )
+        )
+        or ": window order disagreement" in label
+        or ": round(" in label
+    ):
+        return "gap"
+    if label.endswith("(boundary)"):
+        return "boundary"
+    if label.startswith("random #"):
+        return "random"
+    if label.startswith("join keys shared") or (
+        ": key " in label and label.endswith(" repeated with other values")
+    ):
+        return "multiplicity"
+    if (
+        label in ("typical rows", "every table empty")
+        or label.endswith(" empty")
+        or label.endswith(": one row")
+        or label.startswith("your sample rows")
+    ):
+        return "base"
+    if " NULL" in label or "every row duplicated" in label or "all equal" in label:
+        return "null_dup"
+    if " in one row" in label:
+        return "boundary"
+    return "gap"
+
+
+def tag_inputs(inputs: list) -> list:
+    """Tag each input's mechanism field from its label in place."""
+    for inp in inputs:
+        inp.mechanism = mechanism_of(inp.label)
+    return inputs
+
+
+def budget_select(inputs: list, max_inputs: int) -> tuple[list, dict]:
+    """Select up to max_inputs preserving order and per-mechanism quotas."""
+    quotas = {m: int(q * max_inputs) for m, q in QUOTAS.items()}
+    offered: dict[str, int] = {}
+    by_mech: dict[str, list[int]] = {}
+    for idx, inp in enumerate(inputs):
+        mech = inp.mechanism
+        offered[mech] = offered.get(mech, 0) + 1
+        by_mech.setdefault(mech, []).append(idx)
+
+    if len(inputs) <= max_inputs:
+        report = {
+            "quotas": quotas,
+            "offered": offered,
+            "kept": dict(offered),
+            "dropped": {m: 0 for m in offered},
+        }
+        return list(inputs), report
+
+    chosen: set[int] = set()
+    for mech in QUOTAS:
+        cap = quotas[mech]
+        if cap <= 0:
+            continue
+        for idx in by_mech.get(mech, ())[:cap]:
+            chosen.add(idx)
+
+    remaining = max_inputs - len(chosen)
+    if remaining > 0:
+        for idx in range(len(inputs)):
+            if idx not in chosen:
+                chosen.add(idx)
+                remaining -= 1
+                if remaining == 0:
+                    break
+
+    selected = [inp for idx, inp in enumerate(inputs) if idx in chosen]
+    kept = {m: 0 for m in offered}
+    for inp in selected:
+        kept[inp.mechanism] += 1
+    dropped = {m: offered[m] - kept[m] for m in offered}
+    report = {
+        "quotas": quotas,
+        "offered": offered,
+        "kept": kept,
+        "dropped": dropped,
+    }
+    return selected, report

@@ -215,6 +215,7 @@ def parse_schema(text: str, dialect: str | None = None) -> dict[str, dict[str, s
 class Input:
     label: str
     tables: dict[str, list[dict]] = field(default_factory=dict)  # table -> rows (column -> value)
+    mechanism: str = "legacy"
 
 
 def _csv(schema_cols: dict[str, str], rows: list[dict]) -> bytes:
@@ -1162,7 +1163,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     bounds: list[tuple[str | None, float | int]] | None = None,
                     agg_thresholds: list[tuple[str, str | None, str, float | int]] | None = None,
                     witness_sqls: tuple[str, str] | None = None, witness_dialect: str | None = None,
-                    specs: dict | None = None) -> list[Input]:
+                    specs: dict | None = None, planner: bool = False) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool.
     `specs` (input planner only, see fixwitness.planner.specs_from): legal-by-construction first rows, and the
@@ -1346,7 +1347,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         if key not in existing:
             existing.add(key)
             extra.append(inp)
-            if len(extra) >= 40:
+            if not planner and len(extra) >= 40:
                 break
     # witness rows (see fixwitness.witness): every filter of each query true at once on rows sharing the join key, appended last
     if witness_sqls:
@@ -1360,6 +1361,9 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if key not in existing:
                 existing.add(key)
                 extra.append(Input(label, tables))
+    if planner:
+        from fixwitness.planner import tag_inputs
+        return tag_inputs(prefix + extra)
     return prefix + extra
 
 
@@ -1688,12 +1692,23 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                              harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect,
-                             specs=specs)
+                             specs=specs, planner=planner)
+    if planner:
+        from fixwitness.planner import budget_select
+        # the planner may add up to 60 inputs above the legacy budget, so what it adds never pushes out an input main would run
+        inputs, rep = budget_select(inputs, max_inputs + 60)
+        record.setdefault("planner", {})["budget"] = rep
     illegal: list = []
     if constraints:
         from fixwitness.constraints import split_inputs
         inputs, illegal, repaired = split_inputs(inputs, schema, constraints, Input)
         record["constraint_inputs"] = {"legal": len(inputs), "illegal": len(illegal), "repaired_into_legal": repaired}
+        if planner:
+            record.setdefault("planner", {})["illegal_catches"] = sum(
+                1 for inp, _ in illegal[:200]
+                if compare(_run(old_sql, old_dialect, schema, inp.tables),
+                           _run(new_sql, new_dialect, schema, inp.tables), ordered)
+            )
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     first_error = ""
     order_candidate: dict | None = None
@@ -1728,6 +1743,13 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                                           "old_result": so[1] if isinstance(so[1], str) else _table_csv(so[1]),
                                           "new_result": sn[1] if isinstance(sn[1], str) else _table_csv(sn[1]),
                                           "why": why})
+            if planner:
+                try:
+                    from fixwitness.coverage import coverage_gaps
+                    record.setdefault("planner", {})["unresolved"] = coverage_gaps(
+                        old_sql, new_sql, schema, old_dialect, new_dialect, inputs[:ran])["gaps"]
+                except Exception:
+                    record.setdefault("planner", {})["unresolved"] = []
             return record
         if not ordered and o[0] == "ok" and n[0] == "ok" and order_candidate is None:
             from fixwitness.equiv.types import normalize_table
@@ -1778,6 +1800,13 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, inputs)
         except Exception as exc:  # the report is advice; it must never break the verdict
             record["coverage"] = {"changed": 0, "gaps": [], "not_analysed": [f"coverage report failed: {type(exc).__name__}: {exc}"]}
+        if planner:
+            try:
+                from fixwitness.coverage import coverage_gaps
+                record.setdefault("planner", {})["unresolved"] = coverage_gaps(
+                    old_sql, new_sql, schema, old_dialect, new_dialect, inputs[:ran])["gaps"]
+            except Exception:
+                record.setdefault("planner", {})["unresolved"] = []
     return record
 
 
@@ -1897,6 +1926,9 @@ def render(record: dict) -> str:
         if "coverage" in record:
             from fixwitness.coverage import render_gaps
             lines += render_gaps(record["coverage"])
+        unresolved = (record.get("planner") or {}).get("unresolved")
+        if unresolved:
+            lines.append(f"unresolved: {len(unresolved)} changed condition(s) never true or never false on any generated input (see record)")
         if record.get("static"):
             lines.append("Proved, not sampled: the two queries reduce to the same statement, so they cannot differ on any input "
                          "(rules: " + (", ".join(record.get("proof", {}).get("rules", [])) or "parsing only") + ").")

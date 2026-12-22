@@ -79,7 +79,8 @@ class GoldenInputsTest(unittest.TestCase):
         self.assertNotIn("planner", r_false)
         self.assertEqual(r_default["inputs_digest"], r_false["inputs_digest"])
         r_true = sqlequiv.check_equivalence(c["old"], c["new"], c["schema"], prove=False, planner=True)
-        self.assertEqual(r_true["planner"], {"version": 0, "mechanisms": []})
+        # planner slices (LEGAL-B on) add optional keys such as budget; the SAFE keys stay
+        self.assertEqual({k: r_true["planner"][k] for k in ("version", "mechanisms")}, {"version": 0, "mechanisms": []})
         self.assertEqual(r_default["inputs_digest"], r_true["inputs_digest"])
 
 if __name__ == "__main__":
