@@ -88,6 +88,30 @@ def _probe(select, idx: int):
     return p
 
 
+def _reached_probe(select, idx: int):
+    """Like `_probe`, but only over rows that pass every other WHERE term of the same SELECT.
+
+    The plain probe tests a term alone, so a gap in one term is not hidden by another. The cost: a term
+    that the other terms make unreachable (`a > 5 and a < 3 and id = 7777`) still looks exercised
+    whenever the generator happens to build a row for its literal. This probe asks the question that
+    matters for the query's result: does any row that gets past the rest of the WHERE reach this term
+    with it true? None for a term that is not a WHERE term or that has no sibling terms."""
+    from sqlglot import exp
+    atoms = _atoms(select)
+    a = atoms[idx]
+    if a.kind != "where":
+        return None
+    others = [x.expr.copy() for i, x in enumerate(atoms) if i != idx and x.kind == "where"]
+    if not others:
+        return None
+    p = _probe(select, idx)
+    cond = others[0]
+    for o in others[1:]:
+        cond = exp.And(this=exp.Paren(this=cond), expression=exp.Paren(this=o))
+    p.set("where", exp.Where(this=exp.Paren(this=cond)))
+    return p
+
+
 def _selects(tree):
     from sqlglot import exp
     return [s for s in tree.find_all(exp.Select)]
@@ -142,6 +166,27 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     why = f"never true on {rows} evaluated rows"
                 elif false_n == 0:
                     why = f"never false on {rows} evaluated rows (it filtered nothing)"
+                if why is None:
+                    try:
+                        rp = _reached_probe(sel, idx)
+                        rp_sql = rp.sql(dialect=dialect) if rp is not None else None
+                    except Exception:
+                        rp_sql = None   # the reached-rows check is an extra; the plain probe above already ran
+                    if rp_sql:
+                        r_rows = r_true = r_ran = 0
+                        for inp in inputs:
+                            r = _run(rp_sql, dialect, schema, inp.tables)
+                            if r[0] != "ok":
+                                continue
+                            r_ran += 1
+                            row = r[1].rows[0] if r[1].rows else (0, 0, 0)
+                            r_rows += int(row[0] or 0)
+                            r_true += int(row[1] or 0)
+                        if r_ran == len(inputs) and r_true == 0:
+                            why = (f"never true on the {r_rows} rows that pass the other WHERE terms "
+                                   f"(they make this term unreachable)" if r_rows else
+                                   "never true: no generated row passes the other WHERE terms, so this term is never reached")
+                            rows, true_n, false_n = r_rows, 0, 0
                 if why:
                     gaps.append({"where": label, "reason": why, "rows": rows, "true": true_n, "false": false_n})
     return {"changed": changed, "gaps": gaps, "not_analysed": not_analysed, "inputs": len(inputs)}
