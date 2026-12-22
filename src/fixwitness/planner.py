@@ -344,6 +344,8 @@ class Target:
     value: object
     source: str
     agg: _FrozenDict | None = None
+    values: tuple | None = None
+    context: tuple | None = None   # ((column, value), ...) set on the same planted rows (PDIFF co-satisfaction)
 
     def __post_init__(self) -> None:
         if self.agg is not None and not isinstance(self.agg, _FrozenDict):
@@ -1001,8 +1003,13 @@ def plant(schema, specs, pools, classes, old_sql, new_sql, dialect, base, target
                     for k in (1, 2, 3):
                         if len(out) >= max_inputs:
                             break
+                        ov = {rc: [t.value] * k}
+                        for c2, v2 in (t.context or ()):
+                            r2 = _resolve_col(schema.get(tbl) or {}, c2)
+                            if r2 is not None and r2 != rc and _fits_kind((schema.get(tbl) or {}).get(r2), v2):
+                                ov[r2] = [v2] * k
                         tables = skeleton_rows(schema, specs, classes, old_sql, new_sql, dialect, base, tbl, k,
-                                               overrides={rc: [t.value] * k})
+                                               overrides=ov)
                         if not isinstance(tables, dict) or not tables or tbl not in tables or not tables[tbl]:
                             continue
                         if any(not isinstance(r, dict) or rc not in r for r in tables[tbl]):
@@ -1020,7 +1027,10 @@ def plant(schema, specs, pools, classes, old_sql, new_sql, dialect, base, target
                     fn = str(agg.get("fn") or "").lower()
                     op = str(agg.get("op") or "")
                     thr = agg.get("threshold")
-                    variants = _agg_variants(tbl, rc, fn, thr, is_int)
+                    if t.values is not None:
+                        variants = [("pdiff", len(t.values), None if rc == "*" else list(t.values))]  # Claude: no override on "*"
+                    else:
+                        variants = _agg_variants(tbl, rc, fn, thr, is_int)
                     if not variants:
                         continue
                     gcols = _group_cols_for_table(tbl)

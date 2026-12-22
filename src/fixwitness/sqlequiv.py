@@ -1164,7 +1164,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     agg_thresholds: list[tuple[str, str | None, str, float | int]] | None = None,
                     witness_sqls: tuple[str, str] | None = None, witness_dialect: str | None = None,
                     specs: dict | None = None, planner: bool = False,
-                    plant_report: dict | None = None) -> list[Input]:
+                    plant_report: dict | None = None, pdiff_report: dict | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
     `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool.
     `specs` (input planner only, see fixwitness.planner.specs_from): legal-by-construction first rows, and the
@@ -1365,8 +1365,15 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     if planner and witness_sqls:
         from fixwitness.planner import plant, targets_from_harvest
         try:
+            targets = targets_from_harvest(bounds, agg_thresholds)
+            from fixwitness.pdiff import pdiff_targets
+            ptg, prep = pdiff_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect, specs)
+            if isinstance(pdiff_report, dict):
+                pdiff_report.update(prep)
+            have = {((t.table or ""), (t.column or "").lower(), json.dumps(t.value, default=str)) for t in targets}
+            ptg = [t for t in ptg if (t.table, t.column.lower(), json.dumps(t.value, default=str)) not in have]
             planted = plant(schema, specs, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect, base,
-                            targets_from_harvest(bounds, agg_thresholds), report=plant_report)
+                            ptg + targets, report=plant_report)  # PDIFF targets first: plant() caps its inputs at 60
         except Exception:
             planted = []
         for label, tables in planted:
@@ -1711,12 +1718,13 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         specs = specs_from(schema, constraints)
         record["planner"]["legal_base"] = True
     pr: dict = {}
+    pdr: dict = {}
     inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
                              harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
                              harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect,
-                             specs=specs, planner=planner, plant_report=pr)
+                             specs=specs, planner=planner, plant_report=pr, pdiff_report=pdr)
     if planner:
         from fixwitness.planner import budget_select
         record.setdefault("planner", {})["plant"] = {
@@ -1724,6 +1732,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             "inputs": pr.get("inputs", 0),
             "unplanted": [list(u) for u in pr.get("unplanted", [])],
         }
+        record["planner"]["pdiff"] = {k: v for k, v in pdr.items()}
         # the planner may add up to 60 inputs above the legacy budget, so what it adds never pushes out an input main would run
         inputs, rep = budget_select(inputs, max_inputs + 60)
         record.setdefault("planner", {})["budget"] = rep
@@ -1776,9 +1785,10 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                 try:
                     from fixwitness.coverage import coverage_gaps
                     record.setdefault("planner", {})["unresolved"] = coverage_gaps(
-                        old_sql, new_sql, schema, old_dialect, new_dialect, inputs[:ran])["gaps"]
+                        old_sql, new_sql, schema, old_dialect, new_dialect, inputs[:ran])["gaps"] + \
+                        [dict(u, source="pdiff") for u in pdr.get("unresolved", [])]
                 except Exception:
-                    record.setdefault("planner", {})["unresolved"] = []
+                    record.setdefault("planner", {})["unresolved"] = [dict(u, source="pdiff") for u in pdr.get("unresolved", [])]
             return record
         if not ordered and o[0] == "ok" and n[0] == "ok" and order_candidate is None:
             from fixwitness.equiv.types import normalize_table
@@ -1833,9 +1843,10 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             try:
                 from fixwitness.coverage import coverage_gaps
                 record.setdefault("planner", {})["unresolved"] = coverage_gaps(
-                    old_sql, new_sql, schema, old_dialect, new_dialect, inputs[:ran])["gaps"]
+                    old_sql, new_sql, schema, old_dialect, new_dialect, inputs[:ran])["gaps"] + \
+                    [dict(u, source="pdiff") for u in pdr.get("unresolved", [])]
             except Exception:
-                record.setdefault("planner", {})["unresolved"] = []
+                record.setdefault("planner", {})["unresolved"] = [dict(u, source="pdiff") for u in pdr.get("unresolved", [])]
     return record
 
 
@@ -1955,7 +1966,10 @@ def render(record: dict) -> str:
         if "coverage" in record:
             from fixwitness.coverage import render_gaps
             lines += render_gaps(record["coverage"])
-        unresolved = (record.get("planner") or {}).get("unresolved")
+        # the line counts coverage gaps only; PDIFF's own notes (source "pdiff", e.g. "no discriminating value")
+        # stay in the record and do not claim a condition was never true or never false
+        unresolved = [u for u in ((record.get("planner") or {}).get("unresolved") or [])
+                      if not (isinstance(u, dict) and u.get("source") == "pdiff")]
         if unresolved:
             lines.append(f"unresolved: {len(unresolved)} changed condition(s) never true or never false on any generated input (see record)")
         if record.get("static"):
