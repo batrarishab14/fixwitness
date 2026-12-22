@@ -64,6 +64,7 @@ def _overrides(args: argparse.Namespace) -> dict:
         "review_unseen": True if getattr(args, "review_unseen", False) else (
             False if getattr(args, "no_review_unseen", False) else None),
         "profile": getattr(args, "profile", None),
+        "lenient_dbt": True if getattr(args, "lenient_dbt", False) else None,
         "max_cases": args.max_cases, "time_budget": args.time_budget, "seed": args.seed, "timeout": args.timeout, "workers": args.workers,
         "pass_env": args.pass_env or None, "max_memory_mb": args.max_memory_mb, "allow_any_command": True if args.allow_any_command else None,
         "no_network": True if args.no_network else None,
@@ -172,7 +173,17 @@ def cmd_check(args: argparse.Namespace) -> int:
         summary = dry_run(cfg)
         print(json.dumps(summary, indent=2) if args.json else plan_text(summary))
         return 0
-    proof = run_check(cfg)
+    from fixwitness.plan import PlanError
+    try:
+        proof = run_check(cfg)
+    except PlanError as exc:
+        if not cfg.lenient_dbt:
+            raise
+        from fixwitness import lenient
+        handled = lenient.direct(cfg, exc, args)
+        if handled is None:
+            raise
+        return handled
     proof_path = write_outputs(proof, Path(args.out_dir))
     print(json.dumps(proof, indent=2, ensure_ascii=False) if args.json else markdown(proof, str(proof_path)))
     if not args.json:
@@ -537,6 +548,11 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
                    help="a difference only on inputs the data does not contain (no NULL there, no repeated key, no "
                         "case variant ...) is REVIEW (exit code 0), not FAIL; on by default except for dbt projects")
     p.add_argument("--no-review-unseen", action="store_true", help="every difference is a FAIL")
+    p.add_argument("--lenient-dbt", action="store_true",
+                   help="dbt projects that do not run here as they are: placeholder values for env_var() with no "
+                        "default, warehouse seed column types translated to DuckDB (in fixwitness's copy), a change "
+                        "that compiles to identical SQL is a PASS with that caveat, and sources with no sample are "
+                        "compared on generated inputs (off by default)")
     p.add_argument("--profile", choices=["migration", "none"],
                    help="a preset: migration = a rewrite between libraries or dialects (numbers compared by value; "
                         "text-format edge cases reported as review findings, not failures); applied by itself when "

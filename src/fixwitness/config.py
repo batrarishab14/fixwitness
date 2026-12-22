@@ -80,6 +80,11 @@ class Config:
     # SQL files and DataFrame functions, off for a dbt project (a release-to-release diff of a dbt model: the
     # real bug fixes are exactly such differences, see README). True / False force it.
     review_unseen: bool | None = None
+    # dbt projects that do not run here as they are (opt-in, `--lenient-dbt`): env_var() without a default gets a
+    # placeholder, warehouse column types in seed settings are translated to DuckDB in fixwitness's own copy of the
+    # project, a change that compiles to identical SQL is a PASS with that caveat, and sources with no sample are
+    # compared on generated inputs (dbt-impact). Off: behaviour and messages unchanged.
+    lenient_dbt: bool = False
     # Library migrations (pandas -> Polars ...) print the same number differently ("1" / "1.0", "1e+30" / "1e30"):
     # compare numbers by value (exact decimal equality; a lost digit still differs, "007" stays text).
     same_numbers: bool = False

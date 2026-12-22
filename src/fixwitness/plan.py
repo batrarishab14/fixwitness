@@ -54,6 +54,23 @@ class PlanError(ConfigError):
     pass
 
 
+class NoCompiledChange(PlanError):
+    """No dbt model compiles differently (same message as before; `--lenient-dbt` turns it into a PASS)."""
+
+    def __init__(self, message: str, adapter: str | None = None):
+        super().__init__(message)
+        self.adapter = adapter
+
+
+class NoSourceSample(PlanError):
+    """Sources without a sample (same message as before; `--lenient-dbt` compares on generated inputs)."""
+
+    def __init__(self, message: str, manifests: tuple, missing: list[str]):
+        super().__init__(message)
+        self.manifests = manifests
+        self.missing = missing
+
+
 @dataclass
 class Plan:
     mode: str
@@ -672,6 +689,14 @@ def _refuse_command_dependent(g0, g1, projects, changed: list[str]) -> None:
                             "so the two compiled versions are not comparable. Not checked")
 
 
+def _manifest_dict(path: Path):
+    """The manifest read into memory: the work folder that holds it is removed when the plan is left."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return path
+
+
 def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: tuple[Path, Path],
                projects: tuple[Path | None, Path | None], inputs: dict, replay: dict, notes: list[str],
                search_roots: list[Path], upgrade: tuple | None = None) -> Plan:
@@ -690,7 +715,7 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
         if not changed:
             raise PlanError("the two builds have no model in common")
     elif not changed:
-        raise PlanError("no dbt model's compiled SQL changed between the two versions")
+        raise NoCompiledChange("no dbt model's compiled SQL changed between the two versions", g0.adapter or g1.adapter)
     if upgrade is None:
         _refuse_command_dependent(g0, g1, projects, changed)
     outputs = list(cfg.sql_outputs) if cfg.sql_outputs and cfg.sql_outputs != ["all"] else (
@@ -750,8 +775,9 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
             if cut_notes:
                 notes.append("dbt: " + "; ".join(cut_notes))
     if missing:
-        raise PlanError(f"no sample for the dbt source(s) {', '.join(missing)}: put a CSV named after each "
-                        f"table in the project's seeds/ or data/ folder, or pass --table {missing[0].split('.')[-1]}=FILE")
+        raise NoSourceSample(f"no sample for the dbt source(s) {', '.join(missing)}: put a CSV named after each "
+                             f"table in the project's seeds/ or data/ folder, or pass --table {missing[0].split('.')[-1]}=FILE",
+                             tuple(_manifest_dict(m) for m in manifests), missing)
     if not spec:
         raise PlanError("the project has no seeds and no sources with a sample: nothing to load")
     d0, d1 = work / "dbt" / "original", work / "dbt" / "fix"
@@ -821,7 +847,7 @@ def _dbt_adapter(cfg: Config) -> str:
 
 
 def _compile_both(t0_project: Path, t1_project: Path, work: Path, notes: list[str],
-                  warehouse: str | None = None) -> tuple[Path, Path]:
+                  warehouse: str | None = None, lenient: bool = False) -> tuple[Path, Path]:
     from fixwitness.dbtmode import ADAPTER_PIP, DbtError, compile_cached, gated_vars
     t0_tree, t1_tree = work / "trees" / "t0", work / "trees" / "t1"
     try:
@@ -830,12 +856,14 @@ def _compile_both(t0_project: Path, t1_project: Path, work: Path, notes: list[st
             if enable:
                 notes.append("dbt: switched on " + ", ".join(sorted(enable)) + " (the variables that enable the models "
                              "the change edited; they are off by default, so the change would compile to nothing)")
-            m0 = compile_cached(t0_tree, t0_project, work / "dbt" / "build0", notes, warehouse, enable=enable)
-            m1 = compile_cached(t1_tree, t1_project, work / "dbt" / "build1", notes, warehouse, enable=enable)
+            m0 = compile_cached(t0_tree, t0_project, work / "dbt" / "build0", notes, warehouse, enable=enable,
+                                lenient=lenient)
+            m1 = compile_cached(t1_tree, t1_project, work / "dbt" / "build1", notes, warehouse, enable=enable,
+                                lenient=lenient)
         else:
             from fixwitness.dbtmode import compile_project
-            m0 = compile_project(t0_project, work / "dbt" / "build0", notes=notes, warehouse=warehouse)
-            m1 = compile_project(t1_project, work / "dbt" / "build1", notes=notes, warehouse=warehouse)
+            m0 = compile_project(t0_project, work / "dbt" / "build0", notes=notes, warehouse=warehouse, lenient=lenient)
+            m1 = compile_project(t1_project, work / "dbt" / "build1", notes=notes, warehouse=warehouse, lenient=lenient)
     except DbtError as exc:
         raise PlanError(str(exc)) from exc
     from fixwitness.warehouse import parse_url
@@ -1122,7 +1150,7 @@ def _build_git(cfg: Config, work: Path, canary_dir: Path) -> Plan:
         if cfg.manifest and cfg.base_manifest:
             m0, m1 = cfg.resolve(cfg.base_manifest), cfg.resolve(cfg.manifest)
         elif dbt_available(_dbt_adapter(cfg)):
-            m0, m1 = _compile_both(t0 / prel, t1 / prel, work, notes, cfg.warehouse)
+            m0, m1 = _compile_both(t0 / prel, t1 / prel, work, notes, cfg.warehouse, lenient=cfg.lenient_dbt)
         else:
             m0 = m1 = None
             from fixwitness.dbtmode import ADAPTER_PIP

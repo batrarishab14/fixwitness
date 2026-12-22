@@ -341,12 +341,111 @@ def gated_vars(tree0: Path, tree1: Path) -> dict:
     return out
 
 
+_ENV_VAR_CALL = re.compile(r"""env_var\(\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1\s*(,|\))""")
+LENIENT_PLACEHOLDER = "fixwitness_placeholder"
+
+
+def env_placeholders(project: Path, env: dict) -> dict[str, str]:
+    """--lenient-dbt: env_var('NAME') calls with no default in the project's files whose NAME is not set:
+    {NAME: placeholder}, for the dbt subprocess only (dbt stops parsing on such a call)."""
+    files = [project / "dbt_project.yml", project / "profiles.yml", project / "packages.yml"]
+    for sub in ("models", "macros", "seeds", "snapshots"):
+        if (project / sub).is_dir():
+            files += [f for f in (project / sub).rglob("*") if f.suffix in (".sql", ".yml", ".yaml")]
+    out: dict[str, str] = {}
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for _, name, after in _ENV_VAR_CALL.findall(text):
+            if after == ")" and name not in env:
+                out[name] = LENIENT_PLACEHOLDER
+    return out
+
+
+def duckdb_type(value: str, dialects: tuple[str, ...] = ("snowflake", "bigquery")) -> str | None:
+    """A warehouse column type written for another adapter, as DuckDB names it; None when sqlglot can't read it."""
+    try:
+        from sqlglot import exp
+    except ImportError:
+        return None
+    for d in dialects:
+        try:
+            return exp.DataType.build(value, dialect=d).sql("duckdb")
+        except Exception:
+            continue
+    return None
+
+
+def _duckdb_knows(type_text: str) -> bool:
+    """True when DuckDB itself accepts the type as written (then it is left alone)."""
+    try:
+        import duckdb
+    except ImportError:
+        return False
+    if not re.fullmatch(r"[A-Za-z0-9_ (),]+", type_text):
+        return False
+    try:
+        duckdb.connect().execute(f"select cast(null as {type_text})")
+        return True
+    except Exception:
+        return False
+
+
+def translate_seed_types(project: Path) -> list[str]:
+    """--lenient-dbt, in fixwitness's own copy of a project: column_types of seeds written for a warehouse
+    (timestamp_ntz, number(38,0) ...) rewritten as DuckDB types. Returns "old -> new" for each change."""
+    import yaml
+    files = [project / "dbt_project.yml"] + [f for d in ("seeds", "data") if (project / d).is_dir()
+                                              for f in (project / d).rglob("*") if f.suffix in (".yml", ".yaml")]
+    changes: dict[str, str] = {}
+
+    def walk(node) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if str(k).lstrip("+") == "column_types" and isinstance(v, dict):
+                    for t in v.values():
+                        if isinstance(t, str) and "{" not in t:
+                            new = duckdb_type(t)
+                            if new and new.lower() != t.strip().lower() and not _duckdb_knows(t):
+                                changes[t] = new
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    for f in files:
+        try:
+            walk(yaml.safe_load(f.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+    if not changes:
+        return []
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new_text = text
+        for old, new in changes.items():
+            new_text = re.sub(r"(:\s*['\"]?)" + re.escape(old) + r"(['\"]?\s*(?:#.*)?$)",
+                              lambda m: m.group(1) + new + m.group(2), new_text, flags=re.M)
+        if new_text != text:
+            f.write_text(new_text, encoding="utf-8")
+    return [f"{o} -> {n}" for o, n in sorted(changes.items())]
+
+
 def compile_cached(tree: Path, project: Path, out: Path, notes: list[str] | None = None,
-                   warehouse: str | None = None, timeout: int = 900, enable: dict | None = None) -> Path:
+                   warehouse: str | None = None, timeout: int = 900, enable: dict | None = None,
+                   lenient: bool = False) -> Path:
     """compile_project, reusing the manifest of an identical earlier compile (same files, adapter,
     warehouse and dbt version), so checking again after a small change rebuilds only what changed."""
     root = cache_dir()
     key = tree_key(tree, project, warehouse, enable) if root is not None else None
+    if key is not None and lenient:   # --lenient-dbt can change the manifest (placeholders, translated seed types)
+        import hashlib
+        key = hashlib.sha256((key + "\0lenient-1").encode()).hexdigest()[:32]
     hit = root / key if root is not None else None
     if hit is not None and (hit / "manifest.json").is_file():
         (out / "target").mkdir(parents=True, exist_ok=True)
@@ -356,7 +455,7 @@ def compile_cached(tree: Path, project: Path, out: Path, notes: list[str] | None
             notes.append(f"dbt: reused an identical earlier compile of {project.name} (cache {key[:12]}; "
                          f"set {CACHE_ENV}=off to rebuild)")
         return out / "target" / "manifest.json"
-    manifest = compile_project(project, out, timeout, notes, warehouse, enable)
+    manifest = compile_project(project, out, timeout, notes, warehouse, enable, lenient=lenient)
     if hit is not None:
         try:
             tmp = hit.with_name(hit.name + f".tmp{os.getpid()}")
@@ -413,7 +512,8 @@ def _use_run_sql(manifest: Path, run_sql: dict[str, str], project_name: str, not
 
 
 def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[str] | None = None,
-                    warehouse: str | None = None, enable: dict | None = None, dbt_bin: Path | None = None) -> Path:
+                    warehouse: str | None = None, enable: dict | None = None, dbt_bin: Path | None = None,
+                    lenient: bool = False) -> Path:
     """dbt seed, dbt run and dbt compile, in a private DuckDB file or, with a warehouse URL, in a
     private schema of your warehouse with its own dbt adapter (dropped afterwards); return the
     manifest path."""
@@ -437,6 +537,12 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
         _profile(profiles / "profiles.yml", profile, db, "main")
     env = dict(os.environ, DBT_PROFILES_DIR=str(profiles), DBT_SEND_ANONYMOUS_USAGE_STATS="false",
                DBT_TARGET_PATH=str(out / "target"), DBT_LOG_PATH=str(out / "logs"))
+    if lenient:
+        placeholders = env_placeholders(project, env)
+        if placeholders:
+            env.update(placeholders)
+            if notes is not None:
+                notes.append("dbt: env vars set to a placeholder so the project parses: " + ", ".join(sorted(placeholders)))
     dbt = dbt_exe() or "dbt"
     if dbt_bin is None and os.path.isabs(dbt):  # dbt starts its own helpers: keep its folder on PATH
         env["PATH"] = str(Path(dbt).parent) + os.pathsep + env.get("PATH", "")
@@ -489,7 +595,20 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
                     common += ["--vars", json.dumps({**flags, **{n: schema for n in names}})]
                 else:
                     _profile(profiles / "profiles.yml", profile, db, src)
-            _run([dbt, "seed", *common], project, env, timeout)
+            try:
+                _run([dbt, "seed", *common], project, env, timeout)
+            except DbtError as exc:
+                own_copy = project.resolve().is_relative_to((out.resolve().parent.parent / "trees"))
+                if not (lenient and not warehouse and own_copy and "Type with name" in str(exc)
+                        and "does not exist" in str(exc)):
+                    raise
+                done = translate_seed_types(project)
+                if not done:
+                    raise
+                if notes is not None:
+                    notes.append("dbt: seed column types translated to DuckDB in fixwitness's copy of the project: "
+                                 + ", ".join(done))
+                _run([dbt, "seed", "--full-refresh", *common], project, dict(env, DBT_PARTIAL_PARSE="false"), timeout)
             if warehouse:
                 write_warehouse_seed_types(warehouse, schema, manifest, out / "target" / SEED_TYPES_FILE)
             else:
