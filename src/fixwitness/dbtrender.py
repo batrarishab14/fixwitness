@@ -14,6 +14,7 @@ project's own macros is an error, and an error is reported as UNSURE (never gues
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -111,8 +112,10 @@ class Project:
     `manifest` (a path or an already-loaded dict) adds dbt's `graph` and the manifest node of each model."""
 
     def __init__(self, root: str | Path | None = None, manifest: str | Path | dict | None = None, adapter: str | None = None,
-                 target_info: dict | None = None):
+                 target_info: dict | None = None, columns_by_relation: dict | None = None):
         self.root = Path(root) if root else None
+        # relation (quotes stripped, lower case) or bare table name -> [{"name":..., "data_type":...}] declared by the caller
+        self.columns_by_relation: dict[str, list[dict]] = {_norm_rel(k): list(v) for k, v in (columns_by_relation or {}).items() if v}
         self.target_info: dict = {k: v for k, v in (target_info or {}).items() if k in ("database", "schema", "name")}
         self.name = ""
         self.vars: dict = {}
@@ -222,6 +225,48 @@ class _ConfigProxy:
 
     def get(self, key: str, default=None):
         return self._data.get(key, default)
+
+
+def _norm_rel(rel) -> str:
+    return str(rel).replace('"', "").replace("`", "").replace("[", "").replace("]", "").strip().lower()
+
+
+class _Column:
+    """What dbt's Column offers to macros (name, data_type, is_string() ...). Types are only what was declared."""
+
+    def __init__(self, name: str, data_type=None):
+        self.name = name
+        self.quoted = f'"{name}"'
+        self.data_type = data_type
+        self.dtype = data_type
+        self.char_size = None
+        self.numeric_precision = None
+        self.numeric_scale = None
+
+    def _t(self) -> str:
+        return str(self.data_type or "").lower()
+
+    def is_string(self):
+        return any(k in self._t() for k in ("char", "text", "string"))
+
+    def is_integer(self):
+        return any(k in self._t() for k in ("int", "serial"))
+
+    def is_float(self):
+        return any(k in self._t() for k in ("float", "double", "real"))
+
+    def is_number(self):
+        return self.is_integer() or self.is_float() or self.is_numeric()
+
+    def is_numeric(self):
+        return any(k in self._t() for k in ("numeric", "decimal"))
+
+    def __repr__(self):
+        return f"<Column {self.name} {self.data_type}>"
+
+
+_PASSTHROUGH = re.compile(
+    r"^\s*select\s+\*\s+from\s+\{\{\s*(ref|source)\s*\(\s*(['\"][^)]*)\)\s*\}\}\s*;?\s*$", re.I | re.S)
 
 
 def _dbt_version(project: "Project") -> str:
@@ -405,7 +450,54 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             if prefix + name in project.macros:
                 return stub(prefix + name)
         raise RenderError(f"adapter.dispatch({name!r}) has no {project.adapter}__ or default__ macro in the project")
-    glb["adapter"] = _Locked("adapter", dispatch=dispatch)
+    def _nodes_by_relation() -> dict:
+        idx: dict = {}
+        g = project.graph or {}
+        for section in ("nodes", "sources"):
+            for node in (g.get(section) or {}).values():
+                if isinstance(node, dict) and node.get("relation_name"):
+                    idx.setdefault(_norm_rel(node["relation_name"]), node)
+        return idx
+
+    def _declared_columns(rel: str, depth: int, seen: set) -> list | None:
+        key = _norm_rel(rel)
+        if key in seen or depth > 5:
+            return None
+        seen.add(key)
+        cols = project.columns_by_relation.get(key)
+        if cols is None:
+            bare = key.split(".")[-1]
+            if bare != key:
+                cols = project.columns_by_relation.get(bare)
+        if cols:
+            return cols
+        node = _nodes_by_relation().get(key)
+        if node is None:
+            return None
+        declared = node.get("columns")
+        if isinstance(declared, dict) and declared:
+            return [{"name": c.get("name") or n, "data_type": c.get("data_type")} for n, c in declared.items() if isinstance(c, dict)]
+        raw = node.get("raw_code")
+        if node.get("resource_type") == "model" and isinstance(raw, str):
+            body = re.sub(r"\{#.*?#\}", "", re.sub(r"\{\{\s*config\(.*?\)\s*\}\}", "", raw, flags=re.S), flags=re.S)
+            m = _PASSTHROUGH.match(body)
+            if m:
+                try:
+                    args = ast.literal_eval("(" + m.group(2) + ",)")
+                    parent = _resolve_ref(args, {}) if m.group(1).lower() == "ref" else _resolve_source(args)
+                except (ValueError, SyntaxError, RenderError):
+                    return None
+                return _declared_columns(parent, depth + 1, seen)
+        return None
+
+    def get_columns_in_relation(relation):
+        rel = relation if isinstance(relation, str) else getattr(relation, "render", lambda: None)() or str(relation)
+        cols = _declared_columns(rel, 0, set())
+        if not cols:
+            raise RenderError(f"columns of {rel} are not declared (yml columns:, catalog, or --schema)")
+        return [_Column(c["name"], c.get("data_type")) for c in cols if c.get("name")]
+
+    glb["adapter"] = _Locked("adapter", dispatch=dispatch, get_columns_in_relation=get_columns_in_relation)
     dbt_ns = {k: (lambda v=v: v) for k, v in BUILTIN_TYPES.items()}
 
     def listagg(measure, delimiter_text="','", order_by_clause=None, limit_num=None):

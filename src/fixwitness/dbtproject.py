@@ -189,6 +189,7 @@ def _render_manifest_models(
     manifest: dict[str, Any],
     project_dir: Path | None,
     adapter: str,
+    columns_by_relation: dict[str, list[dict[str, Any]]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, str], list[str]]:
     rendered_manifest = copy.deepcopy(manifest)
     nodes = rendered_manifest.get("nodes")
@@ -197,7 +198,7 @@ def _render_manifest_models(
     if not isinstance(nodes, dict):
         return rendered_manifest, render_failed, rendered_names
 
-    proj = dbtrender.Project(project_dir, manifest=rendered_manifest, adapter=adapter)
+    proj = dbtrender.Project(project_dir, manifest=rendered_manifest, adapter=adapter, columns_by_relation=columns_by_relation)
     for uid, node in nodes.items():
         if not isinstance(node, dict) or node.get("resource_type") != "model":
             continue
@@ -222,6 +223,19 @@ def _render_manifest_models(
     return rendered_manifest, render_failed, rendered_names
 
 
+def _declared_columns(schema_text: str | None, adapter: str) -> dict[str, list[dict[str, Any]]] | None:
+    """{table: [{name, data_type}]} from the user's schema (same format as --schema); None when absent or unreadable
+    (dbtimpact reports an unreadable schema itself)."""
+    if not schema_text or not schema_text.strip():
+        return None
+    try:
+        from fixwitness import sqlequiv
+        parsed = sqlequiv.parse_schema(schema_text, adapter)
+    except Exception:
+        return None
+    return {t: [{"name": c, "data_type": k} for c, k in cols.items()] for t, cols in parsed.items()} or None
+
+
 def dbt_impact_projects(
     old_project: str | Path | None = None,
     new_project: str | Path | None = None,
@@ -237,7 +251,10 @@ def dbt_impact_projects(
     out_dir: str | None = None,
     postgres_url: str | None = None,
     warehouse_rules: bool = False,
+    schema_file: str | Path | None = None,
 ) -> dict[str, Any]:
+    if schema_file is not None and not (schema_text and schema_text.strip()):
+        schema_text = Path(schema_file).read_text(encoding="utf-8")
     adapter = detect_project_adapter(old_project, dialect) or detect_project_adapter(new_project, None)
     if not adapter:
         return {
@@ -265,8 +282,9 @@ def dbt_impact_projects(
     m0 = merge_catalog(m0, old_catalog)
     m1 = merge_catalog(m1, new_catalog)
 
-    r0, fail0, names0 = _render_manifest_models(m0, Path(old_project) if old_project else None, adapter)
-    r1, fail1, names1 = _render_manifest_models(m1, Path(new_project) if new_project else None, adapter)
+    declared_cols = _declared_columns(schema_text, adapter)
+    r0, fail0, names0 = _render_manifest_models(m0, Path(old_project) if old_project else None, adapter, declared_cols)
+    r1, fail1, names1 = _render_manifest_models(m1, Path(new_project) if new_project else None, adapter, declared_cols)
 
     combined_failed: dict[str, str] = {**fail0, **fail1}
     result = dbtimpact.dbt_impact(
