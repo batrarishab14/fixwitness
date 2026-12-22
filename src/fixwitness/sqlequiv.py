@@ -1372,8 +1372,13 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                 pdiff_report.update(prep)
             have = {((t.table or ""), (t.column or "").lower(), json.dumps(t.value, default=str)) for t in targets}
             ptg = [t for t in ptg if (t.table, t.column.lower(), json.dumps(t.value, default=str)) not in have]
+            from fixwitness.planner import pad_targets
+            pad = pad_targets(schema, witness_sqls[0], witness_sqls[1], witness_dialect)
             planted = plant(schema, specs, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect, base,
-                            ptg + targets, report=plant_report)  # PDIFF targets first: plant() caps its inputs at 60
+                            ptg + pad + targets, report=plant_report)  # PDIFF targets first: plant() caps its inputs at 60
+            from fixwitness.planner import tie_inputs
+            planted = tie_inputs(schema, specs, classes, witness_sqls[0], witness_sqls[1], witness_dialect,
+                                 base) + planted
         except Exception:
             planted = []
         for label, tables in planted:

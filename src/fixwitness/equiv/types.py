@@ -90,8 +90,20 @@ class Difference:
     after: object = None
 
 
+def _zero_key(c):
+    # -0.0 and 0.0 (and Decimal zeros of any sign or scale) are the same cell: give them one sort key, so an unordered
+    # compare pairs the rows that hold them (repr(-0.0) is "-0.0")
+    if isinstance(c, (float, Decimal)) and not isinstance(c, bool):
+        try:
+            if c == 0:
+                return 0.0
+        except Exception:
+            pass
+    return c
+
+
 def _sort_key(row):
-    return tuple(("" if c is None else repr(c)) for c in row)
+    return tuple(("" if c is None else repr(_zero_key(c))) for c in row)
 
 
 def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20, columns_by_name: bool = False) -> list[Difference]:

@@ -909,6 +909,8 @@ def plant(schema, specs, pools, classes, old_sql, new_sql, dialect, base, target
                 return []
             pts = [("at", thr), ("below", thr - 1), ("above", thr + 1)]
             variants = []
+            if fn in ("min", "max"):  # first, so the budget keeps it: one group whose MIN passes and MAX fails
+                variants.append(("spread", 2, [_coerce_num(thr - 1, is_int), _coerce_num(thr + 1, is_int)]))
             for tag, v in pts:
                 if fn == "sum":
                     vals = _sum_values(tbl, col, v, is_int)
@@ -1073,10 +1075,132 @@ def plant(schema, specs, pools, classes, old_sql, new_sql, dialect, base, target
                         out.append((f"plant agg: {fn}({rc}) {op} {thr} {tag}", tables))
                     if not got_rows and len(out) < max_inputs:
                         unplanted.append((tbl, rc, t.value, "no_rows"))
+        # MIN/MAX spread groups go first: the budget keeps the first planted inputs, and these are the only ones
+        # that tell MIN from MAX when the other planted rows are bound values
+        out = [x for x in out if x[0].endswith(" spread")] + [x for x in out if not x[0].endswith(" spread")]
         if isinstance(report, dict):
             report["targets"] = targets_count
             report["inputs"] = len(out)
             report["unplanted"] = unplanted
         return out
+    except Exception:
+        return []
+
+
+def tie_inputs(schema, specs, classes, old_sql, new_sql, dialect, base, max_rows: int = 12) -> list:
+    """Rows that tie on the ORDER BY key at the LIMIT edge (planner only).
+
+    When the old or new query ends in ORDER BY ... LIMIT n and the two ORDER BY lists differ, plant n+1 rows with
+    the same value in the first ORDER BY column and distinct values in a tie-break column, inserted once in
+    descending and once in ascending order. A dropped or changed tie-break then shows as a different top n."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+
+        def shape(sql):
+            tree = sqlglot.parse_one(sql, read=dialect or None)
+            sel = tree if isinstance(tree, exp.Select) else tree.find(exp.Select)
+            if sel is None:
+                return None
+            order, limit = sel.args.get("order"), sel.args.get("limit")
+            if order is None or limit is None:
+                return None
+            try:
+                n = int(limit.expression.this) if limit.expression is not None else int(limit.this)
+            except Exception:
+                return None
+            keys = [o.this for o in order.expressions]
+            tables = [t.name for t in sel.find_all(exp.Table)]
+            return n, keys, tables
+
+        so, sn = shape(old_sql), shape(new_sql)
+        if so is None and sn is None:
+            return []
+        if so is not None and sn is not None and [k.sql() for k in so[1]] == [k.sql() for k in sn[1]]:
+            return []
+        n, keys, tables = so or sn
+        other = (sn if so is not None else so) or (n, [], tables)
+        if n <= 0 or n + 1 > max_rows:
+            return []
+        lookup = {t.lower(): t for t in schema}
+        cand = [lookup[t.lower()] for t in tables if t.lower() in lookup]
+        if len(set(cand)) != 1:
+            return []  # one base table only, so the planted rows are the rows sorted
+        tbl = cand[0]
+        cols = {c.lower(): c for c in schema[tbl]}
+
+        def colname(e):
+            return cols.get(e.name.lower()) if isinstance(e, exp.Column) else None
+
+        sort_col = next((colname(k) for k in keys if colname(k)), None)
+        if sort_col is None:
+            return []
+        names = {k.sql() for k in keys} ^ {k.sql() for k in other[1]}
+        tie_col = next((colname(k) for k in keys + list(other[1]) if k.sql() in names and colname(k)
+                        and colname(k) != sort_col), None)
+        if tie_col is None:
+            ints = [c for c, k in schema[tbl].items() if c != sort_col and str(k).split("(")[0].strip().lower()
+                    in _INT_TYPES]
+            tie_col = next((c for c in ints if c.lower().endswith("id")), ints[0] if ints else None)
+        if tie_col is None:
+            return []
+        k = n + 1
+        sv = None
+        if base and base.get(tbl):
+            sv = base[tbl][0].get(sort_col)
+        if sv is None or not _fits_kind(schema[tbl][sort_col], sv):
+            return []
+        if str(schema[tbl][tie_col]).split("(")[0].strip().lower() in _INT_TYPES:
+            down = list(range(k, 0, -1))
+        else:
+            down = [f"t{i:02d}" for i in range(k, 0, -1)]
+        out = []
+        for tag, vals in (("descending", down), ("ascending", list(reversed(down)))):
+            tables_ = skeleton_rows(schema, specs, classes, old_sql, new_sql, dialect, base, tbl, k,
+                                    overrides={sort_col: [sv] * k, tie_col: vals})
+            if isinstance(tables_, dict) and tables_.get(tbl):
+                out.append((f"plant ties: {tbl}.{sort_col} tied on {k} rows, {tie_col} {tag}", tables_))
+        return out
+    except Exception:
+        return []
+
+
+def pad_targets(schema, old_sql, new_sql, dialect) -> list:
+    """Padded and upper-case copies of string literals compared to a column (planner only).
+
+    For `col = 'wire'` (or IN) in either query, plant ' wire', 'wire ' and 'WIRE' in every base-table column of that
+    name, so a TRIM, UPPER or LOWER added or removed upstream (in a CTE or subquery) changes the result."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        pairs = []
+        for sql in (old_sql, new_sql):
+            for node in sqlglot.parse_one(sql, read=dialect or None).find_all(exp.EQ, exp.In):
+                col = node.this if isinstance(node.this, exp.Column) else None
+                lits = []
+                if isinstance(node, exp.EQ):
+                    a, b = node.this, node.expression
+                    if isinstance(b, exp.Column) and isinstance(a, exp.Literal):
+                        a, b = b, a
+                    col = a if isinstance(a, exp.Column) else None
+                    lits = [b] if isinstance(b, exp.Literal) and b.is_string else []
+                else:
+                    lits = [e for e in node.expressions if isinstance(e, exp.Literal) and e.is_string]
+                if col is not None:
+                    pairs += [(col.name.lower(), lit.this) for lit in lits[:3]]
+        out, seen = [], set()
+        for cname, s in pairs:
+            if not s or s != s.strip():
+                continue
+            for tbl, cols in schema.items():
+                for c, kind in cols.items():
+                    if c.lower() != cname or not str(kind).lower().startswith(("text", "varchar", "string", "char")):
+                        continue
+                    for v in (" " + s, s + " ", s.upper() if s.upper() != s else s.lower()):
+                        t = Target(table=tbl, column=c, value=v, source="pad")
+                        if t not in seen:
+                            seen.add(t)
+                            out.append(t)
+        return out[:12]
     except Exception:
         return []
