@@ -1550,6 +1550,73 @@ def _round_trips(texts, dialect) -> bool:
         return False
 
 
+_NULL_ORDER_REASON = ("ORDER BY in a window or with LIMIT without NULLS FIRST/LAST: "
+                      "NULL ordering differs between engines")
+# sqlglot's names for the three ways engines sort NULLs when the SQL does not say
+_NULL_ORDERINGS = {
+    "nulls_are_small": "NULLs first when ascending, last when descending (BigQuery, MySQL, SQL Server, Spark, Databricks)",
+    "nulls_are_large": "NULLs last when ascending, first when descending (Postgres, Snowflake, Redshift, Oracle)",
+    "nulls_are_last": "NULLs always last (DuckDB)",
+}
+
+
+def _null_order_variants(old_text: str, new_text: str, dialect: str | None) -> list | None:
+    """(convention, old, new) with every ORDER BY key given an explicit NULL position, one per convention that
+    can apply: only the warehouse's own when a dialect is named, all three otherwise (duplicates dropped).
+    None when either query does not parse."""
+    import sqlglot
+    from sqlglot import exp
+    from sqlglot.dialects.dialect import Dialect
+    if any(re.search(r"nulls\s+(first|last)", t, re.I) for t in (old_text, new_text)):
+        return None   # a NULL position the user wrote is kept as written: never overwrite it, so no run
+    try:
+        trees = [sqlglot.parse_one(t, read=dialect or None) for t in (old_text, new_text)]
+        convs = [Dialect.get_or_raise(dialect).NULL_ORDERING] if dialect else list(_NULL_ORDERINGS)
+    except Exception:
+        return None
+    out, seen = [], set()
+    for conv in convs:
+        if conv not in _NULL_ORDERINGS:
+            return None
+        texts = []
+        for tree in trees:
+            t = tree.copy()
+            for o in list(t.find_all(exp.Ordered)):
+                desc = bool(o.args.get("desc"))
+                first = (not desc) if conv == "nulls_are_small" else (desc if conv == "nulls_are_large" else False)
+                # written out in full: sqlglot leaves out a NULL position equal to the dialect's default, and the
+                # engine that runs the check may have another default
+                o.replace(exp.Var(this=f"{o.this.sql(dialect=dialect or None)} {'DESC' if desc else 'ASC'} "
+                                       f"NULLS {'FIRST' if first else 'LAST'}"))
+            texts.append(t.sql(dialect=dialect or None))
+        if tuple(texts) not in seen:
+            seen.add(tuple(texts))
+            out.append((conv, texts[0], texts[1]))
+    return out
+
+
+def _run_null_orders(variants: list, check) -> tuple:
+    """Run `check(old, new)` per convention. A difference under any convention is the verdict (it is real on the
+    engines that sort NULLs that way); a pass needs every convention to pass; otherwise the first other result."""
+    results = [(conv, o, n, check(o, n)) for conv, o, n in variants]
+    runs = [{"convention": conv, "verdict": r.get("verdict")} for conv, _, _, r in results]
+    diff = [x for x in results if x[3].get("verdict") == "different"]
+    if diff:
+        conv, o, n, rec = diff[0]
+        note = (f"NULL ordering: differs with {_NULL_ORDERINGS[conv]}; ran each way engines sort NULLs: "
+                + ", ".join(f"{r['convention']}={r['verdict']}" for r in runs))
+    elif all(x[3].get("verdict") == "equivalent" for x in results):
+        conv, o, n, rec = results[-1]
+        note = "NULL ordering: same result under each way checked: " + "; ".join(_NULL_ORDERINGS[r["convention"]] for r in runs)
+    else:
+        conv, o, n, rec = next(x for x in results if x[3].get("verdict") != "equivalent")
+        note = "NULL ordering: no verdict under " + _NULL_ORDERINGS[conv]
+    rec = dict(rec)
+    rec["null_order_runs"] = runs
+    rec["notes"] = list(rec.get("notes") or []) + [note]
+    return rec, o, n
+
+
 def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     """Reasons a DuckDB verdict may not transfer to the warehouse. Any reason makes the status UNSURE: no verdict.
     Strict on purpose (0 false alarms matters more than recall): QUALIFY, JSON and array functions, integer
@@ -1688,7 +1755,8 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
                manifest_old: str | None = None, manifest_new: str | None = None,
                dbt_parse: bool = False,
-               emit_schema_template: str | None = None, shared_lineage: bool = False) -> dict:
+               emit_schema_template: str | None = None, shared_lineage: bool = False,
+               null_order_runs: bool = False) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     ctx = {
@@ -1702,7 +1770,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     try:
         rec = _verify_sql_impl(old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove,
                                project_old, project_new, model_name, manifest_old, manifest_new, dbt_parse,
-                               shared_lineage)
+                               shared_lineage, null_order_runs)
     finally:
         _STAR_CTX.reset(token)
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
@@ -1735,7 +1803,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                      max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
                      project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
                      manifest_old: str | None = None, manifest_new: str | None = None,
-                     dbt_parse: bool = False, shared_lineage: bool = False) -> dict:
+                     dbt_parse: bool = False, shared_lineage: bool = False, null_order_runs: bool = False) -> dict:
     """Inner implementation of verify_sql."""
     from fixwitness import sqlequiv
     raw_old, raw_new = old_text, new_text
@@ -1876,6 +1944,11 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     reasons = dialect_gate([old_text, new_text], dialect, schema)
     if not prep and norm_notes:
         reasons = list(dict.fromkeys(reasons + dialect_gate(gate_texts, dialect, schema)))
+    variants = None
+    if reasons and null_order_runs and set(reasons) == {_NULL_ORDER_REASON}:
+        variants = _null_order_variants(old_text, new_text, dialect)
+        if variants:
+            reasons = []
     if reasons:
         blockers.extend({"stage": "gate", "reason": r} for r in reasons)
         return {"verdict": "unverified", "status": "UNSURE", "schema_source": "given" if schema_text else "inferred",
@@ -1892,9 +1965,12 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         )
     if columns_by_name:
         inferred_notes.append("column order not compared: it comes from SELECT * over an inferred table")
-        rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None, columns_by_name=True)
+    extra = {"columns_by_name": True} if columns_by_name else {}
+    if variants:
+        rec, old_text, new_text = _run_null_orders(variants, lambda o, n: sqlequiv.check_equivalence(
+            o, n, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None, **extra))
     else:
-        rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None)
+        rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None, **extra)
     rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
     rec.setdefault("notes", []).extend(render_notes + norm_notes + inferred_notes)
     if shared_lineage:
@@ -2060,7 +2136,8 @@ def verify_command(args) -> int:
                          manifest_new=getattr(args, "manifest_new", None) or getattr(args, "manifest", None),
                          dbt_parse=bool(getattr(args, "dbt_parse", False)),
                          emit_schema_template=getattr(args, "emit_schema_template", None),
-                         shared_lineage=bool(getattr(args, "shared_lineage", False)))
+                         shared_lineage=bool(getattr(args, "shared_lineage", False)),
+                         null_order_runs=bool(getattr(args, "null_order_runs", False)))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
