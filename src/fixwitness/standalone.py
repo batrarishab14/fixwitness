@@ -700,8 +700,49 @@ def _alias_columns(scope):
     return cols or None
 
 
-def _known_projection(scope):
-    """Lower-cased output names of a derived table whose projection list is fully known, else None."""
+def _star_names(sel, scope, declared: dict, depth: int):
+    """Lower-cased names a `*` / `t.*` projection of `sel` expands to, when every source it covers is a table whose
+    columns are all declared or a derived table with a known projection; else None. Only used with `declared`."""
+    from sqlglot import exp
+    if depth > 8 or scope is None:
+        return None
+    srcs = getattr(scope, "selected_sources", None) or {}
+    names: set = set()
+    for proj in sel.expressions:
+        stars = [x for x in proj.find_all(exp.Star) if not isinstance(x.parent, exp.Count)]
+        if not stars:
+            names.add(proj.alias_or_name.lower())
+            continue
+        if any(proj.args.get(k) or (isinstance(proj, exp.Column) and isinstance(proj.this, exp.Star)
+                                     and proj.this.args.get(k))
+               for k in ("except", "except_", "replace", "replace_", "rename", "rename_")):
+            return None
+        if isinstance(proj, exp.Star):
+            wanted = list(srcs.items())
+        elif isinstance(proj, exp.Column) and isinstance(proj.this, exp.Star) and proj.table and proj.table in srcs:
+            wanted = [(proj.table, srcs[proj.table])]
+        else:
+            return None
+        if not wanted:
+            return None
+        for _, (_, src) in wanted:
+            if isinstance(src, exp.Table):
+                cols = declared.get(src.name) if src.name in declared else declared.get(src.name.lower())
+                if not cols:
+                    return None
+                names.update(c.lower() for c in cols)
+            else:
+                sub = _known_projection(src, declared, depth + 1)
+                if sub is None:
+                    return None
+                names.update(sub)
+    return names
+
+
+def _known_projection(scope, declared: dict | None = None, depth: int = 0):
+    """Lower-cased output names of a derived table whose projection list is fully known, else None.
+    With `declared` ({table: {column: kind}}, tables whose columns are all known), `SELECT *` over such tables, or over
+    derived tables whose names are known, is expanded too."""
     from sqlglot import exp
     alias_cols = _alias_columns(scope)
     if alias_cols is not None:
@@ -713,7 +754,7 @@ def _known_projection(scope):
         return _unnest_names(sel)
     if isinstance(sel, exp.SetOperation):   # UNION etc: the names are those of the branches, when all are known
         branches = _branch_scopes(scope)
-        knowns = [_known_projection(b) for b in branches]
+        knowns = [_known_projection(b, declared, depth + 1) for b in branches]
         if not branches or any(k is None for k in knowns):
             return None
         return set().union(*knowns)
@@ -722,7 +763,8 @@ def _known_projection(scope):
     names = set()
     for proj in sel.expressions:
         if any(not isinstance(x.parent, exp.Count) for x in proj.find_all(exp.Star)):
-            return None   # *, t.*, x[0].*, * EXCEPT (...): the names are not known
+            # *, t.*, x[0].*, * EXCEPT (...): the names are not known, unless every covered table is declared
+            return _star_names(sel, scope, declared, depth) if declared else None
         names.add(proj.alias_or_name.lower())
     return names
 
@@ -773,7 +815,7 @@ def _possible_owners(name, cands, scope, declared: dict | None = None):
             else:
                 maybe.append((n, src))
             continue
-        known = _known_projection(src)
+        known = _known_projection(src, declared)
         if known is None:
             maybe.append((n, src))
         elif low in known:

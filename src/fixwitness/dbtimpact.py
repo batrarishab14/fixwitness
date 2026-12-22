@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -28,6 +29,32 @@ def _load_graph(manifest: str | Path | dict, project: str | Path | None) -> tupl
             return dbtmode.read_manifest(tmp, proj), manifest
     p = Path(manifest)
     return dbtmode.read_manifest(p, proj), json.loads(p.read_text(encoding="utf-8"))
+
+
+def merge_catalog(raw: dict, catalog: dict | str | Path | None) -> dict:
+    """Fill the empty `columns` of manifest seeds, sources and models with the types of a dbt catalog.json
+    (`dbt docs generate`: the warehouse's own column list, e.g. the seeded tables). Declared columns in the manifest win.
+    Returns raw (changed in place)."""
+    if catalog is None:
+        return raw
+    if not isinstance(catalog, dict):
+        catalog = json.loads(Path(catalog).read_text(encoding="utf-8"))
+    for section, cat_section in (("nodes", "nodes"), ("sources", "sources")):
+        cat = catalog.get(cat_section) or {}
+        for uid, node in (raw.get(section) or {}).items():
+            have = node.get("columns") or {}
+            got = (cat.get(uid) or {}).get("columns") or {}
+            if not got:
+                continue
+            merged = dict(have)
+            for cname, meta in got.items():
+                key = next((k for k in merged if k.lower() == cname.lower()), None)
+                if key is None:
+                    merged[cname] = {"name": meta.get("name", cname), "data_type": meta.get("type")}
+                elif not (merged[key] or {}).get("data_type") and meta.get("type"):
+                    merged[key] = dict(merged[key] or {}, data_type=meta["type"])
+            node["columns"] = merged
+    return raw
 
 
 def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph,
@@ -80,20 +107,28 @@ def _star_to_literal_for_inference(sql: str, declared_tables: set[str], dialect:
     return tree.sql(dialect=dialect) if changed else sql
 
 
-def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_schema: dict, dialect: str | None
+def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_schema: dict, dialect: str | None,
+                        pin_known: bool = False
                         ) -> tuple[dict[str, dict[str, str]], str, list[str]]:
     """Schema for old_sql and new_sql: per column user > manifest > inferred. Raises standalone.InferenceError."""
     needed = checkedits._reads(old_sql, dialect) | checkedits._reads(new_sql, dialect)
     user_low = {t.lower(): (t, {c.lower(): k for c, k in cols.items()}) for t, cols in user_schema.items()}
     man_low = {t.lower(): {c.lower(): k for c, k in cols.items()} for t, cols in manifest_schema.items()}
     known = {t for t in needed if t in user_low or t in man_low}
-    s_old = _star_to_literal_for_inference(old_sql, known, dialect) if known else old_sql
-    s_new = _star_to_literal_for_inference(new_sql, known, dialect) if known else new_sql
+    # pin_known (a dbt catalog was given, so the listed columns are the warehouse's own): tables with known columns
+    # are declared to the inference, which then expands `SELECT *` over them, and the star is not rewritten away
+    pin = pin_known
+    s_old = _star_to_literal_for_inference(old_sql, known, dialect) if known and not pin else old_sql
+    s_new = _star_to_literal_for_inference(new_sql, known, dialect) if known and not pin else new_sql
 
     inferred: dict = {}
     notes: list[str] = []
     if not needed or any(t not in user_low for t in needed):
-        inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect)
+        pinned = {t: dict(man_low[t]) for t in known if t in man_low and man_low[t]} if pin else {}
+        for t in known:
+            if t in user_low:
+                pinned[t] = dict(pinned.get(t, {}), **user_low[t][1])
+        inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect, declared=pinned or None)
     inf_low = {t.lower(): {c.lower(): k for c, k in cols.items()} for t, cols in inferred.items()}
 
     combined: dict[str, dict[str, str]] = {}
@@ -217,7 +252,9 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, out_dir: str | None = None,
                old_project: str | Path | None = None, new_project: str | Path | None = None,
-               render_failed: dict[str, str] | None = None) -> dict:
+               render_failed: dict[str, str] | None = None,
+               old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
+               pin_known: bool | None = None) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
@@ -314,6 +351,10 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
 
     bare0 = {m: dbtmode.bare_sql(g0, m) for m in g0.models}
     bare1 = {m: dbtmode.bare_sql(g1, m) for m in g1.models}
+    merge_catalog(raw0, old_catalog)
+    merge_catalog(raw1, new_catalog)
+    if pin_known is None:   # a catalog lists the warehouse's own columns: trust them during inference
+        pin_known = old_catalog is not None or new_catalog is not None
     manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter)
 
     for m in sorted(targets):
@@ -337,7 +378,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                            evidence="identical statement")
                 continue
             try:
-                schema, src, notes = _build_model_schema(o, n, user_schema, manifest_schema, adapter)
+                schema, src, notes = _build_model_schema(o, n, user_schema, manifest_schema, adapter, pin_known)
             except standalone.InferenceError as exc:
                 row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
                 continue
@@ -393,6 +434,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--new-project", default=None, help="the new dbt project directory")
     p.add_argument("--old-catalog", default=None, help="optional old catalog.json")
     p.add_argument("--new-catalog", default=None, help="optional new catalog.json")
+    p.add_argument("--base-catalog", default=None, help="with --base-manifest/--manifest only: the old catalog.json "
+                   "(dbt docs generate); also pins tables whose columns it lists during schema inference")
+    p.add_argument("--catalog", default=None, help="with --base-manifest/--manifest only: the new catalog.json")
     p.add_argument("--schema", default=None, help="optional CREATE TABLE file for the source tables")
     p.add_argument("--dialect", default=None, help="override the dialect (default: the manifest's adapter_type)")
     p.add_argument("--max-cases", type=int, default=200)
@@ -420,7 +464,8 @@ def main(argv: list[str] | None = None) -> int:
         if not a.base_manifest or not a.manifest:
             p.error("--base-manifest and --manifest are required unless --old-project/--new-project are provided")
         res = dbt_impact(a.base_manifest, a.manifest, schema_text=schema_text, dialect=a.dialect,
-                         max_cases=a.max_cases, seed=a.seed, out_dir=a.out)
+                         max_cases=a.max_cases, seed=a.seed, out_dir=a.out,
+                         old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:

@@ -96,6 +96,10 @@ def _candidates(package: str) -> list[str]:
     for n in names:
         if n not in out:
             out.append(n)
+    if name.endswith("_ads"):   # Fivetran's twitter_ads package lives in fivetran/dbt_twitter
+        short = "dbt_" + name[:-4]
+        if short not in out:
+            out.append(short)
     return [f"https://github.com/{org}/{n}.git" for n in out]
 
 
