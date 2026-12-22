@@ -571,7 +571,7 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
     schema_text = Path(args.schema).read_text(encoding="utf-8")
     schema = sqlequiv.parse_schema(schema_text, args.schema_dialect or sd)
     from fixwitness.constraints import parse_constraints
-    constraints = parse_constraints(schema_text, args.schema_dialect or sd)
+    constraints = parse_constraints(schema_text, args.schema_dialect or sd, extended=bool(args.planner))
     record = sqlequiv.check_equivalence(Path(args.old).read_text(encoding="utf-8"), Path(args.new).read_text(encoding="utf-8"),
                                         schema, args.old_dialect or sd, args.new_dialect or sd, args.max_cases or 200,
                                         args.seed if args.seed is not None else 1337, args.ordered,

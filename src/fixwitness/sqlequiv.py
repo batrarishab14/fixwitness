@@ -1161,9 +1161,12 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     sample: dict[str, list[dict]] | None = None,
                     bounds: list[tuple[str | None, float | int]] | None = None,
                     agg_thresholds: list[tuple[str, str | None, str, float | int]] | None = None,
-                    witness_sqls: tuple[str, str] | None = None, witness_dialect: str | None = None) -> list[Input]:
+                    witness_sqls: tuple[str, str] | None = None, witness_dialect: str | None = None,
+                    specs: dict | None = None) -> list[Input]:
     """Targeted inputs first (each kind of edge in each column), then seeded random ones.
-    `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool."""
+    `dates`: extra date values (see harvest_dates), tried in every date column after the built-in pool.
+    `specs` (input planner only, see fixwitness.planner.specs_from): legal-by-construction first rows, and the
+    one-value-per-column and random inputs draw only values each column may hold. None changes nothing."""
     rnd = random.Random(seed)
     pools = dict(_POOLS)
     for cols in schema.values():
@@ -1176,7 +1179,11 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     extra_text = [v for v in (strings or []) if v not in _POOLS["text"]]
     if extra_text:  # random inputs draw from these too; the one-row targeted inputs for them come last (see below)
         pools["text"] = _POOLS["text"] + extra_text
-    base = _typical(schema, rnd)
+    if specs:
+        from fixwitness import planner as _planner
+        base = _planner.legal_base(specs, rnd)
+    else:
+        base = _typical(schema, rnd)
     inputs = []
     if sample:
         # the user's own rows first, exactly as given, then with every row doubled, then each table alone
@@ -1212,7 +1219,10 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         for c, k in cols.items():
             inputs.append(Input(f"{t}.{c} all NULL", {**base, t: [{**r, c: None} for r in base[t]]}))
             inputs.append(Input(f"{t}.{c} all equal (a tie)", {**base, t: [{**r, c: base[t][0][c]} for r in base[t]]}))
-            for v in (_POOLS["text"] if k == "text" else pools[k]):
+            one_pool = _POOLS["text"] if k == "text" else pools[k]
+            if specs:
+                one_pool = _planner.column_pool(specs, t, c, one_pool)
+            for v in one_pool:
                 if v is not None:
                     inputs.append(Input(f"{t}.{c} = {v!r} in one row", {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
             inputs.append(Input(f"{t}.{c} NULL in one row", {**base, t: [{**base[t][0], c: None}] + base[t][1:]}))
@@ -1259,10 +1269,16 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
         n += 1
         # every other random input draws each column from a tiny sub-pool (2 to 3 values, often adjacent in the pool:
         # consecutive months, equal keys), so ties, duplicate keys and neighbouring dates actually occur
-        small = {(t, c): rnd.sample(pools[k], min(len(pools[k]), rnd.randint(2, 3))) if n % 2 == 0 else pools[k]
-                 for t, cols in schema.items() for c, k in cols.items()}
+        if specs:
+            cp = {(t, c): _planner.column_pool(specs, t, c, pools[k]) for t, cols in schema.items() for c, k in cols.items()}
+            small = {tc: rnd.sample(p, min(len(p), rnd.randint(2, 3))) if n % 2 == 0 else p for tc, p in cp.items()}
+        else:
+            small = {(t, c): rnd.sample(pools[k], min(len(pools[k]), rnd.randint(2, 3))) if n % 2 == 0 else pools[k]
+                     for t, cols in schema.items() for c, k in cols.items()}
         tables = {t: [{c: rnd.choice(small[(t, c)]) for c, k in cols.items()} for _ in range(rnd.randint(0, 6))]
                   for t, cols in schema.items()}
+        if specs:
+            tables = _planner.legalize(tables, specs)
         inputs.append(Input(f"random #{n}", tables))
     # boundary values for numeric columns (K3_16: `between 10 and 20` vs `between 10 and 30` never differ on the pools above).
     # Appended AFTER the random inputs, from fixed values and no shared RNG, so every earlier input is unchanged.
@@ -1662,11 +1678,17 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             record["coverage"] = {"changed": 0, "gaps": [], "not_analysed": [f"coverage report failed: {type(exc).__name__}: {exc}"]}
         return record
     keys = join_key_classes(schema, old_sql, new_sql, dialect=old_dialect or new_dialect)
+    specs = None
+    if planner and constraints:
+        from fixwitness.planner import specs_from
+        specs = specs_from(schema, constraints)
+        record["planner"]["legal_base"] = True
     inputs = generate_inputs(schema, seed, max_inputs, harvest_dates(old_sql, new_sql),
                              harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
                              harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
-                             witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect)
+                             witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect,
+                             specs=specs)
     illegal: list = []
     if constraints:
         from fixwitness.constraints import split_inputs

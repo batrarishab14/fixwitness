@@ -17,9 +17,12 @@ import math
 from datetime import date, datetime, timedelta
 
 
-def parse_constraints(text: str, dialect: str | None = None) -> dict[str, dict]:
+def parse_constraints(text: str, dialect: str | None = None, extended: bool = False) -> dict[str, dict]:
     """{table: {"not_null": [col], "unique": [[col, ...]], "primary_key": [col] | None}} from CREATE TABLE statements.
-    A JSON schema declares none. Keys are the table's bare name and its schema-qualified name (as sqlequiv.parse_schema)."""
+    A JSON schema declares none. Keys are the table's bare name and its schema-qualified name (as sqlequiv.parse_schema).
+    `extended` (the input planner only): also "foreign_keys" {col: [parent_table, parent_col]}, "min" / "max" {col: number}
+    from a one-column CHECK against a numeric literal, and "int_bits" {col: 16 | 32 | 64} from SMALLINT / INT / BIGINT.
+    Without it the result is exactly what it always was."""
     stripped = text.strip()
     if stripped.startswith("{"):
         return {}
@@ -35,6 +38,7 @@ def parse_constraints(text: str, dialect: str | None = None) -> dict[str, dict]:
         if not isinstance(tree, exp.Create) or not isinstance(tree.this, exp.Schema):
             continue
         tbl = tree.this.this
+        ext: dict[str, dict] = {"foreign_keys": {}, "min": {}, "max": {}, "int_bits": {}}
         not_null: list[str] = []
         unique: list[list[str]] = []
         pk: list[str] | None = None
@@ -43,6 +47,8 @@ def parse_constraints(text: str, dialect: str | None = None) -> dict[str, dict]:
             return [i.name for i in node.find_all(exp.Identifier)] if node is not None else []
 
         for item in tree.this.expressions:
+            if extended:
+                _extended_item(item, ext, exp)
             if isinstance(item, exp.ColumnDef):
                 for c in item.args.get("constraints") or []:
                     kind = c.args.get("kind")
@@ -69,9 +75,73 @@ def parse_constraints(text: str, dialect: str | None = None) -> dict[str, dict]:
         if pk:
             not_null.extend(pk)
         info = {"not_null": list(dict.fromkeys(not_null)), "unique": unique + ([pk] if pk else []), "primary_key": pk}
-        if info["not_null"] or info["unique"]:
+        if extended:
+            info.update({k: v for k, v in ext.items() if v})
+        if info["not_null"] or info["unique"] or any(k in info for k in EXTENDED_KEYS):
             for name in {tbl.name, sanitize_name([p for p in (tbl.catalog, tbl.db, tbl.name) if p])}:
                 out[name] = info
+    return out
+
+
+EXTENDED_KEYS = ("foreign_keys", "min", "max", "int_bits")
+_INT_BITS = {"SMALLINT": 16, "INT": 32, "BIGINT": 64}
+
+
+def _extended_item(item, ext: dict, exp) -> None:
+    """Fill the planner's keys (see parse_constraints) from one item of a CREATE TABLE body."""
+    def ref_of(r):
+        if r is None or not isinstance(r.this, exp.Schema):
+            return None
+        cols = [i.name for i in r.this.expressions]
+        return [r.this.this.name, cols[0]] if r.this.this is not None and cols else None
+
+    def check_of(node, col_hint=None):
+        cond = node.this if node is not None else None
+        ops = {exp.GTE: ("min", 0), exp.GT: ("min", 1), exp.LTE: ("max", 0), exp.LT: ("max", -1)}
+        if type(cond) not in ops or not isinstance(cond.this, exp.Column) or not isinstance(cond.expression, exp.Literal):
+            return
+        if cond.expression.is_string or (col_hint and cond.this.name != col_hint):
+            return
+        key, step = ops[type(cond)]
+        try:
+            v = float(cond.expression.this)
+        except ValueError:
+            return
+        col = cond.this.name
+        integer = ext["int_bits"].get(col) is not None
+        if step and integer:
+            v += step
+        ext[key][col] = int(v) if v.is_integer() else v
+
+    if isinstance(item, exp.ColumnDef):
+        dt = item.args.get("kind")
+        bits = _INT_BITS.get(dt.this.name) if isinstance(dt, exp.DataType) else None
+        if bits:
+            ext["int_bits"][item.name] = bits
+        for c in item.args.get("constraints") or []:
+            kind = c.args.get("kind")
+            if isinstance(kind, exp.Reference) and ref_of(kind):
+                ext["foreign_keys"][item.name] = ref_of(kind)
+            elif isinstance(kind, exp.CheckColumnConstraint):
+                check_of(kind, item.name)
+    elif isinstance(item, exp.ForeignKey):
+        cols = [i.name for i in item.expressions]
+        ref = ref_of(item.args.get("reference"))
+        if len(cols) == 1 and ref:
+            ext["foreign_keys"][cols[0]] = ref
+    elif isinstance(item, exp.CheckColumnConstraint):
+        check_of(item)
+
+
+def _carry(i: dict, cl: dict | None = None) -> dict:
+    """The planner's keys of one table's info, copied (column names mapped through `cl` when given; unknown ones dropped)."""
+    out = {}
+    for k in EXTENDED_KEYS:
+        if k not in i:
+            continue
+        v = {(cl[c.lower()] if cl else c): x for c, x in i[k].items() if cl is None or c.lower() in cl}
+        if v:
+            out[k] = v
     return out
 
 
@@ -107,7 +177,25 @@ def breaks(tables: dict[str, list[dict]], constraints: dict[str, dict]) -> list[
                     found.append(f"{t}({', '.join(cols)}) {label}")
                     break
                 seen.add(key)
+        for c, (pt, pc) in info.get("foreign_keys", {}).items():
+            if pt not in tables:
+                continue
+            parent = {_cell(r.get(pc)) for r in tables.get(pt, []) if r.get(pc) is not None}
+            if any(r.get(c) is not None and _cell(r[c]) not in parent for r in rows if c in r):
+                found.append(f"{t}.{c} FOREIGN KEY")
+        for key, bad in (("min", lambda v, b: v < b), ("max", lambda v, b: v > b)):
+            for c, b in info.get(key, {}).items():
+                if any(_num(r.get(c)) is not None and bad(_num(r[c]), b) for r in rows if c in r):
+                    found.append(f"{t}.{c} CHECK {key}")
+        for c, bits in info.get("int_bits", {}).items():
+            lim = 2 ** (bits - 1)
+            if any(isinstance(r.get(c), int) and not -lim <= r[c] < lim for r in rows if c in r):
+                found.append(f"{t}.{c} INT{bits}")
     return found
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and not (isinstance(v, float) and math.isnan(v)) else None
 
 
 _DEFAULT = {"integer": 1, "number": 1.0, "text": "a", "date": "2024-01-01", "timestamp": "2024-01-01 00:00:00", "boolean": True}
@@ -166,9 +254,40 @@ def repair(tables: dict[str, list[dict]], schema: dict[str, dict[str, str]], con
                     key = tuple(_cell(r[c]) for c in cols)
                     if not any(v is None for v in key):
                         seen.add(key)
+        _repair_extended(out, constraints)
         return out if not breaks(out, constraints) else None
     except Exception:
         return None
+
+
+def _repair_extended(out: dict[str, list[dict]], constraints: dict[str, dict]) -> None:
+    """The planner's keys (parse_constraints(extended=True)): values clamped into CHECK bounds and integer widths, an
+    orphan foreign key moved to an existing parent key. Nothing happens for constraints without those keys."""
+    for t, info in (constraints or {}).items():
+        rows = out.get(t) or []
+        for c, b in info.get("min", {}).items():
+            for r in rows:
+                if _num(r.get(c)) is not None and r[c] < b:
+                    r[c] = type(r[c])(b)
+        for c, b in info.get("max", {}).items():
+            for r in rows:
+                if _num(r.get(c)) is not None and r[c] > b:
+                    r[c] = type(r[c])(b)
+        for c, bits in info.get("int_bits", {}).items():
+            lim = 2 ** (bits - 1)
+            for r in rows:
+                if isinstance(r.get(c), int) and not isinstance(r[c], bool):
+                    r[c] = max(-lim, min(lim - 1, r[c]))
+        for c, (pt, pc) in info.get("foreign_keys", {}).items():
+            if pt not in out:
+                continue
+            keys = [r[pc] for r in out[pt] if r.get(pc) is not None]
+            have = {_cell(k) for k in keys}
+            for r in rows:
+                if r.get(c) is not None and _cell(r[c]) not in have:
+                    if not keys:
+                        return
+                    r[c] = keys[0]
 
 
 def split_inputs(inputs: list, schema: dict, constraints: dict, make):
@@ -213,25 +332,33 @@ def intersect(a: dict[str, dict], b: dict[str, dict]) -> dict[str, dict]:
     for t in a.keys() & b.keys():
         nn = [c for c in a[t]["not_null"] if c in b[t]["not_null"]]
         uq = [u for u in a[t]["unique"] if u in b[t]["unique"]]
-        if nn or uq:
-            out[t] = {"not_null": nn, "unique": uq, "primary_key": None}
+        ext = {k: {c: v for c, v in a[t][k].items() if b[t].get(k, {}).get(c) == v}
+               for k in EXTENDED_KEYS if k in a[t] and k in b[t]}
+        ext = {k: v for k, v in ext.items() if v}
+        if nn or uq or ext:
+            out[t] = {"not_null": nn, "unique": uq, "primary_key": None, **ext}
     return out
 
 
 def merge(a: dict[str, dict], b: dict[str, dict]) -> dict[str, dict]:
     """Union; keys are matched case-insensitively and take the first spelling."""
-    out = {t: {"not_null": list(i["not_null"]), "unique": [list(u) for u in i["unique"]], "primary_key": i.get("primary_key")} for t, i in a.items()}
+    out = {t: {"not_null": list(i["not_null"]), "unique": [list(u) for u in i["unique"]], "primary_key": i.get("primary_key"), **_carry(i)}
+           for t, i in a.items()}
     low = {t.lower(): t for t in out}
     for t, i in b.items():
         k = low.get(t.lower())
         if k is None:
-            out[t] = {"not_null": list(i["not_null"]), "unique": [list(u) for u in i["unique"]], "primary_key": i.get("primary_key")}
+            out[t] = {"not_null": list(i["not_null"]), "unique": [list(u) for u in i["unique"]], "primary_key": i.get("primary_key"),
+                      **_carry(i)}
             low[t.lower()] = t
             continue
         have_nn = {c.lower() for c in out[k]["not_null"]}
         out[k]["not_null"] += [c for c in i["not_null"] if c.lower() not in have_nn]
         have_u = {tuple(x.lower() for x in u) for u in out[k]["unique"]}
         out[k]["unique"] += [list(u) for u in i["unique"] if tuple(x.lower() for x in u) not in have_u]
+        for key, v in _carry(i).items():
+            have = {c.lower() for c in out[k].get(key, {})}
+            out[k].setdefault(key, {}).update({c: x for c, x in v.items() if c.lower() not in have})
     return out
 
 
@@ -249,6 +376,7 @@ def for_schema(constraints: dict[str, dict], schema: dict[str, dict[str, str]]) 
         for u in i["unique"]:
             if all(c.lower() in cl for c in u) and [cl[c.lower()] for c in u] not in uq:
                 uq.append([cl[c.lower()] for c in u])
-        if nn or uq:
-            out[st] = {"not_null": nn, "unique": uq, "primary_key": None}
+        ext = _carry(i, cl)
+        if nn or uq or ext:
+            out[st] = {"not_null": nn, "unique": uq, "primary_key": None, **ext}
     return out
