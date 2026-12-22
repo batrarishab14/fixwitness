@@ -244,8 +244,10 @@ def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HE
     for k, (p, st) in sql_changed.items():
         if st == "D":
             still = sorted(r for r in rd_new.get(k, set()) | {x for x in rd_old.get(k, set()) if x in new_text})
-            results.append({"model": k, "path": p, "role": "deleted", "status": "DIFFERS" if still else "SAME",
-                            "reason": ("model deleted but still read by " + ", ".join(still)) if still else "model deleted and nothing reads it"})
+            # never SAME: the project no longer builds this table or view, and tools outside the repository may read it
+            results.append({"model": k, "path": p, "role": "deleted", "status": "DIFFERS",
+                            "reason": ("model deleted but still read by " + ", ".join(still)) if still
+                            else "model deleted: its table or view is no longer built (no model in the project reads it)"})
 
     schema_files = [models[k] for k in targets if k in models] + [models[k] for k in new_text if k in models and k in seen]
     schemas, schema_notes = _collect_schemas(rootp, schema_files, dialect)

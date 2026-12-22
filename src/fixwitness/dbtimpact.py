@@ -331,12 +331,13 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
 
     results: list[dict] = []
     for m in changed:
+        # A deleted model's table or view is no longer built, so it is never SAME, even when no model in the project reads it
+        # (dashboards, exposures and other tools outside the repository may).
         if m in g0.models and m not in g1.models:
             still = sorted(rd1.get(m, set()) | {x for x in rd0.get(m, set()) if x in g1.models})
-            results.append({"model": m, "path": g0.paths.get(m, ""), "role": "deleted",
-                            "status": "DIFFERS" if still else "SAME",
+            results.append({"model": m, "path": g0.paths.get(m, ""), "role": "deleted", "status": "DIFFERS",
                             "reason": ("model deleted but still read by " + ", ".join(still)) if still
-                            else "model deleted and nothing reads it"})
+                            else "model deleted: its table or view is no longer built (no model in the project reads it)"})
 
     for m in sorted(failed_map):
         if m not in targets and not (m in g0.models and m not in g1.models):
@@ -410,6 +411,9 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
             row.update(status="UNVERIFIED", reason_code="UNSURE", reason=f"{type(exc).__name__}: {exc}")
 
     not_checked = _not_checked(g0, g1, any(r.get("status") == "SAME" and not r.get("proved") for r in results))
+    added = sorted(m for m in changed if m in g1.models and m not in g0.models)
+    if added:   # no old version to compare: say so rather than let the summary read as if they were checked
+        not_checked.append("new models (no old version to compare): " + ", ".join(added))
     if not results:
         py = sorted(set(g0.skipped) | set(g1.skipped))
         if py:
