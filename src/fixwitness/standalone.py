@@ -871,6 +871,14 @@ def _collect(tree, facts: _Facts):
     if root is None:
         return
     facts.scopes.extend(root.traverse())
+    # sqlglot can list a column of a derived table nested in a WHERE subquery (EXISTS / IN) under the outer scopes
+    # too, where it is then resolved against the wrong FROM ("column reason not found in derived table claims").
+    # A column whose own SELECT is some scope's expression is resolved in that scope only.
+    owner: dict = {}
+    for scope in facts.scopes:
+        for col in scope.columns:
+            if col.find_ancestor(exp.Select) is scope.expression:
+                owner[id(col)] = scope
     for scope in root.traverse():
         # SELECT * (or t.*) over a physical table: columns unknown
         for star in scope.expression.find_all(exp.Star) if isinstance(scope.expression, exp.Select) else []:
@@ -881,6 +889,8 @@ def _collect(tree, facts: _Facts):
                 facts.tables.add(t.name)
                 facts.star.add(t.name)
         for col in scope.columns:
+            if owner.get(id(col), scope) is not scope:
+                continue
             keys = _resolve(col, scope, facts)
             for key in keys:
                 if key[0] != "_derived":

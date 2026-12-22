@@ -9,6 +9,7 @@ input schema (user --schema > manifest declared columns > SQL-inferred schema), 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -76,6 +77,28 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
                 tbl[key] = sqlequiv._nested_kind(str(dtype), dialect)
             else:
                 tbl.setdefault(key, "text")
+
+    for raw in (raw_old, raw_new):
+        for node in (raw.get("nodes") or {}).values():
+            if node.get("resource_type") == "seed":
+                take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"))
+        for src in (raw.get("sources") or {}).values():
+            take(rel_to_name.get(src.get("relation_name") or "") or src.get("identifier") or src.get("name") or "",
+                 src.get("columns"))
+    return out
+
+
+def _declared_types(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph) -> dict[str, dict[str, str]]:
+    """Declared SQL types of seed and source columns as written ({lower table: {lower column: data_type}})."""
+    out: dict[str, dict[str, str]] = {}
+    rel_to_name = {**g0.relations, **g1.relations}
+
+    def take(tname: str, cols) -> None:
+        if not tname or not isinstance(cols, dict):
+            return
+        for cname, meta in cols.items():
+            if isinstance(meta, dict) and meta.get("data_type"):
+                out.setdefault(tname.lower(), {})[(meta.get("name") or cname).lower()] = str(meta["data_type"])
 
     for raw in (raw_old, raw_new):
         for node in (raw.get("nodes") or {}).values():
@@ -254,9 +277,14 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                old_project: str | Path | None = None, new_project: str | Path | None = None,
                render_failed: dict[str, str] | None = None,
                old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
-               pin_known: bool | None = None) -> dict:
+               pin_known: bool | None = None, postgres_url: str | None = None,
+               warehouse_rules: bool = False) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
+    `postgres_url` (off by default): for a Postgres project, run old and new on that Postgres server (see
+    fixwitness.pgrun) instead of declining with "a DuckDB result has not been measured against it".
+    `warehouse_rules` (off by default): for Snowflake and BigQuery, emulate the warehouse's NULL ordering, zero divisor
+    and INT64 SUM rules and check ties both ways (see fixwitness.whrules) instead of declining for those reasons.
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
     empty = dbtmode.Graph(adapter="duckdb")
     try:
@@ -358,6 +386,26 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         pin_known = old_catalog is not None or new_catalog is not None
     manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter)
 
+    from fixwitness import pgrun
+    on_postgres = bool(postgres_url) and pgrun.is_postgres(adapter)
+    with contextlib.ExitStack() as stack:
+        if on_postgres:
+            try:
+                stack.enter_context(pgrun.engine(postgres_url, _declared_types(raw0, raw1, g0, g1)))
+            except Exception as exc:
+                return {"status": "UNVERIFIED", "reason_code": "UNSURE",
+                        "reason": f"could not connect to --postgres-url: {type(exc).__name__}: {exc}",
+                        "models": [], "not_checked": _not_checked(g0, g1, False)}
+        _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
+                       manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
+                       pin_known)
+    return _summarise(results, g0, g1, changed)
+
+
+def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
+                   manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
+                   pin_known=False) -> None:
+    from fixwitness import whrules
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
         results.append(row)
@@ -383,20 +431,48 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
             except standalone.InferenceError as exc:
                 row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
                 continue
-            if adapter != "duckdb":
+            rules = None
+            if adapter != "duckdb" and not on_postgres:   # on_postgres: run on Postgres itself, nothing to transfer
                 reasons = standalone.dialect_gate([o, n], adapter, schema)
-                if reasons:
+                if reasons and warehouse_rules and whrules.applies(adapter) and \
+                        all(whrules.liftable(str(r), adapter) for r in reasons):
+                    variants = standalone._null_order_variants(o, n, adapter)
+                    if variants:
+                        o, n = variants[0][1], variants[0][2]   # the warehouse's own NULL position written on every key
+                        rules = adapter
+                    elif standalone._NULL_ORDER_REASON not in reasons:
+                        rules = adapter                          # NULL positions already written by the user
+                if reasons and rules is None:
                     row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
                     continue
-            res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints)
-            if res["status"] == "DIFFERS":
-                key = _needs_undeclared_key(o, n, schema, res, all_constraints, adapter)
-                if key:
-                    res.update(status="UNVERIFIED", reason_code="UNDECLARED_KEY",
-                               reason=f"the difference needs duplicate values in {key}, which no schema or dbt test declares "
-                                      "unique. If that column is a key in your real table this is not a change; declare it "
-                                      "(--schema with PRIMARY KEY/UNIQUE, or a dbt unique test) to settle it. First difference: "
-                                      + res["reason"])
+            with whrules.emulating(rules) if rules else contextlib.nullcontext():
+                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints)
+                if rules and whrules.tie_sensitive([o, n], adapter):
+                    rec_f = res.get("record")
+                    with whrules.reversed_rows():
+                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints)
+                    res = whrules.judge_two_orders(res, back)
+                    if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
+                        res["record"] = rec_f
+                if rules and res.get("status") == "SAME" and not res.get("proved"):
+                    changed_type = whrules.exact_float_change(o, n, schema, adapter, seed)
+                    if changed_type:
+                        res = {"status": "DIFFERS", "reason": changed_type, "inputs_source": src,
+                               "inputs": res.get("inputs", 0)}
+                if rules and res.get("status") in ("SAME", "DIFFERS"):
+                    res["warehouse_rules"] = (f"{adapter} rules emulated on DuckDB: NULL position of every ORDER BY key, "
+                                              "zero divisor raises an error" + (", INT64 SUM overflow raises an error"
+                                                                                if adapter == "bigquery" else "")
+                                              + ("; ties checked with rows as generated and reversed"
+                                                 if res.get("tie_order_runs") else ""))
+                if res["status"] == "DIFFERS":
+                    key = _needs_undeclared_key(o, n, schema, res, all_constraints, adapter)
+                    if key:
+                        res.update(status="UNVERIFIED", reason_code="UNDECLARED_KEY",
+                                   reason=f"the difference needs duplicate values in {key}, which no schema or dbt test declares "
+                                          "unique. If that column is a key in your real table this is not a change; declare it "
+                                          "(--schema with PRIMARY KEY/UNIQUE, or a dbt unique test) to settle it. First difference: "
+                                          + res["reason"])
             rec = res.pop("record", None)
             row.update(res)
             if rec is not None and (res["status"] == "DIFFERS" or res.get("reason_code") == "ILLEGAL_INPUT") and out_dir:
@@ -409,7 +485,16 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                 row["replay"] = f"fixwitness sql-equiv --replay {rp}"
         except Exception as exc:
             row.update(status="UNVERIFIED", reason_code="UNSURE", reason=f"{type(exc).__name__}: {exc}")
+        if on_postgres and row.get("status") in ("SAME", "DIFFERS") and not row.get("proved"):
+            row["engine"] = "postgres"
+            note = "run on Postgres (--postgres-url), not translated to DuckDB"
+            if row.get("evidence"):
+                row["evidence"] += "; " + note
+            else:
+                row["engine_note"] = note
 
+
+def _summarise(results: list, g0: dbtmode.Graph, g1: dbtmode.Graph, changed) -> dict:
     not_checked = _not_checked(g0, g1, any(r.get("status") == "SAME" and not r.get("proved") for r in results))
     added = sorted(m for m in changed if m in g1.models and m not in g0.models)
     if added:   # no old version to compare: say so rather than let the summary read as if they were checked
@@ -446,6 +531,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-cases", type=int, default=200)
     p.add_argument("--seed", type=int, default=1337)
     p.add_argument("--out", default=None, help="directory for counterexample proof records")
+    p.add_argument("--postgres-url", default=None, metavar="URL",
+                   help="Postgres projects only: run old and new on this Postgres server (postgres://USER@HOST:PORT/DB; "
+                        "password in PGPASSWORD, never in the URL) instead of declining; inputs go in TEMP tables that "
+                        "are rolled back (off by default)")
+    p.add_argument("--warehouse-rules", action="store_true",
+                   help="Snowflake and BigQuery only: when the only reasons for no verdict are NULL ordering, ties "
+                        "(QUALIFY or a window ORDER BY), a possible zero divisor or a BigQuery SUM overflow, emulate the "
+                        "warehouse's rule on DuckDB and check ties both ways instead of declining (off by default)")
     p.add_argument("--json", action="store_true", dest="as_json")
     a = p.parse_args(argv)
     schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
@@ -463,13 +556,16 @@ def main(argv: list[str] | None = None) -> int:
             max_cases=a.max_cases,
             seed=a.seed,
             out_dir=a.out,
+            postgres_url=a.postgres_url,
+            warehouse_rules=a.warehouse_rules,
         )
     else:
         if not a.base_manifest or not a.manifest:
             p.error("--base-manifest and --manifest are required unless --old-project/--new-project are provided")
         res = dbt_impact(a.base_manifest, a.manifest, schema_text=schema_text, dialect=a.dialect,
                          max_cases=a.max_cases, seed=a.seed, out_dir=a.out,
-                         old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog)
+                         old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog,
+                         postgres_url=a.postgres_url, warehouse_rules=a.warehouse_rules)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:

@@ -235,6 +235,8 @@ def dbt_impact_projects(
     max_cases: int = 200,
     seed: int = 1337,
     out_dir: str | None = None,
+    postgres_url: str | None = None,
+    warehouse_rules: bool = False,
 ) -> dict[str, Any]:
     adapter = detect_project_adapter(old_project, dialect) or detect_project_adapter(new_project, None)
     if not adapter:
@@ -278,6 +280,8 @@ def dbt_impact_projects(
         old_project=old_project,
         new_project=new_project,
         render_failed=combined_failed or None,
+        postgres_url=postgres_url,
+        warehouse_rules=warehouse_rules,
     )
     result["render"] = {
         "models": sorted(set(names0) | set(names1)),

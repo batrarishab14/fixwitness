@@ -1384,7 +1384,15 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
 
 def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
     from fixwitness.equiv.sql_adapter import execute
+    from fixwitness import pgrun, whrules
     rows = {t: [tuple(r[c] for c in schema[t]) for r in tables.get(t, [])] for t in schema}
+    if whrules.rows_reversed():   # dbt-impact --warehouse-rules: the second run, ties broken the other way
+        rows = {t: list(reversed(rs)) for t, rs in rows.items()}
+    if pgrun.active(dialect):   # --postgres-url: run as written on a real Postgres, no translation
+        try:
+            return "ok", pgrun.execute(sql, schema, rows)
+        except Exception as exc:
+            return "error", f"{type(exc).__name__}: {exc}"[:300]
     try:
         return "ok", execute(sql, dialect, schema, rows, notes)
     except SqlError as exc:
@@ -1674,7 +1682,9 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         texts = [t for t, td in ((old_sql, old_dialect), (new_sql, new_dialect)) if td == d]
         notes.extend(n for n in transfer_notes(texts, d) if n not in notes)
     from fixwitness.guard import translation_drops
+    from fixwitness import pgrun
     drops = [f"{side} query: {d}" for side, q, dl in (("old", old_sql, old_dialect), ("new", new_sql, new_dialect))
+             if not pgrun.active(dl)   # run as written on Postgres: nothing is translated, so nothing can be dropped
              for d in translation_drops(q, dl, "duckdb")]
     record["translation_dropped"] = drops   # if sqlglot lost something, a proof about the translated text proves nothing
     proof = None

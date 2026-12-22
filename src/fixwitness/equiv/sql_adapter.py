@@ -64,6 +64,8 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
     flat = {t: {c: ("text" if k.startswith("nested:") else k) for c, k in cols.items()} for t, cols in schema.items()}
     types = {t: dict(cols) for t, cols in flat.items()}
     query = prepare(sql, "auto", dialect, "duckdb", set(schema), schema, notes)
+    from fixwitness import whrules
+    query = whrules.rewrite(query)   # no-op unless dbt-impact --warehouse-rules is checking a Snowflake/BigQuery model
     con = _connect("duckdb")
     try:
         load_tables(con, "duckdb", texts, types)
