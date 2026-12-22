@@ -40,7 +40,7 @@ def test_inputs_hold_shared_keys_with_duplicates():
 
 def test_coverage_flags_condition_that_never_filters():
     S = {"t": {"id": "integer", "a": "integer"}}
-    r = sqlequiv.check_equivalence("select id from t where a > 1", "select id from t where a > 1 and a > -1000000", S)
+    r = sqlequiv.check_equivalence("select id from t where a > 1", "select id from t where a > 1 and (a is null or a is not null)", S)
     assert r["verdict"] == "equivalent"
     cov = r["coverage"]
     assert cov["changed"] >= 1 and any("never false" in g["reason"] for g in cov["gaps"])
