@@ -116,12 +116,16 @@ def dbt_dateadd(datepart: str, interval: Any, from_date_or_timestamp: str) -> st
 
 
 def dbt_datediff(first_date: str, second_date: str, datepart: str) -> str:
-    if str(datepart).lower() == "week":
+    # Mirrors dbt-duckdb's duckdb__datediff (dbt/include/duckdb/macros/utils/datediff.sql), week branch included.
+    if datepart == "week":
+        day = dbt_datediff(first_date, second_date, "day")
         return (
-            "(date_diff('day', "
-            f"({first_date})::timestamp::date - date_part('dow', ({first_date})::timestamp)::integer, "
-            f"({second_date})::timestamp::date - date_part('dow', ({second_date})::timestamp)::integer"
-            ") // 7)"
+            f"({day} // 7 + case\n"
+            f"            when date_part('dow', ({first_date})::timestamp) <= date_part('dow', ({second_date})::timestamp) then\n"
+            f"                case when {first_date} <= {second_date} then 0 else -1 end\n"
+            f"            else\n"
+            f"                case when {first_date} <= {second_date} then 1 else 0 end\n"
+            f"        end)"
         )
     return f"(date_diff('{datepart}', {first_date}::timestamp, {second_date}::timestamp ))"
 

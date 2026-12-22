@@ -110,8 +110,10 @@ class Project:
     """Macros and vars of one dbt project directory (or just the built-ins when root is None).
     `manifest` (a path or an already-loaded dict) adds dbt's `graph` and the manifest node of each model."""
 
-    def __init__(self, root: str | Path | None = None, manifest: str | Path | dict | None = None, adapter: str | None = None):
+    def __init__(self, root: str | Path | None = None, manifest: str | Path | dict | None = None, adapter: str | None = None,
+                 target_info: dict | None = None):
         self.root = Path(root) if root else None
+        self.target_info: dict = {k: v for k, v in (target_info or {}).items() if k in ("database", "schema", "name")}
         self.name = ""
         self.vars: dict = {}
         self.macros: dict[str, str] = {}      # macro name -> the {% macro %} ... {% endmacro %} source
@@ -127,6 +129,8 @@ class Project:
             else:
                 self.manifest_path = str(manifest)
                 self.graph = load_graph(manifest)
+            if not self.name and isinstance(self.graph.get("metadata"), dict):
+                self.name = str(self.graph["metadata"].get("project_name") or "")
             self._load_manifest_macros()
 
     def _load_manifest_macros(self) -> None:
@@ -218,6 +222,12 @@ class _ConfigProxy:
 
     def get(self, key: str, default=None):
         return self._data.get(key, default)
+
+
+def _dbt_version(project: "Project") -> str:
+    meta = project.graph.get("metadata") if isinstance(project.graph, dict) else None
+    ver = meta.get("dbt_version") if isinstance(meta, dict) else None
+    return str(ver) if ver else "1.12.8"
 
 
 def _make_env(project: Project, model_name: str | None = None, force_shims: bool = False):
@@ -338,7 +348,8 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
         source=lambda *a: _resolve_source(a),
         var=var, config=lambda *a, **k: "", log=lambda *a, **k: "", print=lambda *a, **k: "",
         is_incremental=lambda: False, execute=True,
-        target=_Locked("target", type=project.adapter),
+        target=_Locked("target", type=project.adapter, **project.target_info),
+        dbt_version=_dbt_version(project),
         flags=_Locked("flags", WHICH="compile"),  # dbt macros inspect flags.WHICH during compilation
         modules=_Locked("modules", re=re),  # dbt exposes Python's re module via modules.re
         tojson=tojson,  # global JSON serializer helper called by dbt macros
@@ -372,6 +383,16 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
 
     def dispatch(name, package=None):
         prefixes = (f"{project.adapter}__", "default__")
+        if package == "dbt":                  # dbt's own package: only through the registered (oracle-verified) shims
+            short = name
+            for prefix in prefixes:
+                if name.startswith(prefix):
+                    short = name[len(prefix):]
+            if short in dbt_ns:
+                return dbt_ns[short]
+            raise RenderError(f"adapter.dispatch({name!r}, package='dbt') is not known without a real dbt run")
+        if package and project.name and package == project.name:
+            package = None                    # the root project's own macros live in project.macros
         if package:
             pkg_macros = project.package_macros.get(package)
             if not pkg_macros:
@@ -421,7 +442,7 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             continue
         if full_name.startswith("dbt."):
             short = full_name.split(".", 1)[1]
-            if short not in project.macros and short not in dbt_ns:
+            if short not in dbt_ns:               # `dbt.` always means dbt's own package: project macros never shadow it
                 def _make_shim(f, n):
                     def _call(*a, **kw):
                         if n not in shims_used:
