@@ -1,0 +1,26 @@
+# Copy to .github/workflows/fixwitness.yml in your dbt repository.
+# On a pull request that edits dbt models, check each changed model against its base version
+# and show PASS / FAIL / UNSURE per model in the job summary.
+name: fixwitness
+on:
+  pull_request:
+    paths: ["models/**.sql"]
+
+permissions:
+  contents: read
+  pull-requests: write   # only needed when comment: "true"
+
+jobs:
+  fixwitness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: batrarishab14/fixwitness@main   # pin a tag or commit SHA once you rely on it
+        with:
+          project-dir: .          # dbt project folder
+          fail-on: fail           # fail | unsure | never
+          comment: "false"        # "true": also post one PR comment (same repository only)
+          install: duckdb,sqlglot
+          # args: "--dialect snowflake"

@@ -41,6 +41,12 @@ inputs:
   python-version:
     description: "Python used to run fixwitness (3.11 or newer)"
     default: "3.12"
+  project-dir:
+    description: "dbt project folder: check each changed .sql model under it separately and report a table (model, PASS/FAIL/UNSURE, counterexample). Empty (default): the usual single check"
+    default: ""
+  fail-on:
+    description: "With project-dir: 'fail' (default) fails the step on a FAIL; 'unsure' also on UNSURE; 'never' never fails"
+    default: "fail"
   offline:
     description: "'true' makes no network calls after install: no git fetch of the base commit (use fetch-depth: 0), no pull-request comment, and scripts run without network access (Linux)"
     default: "false"
@@ -93,6 +99,9 @@ runs:
         FP_MODE: ${{ inputs.mode }}
         FP_SCHEMA: ${{ inputs.schema }}
         FP_OFFLINE: ${{ inputs.offline }}
+        FP_PROJECT_DIR: ${{ inputs.project-dir }}
+        FP_FAIL_ON: ${{ inputs.fail-on }}
+        ACTION_PATH: ${{ github.action_path }}
         FIXWITNESS_ENTRY: action
       run: |
         set +e
@@ -119,6 +128,12 @@ runs:
               || echo "::warning::fixwitness: could not fetch the base commit $base (use fetch-depth: 0)"
           fi
           args+=(--base "$base")
+        fi
+        if [ -n "$FP_PROJECT_DIR" ]; then
+          mkdir -p .fixwitness
+          python "$ACTION_PATH/scripts/action_models.py" --project-dir "$FP_PROJECT_DIR" --base "${base:-HEAD}" \
+            --fail-on "$FP_FAIL_ON" --summary "$GITHUB_STEP_SUMMARY" --output "$GITHUB_OUTPUT" --extra "$FP_ARGS"
+          exit $?
         fi
         if [ "$FP_MODE" = "equiv" ]; then
           if [ -z "$FP_PATH" ]; then echo "::error::fixwitness: mode 'equiv' needs 'path'"; exit 2; fi
@@ -183,7 +198,11 @@ runs:
           *ependabot*|*enovate*) ;;                        # a bot dependency update: say what was and was not compared
           *) [ -f .fixwitness/report.md ] || exit 0 ;;
         esac
-        python -m fixwitness.prcomment .fixwitness > /tmp/fixwitness-comment.md
+        if [ -f .fixwitness/models.json ]; then
+          { echo "<!-- fixwitness -->"; cat .fixwitness/report.md; } > /tmp/fixwitness-comment.md   # per-model table (project-dir)
+        else
+          python -m fixwitness.prcomment .fixwitness > /tmp/fixwitness-comment.md
+        fi
         python -c 'import json; print(json.dumps({"body": open("/tmp/fixwitness-comment.md", encoding="utf-8").read()}))' > /tmp/fixwitness-comment.json
         id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate -q '.[] | select(.body | startswith("<!-- fixwitness -->")) | .id' 2>/dev/null | tail -1)
         if [ -n "$id" ]; then
@@ -202,6 +221,8 @@ runs:
           .fixwitness/equiv-record.json
           .fixwitness/**/repro/**
           .fixwitness/report.md
+          .fixwitness/models.json
+          .fixwitness/**/summary.json
           .fixwitness/summary.json
         include-hidden-files: true
         if-no-files-found: ignore
