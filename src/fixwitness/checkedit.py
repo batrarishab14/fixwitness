@@ -125,7 +125,8 @@ def _check_sql(path: Path, base: str, before: str | None, schema: str | None, di
                            fix=f"add {path.stem}.schema.sql or schema.sql with CREATE TABLE statements "
                                "(or pass schema=)")
     try:
-        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema_dict, dialect, dialect, max_cases, seed, ordered, None, True, constraints)
+        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema_dict, dialect, dialect, max_cases, seed, ordered, None, True, constraints,
+                                       literal_gate=True)
     except Exception as exc:
         return _result("UNVERIFIED", reason=f"the check failed: {type(exc).__name__}: {exc}", fix="run `fixwitness sql-equiv` for details")
     out = {"schema_note": schema_note, "record": rec}

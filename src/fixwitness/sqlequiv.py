@@ -911,6 +911,7 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
     changed. A rewrite that treats such a string differently only shows on exactly these values."""
     lits: list[str] = []
     exact: list[str] = []
+    per_sql: list[list[str]] = []
     for sql in sqls:
         if not sql:
             continue
@@ -921,6 +922,15 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             found = [n.this for t in trees for n in t.find_all(exp.Literal) if n.is_string]
         except Exception:
             found = re.findall(r"'((?:[^']|'')*)'", sql)
+        per_sql.append(found)
+    if len(per_sql) == 2:
+        # A literal that one query has and the other lacks is exactly what the change touched. Queries with many literals
+        # (a mapping UDF, a long CASE) overflow `limit`, and a changed literal late in the text was cut: put them first.
+        from collections import Counter
+        a, b = Counter(per_sql[0]), Counter(per_sql[1])
+        changed = {k for k in (a.keys() | b.keys()) if a[k] != b[k]}
+        per_sql = [[v for v in per_sql[1] + per_sql[0] if v in changed] + [v for v in per_sql[0] + per_sql[1] if v not in changed]]
+    for found in per_sql:
         for lit in found:
             if _DATE_LITERAL.fullmatch(lit) or not lit or len(lit) > 40:
                 continue
@@ -1676,7 +1686,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                       sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
                       constraints: dict[str, dict] | None = None,
                       planner: bool = False, columns_by_name: bool = False,
-                      require_coverage: bool = False) -> dict:
+                      require_coverage: bool = False, literal_gate: bool = False) -> dict:
     """Run both queries on generated inputs and return the proof record (see module docstring).
     `constraints` (see fixwitness.constraints.parse_constraints): inputs that break a declared constraint are run in a
     separate second track; a divergence found only there gives the verdict `illegal_input`, never `different`.
@@ -1695,7 +1705,38 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         _COLUMNS_BY_NAME.reset(token)
     if columns_by_name:
         record["columns_by_name"] = True
+    if literal_gate:
+        _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
     return record
+
+
+def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None) -> None:
+    """No `equivalent` while a condition holding a literal that only one query has was never true on any input.
+    A changed literal no input ever reached cannot show a difference. Narrower than require_coverage, which also blocks changes that are not literals."""
+    if record.get("verdict") != "equivalent" or record.get("static"):
+        return
+    gaps = (record.get("coverage") or {}).get("gaps") or []
+    if not gaps:
+        return
+    from collections import Counter
+    lits = []
+    for sql in (old_sql, new_sql):
+        try:
+            import sqlglot
+            from sqlglot import exp
+            lits.append(Counter(n.this for n in sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect).find_all(exp.Literal)
+                                if n.is_string and n.this))
+        except Exception:
+            lits.append(Counter(re.findall(r"'((?:[^']|'')*)'", sql)))
+    changed = {k for k in (lits[0].keys() | lits[1].keys()) if lits[0][k] != lits[1][k]}
+    hit = [g for g in gaps if str(g.get("reason", "")).startswith("never true")
+           and any(f"'{k}'" in str(g.get("where", "")) for k in changed)]
+    if hit:
+        record["verdict"] = "unverified"
+        head = "; ".join(f"{g['where']}: {g['reason']}" for g in hit[:3])
+        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but a changed string literal was never "
+                            f"reached by any input, so a difference there could not show: {head}; this is NOT evidence of equivalence")
+        record["literal_gate"] = {"version": 1, "gaps": hit}
 
 
 def _apply_coverage_gate(record: dict, old_sql: str, new_sql: str, schema: dict[str, dict[str, str]],

@@ -2396,6 +2396,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     if columns_by_name:
         inferred_notes.append("column order not compared: it comes from SELECT * over an inferred table")
     extra = {"columns_by_name": True} if columns_by_name else {}
+    extra["literal_gate"] = True
     if _win_lifted:
         _win_ties = _tie_sensitive([old_text, new_text], dialect)
         _chk = lambda o, n: sqlequiv.check_equivalence(
