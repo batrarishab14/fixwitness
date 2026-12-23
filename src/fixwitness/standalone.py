@@ -1647,13 +1647,20 @@ def _null_order_variants(old_text: str, new_text: str, dialect: str | None) -> l
     return out
 
 
-def _run_null_orders(variants: list, check) -> tuple:
+def _run_null_orders(variants: list, check, strict: bool = False) -> tuple:
     """Run `check(old, new)` per convention. A difference under any convention is the verdict (it is real on the
-    engines that sort NULLs that way); a pass needs every convention to pass; otherwise the first other result."""
+    engines that sort NULLs that way); a pass needs every convention to pass; otherwise the first other result.
+    With strict=True and more than one convention, "different" needs every convention to differ."""
     results = [(conv, o, n, check(o, n)) for conv, o, n in variants]
     runs = [{"convention": conv, "verdict": r.get("verdict")} for conv, _, _, r in results]
     diff = [x for x in results if x[3].get("verdict") == "different"]
-    if diff:
+    if diff and strict and len(results) > 1 and len(diff) < len(results):
+        conv, o, n, rec = diff[0]
+        rec = _strip_counterexample(rec)
+        rec["verdict"] = "unverified"
+        desc = ", ".join(re.sub(r"^NULLs\s+", "", _NULL_ORDERINGS[x[0]]) for x in diff)
+        note = f"NULL ordering: differs only when NULLs sort {desc}; name --dialect to settle it"
+    elif diff:
         conv, o, n, rec = diff[0]
         note = (f"NULL ordering: differs with {_NULL_ORDERINGS[conv]}; ran each way engines sort NULLs: "
                 + ", ".join(f"{r['convention']}={r['verdict']}" for r in runs))
@@ -1667,6 +1674,226 @@ def _run_null_orders(variants: list, check) -> tuple:
     rec["null_order_runs"] = runs
     rec["notes"] = list(rec.get("notes") or []) + [note]
     return rec, o, n
+
+
+_CE_KEYS = ("old_rows", "new_rows", "old_result", "new_result", "witness", "witness_rows", "diff")
+
+
+def _strip_counterexample(rec: dict) -> dict:
+    out = dict(rec)
+    for k in list(out):
+        if k.startswith("counterexample") or k in _CE_KEYS:
+            out.pop(k, None)
+    return out
+
+
+def _tie_sensitive(texts: list, dialect: str | None) -> bool:
+    """Window ORDER BY, QUALIFY, or any SELECT with both ORDER BY and LIMIT (parse errors -> True)."""
+    import sqlglot
+    from sqlglot import exp
+    from fixwitness import whrules
+    if whrules.tie_sensitive(texts, dialect):
+        return True
+    for t in texts:
+        try:
+            trees = [tr for tr in sqlglot.parse(t, read=dialect or None) if tr is not None]
+        except Exception:
+            return True
+        for tree in trees:
+            for sel in tree.find_all(exp.Select):
+                if sel.args.get("order") is not None and sel.args.get("limit") is not None:
+                    return True
+    return False
+
+
+def _two_orders(check):
+    """Wrap `check(old, new)` to run once as generated and once with rows reversed."""
+    from fixwitness import whrules
+
+    def _run(o: str, n: str) -> dict:
+        f = check(o, n)
+        with whrules.reversed_rows():
+            b = check(o, n)
+        fv = f.get("verdict")
+        bv = b.get("verdict")
+        runs = [f"as generated: {fv}", f"reversed: {bv}"]
+        if fv == bv and fv in ("equivalent", "different"):
+            rec = dict(f)
+            rec["tie_order_runs"] = runs
+            return rec
+        if {fv, bv} == {"equivalent", "different"}:
+            rec = _strip_counterexample(f)
+            rec["verdict"] = "unverified"
+            rec["detail"] = (
+                f"tie order: {fv} with rows as generated but {bv} with rows reversed, "
+                "so the result depends on how the warehouse breaks ties"
+            )
+            rec["tie_order_runs"] = runs
+            return rec
+        chosen = f if fv not in ("equivalent", "different") else b
+        rec = dict(chosen)
+        rec["tie_order_runs"] = runs
+        return rec
+
+    return _run
+
+
+def _project_integer_columns(graph: dict | None, root, schema: dict) -> dict[str, set[str]]:
+    """Columns per schema table that hold integers per dbt yml data_type, seed types/CSV, or model integer casts."""
+    try:
+        if not isinstance(graph, dict) or not isinstance(schema, dict):
+            return {}
+        import csv
+        from pathlib import Path
+        from fixwitness import sqlequiv
+        nodes = graph.get("nodes") or {}
+        sources = graph.get("sources") or {}
+        if not isinstance(nodes, dict) or not isinstance(sources, dict):
+            return {}
+        tmap = {t.lower(): t for t in schema if isinstance(t, str)}
+        if not tmap:
+            return {}
+        int_val_re = re.compile(r"[+-]?\d{1,18}")
+        int_type_end_re = re.compile(r"\bas\s+(?:big|small|tiny)?int(?:eger)?\s*$", re.I)
+        as_col_re = re.compile(r'\s+as\s+(?:"([A-Za-z_]\w*)"|([A-Za-z_]\w*)\b)', re.I)
+        cast_start_re = re.compile(r"\bcast\s*\(", re.I)
+        pg_cast_re = re.compile(
+            r'::\s*(?:big|small|tiny)?int(?:eger)?\s+as\s+(?:"([A-Za-z_]\w*)"|([A-Za-z_]\w*)\b)',
+            re.I,
+        )
+        out: dict[str, set[str]] = {}
+
+        def _scan_raw_code(code: str, cmap: dict[str, str], found: set[str]) -> None:
+            for m in pg_cast_re.finditer(code):
+                cname = m.group(1) or m.group(2)
+                actual = cmap.get(cname.lower())
+                if actual is not None:
+                    found.add(actual)
+            n = len(code)
+            for m in cast_start_re.finditer(code):
+                open_idx = m.end() - 1
+                depth = 1
+                i = open_idx + 1
+                in_sq = False
+                while i < n and depth > 0:
+                    ch = code[i]
+                    if in_sq:
+                        if ch == "'":
+                            if i + 1 < n and code[i + 1] == "'":
+                                i += 2
+                                continue
+                            in_sq = False
+                    elif ch == "'":
+                        in_sq = True
+                    elif ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                    i += 1
+                if depth != 0:
+                    continue
+                close_idx = i - 1
+                inner = code[open_idx + 1:close_idx]
+                if not int_type_end_re.search(inner):
+                    continue
+                mc = as_col_re.match(code, close_idx + 1)
+                if mc is None:
+                    continue
+                cname = mc.group(1) or mc.group(2)
+                actual = cmap.get(cname.lower())
+                if actual is not None:
+                    found.add(actual)
+
+        def _handle(node: dict, is_source: bool) -> None:
+            if is_source:
+                t_name = node.get("identifier") or node.get("name")
+                rtype = "source"
+            else:
+                rtype = node.get("resource_type")
+                if rtype not in ("model", "seed", "snapshot"):
+                    return
+                t_name = node.get("alias") or node.get("name")
+            if not isinstance(t_name, str) or not t_name:
+                return
+            t_key = tmap.get(t_name.lower())
+            if t_key is None:
+                return
+            cols_schema = schema.get(t_key) or {}
+            cmap = {c.lower(): c for c in cols_schema if isinstance(c, str)}
+            if not cmap:
+                return
+            found = out.setdefault(t_key, set())
+            cols_meta = node.get("columns") or {}
+            if isinstance(cols_meta, dict):
+                for ck, meta in cols_meta.items():
+                    if not isinstance(meta, dict):
+                        continue
+                    cname = meta.get("name") or ck
+                    dt = meta.get("data_type")
+                    if isinstance(cname, str) and isinstance(dt, str) and dt.strip():
+                        actual = cmap.get(cname.lower())
+                        if actual is not None and sqlequiv._kind_of_type(dt.strip()) == "integer":
+                            found.add(actual)
+            if rtype == "seed":
+                typed: set[str] = set()
+                cfg = node.get("config") or {}
+                col_types = cfg.get("column_types") if isinstance(cfg, dict) else None
+                if isinstance(col_types, dict):
+                    for ck, dt in col_types.items():
+                        if isinstance(ck, str):
+                            typed.add(ck.lower())
+                            if isinstance(dt, str) and dt.strip():
+                                actual = cmap.get(ck.lower())
+                                if actual is not None and sqlequiv._kind_of_type(dt.strip()) == "integer":
+                                    found.add(actual)
+                orig = node.get("original_file_path")
+                if root is not None and isinstance(orig, str) and orig:
+                    try:
+                        csv_path = Path(root) / orig
+                        if csv_path.is_file():
+                            with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
+                                reader = csv.DictReader(fh)
+                                headers = reader.fieldnames or []
+                                alive: dict[str, str] = {}
+                                for h in headers:
+                                    if isinstance(h, str):
+                                        actual = cmap.get(h.strip().lower())
+                                        if actual is not None and actual.lower() not in typed:
+                                            alive[h] = actual
+                                saw: set[str] = set()
+                                for row_idx, row in enumerate(reader):
+                                    if row_idx >= 20000 or not alive:
+                                        break
+                                    for h in list(alive):
+                                        val = row.get(h)
+                                        if val is None:
+                                            continue
+                                        s = val.strip()
+                                        if not s:
+                                            continue
+                                        if int_val_re.fullmatch(s):
+                                            saw.add(h)
+                                        else:
+                                            del alive[h]
+                                for h in saw:
+                                    if h in alive:
+                                        found.add(alive[h])
+                    except Exception:
+                        pass
+            elif rtype == "model":
+                raw_code = node.get("raw_code")
+                if isinstance(raw_code, str) and raw_code:
+                    _scan_raw_code(raw_code, cmap, found)
+
+        for node in nodes.values():
+            if isinstance(node, dict):
+                _handle(node, False)
+        for snode in sources.values():
+            if isinstance(snode, dict):
+                _handle(snode, True)
+        return {t: cols for t, cols in out.items() if cols}
+    except Exception:
+        return {}
 
 
 def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
@@ -1717,7 +1944,7 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                         if isinstance(n, exp.Column):
                             return n.name in float_cols and n.name not in int_cols
                         return False
-                    if not (floaty(node.this) or floaty(node.expression)):
+                    if (dialect or "").lower() != "duckdb" and not (floaty(node.this) or floaty(node.expression)):
                         reasons.append("integer division: the result type of `/` on integers differs between engines")
                 elif isinstance(node, exp.Order):
                     owner = node.parent
@@ -1808,7 +2035,8 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                manifest_old: str | None = None, manifest_new: str | None = None,
                dbt_parse: bool = False,
                emit_schema_template: str | None = None, shared_lineage: bool = False,
-               null_order_runs: bool = False) -> dict:
+               null_order_runs: bool = False,
+               window_runs: bool | None = None) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     ctx = {
@@ -1822,7 +2050,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     try:
         rec = _verify_sql_impl(old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove,
                                project_old, project_new, model_name, manifest_old, manifest_new, dbt_parse,
-                               shared_lineage, null_order_runs)
+                               shared_lineage, null_order_runs, window_runs)
     finally:
         _STAR_CTX.reset(token)
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
@@ -1855,7 +2083,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                      max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
                      project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
                      manifest_old: str | None = None, manifest_new: str | None = None,
-                     dbt_parse: bool = False, shared_lineage: bool = False, null_order_runs: bool = False) -> dict:
+                     dbt_parse: bool = False, shared_lineage: bool = False, null_order_runs: bool = False,
+                     window_runs: bool | None = None) -> dict:
     """Inner implementation of verify_sql."""
     from fixwitness import sqlequiv
     raw_old, raw_new = old_text, new_text
@@ -1993,11 +2222,60 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
                 "schema_source": "none", "warnings": [], "blockers": blockers}
+    _rule_projects = None
+    _has_project = bool(project_old or project_new or manifest_old or manifest_new)
+    if _has_project and not schema_text:
+        try:
+            _lp = lineage_projects
+            if isinstance(_lp, tuple) and len(_lp) == 2 and (_lp[0] is not None or _lp[1] is not None):
+                _rule_projects = _lp
+            else:
+                _rule_projects = _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse)
+            _po, _pn = _rule_projects
+            if _po is not None and _pn is not None and getattr(_po, "graph", None) and getattr(_pn, "graph", None):
+                _io = _project_integer_columns(_po.graph, project_old or getattr(_po, "root", None), schema)
+                _in = _project_integer_columns(_pn.graph, project_new or project_old or getattr(_pn, "root", None), schema)
+                _int_both = {t: (_io.get(t, set()) & _in.get(t, set())) for t in (_io.keys() & _in.keys())}
+                _changed = []
+                _new_schema = None
+                for _t, _cols in sorted(_int_both.items()):
+                    for _c in sorted(_cols):
+                        if schema.get(_t, {}).get(_c) == "number":
+                            if _new_schema is None:
+                                _new_schema = {k: dict(v) for k, v in schema.items()}
+                            _new_schema[_t][_c] = "integer"
+                            _changed.append(f"{_t}.{_c}")
+                if _new_schema is not None and set(dialect_gate([old_text, new_text], dialect, _new_schema)) - \
+                        set(dialect_gate([old_text, new_text], dialect, schema)):
+                    _new_schema = None   # integer types would add a gate reason (integer division): keep the old kinds
+                if _new_schema is not None:
+                    schema = _new_schema
+                    _shown = ", ".join(_changed[:12]) + (f", ... (+{len(_changed) - 12} more)" if len(_changed) > 12 else "")
+                    inferred_notes.append(
+                        "these columns hold whole numbers in the project (seed values, declared types or an integer cast), "
+                        f"so inputs use integers: {_shown}"
+                    )
+        except Exception:
+            pass
     reasons = dialect_gate([old_text, new_text], dialect, schema)
     if not prep and norm_notes:
         reasons = list(dict.fromkeys(reasons + dialect_gate(gate_texts, dialect, schema)))
+    _win_eff = window_runs if window_runs is not None else bool(project_old or project_new)
+    _win_lifted = False
     variants = None
-    if reasons and null_order_runs and set(reasons) == {_NULL_ORDER_REASON}:
+    if reasons and _win_eff:
+        from fixwitness import whrules
+        if set(reasons) <= {_NULL_ORDER_REASON, whrules.QUALIFY_REASON}:
+            if _NULL_ORDER_REASON in reasons:
+                variants = _null_order_variants(old_text, new_text, dialect)
+                if variants:
+                    reasons = []
+                    _win_lifted = True
+            else:
+                reasons = []
+                _win_lifted = True
+    elif reasons and null_order_runs and set(reasons) == {_NULL_ORDER_REASON}:
+
         variants = _null_order_variants(old_text, new_text, dialect)
         if variants:
             reasons = []
@@ -2008,6 +2286,35 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                 "notes": inferred_notes, "dialect_gate": reasons, "warnings": [], "blockers": blockers}
     from fixwitness.constraints import parse_constraints
     constraints = parse_constraints(schema_text, dialect) if schema_text else None
+    if _has_project and not schema_text:
+        try:
+            from fixwitness.constraints import for_schema, from_manifest_tests, intersect, merge
+            if _rule_projects is None:
+                _rule_projects = _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse)
+            _po, _pn = _rule_projects
+            if _po is not None and _pn is not None and getattr(_po, "graph", None) and getattr(_pn, "graph", None):
+                _tbls = list(schema)
+                _rules = for_schema(
+                    intersect(from_manifest_tests(_po.graph, _tbls), from_manifest_tests(_pn.graph, _tbls)),
+                    schema,
+                )
+                _rules = {_t: _rules[_t] for _t in sorted(_rules)}   # set order in intersect: keep runs repeatable
+                if _rules:
+                    constraints = merge(constraints or {}, _rules)
+                    _items = []
+                    for _t, _info in _rules.items():
+                        for _c in _info.get("not_null", []):
+                            _items.append(f"{_t}.{_c} not_null")
+                        for _cols in _info.get("unique", []):
+                            _items.append(f"{_t}.({', '.join(_cols)}) unique" if len(_cols) > 1 else f"{_t}.{_cols[0]} unique")
+                        for _c in _info.get("accepted", {}):
+                            _items.append(f"{_t}.{_c} accepted_values")
+                    _shown = ", ".join(_items[:12]) + (f", ... (+{len(_items) - 12} more)" if len(_items) > 12 else "")
+                    inferred_notes.append(
+                        f"the project's dbt tests on the input tables are used as rules ({len(_items)}): {_shown}"
+                    )
+        except Exception:
+            pass
     _ctx = _STAR_CTX.get()
     columns_by_name = False
     if not schema_text and not prep and _ctx is not None and _ctx.get("inferred_star"):
@@ -2018,7 +2325,22 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     if columns_by_name:
         inferred_notes.append("column order not compared: it comes from SELECT * over an inferred table")
     extra = {"columns_by_name": True} if columns_by_name else {}
-    if variants:
+    if _win_lifted:
+        _win_ties = _tie_sensitive([old_text, new_text], dialect)
+        _chk = lambda o, n: sqlequiv.check_equivalence(
+            o, n, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None, **extra
+        )
+        if _win_ties:
+            _chk = _two_orders(_chk)
+        if variants:
+            rec, old_text, new_text = _run_null_orders(variants, _chk, strict=dialect is None)
+        else:
+            rec = _chk(old_text, new_text)
+        _win_note = "window gate lifted: each way engines sort NULLs was run"
+        if _win_ties:
+            _win_note += ", and ties were checked with rows as generated and reversed"
+        inferred_notes.append(_win_note)
+    elif variants:
         rec, old_text, new_text = _run_null_orders(variants, lambda o, n: sqlequiv.check_equivalence(
             o, n, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None, **extra))
     else:
@@ -2189,7 +2511,8 @@ def verify_command(args) -> int:
                          dbt_parse=bool(getattr(args, "dbt_parse", False)),
                          emit_schema_template=getattr(args, "emit_schema_template", None),
                          shared_lineage=bool(getattr(args, "shared_lineage", False)),
-                         null_order_runs=bool(getattr(args, "null_order_runs", False)))
+                         null_order_runs=bool(getattr(args, "null_order_runs", False)),
+                         window_runs=getattr(args, "window_runs", None))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")

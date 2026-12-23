@@ -83,7 +83,7 @@ def parse_constraints(text: str, dialect: str | None = None, extended: bool = Fa
     return out
 
 
-EXTENDED_KEYS = ("foreign_keys", "min", "max", "int_bits")
+EXTENDED_KEYS = ("foreign_keys", "min", "max", "int_bits", "accepted")
 _INT_BITS = {"SMALLINT": 16, "INT": 32, "BIGINT": 64}
 
 
@@ -191,6 +191,12 @@ def breaks(tables: dict[str, list[dict]], constraints: dict[str, dict]) -> list[
             lim = 2 ** (bits - 1)
             if any(isinstance(r.get(c), int) and not -lim <= r[c] < lim for r in rows if c in r):
                 found.append(f"{t}.{c} INT{bits}")
+        for c, allowed in info.get("accepted", {}).items():
+            if not allowed:
+                continue
+            allowed_s = {str(v) for v in allowed}
+            if any(r.get(c) is not None and str(r[c]) not in allowed_s for r in rows if c in r):
+                found.append(f"{t}.{c} ACCEPTED_VALUES")
     return found
 
 
@@ -278,6 +284,26 @@ def _repair_extended(out: dict[str, list[dict]], constraints: dict[str, dict]) -
             for r in rows:
                 if isinstance(r.get(c), int) and not isinstance(r[c], bool):
                     r[c] = max(-lim, min(lim - 1, r[c]))
+        for c, allowed in info.get("accepted", {}).items():
+            if not allowed:
+                continue
+            allowed_s = {str(v) for v in allowed}
+            first = str(allowed[0])
+            for r in rows:
+                if c not in r or r[c] is None:
+                    continue
+                val = r[c]
+                if str(val) in allowed_s:
+                    continue
+                try:
+                    if isinstance(val, int) and not isinstance(val, bool):
+                        r[c] = int(first)
+                    elif isinstance(val, float):
+                        r[c] = float(first)
+                    else:
+                        r[c] = first
+                except (ValueError, TypeError):
+                    pass
         for c, (pt, pc) in info.get("foreign_keys", {}).items():
             if pt not in out:
                 continue
@@ -324,6 +350,104 @@ def from_contracts(contracts: list[dict]) -> dict[str, dict]:
         elif c["test"] in ("unique", "unique_combination_of_columns") and cols not in info["unique"]:
             info["unique"].append(cols)
     return {t: i for t, i in out.items() if i["not_null"] or i["unique"]}
+
+
+def from_manifest_tests(graph: dict | None, tables) -> dict[str, dict]:
+    """Read dbt manifest tests (unique, not_null, accepted_values, unique_combination_of_columns) on `tables`."""
+    try:
+        if not isinstance(graph, dict) or tables is None:
+            return {}
+        import re
+        nodes = graph.get("nodes") or {}
+        sources = graph.get("sources") or {}
+        if not isinstance(nodes, dict) or not isinstance(sources, dict):
+            return {}
+        tmap = {t.lower(): t for t in tables if isinstance(t, str)}
+        if not tmap:
+            return {}
+        ident_re = re.compile(r"[A-Za-z_]\w*")
+        keep = {"unique", "not_null", "accepted_values", "unique_combination_of_columns"}
+        raw: dict[str, dict] = {}
+        for node in nodes.values():
+            if not isinstance(node, dict) or node.get("resource_type") != "test":
+                continue
+            cfg = node.get("config") or {}
+            if not isinstance(cfg, dict) or cfg.get("where") or cfg.get("enabled") is False:
+                continue
+            meta = node.get("test_metadata")
+            if not isinstance(meta, dict):
+                continue
+            name = meta.get("name")
+            if name not in keep:
+                continue
+            kwargs = meta.get("kwargs") or {}
+            if not isinstance(kwargs, dict):
+                continue
+            if name == "unique_combination_of_columns":
+                raw_cols = kwargs.get("combination_of_columns")
+                if not isinstance(raw_cols, (list, tuple)) or not raw_cols:
+                    continue
+                cols = list(raw_cols)
+            else:
+                col = kwargs.get("column_name") or node.get("column_name")
+                if not col:
+                    continue
+                cols = [col]
+            if not all(isinstance(c, str) and ident_re.fullmatch(c) for c in cols):
+                continue
+            target_id = node.get("attached_node")
+            if not target_id:
+                dep = node.get("depends_on") or {}
+                dep_nodes = dep.get("nodes") if isinstance(dep, dict) else None
+                target_id = dep_nodes[0] if isinstance(dep_nodes, (list, tuple)) and dep_nodes else None
+            if not isinstance(target_id, str) or not target_id:
+                continue
+            t_name = None
+            if target_id in nodes:
+                tnode = nodes[target_id]
+                if isinstance(tnode, dict) and tnode.get("resource_type") in ("model", "seed", "snapshot"):
+                    t_name = tnode.get("alias") or tnode.get("name")
+            elif target_id in sources:
+                snode = sources[target_id]
+                if isinstance(snode, dict):
+                    t_name = snode.get("identifier") or snode.get("name")
+            if not isinstance(t_name, str) or not t_name:
+                continue
+            t_key = tmap.get(t_name.lower())
+            if t_key is None:
+                continue
+            entry = raw.setdefault(t_key, {"not_null": [], "unique": [], "primary_key": None})
+            if name == "not_null":
+                c = cols[0]
+                if c not in entry["not_null"]:
+                    entry["not_null"].append(c)
+            elif name in ("unique", "unique_combination_of_columns"):
+                if cols not in entry["unique"]:
+                    entry["unique"].append(cols)
+            elif name == "accepted_values":
+                vals = kwargs.get("values")
+                if not isinstance(vals, (list, tuple)) or not vals:
+                    continue
+                str_vals = [str(v) for v in vals]
+                c = cols[0]
+                acc = entry.setdefault("accepted", {})
+                if c in acc:
+                    both = [v for v in acc[c] if v in str_vals]
+                    if both:
+                        acc[c] = both
+                    else:
+                        del acc[c]
+                else:
+                    acc[c] = str_vals
+        out = {}
+        for t, entry in raw.items():
+            if "accepted" in entry and not entry["accepted"]:
+                del entry["accepted"]
+            if entry["not_null"] or entry["unique"] or entry.get("accepted"):
+                out[t] = entry
+        return out
+    except Exception:
+        return {}
 
 
 def intersect(a: dict[str, dict], b: dict[str, dict]) -> dict[str, dict]:
