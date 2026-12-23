@@ -378,6 +378,10 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             # ns._is_relation). That is plain data, so allow it; everything else stays under the sandbox rule.
             if isinstance(obj, jinja2.utils.Namespace) and not attr.startswith("__"):
                 return True
+            # Package namespaces (dbt_utils._is_relation(...)) are macro calls, not state: a macro whose name starts with
+            # an underscore is still a macro of that package. Allow it; dunder access stays blocked.
+            if getattr(type(obj), "_fixwitness_macro_namespace", False) and not attr.startswith("__"):
+                return True
             return super().is_safe_attribute(obj, attr, value)
 
     env = _Env(undefined=StrictUndefined, autoescape=False, keep_trailing_newline=True, extensions=["jinja2.ext.do"])
@@ -491,7 +495,16 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
     def wrap(name: str, source: str):
         tpl = env.from_string(source)
         mod = tpl.module                  # free names inside the macro resolve through env.globals at call time
-        fn = getattr(mod, name)
+        fn = getattr(mod, name, None)
+        if fn is None:
+            # Jinja's module export skips names that start with "_", but dbt private helpers such as
+            # dbt_utils._is_relation are ordinary macros. Read them from the template context instead.
+            ctx = tpl.new_context()
+            for _ in tpl.root_render_func(ctx):
+                pass
+            fn = ctx.vars.get(name)
+            if fn is None:
+                raise AttributeError(name)
 
         def call(*a, **kw):
             try:
@@ -795,6 +808,8 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
     env.globals["_fixwitness_shims_used"] = shims_used
 
     class Ns:
+        _fixwitness_macro_namespace = True
+
         def __init__(self, pkg_name: str, mapping: dict[str, str]):
             self._pkg_name = pkg_name
             self._mapping = mapping
