@@ -481,8 +481,15 @@ def _connect(engine: str):
         limit = os.environ.get("FIXWITNESS_DUCKDB_MEMORY", "2GB")
         # The tables arrive as values, never as file paths, so the query has no reason to touch the host:
         # with external access off, read_csv/read_parquet/COPY/ATTACH fail, and DuckDB refuses to turn it back on.
-        return duckdb.connect(":memory:", config={"memory_limit": limit, "threads": 2,
-                                                  "enable_external_access": False})
+        con = duckdb.connect(":memory:", config={"memory_limit": limit, "threads": 2,
+                                                 "enable_external_access": False})
+        # Postgres `j #>> '{a,b}'` / `j #> '{a,b}'` reach DuckDB as JSONB_EXTRACT_SCALAR / JSONB_EXTRACT (sqlglot
+        # leaves them untranslated). A text-array path is a JSON pointer: '{a,0,b}' -> '/a/0/b'.
+        con.execute("create or replace macro jsonb_extract_scalar(j, p) as "
+                    "json_extract_string(cast(j as json), '/' || replace(trim(cast(p as varchar), '{}'), ',', '/'))")
+        con.execute("create or replace macro jsonb_extract(j, p) as "
+                    "json_extract(cast(j as json), '/' || replace(trim(cast(p as varchar), '{}'), ',', '/'))")
+        return con
     import sqlite3
     return sqlite3.connect(":memory:")
 
