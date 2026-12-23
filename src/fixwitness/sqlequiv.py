@@ -1828,6 +1828,10 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=f"no difference on {ran} generated inputs, but the translation to DuckDB may have dropped "
                              "part of a query, so this is NOT evidence of equivalence: " + "; ".join(drops))
+    elif any(n.startswith("integer division not modelled:") for n in notes) and not record.get("static"):
+        note = next(n for n in notes if n.startswith("integer division not modelled:"))
+        record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed,
+                      detail=f"no difference on {ran} generated inputs, but {note}; this is NOT evidence of equivalence")
     else:
         detail = f"no difference on {ran} generated inputs"
         if order_candidate is not None:

@@ -19,6 +19,8 @@ ENABLED = True  # off: compare what a check that only translates would answer
 CASE_INSENSITIVE = {"mysql", "tsql"}
 _NOT_MODELLED = ("case-insensitive collation is modelled for =, <> and IN only; GROUP BY, DISTINCT, ORDER BY, "
                  "JOIN keys, LIKE and trailing-space rules are not")
+_INT_TYPES = {"INT", "INTEGER", "BIGINT", "SMALLINT", "TINYINT", "INT2", "INT4", "INT8"}
+_NUM_TYPES = {"DECIMAL", "NUMERIC", "FLOAT", "DOUBLE", "REAL"}
 
 
 def _kinds(schema: dict | None) -> dict[str, str]:
@@ -29,6 +31,21 @@ def _kinds(schema: dict | None) -> dict[str, str]:
             key = c.lower()
             out[key] = k if out.get(key, k) == k else None
     return {k: v for k, v in out.items() if v}
+
+
+def _common_numeric_kind(exprs, kinds: dict[str, str]) -> str | None:
+    from sqlglot import exp
+    saw = set()
+    for e in exprs:
+        if e is None or isinstance(e, exp.Null):
+            continue
+        k = _kind(e, kinds)
+        if k not in ("integer", "number"):
+            return None
+        saw.add(k)
+    if not saw:
+        return None
+    return "number" if "number" in saw else "integer"
 
 
 def _kind(node, kinds: dict[str, str]) -> str | None:
@@ -43,9 +60,42 @@ def _kind(node, kinds: dict[str, str]) -> str | None:
         return kinds.get(node.name.lower())
     if isinstance(node, exp.Count):
         return "integer"
+    if isinstance(node, (exp.Sum, exp.Min, exp.Max, exp.Abs)):
+        arg = node.this
+        if isinstance(arg, exp.Distinct) and len(arg.expressions) == 1:
+            arg = arg.expressions[0]
+        return _kind(arg, kinds)
+    if isinstance(node, exp.Case):
+        vals = [i.args.get("true") for i in (node.args.get("ifs") or [])]
+        vals.append(node.args.get("default"))
+        return _common_numeric_kind(vals, kinds)
+    if isinstance(node, exp.If):
+        return _common_numeric_kind([node.args.get("true"), node.args.get("false")], kinds)
+    if isinstance(node, exp.Coalesce):
+        return _common_numeric_kind([node.this] + list(node.expressions), kinds)
+    if hasattr(exp, "Nullif") and isinstance(node, exp.Nullif):
+        return _common_numeric_kind([node.this, node.expression], kinds)
+    if isinstance(node, (exp.Cast, exp.TryCast)):
+        dt = node.to
+        if isinstance(dt, exp.DataType):
+            tn = (dt.this.name if hasattr(dt.this, "name") else str(dt.this)).upper()
+            if tn in _INT_TYPES:
+                return "integer"
+            if tn in _NUM_TYPES:
+                return "number"
+        return None
     if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Mod)):
         a, b = _kind(node.this, kinds), _kind(node.expression, kinds)
-        return "integer" if a == b == "integer" else None
+        if a == b == "integer":
+            return "integer"
+        if a in ("integer", "number") and b in ("integer", "number"):
+            return "number"
+        return None
+    if isinstance(node, exp.Div):
+        a, b = _kind(node.this, kinds), _kind(node.expression, kinds)
+        return "number" if "number" in (a, b) else None
+    if isinstance(node, exp.Round):
+        return "number"
     return None
 
 
@@ -55,10 +105,10 @@ def adjust(tree, dialect: str | None, schema: dict | None):
     notes: list[str] = []
     if not ENABLED:
         return tree, notes
+    if not schema:
+        return tree, notes
     d = (dialect or "").lower()
     kinds = _kinds(schema)
-    if not kinds:
-        return tree, notes
     for div in list(tree.find_all(exp.Div)):
         if div.args.get("typed") and _kind(div.this, kinds) == "integer" and _kind(div.expression, kinds) == "integer":
             right = div.expression
@@ -66,7 +116,16 @@ def adjust(tree, dialect: str | None, schema: dict | None):
                 right = exp.Anonymous(this="NULLIF", expressions=[right.copy(), exp.Literal.number(0)])
             div.replace(exp.IntDiv(this=div.this.copy(), expression=right.copy()))
             notes.append(f"integer division: {d or 'source'} integer / integer truncates, translated to //")
-    if d in CASE_INSENSITIVE:
+    for div in tree.find_all(exp.Div):
+        if div.args.get("typed"):
+            a, b = _kind(div.this, kinds), _kind(div.expression, kinds)
+            if "number" not in (a, b) and (a is None or b is None):
+                notes.append(
+                    f"integer division not modelled: {d or 'source'} may truncate {div.sql()} "
+                    "but its operand types are unknown"
+                )
+                break
+    if kinds and d in CASE_INSENSITIVE:
         changed = False
         for node in list(tree.find_all(exp.EQ, exp.NEQ)):
             if "text" in (_kind(node.this, kinds), _kind(node.expression, kinds)):
