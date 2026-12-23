@@ -1,0 +1,160 @@
+"""Load a DataFrame function together with the repository it lives in.
+
+A changed function often calls helpers from other modules of the same repo (`from .utils import clean`,
+`from mypkg.io import load`). Loading the file on its own fails on those imports, and the old version, written
+to a lone temp file, has no neighbours at all. Here:
+
+* `base_tree` unpacks the whole base commit (git archive) so the old side sees the old helpers, and
+* `load_module` imports the file by its dotted name with the repo root (and `src/`) on sys.path.
+
+Only files that really import something from their own repo take this route; every other file is loaded exactly
+as before. Limit: modules are cached by name, so one side's helpers are dropped from sys.modules before the other
+side loads; a function that imports a repo module lazily, inside its body, resolves it against the side loaded last.
+"""
+from __future__ import annotations
+
+import ast
+import importlib
+import importlib.util
+import io
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+from types import ModuleType
+
+_MAX_TREE_BYTES = 150 * 1024 * 1024
+_ROOTS: list[Path] = []      # every repo / base-tree root a module was loaded from, for purging sys.modules
+
+
+def git_root(path: Path) -> Path | None:
+    try:
+        out = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    except (subprocess.CalledProcessError, OSError):
+        return None
+    return Path(out).resolve() if out else None
+
+
+def _search_roots(root: Path) -> list[Path]:
+    return [p for p in (root / "src", root) if p.is_dir()]
+
+
+def uses_local_imports(source: str, root: Path) -> bool:
+    """True when the source imports a module that lives in its own repository (relative or absolute)."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level > 0:
+            return True
+        names = ([node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level
+                 else [a.name for a in node.names] if isinstance(node, ast.Import) else [])
+        for name in names:
+            top = name.split(".", 1)[0]
+            for base in _search_roots(root):
+                if (base / top).is_dir() or (base / f"{top}.py").is_file():
+                    return True
+    return False
+
+
+def needs_repo(file: Path) -> Path | None:
+    """The repo root when `file` imports from its own repo, else None (load it the old way)."""
+    root = git_root(file) or _walk_up_for_marker(file)
+    if root is None:
+        return None
+    try:
+        src = file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return root if uses_local_imports(src, root) else None
+
+
+def _walk_up_for_marker(file: Path) -> Path | None:
+    """The base tree has no .git: its root is the folder holding the marker `_fixwitness_root` (see base_tree)."""
+    for parent in file.resolve().parents:
+        if (parent / "_fixwitness_root").exists():
+            return parent
+    return None
+
+
+def base_tree(after_file: Path, base: str, dest: Path) -> Path | None:
+    """Unpack the repo at `base` into dest; return the path of after_file inside it, or None."""
+    root = git_root(after_file)
+    if root is None:
+        return None
+    try:
+        rel = after_file.resolve().relative_to(root).as_posix()
+        size = sum(int(line.split()[3]) for line in subprocess.run(
+            ["git", "-C", str(root), "ls-tree", "-r", "-l", base], capture_output=True, text=True,
+            check=True).stdout.splitlines() if line.split()[3].isdigit())
+        if size > _MAX_TREE_BYTES:
+            return None
+        data = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", base],
+                              capture_output=True, check=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            tar.extractall(dest, filter="data")
+    except (subprocess.CalledProcessError, ValueError, OSError, tarfile.TarError, IndexError):
+        return None
+    _copy_generated(root, dest)
+    (dest / "_fixwitness_root").write_text("", encoding="utf-8")
+    out = dest / rel
+    return out if out.is_file() else None
+
+
+def _copy_generated(root: Path, dest: Path, limit: int = 200) -> None:
+    """Git-ignored .py files of the working tree (a setuptools-scm `_version.py`, say) also belong to the old tree."""
+    try:
+        names = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--ignored", "--exclude-standard"],
+                               capture_output=True, text=True, check=True).stdout.splitlines()
+    except (subprocess.CalledProcessError, OSError):
+        return
+    for rel in [n for n in names if n.endswith(".py")][:limit]:
+        src, dst = root / rel, dest / rel
+        if src.is_file() and not dst.exists() and src.stat().st_size < 1_000_000:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src.read_bytes())
+
+
+def _purge() -> None:
+    for name, mod in list(sys.modules.items()):
+        f = getattr(mod, "__file__", None)
+        if not f:
+            continue
+        p = Path(f)
+        if any(r in p.parents for r in _ROOTS):
+            del sys.modules[name]
+
+
+def load_module(file: str | Path, name: str) -> ModuleType:
+    """Import `file`. Inside a repo with local imports: by dotted name, repo on sys.path. Else by path, as before."""
+    file = Path(file).resolve()
+    root = needs_repo(file)
+    if root is None:
+        spec = importlib.util.spec_from_file_location(name, file)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod      # dataclasses, pickle and typing look the module up by name while it runs
+        try:
+            spec.loader.exec_module(mod)
+        except BaseException:
+            sys.modules.pop(name, None)
+            raise
+        return mod
+    entries = _search_roots(root)
+    entry = next((e for e in entries if e in file.parents), root)
+    parts = list(file.relative_to(entry).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    if root not in _ROOTS:
+        _ROOTS.append(root)
+    _purge()
+    for e in reversed(entries):
+        sys.path.insert(0, str(e))
+    try:
+        return importlib.import_module(".".join(parts))
+    except ModuleNotFoundError as exc:
+        if exc.name and exc.name.split(".")[0] != parts[0] and not (entry / exc.name.split(".")[0]).exists():
+            raise ImportError(f"{file.name} needs {exc.name!r}, which is neither in the repo nor installed "
+                              f"(pip install it): {exc}") from exc
+        raise

@@ -91,6 +91,12 @@ def read_sample(path: str) -> Table:
     return Table(rows[0], [tuple(None if c == "" else c for c in r) for r in rows[1:] if len(r) == len(rows[0])])
 
 
+def needs_repo_text(text: str, after_file: Path) -> bool:
+    from .repoload import git_root, uses_local_imports
+    root = git_root(after_file)
+    return root is not None and uses_local_imports(text, root)
+
+
 def _git_show(path: Path, base: str) -> str | None:
     try:
         root = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
@@ -437,8 +443,14 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             text = _git_show(after_file, base)
             if text is None:
                 return _inconclusive(f"no version of {path} at {base} in git", path=path)
-            before_file = Path(tmp) / after_file.name
-            before_file.write_text(text, encoding="utf-8")
+            before_file = None
+            if after_file.suffix.lower() == ".py":   # a file that imports its own repo's helpers needs the whole old tree
+                from .repoload import base_tree, needs_repo
+                if needs_repo(after_file) is not None or needs_repo_text(text, after_file):
+                    before_file = base_tree(after_file, base, Path(tmp) / "base")
+            if before_file is None:
+                before_file = Path(tmp) / after_file.name
+                before_file.write_text(text, encoding="utf-8")
 
         adapter_b = adapter
         if not after_adapter_name or before_adapter_name:

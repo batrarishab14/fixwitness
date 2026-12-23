@@ -155,6 +155,8 @@ def to_table(result, cross_framework: bool = False) -> Table:
         if cross_framework:  # a pandas NaN is a polars null
             rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
         return Table(cols, rows)
+    if callable(result) or " at 0x" in repr(result)[:200]:   # a closure or an object: its repr holds a memory address, not data
+        raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
     return Table(["value"], [(_py(result),)])
 
 
@@ -397,9 +399,8 @@ class PandasAdapter:
         prev = [] if side == "before" else list(getattr(self, "_literals", []))
         self._literals = list(dict.fromkeys(prev + source_literals(file)))
         src_text = Path(file).read_text(encoding="utf-8")
-        spec = importlib.util.spec_from_file_location(f"fw_pandas_{side}_{abs(hash(file))}", file)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        from .repoload import load_module
+        mod = load_module(file, f"fw_pandas_{side}_{abs(hash(file))}")
         fn = _pick(mod, func, file)
         self._schema_hint = getattr(mod, "SCHEMA", None)
         arg_temps, arg_keys = _args_hints(getattr(mod, "FIXWITNESS_ARGS", None))

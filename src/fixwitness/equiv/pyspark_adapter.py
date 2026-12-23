@@ -140,9 +140,8 @@ class PySparkAdapter:
             raise StackUnavailable(f"{why}; this PySpark change was not run, so nothing is claimed about it")
         file, func = _split(path)
         self._literals = list(dict.fromkeys(list(getattr(self, "_literals", [])) + source_literals(file)))
-        spec = importlib.util.spec_from_file_location(f"fw_pyspark_{side}_{abs(hash(file))}", file)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        from .repoload import load_module
+        mod = load_module(file, f"fw_pyspark_{side}_{abs(hash(file))}")
         self._schema_hint = getattr(mod, "SCHEMA", None)
         return _Artifact(_pick(mod, func, file), f"{file}:{func}")
 
