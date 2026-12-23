@@ -93,6 +93,9 @@ def to_frame(table: Table, schema: dict | None, nan_as_null: bool = False):
     return pl.DataFrame(data)
 
 
+_ADDRESS_REPR = __import__("re").compile(r" at 0x[0-9a-f]{6,}>")
+
+
 def to_table(result, cross_framework: bool = False) -> Table:
     arr_table = _ndarray_to_table(result)
     if arr_table is not None:
@@ -107,7 +110,7 @@ def to_table(result, cross_framework: bool = False) -> Table:
         if cross_framework:  # a pandas NaN is a polars null
             rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
         return Table([str(c) for c in result.columns], rows)
-    if callable(result) or " at 0x" in repr(result)[:200]:   # a closure or an object: its repr holds a memory address, not data
+    if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
     return Table(["value"], [(_py(result),)])
 

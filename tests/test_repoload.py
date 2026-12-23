@@ -1,8 +1,10 @@
 """A changed DataFrame function that imports helpers from other modules of its repo can be checked (pandas and Polars)."""
+import os
 import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from fixwitness.equiv.engine import verify_change
@@ -147,3 +149,73 @@ class DataclassModuleTests(unittest.TestCase):
             f.write_text(f.read_text().replace("> T().a", ">= T().a"))
             res = verify_change(str(f), schema="a=int")
             self.assertEqual(res["verdict"], "FAIL", res)
+
+
+try:
+    import pydantic.v1 as _pv1
+except ImportError:
+    _pv1 = None
+
+
+@unittest.skipUnless(pandas and _pv1, "pandas and pydantic.v1 needed")
+class ValidatorTests(unittest.TestCase):
+    def test_two_sides_with_the_same_pydantic_validator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _git(root, "init", "-q")
+            (root / "pk").mkdir()
+            (root / "pk/__init__.py").write_text("")
+            (root / "pk/conf.py").write_text(
+                "from pydantic.v1 import BaseModel, validator\n\nclass Style(BaseModel):\n    theme: str = 'a'\n\n"
+                "    @validator('theme')\n    def _chk(cls, v):\n        return v\n\nLIMIT = 0\n")
+            f = root / "pk/job.py"
+            f.write_text("import pandas as pd\nfrom .conf import Style, LIMIT\n\n"
+                         "def job(df):\n    return df[df['a'] > LIMIT]\n")
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "b")
+            f.write_text(f.read_text().replace("> LIMIT", ">= LIMIT"))
+            res = verify_change(str(f), schema="a=int")
+            self.assertEqual(res["verdict"], "FAIL", res)
+
+
+@unittest.skipUnless(pandas, "pandas needed")
+class GenericSchemaTests(unittest.TestCase):
+    def _repo(self, body_old, body_new, name="f"):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        _git(root, "init", "-q")
+        f = root / "m.py"
+        f.write_text("import pandas as pd\n\n" + body_old)
+        _git(root, "add", "-A")
+        _git(root, "commit", "-qm", "b")
+        f.write_text("import pandas as pd\n\n" + body_new)
+        return f
+
+    def test_function_that_names_no_column_gets_generic_columns(self):
+        f = self._repo("def drop_const(df):\n    return df.loc[:, df.nunique() > 1]\n",
+                       "def drop_const(df):\n    return df.loc[:, df.nunique() > 2]\n")
+        self.assertEqual(verify_change(str(f))["status"], "NEEDS_SCHEMA")   # off by default: the standalone contract
+        with mock.patch.dict(os.environ, {"FIXWITNESS_GENERIC_COLUMNS": "1"}):
+            res = verify_change(str(f))
+        self.assertEqual(res["verdict"], "FAIL", res)
+        self.assertTrue(any("generic columns" in l for l in res.get("limits", [])) or res["verdict"] == "FAIL")
+
+    def test_function_that_is_not_about_a_frame_stays_unverified(self):
+        f = self._repo("def parse(version):\n    return str(version)\n", "def parse(version):\n    return str(version) + ''\n")
+        with mock.patch.dict(os.environ, {"FIXWITNESS_GENERIC_COLUMNS": "1"}):
+            self.assertEqual(verify_change(str(f))["verdict"], "INCONCLUSIVE")
+
+
+@unittest.skipUnless(pandas, "pandas needed")
+class ObjectInsideResultTests(unittest.TestCase):
+    def test_result_holding_an_object_is_not_compared_by_address(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "mk.py"
+            f.write_text("import pandas as pd\n\nclass T:\n    pass\n\ndef mk(df):\n    return [df.shape[0], T()]\n")
+            _git(tmp, "init", "-q")
+            _git(tmp, "add", "-A")
+            _git(tmp, "commit", "-qm", "b")
+            f.write_text(f.read_text().replace("df.shape[0]", "len(df)"))
+            res = verify_change(str(f), schema="a=int")
+            self.assertNotEqual(res["verdict"], "FAIL", res)

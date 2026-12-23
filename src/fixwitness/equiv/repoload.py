@@ -125,6 +125,17 @@ def _purge() -> None:
         p = Path(f)
         if any(r in p.parents for r in _ROOTS):
             del sys.modules[name]
+            _forget_validators(name)
+
+
+def _forget_validators(module: str) -> None:
+    """pydantic v1 refuses a validator it has seen before ("duplicate validator function"): the other side's copy of the
+    module defines the same ones, so drop the purged module's entries from its registry."""
+    for reg in ("pydantic.class_validators", "pydantic.v1.class_validators"):
+        funcs = getattr(sys.modules.get(reg), "_FUNCS", None)
+        if isinstance(funcs, set):
+            for entry in [f for f in funcs if f.startswith(module + ".")]:
+                funcs.discard(entry)
 
 
 def load_module(file: str | Path, name: str) -> ModuleType:

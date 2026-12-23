@@ -13,6 +13,7 @@ Result verdicts:
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -225,6 +226,27 @@ def _jsonable(v):
 
 def _table_json(t: Table) -> dict:
     return {"columns": t.columns, "rows": [[_jsonable(c) for c in r] for r in t.rows]}
+
+
+GENERIC_SCHEMA = {"a": "int", "b": "str", "c": "float", "d": "timestamp"}
+_FRAME_PARAM_NAMES = {"df", "data", "frame", "dataframe", "ldf", "lf"}
+
+
+def _takes_a_frame(*artifacts) -> bool:
+    """True when the function has a parameter annotated as a DataFrame/Series or named like one."""
+    import inspect
+    from .callargs import _FRAME_WORDS
+    for art in artifacts:
+        fn = getattr(art, "fn", None)
+        if fn is None:
+            return False
+        try:
+            params = inspect.signature(fn).parameters.values()
+        except (TypeError, ValueError):
+            return False
+        if not any(any(w in str(p.annotation).lower() for w in _FRAME_WORDS) or p.name in _FRAME_PARAM_NAMES for p in params):
+            return False
+    return True
 
 
 def _inconclusive(reason: str, status: str = "UNSURE", **extra) -> dict:
@@ -533,6 +555,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                     sch = parse_schema(adapter_b.infer_schema(art_b))
         if not sch and sample is not None:
             sch = {c: "str" for c in sample.columns}
+        generic_schema = False
+        if (not sch and sample is None and os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1"
+                and adapter.name in ("pandas", "polars") and _takes_a_frame(art_a, art_b)):
+            # the code never names a column, so it treats any frame alike: a few generic columns exercise it
+            sch, generic_schema = dict(GENERIC_SCHEMA), True
         if not sch:
             return _inconclusive("the input columns could not be inferred. Fix: pass --schema \"id=int,name=str\" "
                                  "(kinds: " + ", ".join(KINDS) + "), or put a comment such as "
@@ -677,6 +704,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 limits.append("input columns were guessed from the code (heuristic); pass --schema or SCHEMA = {...} to fix them")
             if getattr(art_a, "fn", None) is not None:
                 limits += _limits(art_a.fn, sch, adapter_b is not adapter)
+        if generic_schema:
+            limits.append("the code names no column, so generic columns (a int, b str, c float, d timestamp) were used; "
+                          "pass --schema if it needs particular ones")
         if auto_ordered:
             limits.append("row order was compared because the old code sorts its result (pass nothing; this is automatic)")
         result = {"verdict": verdict, "status": status, "limits": limits, "adapter": pair_adapter_name, "path": path, "base": base,
