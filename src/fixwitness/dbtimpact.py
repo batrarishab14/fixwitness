@@ -59,7 +59,7 @@ def merge_catalog(raw: dict, catalog: dict | str | Path | None) -> dict:
 
 
 def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph,
-                      dialect: str | None) -> dict[str, dict[str, str]]:
+                      dialect: str | None, include_models: bool = False) -> dict[str, dict[str, str]]:
     """Declared column kinds of seeds and sources in both manifests ({lower table: {lower column: kind}})."""
     out: dict[str, dict[str, str]] = {}
     rel_to_name = {**g0.relations, **g1.relations}
@@ -80,7 +80,12 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
 
     for raw in (raw_old, raw_new):
         for node in (raw.get("nodes") or {}).values():
-            if node.get("resource_type") == "seed":
+            rtype = node.get("resource_type")
+            if rtype == "seed" or (
+                include_models
+                and rtype == "model"
+                and (node.get("config") or {}).get("materialized") != "ephemeral"
+            ):
                 take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"))
         for src in (raw.get("sources") or {}).values():
             take(rel_to_name.get(src.get("relation_name") or "") or src.get("identifier") or src.get("name") or "",
@@ -88,7 +93,8 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
     return out
 
 
-def _declared_types(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph) -> dict[str, dict[str, str]]:
+def _declared_types(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph,
+                    include_models: bool = False) -> dict[str, dict[str, str]]:
     """Declared SQL types of seed and source columns as written ({lower table: {lower column: data_type}})."""
     out: dict[str, dict[str, str]] = {}
     rel_to_name = {**g0.relations, **g1.relations}
@@ -102,12 +108,217 @@ def _declared_types(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode
 
     for raw in (raw_old, raw_new):
         for node in (raw.get("nodes") or {}).values():
-            if node.get("resource_type") == "seed":
+            rtype = node.get("resource_type")
+            if rtype == "seed" or (
+                include_models
+                and rtype == "model"
+                and (node.get("config") or {}).get("materialized") != "ephemeral"
+            ):
                 take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"))
         for src in (raw.get("sources") or {}).values():
             take(rel_to_name.get(src.get("relation_name") or "") or src.get("identifier") or src.get("name") or "",
                  src.get("columns"))
     return out
+
+
+_PRUNE_THRESHOLD = 40
+
+
+def _model_source_sig(raw: dict) -> dict[str, tuple[str, str]]:
+    """Map non-ephemeral model name -> source file signature (raw_code/raw_sql or checksum)."""
+    out: dict[str, tuple[str, str]] = {}
+    for node in (raw.get("nodes") or {}).values():
+        if node.get("resource_type") != "model":
+            continue
+        if (node.get("config") or {}).get("materialized") == "ephemeral":
+            continue
+        name = node.get("name")
+        if not name:
+            continue
+        raw_code = node.get("raw_code")
+        if raw_code is None:
+            raw_code = node.get("raw_sql")
+        ck = node.get("checksum")
+        ck_val = ck.get("checksum") if isinstance(ck, dict) else None
+        if raw_code is not None:
+            out[name] = ("raw", str(raw_code))
+        elif ck_val is not None:
+            out[name] = ("ck", str(ck_val))
+    return out
+
+
+def _collect_refs_and_stars(queries: list[str], read_tables: set[str], dialect: str | None
+                            ) -> tuple[set[str], set[str]]:
+    """Return (referenced_column_names_lower, starred_table_names_lower) for pruning wide tables.
+    If any query fails to parse, all read_tables are marked starred so nothing is pruned."""
+    import sqlglot
+    from sqlglot import exp
+
+    refs: set[str] = set()
+    starred: set[str] = set()
+    low_reads = {t.lower() for t in read_tables}
+
+    def _is_count_star(star: exp.Star) -> bool:
+        p = star.parent
+        if isinstance(p, exp.Count):
+            return True
+        if isinstance(p, exp.Distinct) and isinstance(p.parent, exp.Count):
+            return True
+        return False
+
+    for sql in queries:
+        try:
+            tree = sqlglot.parse_one(sql, read=dialect)
+        except Exception:
+            return refs, set(low_reads)
+
+        ctes = list(tree.find_all(exp.CTE))
+        cte_base: dict[str, set[str]] = {c.alias_or_name.lower(): set() for c in ctes if c.alias_or_name}
+        for _ in range(len(ctes) + 1):
+            updated = False
+            for cte in ctes:
+                cname = cte.alias_or_name.lower()
+                if not cname:
+                    continue
+                deps = set(cte_base.get(cname, set()))
+                for tbl in cte.find_all(exp.Table):
+                    tname = tbl.name.lower()
+                    if not tname:
+                        continue
+                    if tname in cte_base and tname != cname:
+                        deps |= cte_base[tname]
+                    elif tname in low_reads:
+                        deps.add(tname)
+                if deps != cte_base.get(cname, set()):
+                    cte_base[cname] = deps
+                    updated = True
+            if not updated:
+                break
+
+        def _resolve_tables(sel: exp.Select) -> tuple[set[str], dict[str, set[str]], bool, bool]:
+            all_t: set[str] = set()
+            by_alias: dict[str, set[str]] = {}
+            saw_unknown = False
+            sources: list = []
+            frm = sel.args.get("from_") or sel.args.get("from")
+            if frm is not None and getattr(frm, "this", None) is not None:
+                sources.append(frm.this)
+            for j in sel.args.get("joins") or []:
+                if getattr(j, "this", None) is not None:
+                    sources.append(j.this)
+            for src in sources:
+                if isinstance(src, exp.Table):
+                    tname = src.name.lower()
+                    alias = (src.alias_or_name or tname).lower()
+                    if tname in cte_base:
+                        targets = set(cte_base[tname])
+                    elif tname in low_reads:
+                        targets = {tname}
+                    else:
+                        targets = set()
+                elif isinstance(src, exp.Subquery):
+                    alias = (src.alias_or_name or "").lower()
+                    targets = set()
+                    for tbl in src.find_all(exp.Table):
+                        tn = tbl.name.lower()
+                        if tn in cte_base:
+                            targets |= cte_base[tn]
+                        elif tn in low_reads:
+                            targets.add(tn)
+                else:
+                    saw_unknown = True
+                    continue
+                all_t |= targets
+                if alias:
+                    by_alias.setdefault(alias, set()).update(targets)
+                if isinstance(src, exp.Table) and src.name:
+                    by_alias.setdefault(src.name.lower(), set()).update(targets)
+            return all_t, by_alias, bool(sources), saw_unknown
+
+        for col in tree.find_all(exp.Column):
+            if isinstance(col.this, exp.Star):
+                continue
+            if col.name:
+                refs.add(col.name.lower())
+
+        for j in tree.find_all(exp.Join):
+            for u in j.args.get("using") or []:
+                uname = getattr(u, "name", None)
+                if uname:
+                    refs.add(uname.lower())
+            kind = str(j.args.get("kind") or "").upper()
+            method = str(j.args.get("method") or "").upper()
+            if "NATURAL" in kind or "NATURAL" in method:
+                sel = j.find_ancestor(exp.Select)
+                if sel is not None:
+                    all_t, _, has_src, saw_unk = _resolve_tables(sel)
+                    starred |= all_t
+                    if not has_src or saw_unk:
+                        starred |= low_reads
+                else:
+                    starred |= low_reads
+
+        for star in tree.find_all(exp.Star):
+            if _is_count_star(star):
+                continue
+            sel = star.find_ancestor(exp.Select)
+            if sel is None:
+                starred |= low_reads
+                continue
+            all_t, by_alias, has_src, saw_unk = _resolve_tables(sel)
+            parent = star.parent
+            if isinstance(parent, exp.Column) and parent.table:
+                tkey = parent.table.lower()
+                if tkey in by_alias:
+                    starred |= by_alias[tkey]
+                elif tkey in low_reads:
+                    starred.add(tkey)
+                else:
+                    starred |= all_t
+                    if not has_src or saw_unk:
+                        starred |= low_reads
+            else:
+                starred |= all_t
+                if not has_src or saw_unk:
+                    starred |= low_reads
+
+    return refs, starred
+
+
+def _prune_schema_dict(schema_map: dict[str, dict[str, str]], read_tables: set[str],
+                       refs: set[str], starred: set[str], threshold: int = _PRUNE_THRESHOLD
+                       ) -> dict[str, dict[str, str]]:
+    out: dict[str, dict[str, str]] = {}
+    low_reads = {t.lower() for t in read_tables}
+    for tname, cols in schema_map.items():
+        tlow = tname.lower()
+        if tlow not in low_reads or tlow in starred or len(cols) <= threshold:
+            out[tname] = cols
+            continue
+        kept = {c: v for c, v in cols.items() if c.lower() in refs}
+        if not kept:
+            first = sorted(cols)[0]
+            kept = {first: cols[first]}
+        out[tname] = kept
+    return out
+
+
+def _prune_for_queries(queries: list[str], read_tables: set[str], user_schema: dict, manifest_schema: dict,
+                       dialect: str | None, threshold: int = _PRUNE_THRESHOLD
+                       ) -> tuple[dict, dict]:
+    low_reads = {t.lower() for t in read_tables}
+    needs_prune = any(
+        t.lower() in low_reads and len(cols) > threshold
+        for smap in (user_schema, manifest_schema)
+        for t, cols in smap.items()
+    )
+    if not needs_prune:
+        return user_schema, manifest_schema
+    refs, starred = _collect_refs_and_stars(queries, read_tables, dialect)
+    return (
+        _prune_schema_dict(user_schema, read_tables, refs, starred, threshold),
+        _prune_schema_dict(manifest_schema, read_tables, refs, starred, threshold),
+    )
 
 
 def _star_to_literal_for_inference(sql: str, declared_tables: set[str], dialect: str | None) -> str:
@@ -182,8 +393,10 @@ def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str,
     from fixwitness.constraints import for_schema
     cons = for_schema(constraints, schema) if constraints else None
     try:
+        # dbt consumers read columns by name: a model that lists the same columns in another order (a `select *`
+        # expanded from the sorted schema) is not a difference, so output columns are matched by name
         rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False, None, True, cons or None,
-                                         planner=planner)
+                                         planner=planner, columns_by_name=True)
     except Exception as exc:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": f"the check failed: {type(exc).__name__}: {exc}", "inputs_source": inputs_source}
@@ -272,6 +485,26 @@ def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> li
     return items
 
 
+def dbt_impact_dirs(state_dir: str | Path, target_dir: str | Path, **kw) -> dict:
+    """Run dbt_impact from two dbt target directories (manifest.json required, catalog.json optional)."""
+    s_dir, t_dir = Path(state_dir), Path(target_dir)
+    old_manifest = s_dir / "manifest.json"
+    new_manifest = t_dir / "manifest.json"
+    if not old_manifest.is_file():
+        raise FileNotFoundError(f"missing manifest.json: {old_manifest}")
+    if not new_manifest.is_file():
+        raise FileNotFoundError(f"missing manifest.json: {new_manifest}")
+    old_catalog = s_dir / "catalog.json"
+    new_catalog = t_dir / "catalog.json"
+    return dbt_impact(
+        old_manifest,
+        new_manifest,
+        old_catalog=old_catalog if old_catalog.is_file() else None,
+        new_catalog=new_catalog if new_catalog.is_file() else None,
+        **kw,
+    )
+
+
 def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, out_dir: str | None = None,
@@ -279,7 +512,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                render_failed: dict[str, str] | None = None,
                old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
                pin_known: bool | None = None, postgres_url: str | None = None,
-               warehouse_rules: bool = False, planner: bool = False) -> dict:
+               warehouse_rules: bool = False, planner: bool = False,
+               local: bool = False) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     `postgres_url` (off by default): for a Postgres project, run old and new on that Postgres server (see
@@ -288,6 +522,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     and INT64 SUM rules and check ties both ways (see fixwitness.whrules) instead of declining for those reasons.
     `planner` (off by default): generate each model's inputs with the input planner, exactly as `sql-equiv --planner`
     (also reads CHECK bounds, foreign keys and integer widths from --schema). Combines with `warehouse_rules`.
+    `local` (off by default): check each changed model directly as dbt compiled it without inlining upstream models;
+    read relations become base tables (with wide tables pruned above 40 columns) and downstream models are not re-checked.
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
     empty = dbtmode.Graph(adapter="duckdb")
     try:
@@ -320,16 +556,22 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     if not changed and failed_map:
         # Models that could not be rendered offline compile to a placeholder, so "nothing changed" proves nothing
         # about them (an edit to a macro, var or ephemeral model they read would be invisible).
-        return {"status": "UNVERIFIED", "reason_code": "RENDER_FAILED",
-                "reason": "no rendered model changed, but " + ", ".join(sorted(failed_map)) + " could not be rendered offline, "
-                          "so a change they read cannot be ruled out",
-                "models": [{"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": "edited",
-                            "status": "UNVERIFIED", "reason_code": "RENDER_FAILED", "reason": r}
-                           for m, r in sorted(failed_map.items())],
-                "not_checked": _not_checked(g0, g1, False)}
+        out = {"status": "UNVERIFIED", "reason_code": "RENDER_FAILED",
+               "reason": "no rendered model changed, but " + ", ".join(sorted(failed_map)) + " could not be rendered offline, "
+                         "so a change they read cannot be ruled out",
+               "models": [{"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": "edited",
+                           "status": "UNVERIFIED", "reason_code": "RENDER_FAILED", "reason": r}
+                          for m, r in sorted(failed_map.items())],
+               "not_checked": _not_checked(g0, g1, False)}
+        if local:
+            out["mode"] = "local"
+        return out
     if not changed:
-        return {"status": "SAME", "reason": "no dbt model's compiled SQL changed between the two manifests",
-                "models": [], "not_checked": _not_checked(g0, g1, False)}
+        out = {"status": "SAME", "reason": "no dbt model's compiled SQL changed between the two manifests",
+               "models": [], "not_checked": _not_checked(g0, g1, False)}
+        if local:
+            out["mode"] = "local"
+        return out
 
     def readers(g: dbtmode.Graph) -> dict[str, set[str]]:
         rd: dict[str, set[str]] = {m: set() for m in g.models}
@@ -339,16 +581,26 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         return rd
 
     rd0, rd1 = readers(g0), readers(g1)
-    targets: dict[str, str] = {m: "edited" for m in changed if m in g0.models and m in g1.models}
-    todo, seen = list(changed), set(changed)
-    while todo:
-        cur = todo.pop()
-        for r in rd0.get(cur, set()) | rd1.get(cur, set()):
-            if r not in seen:
-                seen.add(r)
-                todo.append(r)
-                if r in g0.models and r in g1.models:
-                    targets.setdefault(r, "downstream")
+    if local:
+        sig0 = _model_source_sig(raw0)
+        sig1 = _model_source_sig(raw1)
+        targets = {}
+        for m in changed:
+            if m in g0.models and m in g1.models:
+                s0, s1 = sig0.get(m), sig1.get(m)
+                own_changed = True if (s0 is None or s1 is None or s0[0] != s1[0]) else (s0[1] != s1[1])
+                targets[m] = "edited" if own_changed else "changed"
+    else:
+        targets = {m: "edited" for m in changed if m in g0.models and m in g1.models}
+        todo, seen = list(changed), set(changed)
+        while todo:
+            cur = todo.pop()
+            for r in rd0.get(cur, set()) | rd1.get(cur, set()):
+                if r not in seen:
+                    seen.add(r)
+                    todo.append(r)
+                    if r in g0.models and r in g1.models:
+                        targets.setdefault(r, "downstream")
 
     # Transitively propagate render failures in both old and new dependency graphs.
     failed_closure: set[str] = set(failed_map.keys())
@@ -387,50 +639,64 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     merge_catalog(raw1, new_catalog)
     if pin_known is None:   # a catalog lists the warehouse's own columns: trust them during inference
         pin_known = old_catalog is not None or new_catalog is not None
-    manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter)
+    manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter, include_models=local)
 
     from fixwitness import pgrun
     on_postgres = bool(postgres_url) and pgrun.is_postgres(adapter)
     with contextlib.ExitStack() as stack:
         if on_postgres:
             try:
-                stack.enter_context(pgrun.engine(postgres_url, _declared_types(raw0, raw1, g0, g1)))
+                stack.enter_context(pgrun.engine(postgres_url, _declared_types(raw0, raw1, g0, g1, include_models=local)))
             except Exception as exc:
                 return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                         "reason": f"could not connect to --postgres-url: {type(exc).__name__}: {exc}",
                         "models": [], "not_checked": _not_checked(g0, g1, False)}
         _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
-                       pin_known, planner=planner)
-    return _summarise(results, g0, g1, changed)
+                       pin_known, planner=planner, local=local)
+    return _summarise(results, g0, g1, changed, local=local)
 
 
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
-                   pin_known=False, planner=False) -> None:
+                   pin_known=False, planner=False, local=False) -> None:
     from fixwitness import whrules
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
+        if local:
+            row["mode"] = "local"
+            row["reads"] = []
         results.append(row)
         if m in failed_closure:
             reason = failed_map.get(m) or "upstream model failed to render"
             row.update(status="UNVERIFIED", reason_code="RENDER_FAILED", reason=reason)
             continue
         try:
-            try:
-                o = checkedits._inline(bare0[m], bare0, adapter, (m,))
-                n = checkedits._inline(bare1[m], bare1, adapter, (m,))
-            except ValueError as exc:
-                msg = str(exc)
-                row.update(status="UNVERIFIED", reason_code="TOO_DEEP" if ("deeper than" in msg or "cycle" in msg) else "UNSURE",
-                           reason=msg)
-                continue
+            if local:
+                o = bare0[m]
+                n = bare1[m]
+                needed = checkedits._reads(o, adapter) | checkedits._reads(n, adapter)
+                row["reads"] = sorted(needed)
+            else:
+                try:
+                    o = checkedits._inline(bare0[m], bare0, adapter, (m,))
+                    n = checkedits._inline(bare1[m], bare1, adapter, (m,))
+                except ValueError as exc:
+                    msg = str(exc)
+                    row.update(status="UNVERIFIED", reason_code="TOO_DEEP" if ("deeper than" in msg or "cycle" in msg) else "UNSURE",
+                               reason=msg)
+                    continue
             if " ".join(o.split()) == " ".join(n.split()):
-                row.update(status="SAME", reason="identical after inlining upstream models", proved=True, inputs=0,
+                same_reason = "identical compiled SQL" if local else "identical after inlining upstream models"
+                row.update(status="SAME", reason=same_reason, proved=True, inputs=0,
                            evidence="identical statement")
                 continue
             try:
-                schema, src, notes = _build_model_schema(o, n, user_schema, manifest_schema, adapter, pin_known)
+                if local:
+                    u_schema, m_schema = _prune_for_queries([o, n], needed, user_schema, manifest_schema, adapter)
+                else:
+                    u_schema, m_schema = user_schema, manifest_schema
+                schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
             except standalone.InferenceError as exc:
                 row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
                 continue
@@ -499,7 +765,7 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                 row["engine_note"] = note
 
 
-def _summarise(results: list, g0: dbtmode.Graph, g1: dbtmode.Graph, changed) -> dict:
+def _summarise(results: list, g0: dbtmode.Graph, g1: dbtmode.Graph, changed, local: bool = False) -> dict:
     not_checked = _not_checked(g0, g1, any(r.get("status") == "SAME" and not r.get("proved") for r in results))
     added = sorted(m for m in changed if m in g1.models and m not in g0.models)
     if added:   # no old version to compare: say so rather than let the summary read as if they were checked
@@ -507,23 +773,34 @@ def _summarise(results: list, g0: dbtmode.Graph, g1: dbtmode.Graph, changed) -> 
     if not results:
         py = sorted(set(g0.skipped) | set(g1.skipped))
         if py:
-            return {"status": "UNVERIFIED", "reason_code": "PYTHON_MODEL",
-                    "reason": "only Python models were skipped and no SQL models could be compared: " + ", ".join(py),
-                    "models": [], "not_checked": not_checked}
-        return {"status": "SAME", "reason": "no edited model has an old version to compare and no existing model is downstream of an edit",
-                "models": [], "not_checked": not_checked}
+            out = {"status": "UNVERIFIED", "reason_code": "PYTHON_MODEL",
+                   "reason": "only Python models were skipped and no SQL models could be compared: " + ", ".join(py),
+                   "models": [], "not_checked": not_checked}
+        else:
+            out = {"status": "SAME", "reason": "no edited model has an old version to compare and no existing model is downstream of an edit",
+                   "models": [], "not_checked": not_checked}
+        if local:
+            out["mode"] = "local"
+        return out
 
     order = {"DIFFERS": 0, "UNVERIFIED": 1, "SAME": 2}
     results.sort(key=lambda r: (order.get(r["status"], 3), r["role"] != "edited", r["model"]))
     statuses = {r["status"] for r in results}
     overall = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
-    return {"status": overall, "models": results, "not_checked": not_checked}
+    out = {"status": overall, "models": results, "not_checked": not_checked}
+    if local:
+        out["mode"] = "local"
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fixwitness dbt-impact", description="Check downstream dbt impact from compiled manifests.")
     p.add_argument("--base-manifest", default=None, help="the old compiled manifest.json")
     p.add_argument("--manifest", default=None, help="the new compiled manifest.json")
+    p.add_argument("--state", default=None, metavar="DIR",
+                   help="the old dbt target/ directory (manifest.json required, catalog.json optional)")
+    p.add_argument("--target-dir", default=None, metavar="DIR",
+                   help="with --state: the new dbt target/ directory (default: target)")
     p.add_argument("--old-project", default=None, help="the old dbt project directory")
     p.add_argument("--new-project", default=None, help="the new dbt project directory")
     p.add_argument("--old-catalog", default=None, help="optional old catalog.json")
@@ -551,13 +828,37 @@ def main(argv: list[str] | None = None) -> int:
                    help="write a dbt unit test (fixwitness_<model>.yml) into DIR for every DIFFERS model: the "
                         "counterexample's rows as given, the old model's output as expected, so it fails on the edit. "
                         "Needs --manifest to name the model's dbt inputs")
+    p.add_argument("--local", action="store_true",
+                   help="check each changed model as dbt compiled it without inlining upstream models; downstream models "
+                        "are not re-checked (off by default)")
     p.add_argument("--json", action="store_true", dest="as_json")
     a = p.parse_args(argv)
+    if a.state is not None and (a.base_manifest or a.manifest):
+        p.error("--state cannot be combined with --base-manifest or --manifest")
     schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
     records = tempfile.TemporaryDirectory(prefix="fixwitness_records_") if a.unit_tests and not a.out else None
     if records is not None:   # dbtunit reads each proof record (schema, dialect); they are removed after
         a.out = records.name
-    if a.old_project or a.new_project or a.old_catalog or a.new_catalog:
+    if a.state is not None:
+        target_dir = a.target_dir if a.target_dir is not None else "target"
+        try:
+            res = dbt_impact_dirs(
+                a.state,
+                target_dir,
+                schema_text=schema_text,
+                dialect=a.dialect,
+                max_cases=a.max_cases,
+                seed=a.seed,
+                out_dir=a.out,
+                postgres_url=a.postgres_url,
+                warehouse_rules=a.warehouse_rules,
+                planner=a.planner,
+                local=a.local,
+            )
+        except FileNotFoundError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    elif a.old_project or a.new_project or a.old_catalog or a.new_catalog:
         from fixwitness.dbtproject import dbt_impact_projects
         res = dbt_impact_projects(
             old_project=a.old_project,
@@ -582,7 +883,7 @@ def main(argv: list[str] | None = None) -> int:
                          max_cases=a.max_cases, seed=a.seed, out_dir=a.out,
                          old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog,
                          postgres_url=a.postgres_url, warehouse_rules=a.warehouse_rules,
-                         planner=a.planner)
+                         planner=a.planner, local=a.local)
     if a.unit_tests:
         from fixwitness import dbtunit
         dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records)
@@ -590,6 +891,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(res, indent=2, default=repr))
     else:
         print(f"dbt-impact: {res['status']}")
+        if res.get("mode") == "local":
+            print("local mode: each changed model checked against the tables it reads; downstream models not re-checked")
         if res.get("reason"):
             print(res["reason"])
         for r in res.get("models", []):
