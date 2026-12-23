@@ -257,6 +257,13 @@ def cmd_check_edits(args: argparse.Namespace) -> int:
     return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
 
 
+def cmd_spark_column(args: argparse.Namespace) -> int:
+    from fixwitness import sparkcolumn
+    res = sparkcolumn.check(args.old_root, args.new_root, args.module, args.function, timeout=args.timeout)
+    print(json.dumps(res, indent=2, default=repr) if args.json else sparkcolumn.render(res))
+    return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
+
+
 def cmd_version_diff(args: argparse.Namespace) -> int:
     from fixwitness.equiv.engine import parse_schema
     from fixwitness.equiv.versiondiff import VersionDiffError, check_versions
@@ -689,6 +696,16 @@ def build_parser() -> argparse.ArgumentParser:
     cs.add_argument("--out-dir", default=".fixwitness", help="where to write replayable records")
     cs.add_argument("--json", action="store_true")
     cs.set_defaults(func=cmd_check_edits)
+    sc = sub.add_parser("spark-column", help="a PySpark function that returns a Column: old vs new on generated typed inputs",
+                        description="For functions that take column names and scalars and return a pyspark Column (check rules, derived "
+                                    "columns). Each version runs from its own checkout. Exit 0 = SAME, 1 = DIFFERS, 3 = UNVERIFIED.")
+    sc.add_argument("--old-root", required=True, help="checkout of the old version")
+    sc.add_argument("--new-root", required=True, help="checkout of the new version")
+    sc.add_argument("module", help="the .py file, relative to each root")
+    sc.add_argument("function")
+    sc.add_argument("--timeout", type=int, default=240)
+    sc.add_argument("--json", action="store_true")
+    sc.set_defaults(func=cmd_spark_column)
     vd = sub.add_parser("version-diff", help="same code under an old and a new library version: any output difference is a finding")
     vd.add_argument("path", help="FILE.py:function taking one DataFrame")
     vd.add_argument("--before", required=True, help='old environment, e.g. "python=3.11 pandas==1.5.3 numpy<2" ("current" = this interpreter)')

@@ -1,0 +1,84 @@
+"""spark-column: PySpark functions that return a Column, old vs new. Needs pyspark and Java (skipped without)."""
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from fixwitness import sparkcolumn
+from fixwitness.equiv import pyspark_adapter as pa
+
+RUNNABLE = pa.available() is None
+HEAD = "from pyspark.sql import Column, functions as F\n"
+BODY = """
+def rule(column: str | Column, strict: bool = False) -> Column:
+    c = F.col(column) if isinstance(column, str) else column
+    return {expr}
+"""
+
+
+def make(tmp, name, body):
+    d = Path(tmp) / name
+    d.mkdir()
+    (d / "m.py").write_text(HEAD + textwrap.dedent(body))
+    return str(d)
+
+
+class CompareTests(unittest.TestCase):
+    """compare() needs no Spark."""
+
+    def test_fatal_side_is_unverified(self):
+        r = sparkcolumn.compare({"fatal": "cannot bind parameter x"}, {})
+        self.assertEqual(r["status"], "UNVERIFIED")
+        self.assertIn("old version", r["reason"])
+
+    def test_constant_outputs_prove_nothing(self):
+        o = {"long#0": {"names": ["a"], "type": "t", "rows": ["None", "None"], "stable": True}}
+        self.assertEqual(sparkcolumn.compare(o, dict(o))["status"], "UNVERIFIED")
+
+    def test_unstable_is_skipped_not_same(self):
+        o = {"long#0": {"names": ["a"], "type": "t", "rows": ["1", "2"], "stable": False}}
+        self.assertEqual(sparkcolumn.compare(o, dict(o))["status"], "UNVERIFIED")
+
+    def test_one_sided_error_differs_both_errors_ignored(self):
+        ok = {"names": ["a"], "type": "t", "rows": ["1", "2"], "stable": True}
+        r = sparkcolumn.compare({"long#0": ok, "date#0": {"error": "x"}}, {"long#0": ok, "date#0": {"error": "y"}})
+        self.assertEqual(r["status"], "SAME")
+        r = sparkcolumn.compare({"long#0": ok}, {"long#0": {"error": "boom"}})
+        self.assertEqual(r["status"], "DIFFERS")
+
+
+@unittest.skipUnless(RUNNABLE, "needs pyspark and Java")
+class SparkTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_boundary_change_differs_and_same_code_is_same(self):
+        o = make(self.tmp.name, "o", BODY.format(expr="c >= 0"))
+        n = make(self.tmp.name, "n", BODY.format(expr="c > 0"))
+        self.assertEqual(sparkcolumn.check(o, n, "m.py", "rule")["status"], "DIFFERS")
+        self.assertEqual(sparkcolumn.check(o, o, "m.py", "rule")["status"], "SAME")
+
+    def test_clock_function_is_not_reported_as_a_difference(self):
+        o = make(self.tmp.name, "o", BODY.format(expr="F.current_timestamp()"))
+        self.assertEqual(sparkcolumn.check(o, o, "m.py", "rule")["status"], "UNVERIFIED")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SignatureTests(unittest.TestCase):
+    ok = {"names": ["a"], "type": "t", "rows": ["1", "2"], "stable": True}
+
+    def test_required_parameter_added_is_unverified(self):
+        r = sparkcolumn.compare({"__params": ["column"], "long#0": self.ok},
+                                {"__params": ["column", "bits"], "long#0": self.ok})
+        self.assertEqual(r["status"], "UNVERIFIED")
+        self.assertIn("required parameters changed", r["reason"])
+
+    def test_optional_parameter_added_compares_base_calls_only(self):
+        bad = {"names": ["a"], "type": "t", "rows": ["9", "9"], "stable": True}
+        r = sparkcolumn.compare({"__params": ["column"], "long#0": self.ok},
+                                {"__params": ["column", "flag="], "long#0": self.ok, "long#1": bad})
+        self.assertEqual(r["status"], "SAME")
