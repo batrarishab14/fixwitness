@@ -1,0 +1,292 @@
+"""dbt-check: one command for a dbt pull request. Three plain answers per model: same, different, unverified.
+
+    fixwitness dbt-check                       # the dbt project in this folder, against git HEAD
+    fixwitness dbt-check --base origin/main    # against another git revision
+    fixwitness dbt-check --state prod-target   # against a saved target/ folder (manifest.json, catalog.json optional)
+
+Compiles the project with your own dbt (`dbt compile`, your profiles), compiles the base the same way in a temporary
+git worktree (or reads --state), runs dbt-impact on the two manifests and, for every model that gives different
+results, writes a dbt unit test that fails on the edit (fixwitness.dbtunit). Never runs a model against your warehouse
+data: the inputs are generated.
+
+Exit code: 0 all same, 1 something is different, 2 something is unverified and nothing is different.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import inspect
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from fixwitness import dbtimpact, dbtunit
+
+MARKER = "<!-- fixwitness -->"
+ANSWER = {"SAME": "same", "DIFFERS": "different", "UNVERIFIED": "unverified"}
+CODES = {"same": 0, "different": 1, "unverified": 2}
+MEANING = ("**different**: on the rows shown, the edited project gives other results than the base. Commit the unit test "
+           "to keep the old behaviour, or delete it if the change is intended.",
+           "**unverified**: no answer for this model; the reason says what is missing. Not a pass.",
+           "**same**: no difference on the generated inputs (proved where it says so). Evidence, not a proof.")
+
+
+class CheckError(Exception):
+    """A setup problem (no dbt, compile failed, not a git repository): reported in one line, exit 2."""
+
+
+def _run(cmd: list[str], cwd: Path, env: dict, what: str, timeout: int) -> None:
+    try:
+        p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError as exc:
+        raise CheckError(f"{cmd[0]} is not installed or not on PATH (needed for {what}). "
+                         "Install dbt with your adapter, e.g. pip install dbt-duckdb") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise CheckError(f"{what} took longer than {timeout}s") from exc
+    if p.returncode != 0:
+        tail = "\n".join((p.stdout + "\n" + p.stderr).strip().splitlines()[-12:])
+        raise CheckError(f"{what} failed ({' '.join(cmd)}):\n{tail}")
+
+
+def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile", env: dict | None = None,
+                    timeout: int = 900) -> Path:
+    """Run `dbt deps` when the project has packages and none are installed, then the compile command with
+    --target-path TARGET. Returns TARGET/manifest.json."""
+    env = dict(os.environ if env is None else env)
+    cmd = shlex.split(compile_cmd)
+    dbt = cmd[0] if cmd else "dbt"
+    if ((project / "packages.yml").is_file() or (project / "dependencies.yml").is_file()) \
+            and not (project / "dbt_packages").is_dir():
+        _run([dbt, "deps"], project, env, f"dbt deps in {project}", timeout)
+    _run([*cmd, "--target-path", str(target)], project, env, f"dbt compile in {project}", timeout)
+    m = target / "manifest.json"
+    if not m.is_file():
+        raise CheckError(f"the compile command wrote no {m}")
+    return m
+
+
+@contextlib.contextmanager
+def _base_worktree(project: Path, rev: str):
+    """The project folder as it is at git revision REV, in a temporary worktree (removed afterwards)."""
+    try:
+        root = Path(subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"], capture_output=True,
+                                   text=True, check=True).stdout.strip())
+    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+        raise CheckError(f"{project} is not inside a git repository: use --state DIR (a saved target/ folder) "
+                         "or --base-manifest FILE for the base") from exc
+    tmp = Path(tempfile.mkdtemp(prefix="fixwitness_base_"))
+    wt = tmp / "base"
+    p = subprocess.run(["git", "-C", str(root), "worktree", "add", "--detach", "--quiet", str(wt), rev],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise CheckError(f"could not check out the base revision {rev}: {p.stderr.strip()[-300:]} "
+                         "(in CI, use actions/checkout with fetch-depth: 0)")
+    try:
+        yield wt / project.resolve().relative_to(root.resolve())
+    finally:
+        subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(wt)], capture_output=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def check(project_dir: str | Path = ".", *, base: str | None = None, state: str | Path | None = None,
+          base_manifest: str | Path | None = None, manifest: str | Path | None = None,
+          compile_cmd: str = "dbt compile", unit_tests: str | Path | None = ".fixwitness/unit_tests",
+          schema_text: str | None = None, dialect: str | None = None, max_cases: int = 200, seed: int = 1337,
+          planner: bool = False, warehouse_rules: bool = False, local: bool = False,
+          catalog: str | Path | None = None) -> dict:
+    """The dbt-impact result for the project against its base, with "answer" on the result and on each model row,
+    and `unit_test` / `unit_test_skipped` on each different model. Raises CheckError on a setup problem."""
+    project = Path(project_dir)
+    if manifest is None and not (project / "dbt_project.yml").is_file():
+        raise CheckError(f"no dbt_project.yml in {project.resolve()}: run from the dbt project folder or pass --project-dir")
+    env = dict(os.environ)
+    if not env.get("DBT_PROFILES_DIR") and (project / "profiles.yml").is_file():
+        env["DBT_PROFILES_DIR"] = str(project.resolve())   # the base worktree compiles with the same profile
+    old_catalog = new_catalog = (Path(catalog) if catalog else None)
+    with tempfile.TemporaryDirectory(prefix="fixwitness_dbt_") as td:
+        tdp = Path(td)
+        new_m = Path(manifest) if manifest else compile_project(project, tdp / "new", compile_cmd, env)
+        if base_manifest:
+            old_m = Path(base_manifest)
+        elif state:
+            old_m = Path(state) / "manifest.json"
+            if not old_m.is_file():
+                raise CheckError(f"--state {state}: no manifest.json there")
+            if (Path(state) / "catalog.json").is_file() and catalog is None:
+                old_catalog = Path(state) / "catalog.json"
+                new_catalog = old_catalog   # source and seed columns rarely change in a PR; dbt-impact merges both
+        else:
+            with _base_worktree(project, base or "HEAD") as old_project:
+                if not (old_project / "dbt_project.yml").is_file():
+                    raise CheckError(f"the base revision {base or 'HEAD'} has no dbt project at {project}")
+                old_m = compile_project(old_project, tdp / "old", compile_cmd, env)
+        kw = {}
+        if local:
+            if "local" not in inspect.signature(dbtimpact.dbt_impact).parameters:
+                raise CheckError("--local needs the compiled-SQL mode of dbt-impact, which this version does not have yet")
+            kw["local"] = True
+        res = dbtimpact.dbt_impact(str(old_m), str(new_m), schema_text=schema_text, dialect=dialect, max_cases=max_cases,
+                                   seed=seed, out_dir=str(tdp / "records"), old_catalog=old_catalog,
+                                   new_catalog=new_catalog, planner=planner, warehouse_rules=warehouse_rules, **kw)
+        if unit_tests:
+            dbtunit.from_impact(res, json.loads(new_m.read_text(encoding="utf-8")), unit_tests,
+                                old_manifest=json.loads(old_m.read_text(encoding="utf-8")))
+        for r in res.get("models") or []:   # the proof records lived in the temporary folder
+            r.pop("record_path", None)
+            r.pop("replay", None)
+    res["answer"] = ANSWER.get(res.get("status"), "unverified")
+    for r in res.get("models") or []:
+        r["answer"] = ANSWER.get(r.get("status"), "unverified")
+    return res
+
+
+def _counts(res: dict) -> dict:
+    c = {"different": 0, "unverified": 0, "same": 0}
+    for r in res.get("models") or []:
+        c[r.get("answer") or ANSWER.get(r.get("status"), "unverified")] += 1
+    return c
+
+
+def headline(res: dict) -> str:
+    c = _counts(res)
+    n = sum(c.values())
+    if n == 0:
+        return f"{res.get('answer', 'same')}: {res.get('reason') or 'no model to check'}"
+    return f"{res['answer']} ({c['different']} different, {c['unverified']} unverified, {c['same']} same)"
+
+
+def render_text(res: dict) -> str:
+    out = ["fixwitness dbt-check: " + headline(res)]
+    for r in res.get("models") or []:
+        why = r.get("reason") or r.get("evidence") or ""
+        out.append(f"  {r['answer']:<10}  {r['model']} ({r.get('role', '')}): {why}")
+        if r.get("unit_test"):
+            out.append(f"  {'':<10}  dbt unit test: {r['unit_test']}"
+                       + (" (column types inferred: run it once on the base first)"
+                          if r.get("unit_test_types") == "inferred" else ""))
+        elif r.get("unit_test_skipped"):
+            out.append(f"  {'':<10}  no dbt unit test: {r['unit_test_skipped']}")
+    if res.get("not_checked"):
+        out.append("Not checked: " + "; ".join(res["not_checked"]) + ".")
+    return "\n".join(out)
+
+
+def _code(text: str, lang: str = "", limit: int = 3000) -> str:
+    text = text if len(text) <= limit else text[:limit] + "\n... (cut)"
+    return f"```{lang}\n{text.rstrip()}\n```"
+
+
+def render_comment(res: dict, limit: int = 60000) -> str:
+    """Markdown for one pull-request comment (starts with the marker the Action uses to update it in place)."""
+    c = _counts(res)
+    models = res.get("models") or []
+    title = {"different": "this change gives different results",
+             "unverified": "no difference found, but some models have no answer",
+             "same": "no difference found"}[res.get("answer", "unverified")]
+    out = [MARKER, f"### fixwitness: {title}", ""]
+    if models:
+        out += ["| Answer | Models |", "|---|---|",
+                f"| Different | {c['different']} |", f"| Unverified | {c['unverified']} |", f"| Same | {c['same']} |", ""]
+    elif res.get("reason"):
+        out += [res["reason"], ""]
+    diff = [r for r in models if r["answer"] == "different"]
+    if diff:
+        out.append("**Different**")
+        for r in diff:
+            out.append(f"- `{r['model']}` ({r.get('role', '')}): {r.get('reason', '')}")
+            if r.get("input_tables"):
+                rows = "\n\n".join(f"{t}:\n{v.rstrip()}" for t, v in r["input_tables"].items())
+                body = (f"Input rows\n\n{_code(rows, 'csv')}\n\nOld result\n\n{_code(r.get('old_result') or '', 'csv')}"
+                        f"\n\nNew result\n\n{_code(r.get('new_result') or '', 'csv')}")
+                out.append(f"  <details><summary>Rows that show it</summary>\n\n{body}\n\n  </details>")
+            if r.get("unit_test") and Path(r["unit_test"]).is_file():
+                y = Path(r["unit_test"]).read_text(encoding="utf-8")
+                if r.get("unit_test_types") == "inferred":
+                    out.append("  Column types were inferred, not read from a catalog: run the test once on the base "
+                               "before committing it.")
+                out.append(f"  <details><summary>dbt unit test that fails on this edit (commit it next to the model)"
+                           f"</summary>\n\n{_code(y, 'yaml', 6000)}\n\n  </details>")
+            elif r.get("unit_test_skipped"):
+                out.append(f"  No unit test: {r['unit_test_skipped']}")
+        out.append("")
+    unv = [r for r in models if r["answer"] == "unverified"]
+    if unv:
+        out.append("**Unverified** (no answer, not a pass)")
+        out += [f"- `{r['model']}`: {r.get('reason', '')}" for r in unv]
+        out.append("")
+    same = [r for r in models if r["answer"] == "same"]
+    if same:
+        proved = [r["model"] for r in same if r.get("proved")]
+        names = ", ".join(f"`{r['model']}`" for r in same)
+        out.append(f"**Same**: {names}" + (f" (proved: {', '.join(proved)})" if proved else ""))
+        out.append("")
+    if res.get("not_checked"):
+        out += ["Not checked: " + "; ".join(res["not_checked"]) + ".", ""]
+    out += ["<details><summary>What the answers mean</summary>", "", *[f"- {m}" for m in MEANING], "", "</details>"]
+    text = "\n".join(out)
+    return text if len(text) <= limit else text[:limit] + "\n\n... (comment cut; the full result is in the job's artifact)"
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="fixwitness dbt-check",
+                                description="One command for a dbt pull request: same, different or unverified per model, "
+                                            "with a dbt unit test for every model that gives different results.")
+    p.add_argument("--project-dir", default=".", help="the dbt project folder (default: here)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--base", default=None, help="git revision of the base (default HEAD); compiled in a temporary worktree")
+    g.add_argument("--state", default=None, metavar="DIR", help="a saved target/ folder of the base (manifest.json, "
+                                                                "catalog.json optional), e.g. production's")
+    g.add_argument("--base-manifest", default=None, metavar="FILE", help="the base's compiled manifest.json")
+    p.add_argument("--manifest", default=None, metavar="FILE", help="this project's compiled manifest.json (default: compile now)")
+    p.add_argument("--compile-command", default="dbt compile", help="how to compile (default 'dbt compile'; "
+                   "--target-path is added). Uses your profiles.yml, so it can reach your warehouse for compiling only")
+    p.add_argument("--unit-tests", default=".fixwitness/unit_tests", metavar="DIR",
+                   help="where to write dbt unit tests for different models (default .fixwitness/unit_tests; '' for none)")
+    p.add_argument("--catalog", default=None, metavar="FILE", help="a catalog.json (dbt docs generate) with your real "
+                   "column types, for both sides; --state DIR uses DIR/catalog.json when present")
+    p.add_argument("--schema", default=None, help="optional CREATE TABLE file for the source tables")
+    p.add_argument("--dialect", default=None, help="override the dialect (default: the manifest's adapter)")
+    p.add_argument("--max-cases", type=int, default=200)
+    p.add_argument("--seed", type=int, default=1337)
+    p.add_argument("--planner", action="store_true", help="the input planner (off by default; experimental)")
+    p.add_argument("--warehouse-rules", action="store_true", help="Snowflake/BigQuery: emulate the warehouse's NULL "
+                   "ordering, zero divisor and SUM overflow rules instead of declining (off by default)")
+    p.add_argument("--local", action="store_true", help="check each changed model as compiled, without inlining "
+                   "upstream models (needs a dbt-impact that has this mode)")
+    p.add_argument("--comment", default=None, metavar="FILE", help="also write the pull-request comment (Markdown) here")
+    p.add_argument("--json", action="store_true", dest="as_json", help="print the full result as JSON")
+    p.add_argument("--fail-on", choices=("different", "unverified", "never"), default=None,
+                   help="exit 1 on: different (default: 1 different, 2 unverified), unverified (1 on either), never (0)")
+    a = p.parse_args(argv)
+    schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
+    try:
+        res = check(a.project_dir, base=a.base, state=a.state, base_manifest=a.base_manifest, manifest=a.manifest,
+                    compile_cmd=a.compile_command, unit_tests=a.unit_tests or None, schema_text=schema_text,
+                    dialect=a.dialect, max_cases=a.max_cases, seed=a.seed, planner=a.planner,
+                    warehouse_rules=a.warehouse_rules, local=a.local, catalog=a.catalog)
+    except CheckError as exc:
+        print(f"fixwitness dbt-check: {exc}", file=sys.stderr)
+        return 2
+    if a.comment:
+        Path(a.comment).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.comment).write_text(render_comment(res), encoding="utf-8")
+    print(json.dumps(res, indent=2, default=repr) if a.as_json else render_text(res))
+    ans = res["answer"]
+    if a.fail_on == "never":
+        return 0
+    if a.fail_on == "unverified":
+        return 0 if ans == "same" else 1
+    if a.fail_on == "different":
+        return 1 if ans == "different" else 0
+    return CODES[ans]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

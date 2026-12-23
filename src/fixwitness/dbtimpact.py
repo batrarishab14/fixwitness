@@ -547,9 +547,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--planner", action="store_true",
                    help="generate inputs with the input planner, as `fixwitness sql-equiv --planner` does (off by default; "
                         "experimental). Can be used together with --warehouse-rules")
+    p.add_argument("--unit-tests", default=None, metavar="DIR",
+                   help="write a dbt unit test (fixwitness_<model>.yml) into DIR for every DIFFERS model: the "
+                        "counterexample's rows as given, the old model's output as expected, so it fails on the edit. "
+                        "Needs --manifest to name the model's dbt inputs")
     p.add_argument("--json", action="store_true", dest="as_json")
     a = p.parse_args(argv)
     schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
+    records = tempfile.TemporaryDirectory(prefix="fixwitness_records_") if a.unit_tests and not a.out else None
+    if records is not None:   # dbtunit reads each proof record (schema, dialect); they are removed after
+        a.out = records.name
     if a.old_project or a.new_project or a.old_catalog or a.new_catalog:
         from fixwitness.dbtproject import dbt_impact_projects
         res = dbt_impact_projects(
@@ -576,6 +583,9 @@ def main(argv: list[str] | None = None) -> int:
                          old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog,
                          postgres_url=a.postgres_url, warehouse_rules=a.warehouse_rules,
                          planner=a.planner)
+    if a.unit_tests:
+        from fixwitness import dbtunit
+        dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:
@@ -586,6 +596,9 @@ def main(argv: list[str] | None = None) -> int:
             code = f" [{r['reason_code']}]" if r.get("reason_code") else ""
             src = f" ({r['inputs_source']})" if r.get("inputs_source") else ""
             print(f"- {r['status']}{code}: {r['model']} ({r['role']}){src} - {r.get('reason') or r.get('evidence', '')}")
+            if r.get("unit_test") or r.get("unit_test_skipped"):
+                print(f"  dbt unit test: {r['unit_test']}" if r.get("unit_test") else
+                      f"  no dbt unit test: {r['unit_test_skipped']}")
         if res.get("not_checked"):
             print("Not checked: " + "; ".join(res["not_checked"]) + ".")
     return 0 if res["status"] == "SAME" else (1 if res["status"] == "DIFFERS" else 2)

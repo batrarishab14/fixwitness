@@ -24,13 +24,22 @@ inputs:
     description: "Extra 'fixwitness check' options, split on spaces, e.g. '--dialect snowflake'"
     default: ""
   mode:
-    description: "'check' (default) or 'equiv': the equivalence check, old vs new code on generated inputs; needs 'path'"
+    description: "'check' (default), 'equiv' (old vs new code on generated inputs; needs 'path') or 'dbt' (a dbt pull request: same, different or unverified per model, with a dbt unit test for each different one; see dbt-project)"
     default: "check"
+  dbt-project:
+    description: "mode 'dbt': the dbt project folder (default: the repository root)"
+    default: "."
+  dbt-state:
+    description: "mode 'dbt': a folder with the base's manifest.json (and catalog.json), e.g. production's target/. Empty (default): the base commit is compiled in a temporary git worktree"
+    default: ""
+  compile-command:
+    description: "mode 'dbt': how to compile the project (--target-path is added). Needs your dbt adapter in 'install' and your profile (DBT_PROFILES_DIR or a profiles.yml in the project)"
+    default: "dbt compile"
   schema:
     description: "equiv mode: input columns, e.g. 'id=int,name=str'"
     default: ""
   install:
-    description: "Extra libraries your code needs, comma-separated: any of duckdb, dbt, sqlglot, pandas, polars, pyspark, pyarrow. fixwitness itself is installed from this Action's own checkout, not from PyPI"
+    description: "Extra libraries your code needs, comma-separated: any of duckdb, dbt, sqlglot, pandas, polars, pyspark, pyarrow, or a dbt adapter package (dbt-duckdb, dbt-snowflake, dbt-bigquery, dbt-postgres ...). fixwitness itself is installed from this Action's own checkout, not from PyPI"
     default: "duckdb,sqlglot"
   comment:
     description: "'true' posts the report as one pull-request comment, updated on every push (needs 'pull-requests: write'); 'false' turns it off"
@@ -45,14 +54,14 @@ inputs:
     description: "dbt project folder: check each changed .sql model under it separately and report a table (model, PASS/FAIL/UNSURE, counterexample). Empty (default): the usual single check"
     default: ""
   fail-on:
-    description: "With project-dir: 'fail' (default) fails the step on a FAIL; 'unsure' also on UNSURE; 'never' never fails"
+    description: "With project-dir: 'fail' (default) fails the step on a FAIL; 'unsure' also on UNSURE; 'never' never fails. With mode 'dbt': 'fail' fails on different, 'unsure' also on unverified"
     default: "fail"
   offline:
     description: "'true' makes no network calls after install: no git fetch of the base commit (use fetch-depth: 0), no pull-request comment, and scripts run without network access (Linux)"
     default: "false"
 outputs:
   verdict:
-    description: "PASS, REVIEW, FAIL or INCONCLUSIVE (REVIEW exits 0 with a warning; FAIL exits 1; INCONCLUSIVE includes 'not exercisable'); empty when nothing was checked"
+    description: "PASS, REVIEW, FAIL or INCONCLUSIVE (REVIEW exits 0 with a warning; FAIL exits 1; INCONCLUSIVE includes 'not exercisable'); empty when nothing was checked. Mode 'dbt': same, different or unverified"
     value: ${{ steps.run.outputs.verdict }}
   confidence:
     description: "Confidence score 0-100 (single checks)"
@@ -79,6 +88,7 @@ runs:
           case "$w" in
             "") ;;
             dbt) pkgs+=(dbt-core dbt-duckdb) ;;
+            dbt-*) pkgs+=("$w") ;;
             duckdb|sqlglot|pandas|polars|pyspark|pyarrow) pkgs+=("$w") ;;
             *) echo "::warning::fixwitness: unknown install option '$w'" ;;
           esac
@@ -101,6 +111,9 @@ runs:
         FP_OFFLINE: ${{ inputs.offline }}
         FP_PROJECT_DIR: ${{ inputs.project-dir }}
         FP_FAIL_ON: ${{ inputs.fail-on }}
+        FP_DBT_PROJECT: ${{ inputs.dbt-project }}
+        FP_DBT_STATE: ${{ inputs.dbt-state }}
+        FP_COMPILE: ${{ inputs.compile-command }}
         ACTION_PATH: ${{ github.action_path }}
         FIXWITNESS_ENTRY: action
       run: |
@@ -128,6 +141,25 @@ runs:
               || echo "::warning::fixwitness: could not fetch the base commit $base (use fetch-depth: 0)"
           fi
           args+=(--base "$base")
+        fi
+        if [ "$FP_MODE" = "dbt" ]; then
+          mkdir -p .fixwitness
+          dargs=(dbt-check --project-dir "$FP_DBT_PROJECT" --compile-command "$FP_COMPILE" --json
+                 --comment .fixwitness/report.md --unit-tests .fixwitness/unit_tests)
+          if [ -n "$FP_DBT_STATE" ]; then dargs+=(--state "$FP_DBT_STATE"); else dargs+=(--base "${base:-HEAD}"); fi
+          case "$FP_FAIL_ON" in unsure) dargs+=(--fail-on unverified) ;; never) dargs+=(--fail-on never) ;; *) dargs+=(--fail-on different) ;; esac
+          if [ -n "$FP_ARGS" ]; then read -ra extra <<< "$FP_ARGS"; dargs+=("${extra[@]}"); fi
+          fixwitness "${dargs[@]}" > .fixwitness/dbt-check.json
+          code=$?
+          [ -f .fixwitness/report.md ] && cat .fixwitness/report.md >> "$GITHUB_STEP_SUMMARY"
+          answer=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["answer"])' .fixwitness/dbt-check.json 2>/dev/null)
+          [ -n "$answer" ] && echo "verdict=$answer" >> "$GITHUB_OUTPUT"
+          case "$answer" in
+            different) echo "::error title=fixwitness: different::A changed dbt model gives different results. See the pull request comment for the rows and a dbt unit test to commit." ;;
+            unverified) echo "::warning title=fixwitness: unverified::Some changed dbt models have no answer. See the pull request comment for why." ;;
+            "") echo "::error title=fixwitness::dbt-check could not run (see the log above)" ;;
+          esac
+          exit $code
         fi
         if [ -n "$FP_PROJECT_DIR" ]; then
           mkdir -p .fixwitness
@@ -198,7 +230,9 @@ runs:
           *ependabot*|*enovate*) ;;                        # a bot dependency update: say what was and was not compared
           *) [ -f .fixwitness/report.md ] || exit 0 ;;
         esac
-        if [ -f .fixwitness/models.json ]; then
+        if [ -f .fixwitness/dbt-check.json ]; then
+          cp .fixwitness/report.md /tmp/fixwitness-comment.md   # mode dbt: the comment starts with the marker already
+        elif [ -f .fixwitness/models.json ]; then
           { echo "<!-- fixwitness -->"; cat .fixwitness/report.md; } > /tmp/fixwitness-comment.md   # per-model table (project-dir)
         else
           python -m fixwitness.prcomment .fixwitness > /tmp/fixwitness-comment.md
@@ -222,6 +256,8 @@ runs:
           .fixwitness/**/repro/**
           .fixwitness/report.md
           .fixwitness/models.json
+          .fixwitness/dbt-check.json
+          .fixwitness/unit_tests/**
           .fixwitness/**/summary.json
           .fixwitness/summary.json
         include-hidden-files: true

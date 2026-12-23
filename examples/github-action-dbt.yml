@@ -1,0 +1,24 @@
+# fixwitness on every dbt pull request: same / different / unverified per changed model, posted as one comment,
+# with a dbt unit test for each model whose results change. Copy to .github/workflows/fixwitness-dbt.yml.
+name: fixwitness dbt
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write          # for the comment
+jobs:
+  dbt-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the base commit is compiled in a temporary worktree
+      - uses: batrarishab14/fixwitness@main   # pin a commit SHA for reproducible runs
+        with:
+          mode: dbt
+          dbt-project: .          # the folder with dbt_project.yml
+          install: duckdb,sqlglot,dbt-snowflake   # your dbt adapter, for compiling only
+          # dbt-state: prod-target  # optional: production's target/ (manifest.json) instead of compiling the base
+          fail-on: fail           # fail the check on "different"; "unsure" also on "unverified"; "never"
+        env:
+          DBT_PROFILES_DIR: ./ci   # a profiles.yml that can compile (credentials from secrets)
+          SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}

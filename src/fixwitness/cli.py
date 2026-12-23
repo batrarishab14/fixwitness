@@ -598,6 +598,14 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
         from fixwitness.proofenvelope import add
         Path(args.proof).write_text(_json.dumps(add(record, proof_path=args.proof), indent=2), encoding="utf-8")
     print(_json.dumps(record, indent=2) if args.json else sqlequiv.render(record))
+    if args.unit_test and record["verdict"] == "different":
+        from fixwitness import dbtunit
+        ut = dbtunit.unit_test(args.model or Path(args.new).stem, record["counterexample"], why=record.get("detail", ""))
+        if ut["status"] == "written":
+            Path(args.unit_test).write_text(ut["yaml"], encoding="utf-8")
+            print(f"dbt unit test: {args.unit_test}", file=sys.stderr if args.json else sys.stdout)
+        else:
+            print(f"no dbt unit test: {ut['reason']}", file=sys.stderr if args.json else sys.stdout)
     return {"equivalent": 0, "different": 1, "illegal_input": 3}.get(record["verdict"], 2)   # 3: differs only on input that breaks a declared constraint
 
 
@@ -728,6 +736,9 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--planner", action="store_true", help="use the input planner (off by default; experimental)")
     eq.add_argument("--proof", help="write the replayable record to this file")
     eq.add_argument("--replay", help="re-run a record written by --proof")
+    eq.add_argument("--unit-test", metavar="FILE", help="when they differ, write a dbt unit test to FILE: the counterexample "
+                    "rows as given (each table as ref('<table>')), the old query's output as expected")
+    eq.add_argument("--model", help="model name for --unit-test (default: the file name of NEW without .sql)")
     eq.add_argument("--json", action="store_true")
     eq.set_defaults(func=cmd_sql_equiv)
 
@@ -761,6 +772,9 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--json", action="store_true")
     vf.set_defaults(func=cmd_verify)
 
+    sub.add_parser("dbt-check", add_help=False,
+                   help="a dbt pull request in one command: same, different or unverified per model, and a dbt unit test "
+                        "for each different one (fixwitness dbt-check --help)")
     sub.add_parser("dbt-impact", add_help=False,
                    help="two dbt projects or manifests: which models give different output on generated inputs "
                         "(--planner and --warehouse-rules can be used together; `fixwitness dbt-impact --help`)")
@@ -829,6 +843,9 @@ def main(argv: list[str] | None = None) -> int:
     if argv[:1] == ["dbt-impact"]:   # its own argument parser (fixwitness.dbtimpact.main); every flag passed through as is
         from fixwitness import dbtimpact
         return dbtimpact.main(argv[1:])
+    if argv[:1] == ["dbt-check"]:    # its own argument parser (fixwitness.dbtcheck.main)
+        from fixwitness import dbtcheck
+        return dbtcheck.main(argv[1:])
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
