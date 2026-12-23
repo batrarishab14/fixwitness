@@ -31,6 +31,18 @@ class DeletedModelsNeverSame(unittest.TestCase):
         self.assertEqual(res["status"], "DIFFERS")
         self.assertEqual([(r["model"], r["status"]) for r in res["models"]], [("old_mart", "DIFFERS")])
 
+    def test_project_entry_point_unread_deleted_models_differ(self):
+        # dbt_impact_projects (what the real-dbt reach harness calls) renders both manifests first; a deleted model must
+        # still come back DIFFERS there, including one whose old SQL does not render (placeholder, never dropped)
+        from fixwitness import dbtproject
+        m0 = _manifest({"keep": M(STG1, ["events"]), "rule_0": M(STG1, ["events"]),
+                        "gone": {**M(STG1, ["events"]), "raw_code": "{{ nope("}}, EV)
+        m1 = _manifest({"keep": M(STG1, ["events"])}, EV)
+        res = dbtproject.dbt_impact_projects(old_manifest=m0, new_manifest=m1, dialect="duckdb")
+        self.assertEqual(res["status"], "DIFFERS")
+        self.assertEqual(sorted(r["model"] for r in res["models"]), ["gone", "rule_0"])
+        self.assertTrue(all(r["status"] == "DIFFERS" and r["role"] == "deleted" for r in res["models"]))
+
     def test_dbt_impact_added_model_is_listed(self):
         m0 = _manifest({"keep": M(STG1, ["events"])}, EV)
         m1 = _manifest({"keep": M(STG1, ["events"]), "new_mart": M(STG1, ["events"])}, EV)
