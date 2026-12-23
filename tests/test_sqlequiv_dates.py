@@ -54,3 +54,21 @@ class DateBugsCaught(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_harvest_dates_keeps_open_ended_sentinels_without_overflow():
+    # 9999-12-31 and 0001-01-01 are common "no end date" sentinels in real dbt projects;
+    # the day after / before them does not exist and used to crash sql-equiv with OverflowError
+    from fixwitness.sqlequiv import harvest_dates
+    got = harvest_dates("select * from t where d <= date '9999-12-31' and d >= '0001-01-01'")
+    assert "9999-12-31" in got and "9999-12-30" in got
+    assert "0001-01-01" in got and "0001-01-02" in got
+
+
+def test_sql_equiv_runs_with_9999_sentinel_on_timestamp_column():
+    if not HAVE:
+        return
+    old = "select id from t where ts <= timestamp '9999-12-31 00:00:00'"
+    new = "select id from t where ts <= timestamp '9999-12-31 23:59:59'"
+    rec = q.check_equivalence(old, new, {"t": {"id": "integer", "ts": "timestamp"}}, "duckdb", "duckdb", 40, 1)
+    assert rec["verdict"] == "different"  # 9999-12-31 12:00 separates them; it used to crash

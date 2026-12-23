@@ -290,7 +290,10 @@ def harvest_dates(*sqls: str) -> list[str]:
             if iso not in base_dates:
                 base_dates.append(iso)
             for k in (0, -1, 1):
-                v = (d + timedelta(days=k)).isoformat()
+                try:
+                    v = (d + timedelta(days=k)).isoformat()
+                except OverflowError:  # 9999-12-31 + 1 or 0001-01-01 - 1: open-ended sentinels in real projects
+                    continue
                 if v not in out:
                     out.append(v)
     return _DatesList(out, base_dates=base_dates)
@@ -672,10 +675,12 @@ def _timestamp_date_inputs(schema, base, pools, dates) -> list[Input]:
             d = date.fromisoformat(iso)
         except ValueError:
             continue
-        d_prev = (d - timedelta(days=1)).isoformat()
-        d_next = (d + timedelta(days=1)).isoformat()
-        stamps = [f"{iso} 00:00:00", f"{iso} 00:00:01", f"{iso} 12:00:00", f"{iso} 23:59:59",
-                  f"{d_prev} 23:59:59", f"{d_next} 00:00:00"]
+        stamps = [f"{iso} 00:00:00", f"{iso} 00:00:01", f"{iso} 12:00:00", f"{iso} 23:59:59"]
+        for k, hms in ((-1, "23:59:59"), (1, "00:00:00")):
+            try:  # no day before 0001-01-01 or after 9999-12-31 (open-ended sentinels)
+                stamps.append(f"{(d + timedelta(days=k)).isoformat()} {hms}")
+            except OverflowError:
+                pass
         for t, c in ts_cols:
             for ts in stamps:
                 if ts in pools["timestamp"]:
