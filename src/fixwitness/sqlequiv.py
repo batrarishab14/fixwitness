@@ -1675,15 +1675,22 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                       ordered: bool = False,
                       sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
                       constraints: dict[str, dict] | None = None,
-                      planner: bool = False, columns_by_name: bool = False) -> dict:
+                      planner: bool = False, columns_by_name: bool = False,
+                      require_coverage: bool = False) -> dict:
     """Run both queries on generated inputs and return the proof record (see module docstring).
     `constraints` (see fixwitness.constraints.parse_constraints): inputs that break a declared constraint are run in a
     separate second track; a divergence found only there gives the verdict `illegal_input`, never `different`.
-    `columns_by_name`: compare output columns by lower-cased name instead of position."""
+    `columns_by_name`: compare output columns by lower-cased name instead of position.
+    `require_coverage`: when True, never return `equivalent` if covgate.blockers() reports any blocker."""
+    if require_coverage:
+        # The gate trusts the input planner's predicate search; without it, a boundary the plain generator never
+        # plants passes the gate as covered. So the gate always runs with the planner.
+        planner = True
     token = _COLUMNS_BY_NAME.set(bool(columns_by_name))
     try:
         record = _check_equivalence_impl(old_sql, new_sql, schema, old_dialect, new_dialect,
-                                         max_inputs, seed, ordered, sample_rows, prove, constraints, planner)
+                                         max_inputs, seed, ordered, sample_rows, prove, constraints, planner,
+                                         require_coverage=require_coverage)
     finally:
         _COLUMNS_BY_NAME.reset(token)
     if columns_by_name:
@@ -1691,11 +1698,30 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     return record
 
 
+def _apply_coverage_gate(record: dict, old_sql: str, new_sql: str, schema: dict[str, dict[str, str]],
+                         old_dialect: str | None, new_dialect: str | None, inputs: list,
+                         coverage: dict | None, ran: int, constraints: dict | None = None) -> None:
+    from fixwitness import covgate, pgrun
+    native = all((not d or d.lower() == "duckdb" or pgrun.active(d)) for d in (old_dialect, new_dialect))
+    b = covgate.blockers(old_sql, new_sql, schema, old_dialect, new_dialect, inputs, coverage,
+                         native=native, constraints=constraints)
+    record["coverage_gate"] = {"version": 1, "blockers": b}
+    if b:
+        record["verdict"] = "unverified"
+        head = "; ".join(f"{x['where']}: {x['reason']}" for x in b[:5])
+        more = "; ..." if len(b) > 5 else ""
+        record["detail"] = (
+            f"no difference on {ran} generated inputs, but {len(b)} changed part(s) were not exercised "
+            f"or cannot be checked on this engine: {head}{more}; this is NOT evidence of equivalence"
+        )
+
+
 def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                             new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                             ordered: bool = False,
                             sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
-                            constraints: dict[str, dict] | None = None, planner: bool = False) -> dict:
+                            constraints: dict[str, dict] | None = None, planner: bool = False,
+                            require_coverage: bool = False) -> dict:
     """Inner implementation of check_equivalence."""
     record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
               "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
@@ -1844,6 +1870,9 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             record.update(found, inputs_run=ran)
             if found["verdict"] == "illegal_input" and ran - both_failed >= MIN_LEGAL_INPUTS:
                 _pass_with_caveat(record, ran, both_failed)   # legal search is large enough to trust: PASS, with the caveat
+            if require_coverage and record.get("verdict") == "equivalent":
+                _apply_coverage_gate(record, old_sql, new_sql, schema, old_dialect, new_dialect,
+                                     inputs[:ran], None, ran, constraints=constraints)
             return record
     if both_failed == ran:
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
@@ -1881,6 +1910,9 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                     [dict(u, source="pdiff") for u in pdr.get("unresolved", [])]
             except Exception:
                 record.setdefault("planner", {})["unresolved"] = [dict(u, source="pdiff") for u in pdr.get("unresolved", [])]
+        if require_coverage:
+            _apply_coverage_gate(record, old_sql, new_sql, schema, old_dialect, new_dialect,
+                                 inputs[:ran], record.get("coverage"), ran, constraints=constraints)
     return record
 
 

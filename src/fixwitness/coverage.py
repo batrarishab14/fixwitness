@@ -112,6 +112,15 @@ def _reached_probe(select, idx: int):
     return p
 
 
+def _with_ctes(tree, select, probe):
+    """Give a probe the CTEs its SELECT can see (a SELECT that reads a CTE cannot run without them)."""
+    try:
+        from fixwitness.covgate import _attach_with
+        return _attach_with(tree, select, probe)
+    except Exception:
+        return probe
+
+
 def _selects(tree):
     from sqlglot import exp
     return [s for s in tree.find_all(exp.Select)]
@@ -140,7 +149,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                 changed += 1
                 label = f"{side} query, {a.kind.upper()} {a.expr.sql(dialect=dialect)}"
                 try:
-                    probe_sql = _probe(sel, idx).sql(dialect=dialect)
+                    probe_sql = _with_ctes(tree, sel, _probe(sel, idx)).sql(dialect=dialect)
                 except Exception as exc:
                     not_analysed.append(f"{label}: {exc}")
                     continue
@@ -169,7 +178,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                 if why is None:
                     try:
                         rp = _reached_probe(sel, idx)
-                        rp_sql = rp.sql(dialect=dialect) if rp is not None else None
+                        rp_sql = _with_ctes(tree, sel, rp).sql(dialect=dialect) if rp is not None else None
                     except Exception:
                         rp_sql = None   # the reached-rows check is an extra; the plain probe above already ran
                     if rp_sql:

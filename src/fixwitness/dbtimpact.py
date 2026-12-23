@@ -389,14 +389,15 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
 
 
 def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str, notes: list[str],
-                   dialect: str, max_cases: int, seed: int, constraints: dict | None = None, planner: bool = False) -> dict:
+                   dialect: str, max_cases: int, seed: int, constraints: dict | None = None, planner: bool = False,
+                   require_coverage: bool = False) -> dict:
     from fixwitness.constraints import for_schema
     cons = for_schema(constraints, schema) if constraints else None
     try:
         # dbt consumers read columns by name: a model that lists the same columns in another order (a `select *`
         # expanded from the sorted schema) is not a difference, so output columns are matched by name
         rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False, None, True, cons or None,
-                                         planner=planner, columns_by_name=True)
+                                         planner=planner, require_coverage=require_coverage, columns_by_name=True)
     except Exception as exc:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": f"the check failed: {type(exc).__name__}: {exc}", "inputs_source": inputs_source}
@@ -422,6 +423,10 @@ def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str,
     elif v == "illegal_input":   # differs only on data that breaks a declared constraint: never a SAME, shown beside the legal run
         return {"status": "UNVERIFIED", "reason_code": "ILLEGAL_INPUT", "reason": rec["detail"], "inputs_source": inputs_source,
                 "illegal_counterexample": rec["illegal_counterexample"], "inputs": rec.get("inputs_run", 0), "record": rec}
+    elif v == "unverified" and (rec.get("coverage_gate") or {}).get("blockers"):
+        return {"status": "UNVERIFIED", "reason_code": "COVERAGE",
+                "reason": rec.get("detail", "not all changed parts were covered"),
+                "inputs_source": inputs_source, "inputs": rec.get("inputs_run", 0), "record": rec}
     else:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": rec.get("detail", "the engine returned an error"), "inputs_source": inputs_source}
@@ -513,7 +518,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
                pin_known: bool | None = None, postgres_url: str | None = None,
                warehouse_rules: bool = False, planner: bool = False,
-               local: bool = False) -> dict:
+               require_coverage: bool = False, local: bool = False) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     `postgres_url` (off by default): for a Postgres project, run old and new on that Postgres server (see
@@ -522,6 +527,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     and INT64 SUM rules and check ties both ways (see fixwitness.whrules) instead of declining for those reasons.
     `planner` (off by default): generate each model's inputs with the input planner, exactly as `sql-equiv --planner`
     (also reads CHECK bounds, foreign keys and integer widths from --schema). Combines with `warehouse_rules`.
+    `require_coverage` (off by default): pass through to sqlequiv.check_equivalence and report gated models as
+    UNVERIFIED with reason_code COVERAGE.
     `local` (off by default): check each changed model directly as dbt compiled it without inlining upstream models;
     read relations become base tables (with wide tables pruned above 40 columns) and downstream models are not re-checked.
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
@@ -653,13 +660,13 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                         "models": [], "not_checked": _not_checked(g0, g1, False)}
         _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
-                       pin_known, planner=planner, local=local)
+                       pin_known, planner=planner, require_coverage=require_coverage, local=local)
     return _summarise(results, g0, g1, changed, local=local)
 
 
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
-                   pin_known=False, planner=False, local=False) -> None:
+                   pin_known=False, planner=False, require_coverage=False, local=False) -> None:
     from fixwitness import whrules
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
@@ -716,12 +723,12 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                     continue
             with whrules.emulating(rules) if rules else contextlib.nullcontext():
                 res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
-                                          planner=planner)
+                                          planner=planner, require_coverage=require_coverage)
                 if rules and whrules.tie_sensitive([o, n], adapter):
                     rec_f = res.get("record")
                     with whrules.reversed_rows():
                         back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
-                                          planner=planner)
+                                          planner=planner, require_coverage=require_coverage)
                     res = whrules.judge_two_orders(res, back)
                     if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
                         res["record"] = rec_f
@@ -831,6 +838,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--local", action="store_true",
                    help="check each changed model as dbt compiled it without inlining upstream models; downstream models "
                         "are not re-checked (off by default)")
+    p.add_argument("--require-coverage", action="store_true",
+                   help="never report a model as SAME unless every changed part was exercised and runs the same on this "
+                        "engine; otherwise UNVERIFIED with reason_code COVERAGE (off by default)")
     p.add_argument("--json", action="store_true", dest="as_json")
     a = p.parse_args(argv)
     if a.state is not None and (a.base_manifest or a.manifest):
@@ -875,6 +885,7 @@ def main(argv: list[str] | None = None) -> int:
             postgres_url=a.postgres_url,
             warehouse_rules=a.warehouse_rules,
             planner=a.planner,
+            require_coverage=a.require_coverage,
         )
     else:
         if not a.base_manifest or not a.manifest:
@@ -883,7 +894,7 @@ def main(argv: list[str] | None = None) -> int:
                          max_cases=a.max_cases, seed=a.seed, out_dir=a.out,
                          old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog,
                          postgres_url=a.postgres_url, warehouse_rules=a.warehouse_rules,
-                         planner=a.planner, local=a.local)
+                         planner=a.planner, require_coverage=a.require_coverage, local=a.local)
     if a.unit_tests:
         from fixwitness import dbtunit
         dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records)
