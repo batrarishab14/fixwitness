@@ -217,9 +217,9 @@ def dbt_bool_or(expression: str) -> str:
     return f"bool_or({expression})"
 
 
-def dbt_array_construct(inputs: list[str] | tuple[str, ...] = (), data_type: str = "INTEGER") -> str:
+def dbt_array_construct(inputs: list[str] | tuple[str, ...] = (), data_type: str = "integer") -> str:
     if inputs:
-        return f"array[ {' , '.join(inputs)} ]"
+        return f"array[ {' , '.join(str(i) for i in inputs)} ]"
     return f"array[]::{data_type}[]"
 
 
@@ -230,13 +230,19 @@ def dbt_date(year: int, month: int, day: int) -> str:
 
 def dbt_string_literal(value: str) -> str:
     """dbt-core default__string_literal is "'{{ value }}'": the value is wrapped in single quotes, not escaped.
-    Inactive until dbtshims_oracle.json records it as verified (the oracle probes are owner-run)."""
+    Active only while dbtshims_oracle.json records it as verified (checked against dbt-core 1.12.8 + dbt-duckdb)."""
     if not isinstance(value, str):
         raise _render_error("dbt.string_literal() needs a string argument")
     return f"'{value}'"
 
 
+def dbt_current_timestamp_backcompat() -> str:
+    """dbt-core default__current_timestamp_backcompat (dbt-duckdb does not override it)."""
+    return "current_timestamp::timestamp"
+
+
 SHIMS: dict[str, Callable[..., str]] = {
+    "dbt.current_timestamp_backcompat": dbt_current_timestamp_backcompat,
     "dbt.string_literal": dbt_string_literal,
     "dbt.date_trunc": dbt_date_trunc,
     "dbt.dateadd": dbt_dateadd,

@@ -63,11 +63,10 @@ def test_profile_target_info_none_without_profile(tmp_path):
     assert dbtproject._profile_target_info(tmp_path) is None
 
 
-def test_string_literal_shim_off_by_default_and_renders_when_forced():
-    assert not dbtshims.active("dbt.string_literal")
+def test_string_literal_shim_verified_and_renders():
+    assert dbtshims.active("dbt.string_literal")
     proj = dbtrender.Project(None, manifest={"nodes": {}})
-    with pytest.raises(dbtrender.RenderError):
-        dbtrender.render_model("select {{ dbt.string_literal('a') }}", proj)
+    assert dbtrender.render_model("select {{ dbt.string_literal('a') }}", proj) == "select 'a'"
     assert dbtrender.render_model("select {{ dbt.string_literal('a') }}", proj, force_shims=True) == "select 'a'"
 
 

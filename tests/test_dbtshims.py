@@ -86,3 +86,32 @@ class DbtShimsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# Outputs recorded from real dbt-core 1.12.8 + dbt-duckdb (dbt compile, whitespace normalised).
+_REAL_DBT = [
+    ("dbt.string_literal('abc')", "'abc'"),
+    ('dbt.string_literal("it\'s")', "'it's'"),
+    ("dbt.string_literal('')", "''"),
+    ("dbt.array_construct([1,2,3])", "array[ 1 , 2 , 3 ]"),
+    ("""dbt.array_construct(["'a'","'b'"])""", "array[ 'a' , 'b' ]"),
+    ("dbt.array_construct([], 'integer')", "array[]::integer[]"),
+    ("dbt.array_construct([])", "array[]::integer[]"),
+    ('dbt.array_construct(["x"], "text")', "array[ x ]"),
+    ("dbt.current_timestamp_backcompat()", "current_timestamp::timestamp"),
+]
+
+
+@unittest.skipUnless(HAVE_JINJA, "needs jinja2")
+class DbtShimsRealDbtParityTests(unittest.TestCase):
+    def test_matches_recorded_real_dbt_output(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            proj = Project(Path(d))
+            for expr, want in _REAL_DBT:
+                got = render_model("select {{ " + expr + " }}", proj, force_shims=True)
+                self.assertEqual(" ".join(got.split()), "select " + want, expr)
+
+    def test_new_shims_active_in_oracle(self):
+        for n in ("dbt.string_literal", "dbt.array_construct", "dbt.current_timestamp_backcompat"):
+            self.assertTrue(dbtshims.active(n), n)
