@@ -2498,20 +2498,26 @@ def repro_sql(rec: dict) -> str:
                 pass
         texts.append(q.strip().rstrip(";"))
     out += ["", f"CREATE VIEW old_query AS {texts[0]};", f"CREATE VIEW new_query AS {texts[1]};", ""]
+    # The diff compares each row as JSON text: DuckDB's EXCEPT can return NO rows for DECIMAL(38,s) columns
+    # whose scales differ (22.98 vs 23), which would print an empty diff for a real divergence.
+    row_json = lambda src: f"SELECT to_json(t)::VARCHAR AS row FROM ({src}) AS t"
     if rec.get("status") == "ORDER_DIVERGENCE":
+        o = "SELECT row_number() OVER () AS row_num, * FROM old_query"
+        n = "SELECT row_number() OVER () AS row_num, * FROM new_query"
         out += ["SELECT 'old result' AS side; SELECT row_number() OVER () AS row_num, * FROM old_query;",
                 "SELECT 'new result' AS side; SELECT row_number() OVER () AS row_num, * FROM new_query;",
                 "", "SELECT 'row positions only in old' AS side;",
-                "SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM old_query) EXCEPT ALL SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM new_query);",
+                f"{row_json(o)} EXCEPT ALL {row_json(n)};",
                 "SELECT 'row positions only in new' AS side;",
-                "SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM new_query) EXCEPT ALL SELECT * FROM (SELECT row_number() OVER () AS row_num, * FROM old_query);"]
+                f"{row_json(n)} EXCEPT ALL {row_json(o)};"]
     else:
         out += ["SELECT 'old result' AS side; SELECT * FROM old_query;",
                 "SELECT 'new result' AS side; SELECT * FROM new_query;"]
         ncols = lambda csv_text: len(_csv_cells(csv_text)[0]) if csv_text.strip() else 0
         if ncols(ce["old_result"]) == ncols(ce["new_result"]) and ncols(ce["old_result"]):
-            out += ["", "SELECT 'rows only in old' AS side; SELECT * FROM old_query EXCEPT ALL SELECT * FROM new_query;",
-                    "SELECT 'rows only in new' AS side; SELECT * FROM new_query EXCEPT ALL SELECT * FROM old_query;"]
+            o, n = "SELECT * FROM old_query", "SELECT * FROM new_query"
+            out += ["", f"SELECT 'rows only in old' AS side; {row_json(o)} EXCEPT ALL {row_json(n)};",
+                    f"SELECT 'rows only in new' AS side; {row_json(n)} EXCEPT ALL {row_json(o)};"]
     return "\n".join(out) + "\n"
 
 
