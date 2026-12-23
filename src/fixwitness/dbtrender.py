@@ -185,6 +185,46 @@ class Project:
                     continue
                 for m in _MACRO_BLOCK.finditer(_COMMENT.sub("", text)):
                     self.macros.setdefault(m.group(1), m.group(0))
+        self._load_installed_packages()
+
+    def _load_installed_packages(self) -> None:
+        """Package macros from dbt_packages/, at any depth (transitive packages are nested under their parent).
+        Shallower folders are read first and a name already registered is never replaced, so a flat package wins a
+        clash and a nested one never shadows. Manifest macros are loaded later and take precedence."""
+        base = self.root / "dbt_packages"
+        if not base.is_dir():
+            return
+        pkg_dirs: set[Path] = set()
+        for cfg in base.rglob("dbt_project.yml"):
+            pkg_dirs.add(cfg.parent)
+        for mdir in base.rglob("macros"):     # a package folder without dbt_project.yml: its macros/ sits in a package root
+            if mdir.is_dir() and (mdir.parent.parent == base or mdir.parent.parent.name == "dbt_packages"):
+                pkg_dirs.add(mdir.parent)
+        found = []
+        for pkg_dir in pkg_dirs:
+            depth = len(pkg_dir.relative_to(base).parts)
+            if depth <= 4:
+                found.append((depth, str(pkg_dir), pkg_dir))
+        for _depth, _key, pkg_dir in sorted(found):
+            data: dict = {}
+            try:
+                loaded = _need("yaml", "dbt-render").safe_load((pkg_dir / "dbt_project.yml").read_text(encoding="utf-8"))
+                data = loaded if isinstance(loaded, dict) else {}
+            except Exception:                     # unreadable package config: fall back to the folder name
+                data = {}
+            name = str(data.get("name") or pkg_dir.name)
+            if name == self.name:
+                continue
+            paths = data.get("macro-paths") or data.get("macro_paths") or ["macros"]
+            mapping = self.package_macros.setdefault(name, {})
+            for p in paths:
+                for f in sorted((pkg_dir / str(p)).rglob("*.sql")):
+                    try:
+                        text = f.read_text(encoding="utf-8")
+                    except OSError:
+                        continue
+                    for m in _MACRO_BLOCK.finditer(_COMMENT.sub("", text)):
+                        mapping.setdefault(m.group(1), m.group(0))
 
 
 class _Locked:
@@ -229,6 +269,29 @@ class _ConfigProxy:
 
 def _norm_rel(rel) -> str:
     return str(rel).replace('"', "").replace("`", "").replace("[", "").replace("]", "").strip().lower()
+
+
+class _Relation:
+    """What adapter.get_relation returns for a relation the manifest declares. Only declared facts: the name, and
+    is_table / is_view when the manifest's materialization says so (otherwise None)."""
+
+    def __init__(self, database, schema, identifier, rendered, is_table, is_view):
+        self.database = database
+        self.schema = schema
+        self.identifier = identifier
+        self.name = identifier
+        self.is_table = is_table
+        self.is_view = is_view
+        self._rendered = rendered
+
+    def render(self):
+        return self._rendered
+
+    def __str__(self):
+        return self._rendered
+
+    def __repr__(self):
+        return f"<Relation {self._rendered}>"
 
 
 class _Column:
@@ -318,7 +381,7 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
         graph = project.graph or {}
         nodes = graph.get("nodes") or {}
         for node in nodes.values():
-            if not isinstance(node, dict) or node.get("resource_type") != "model":
+            if not isinstance(node, dict) or node.get("resource_type") not in ("model", "seed", "snapshot"):
                 continue
             if node.get("name") != name:
                 continue
@@ -333,7 +396,9 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             if _IDENT.match(name):
                 return name
         if graph:
-            raise RenderError(f"ref({name!r}) not found in manifest")
+            raise RenderError(
+                f"ref({name!r}) not found in manifest: no model, seed or snapshot of that name is declared "
+                "(a package or var may name it differently; this is not guessed)")
         if not _IDENT.match(name):
             raise RenderError(f"ref target {name!r} is not a simple table name")
         return name
@@ -551,7 +616,42 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             raise RenderError(f"columns of {rel} are not declared (yml columns:, catalog, or --schema)")
         return [_Column(c["name"], c.get("data_type")) for c in cols if c.get("name")]
 
-    glb["adapter"] = _Locked("adapter", dispatch=dispatch, get_columns_in_relation=get_columns_in_relation)
+    def get_relation(database=None, schema=None, identifier=None, **_kw):
+        """dbt returns None for a table absent from the warehouse; that is unknowable offline. Answer only when the
+        manifest declares exactly one relation matching the given parts (None matches anything); else RenderError."""
+        given = {"database": database, "schema": schema, "identifier": identifier}
+        wanted = {k: (_norm_rel(v) if v is not None else None) for k, v in given.items()}
+        label = ".".join(str(v) if v is not None else "*" for v in (database, schema, identifier))
+        hits = []
+        for key, node in _nodes_by_relation().items():
+            parts = key.split(".")
+            cand = {
+                "identifier": parts[-1],
+                "schema": parts[-2] if len(parts) >= 2 else None,
+                "database": parts[-3] if len(parts) >= 3 else None,
+            }
+            if all(wanted[k] is None or cand[k] == wanted[k] for k in wanted):
+                hits.append((key, node, cand))
+        if not hits:
+            raise RenderError(f"adapter.get_relation({label}) cannot be answered offline: "
+                              "not declared in the manifest")
+        if len(hits) > 1:
+            raise RenderError(f"adapter.get_relation({label}) is ambiguous offline: matches "
+                              + ", ".join(sorted(h[0] for h in hits)))
+        _key, node, cand = hits[0]
+        cfg = node.get("config") if isinstance(node.get("config"), dict) else {}
+        mat = cfg.get("materialized")
+        if node.get("resource_type") == "seed" or mat == "table":
+            is_table, is_view = True, False
+        elif mat == "view":
+            is_table, is_view = False, True
+        else:
+            is_table, is_view = None, None
+        return _Relation(cand["database"], cand["schema"], cand["identifier"],
+                         str(node.get("relation_name")), is_table, is_view)
+
+    glb["adapter"] = _Locked("adapter", dispatch=dispatch, get_columns_in_relation=get_columns_in_relation,
+                             get_relation=get_relation)
     dbt_ns = {k: (lambda v=v: v) for k, v in BUILTIN_TYPES.items()}
 
     def listagg(measure, delimiter_text="','", order_by_clause=None, limit_num=None):

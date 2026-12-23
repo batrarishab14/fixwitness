@@ -228,7 +228,16 @@ def dbt_date(year: int, month: int, day: int) -> str:
     return f"to_date('{dt.strftime('%Y-%m-%d')}', 'YYYY-MM-DD')"
 
 
+def dbt_string_literal(value: str) -> str:
+    """dbt-core default__string_literal is "'{{ value }}'": the value is wrapped in single quotes, not escaped.
+    Inactive until dbtshims_oracle.json records it as verified (the oracle probes are owner-run)."""
+    if not isinstance(value, str):
+        raise _render_error("dbt.string_literal() needs a string argument")
+    return f"'{value}'"
+
+
 SHIMS: dict[str, Callable[..., str]] = {
+    "dbt.string_literal": dbt_string_literal,
     "dbt.date_trunc": dbt_date_trunc,
     "dbt.dateadd": dbt_dateadd,
     "dbt.datediff": dbt_datediff,

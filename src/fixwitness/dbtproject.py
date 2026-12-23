@@ -185,11 +185,38 @@ def parse_project(project_dir: str | Path, timeout: int = 120) -> dict[str, Any]
         return json.loads(manifest_file.read_text(encoding="utf-8"))
 
 
+def _profile_target_info(project_dir: str | Path | None) -> dict[str, str] | None:
+    """target.name / target.database / target.schema of the project's own profiles.yml, each only when it is a literal
+    string. Templated values (env_var, Jinja) and missing keys stay unknown: nothing is invented."""
+    if project_dir is None:
+        return None
+    proj = Path(project_dir)
+    profile_name = _read_yaml_safe(proj / "dbt_project.yml").get("profile")
+    cfg = _read_yaml_safe(proj / "profiles.yml")
+    prof = cfg.get(profile_name) if profile_name else None
+    if not isinstance(prof, dict):
+        return None
+    target = prof.get("target")
+    outputs = prof.get("outputs")
+    if not isinstance(target, str) or "{" in target or not isinstance(outputs, dict):
+        return None
+    out = outputs.get(target)
+    if not isinstance(out, dict):
+        return None
+    info = {"name": target}
+    for key in ("database", "schema"):
+        val = out.get(key)
+        if isinstance(val, str) and val.strip() and "{" not in val:
+            info[key] = val
+    return info
+
+
 def _render_manifest_models(
     manifest: dict[str, Any],
     project_dir: Path | None,
     adapter: str,
     columns_by_relation: dict[str, list[dict[str, Any]]] | None = None,
+    target_info: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, str], list[str]]:
     rendered_manifest = copy.deepcopy(manifest)
     nodes = rendered_manifest.get("nodes")
@@ -198,7 +225,8 @@ def _render_manifest_models(
     if not isinstance(nodes, dict):
         return rendered_manifest, render_failed, rendered_names
 
-    proj = dbtrender.Project(project_dir, manifest=rendered_manifest, adapter=adapter, columns_by_relation=columns_by_relation)
+    proj = dbtrender.Project(project_dir, manifest=rendered_manifest, adapter=adapter,
+                             columns_by_relation=columns_by_relation, target_info=target_info)
     for uid, node in nodes.items():
         if not isinstance(node, dict) or node.get("resource_type") != "model":
             continue
@@ -253,6 +281,7 @@ def dbt_impact_projects(
     warehouse_rules: bool = False,
     schema_file: str | Path | None = None,
     planner: bool = False,
+    target_info: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     if schema_file is not None and not (schema_text and schema_text.strip()):
         schema_text = Path(schema_file).read_text(encoding="utf-8")
@@ -284,8 +313,10 @@ def dbt_impact_projects(
     m1 = merge_catalog(m1, new_catalog)
 
     declared_cols = _declared_columns(schema_text, adapter)
-    r0, fail0, names0 = _render_manifest_models(m0, Path(old_project) if old_project else None, adapter, declared_cols)
-    r1, fail1, names1 = _render_manifest_models(m1, Path(new_project) if new_project else None, adapter, declared_cols)
+    t0 = target_info if target_info is not None else _profile_target_info(old_project)
+    t1 = target_info if target_info is not None else _profile_target_info(new_project)
+    r0, fail0, names0 = _render_manifest_models(m0, Path(old_project) if old_project else None, adapter, declared_cols, t0)
+    r1, fail1, names1 = _render_manifest_models(m1, Path(new_project) if new_project else None, adapter, declared_cols, t1)
 
     combined_failed: dict[str, str] = {**fail0, **fail1}
     result = dbtimpact.dbt_impact(
