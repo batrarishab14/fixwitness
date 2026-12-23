@@ -772,6 +772,7 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--window-runs", action="store_true", default=None, help="when the only reasons for UNSURE are window/LIMIT ORDER BY without NULLS FIRST/LAST or QUALIFY, run each way engines sort NULLs and check ties with rows reversed (defaults on for --project runs)")
     vf.add_argument("--model-name", help="dbt model name for templated .sql (default: the NEW file name without .sql)")
     vf.add_argument("--emit-schema-template", metavar="FILE", help="when SELECT * columns are unknown, write a CREATE TABLE template with known columns here")
+    vf.add_argument("--infer-from-usage", action="store_true", help="SQL: when the SQL gives no evidence for the type of an array-element or struct field, guess it from the field name instead of answering NEEDS_SCHEMA; a PASS then holds only for those assumed types (off by default)")
     vf.add_argument("--json", action="store_true")
     vf.set_defaults(func=cmd_verify)
 

@@ -591,6 +591,28 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
     return _legacy_projected(proj, s, facts, depth)
 
 
+def _usage_infer() -> bool:
+    ctx = _STAR_CTX.get()
+    return bool(ctx and ctx.get("usage_infer"))
+
+
+def _unnest_array_keys(sel, n, scope, facts: _Facts, depth: int) -> list:
+    """The array column key(s) an `UNNEST(col)` reads ([] when it is not a single plain column)."""
+    from sqlglot import exp
+    if not (len(sel.expressions) == 1 and isinstance(sel.expressions[0], exp.Column)):
+        return []
+    ucol = sel.expressions[0]
+    if ucol.table:
+        return _resolve(ucol, scope, facts, depth + 1)
+    other_cands = [(cn, cs) for cn, (_, cs) in scope.selected_sources.items() if cn != n]
+    if len(other_cands) == 1:
+        return _resolve_in(ucol, other_cands[0], scope, facts, depth + 1)
+    if len(other_cands) > 1:
+        owners = _possible_owners(ucol.name, other_cands, scope, facts.declared)
+        return _resolve_in(ucol, owners[0], scope, facts, depth + 1) if owners and len(owners) == 1 else []
+    return []
+
+
 def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
     from sqlglot import exp
     n, s = cand
@@ -608,22 +630,16 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
                 dkey = ("_derived", ("unnest_offset", id(sel)))
                 facts.vote(dkey, "integer", 3)
                 return [dkey]
-            if len(sel.expressions) == 1 and isinstance(sel.expressions[0], exp.Column):
-                ucol = sel.expressions[0]
-                if ucol.table:
-                    arr_keys = _resolve(ucol, scope, facts, depth + 1)
-                else:
-                    other_cands = [(cn, cs) for cn, (_, cs) in scope.selected_sources.items() if cn != n]
-                    if len(other_cands) == 1:
-                        arr_keys = _resolve_in(ucol, other_cands[0], scope, facts, depth + 1)
-                    elif len(other_cands) > 1:
-                        owners = _possible_owners(ucol.name, other_cands, scope, facts.declared)
-                        arr_keys = _resolve_in(ucol, owners[0], scope, facts, depth + 1) if owners and len(owners) == 1 else []
-                    else:
-                        arr_keys = []
-                if arr_keys:
-                    return _extend_field_keys(arr_keys, ("[]",), facts)
+            arr_keys = _unnest_array_keys(sel, n, scope, facts, depth)
+            if arr_keys:
+                return _extend_field_keys(arr_keys, ("[]",), facts)
             return []
+        _names_u = _unnest_names(sel)
+        if _usage_infer() and (_names_u is None or (col.table and col.table.lower() in _names_u)):
+            # opt-in: UNNEST(arr) AS e, `e.field` reads a field of the array's element struct
+            arr_keys = _unnest_array_keys(sel, n, scope, facts, depth)
+            if arr_keys:
+                return _extend_field_keys(arr_keys, ("[]", col.name), facts)
         facts.problems.append(f"column {col.name} not found in unnest {n}")
         return []
     while isinstance(sel, exp.Subquery):
@@ -1150,6 +1166,7 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
         for m in members:
             kind_of[m] = kind
     nested_problems: list[str] = []
+    usage_guesses: list[str] = []
     nested_kinds: dict[tuple[str, str], str] = {}
     for (t, c), paths in facts.struct_fields.items():
         if declared and t in declared and c in declared[t]:
@@ -1168,6 +1185,11 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
                     missing = True
                     break
                 field_name = ".".join(x for x in p if x != "[]")
+                if _usage_infer():
+                    fk = _decide(p[-1], {})   # opt-in: no evidence, so the field name decides (text when it says nothing)
+                    usage_guesses.append(f"{t}.{c}.{field_name} {fk}")
+                    field_kinds[p] = fk
+                    continue
                 nested_problems.append(f"struct field {c}.{field_name} has no provable type")
                 missing = True
             else:
@@ -1253,6 +1275,9 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
     if starred:
         notes.append(f"SELECT * on {', '.join(starred)}: only the columns the queries name are generated")
     notes.extend(star_notes)
+    if usage_guesses:
+        notes.append("--infer-from-usage: types GUESSED from field names, no evidence in the SQL: " + "; ".join(usage_guesses)
+                     + ". A PASS holds only for these assumed types.")
     return schema, notes, []
 
 
@@ -2036,7 +2061,8 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                dbt_parse: bool = False,
                emit_schema_template: str | None = None, shared_lineage: bool = False,
                null_order_runs: bool = False,
-               window_runs: bool | None = None) -> dict:
+               window_runs: bool | None = None,
+               usage_infer: bool = False) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     ctx = {
@@ -2044,7 +2070,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         "manifest_old": manifest_old, "manifest_new": manifest_new or manifest_old,
         "model_name": model_name, "emit_schema_template": emit_schema_template,
         "sqls": (old_text, new_text), "star_active": False,
-        "inferred_star": set(), "star_unresolved_msg": None,
+        "inferred_star": set(), "star_unresolved_msg": None, "usage_infer": usage_infer,
     }
     token = _STAR_CTX.set(ctx)
     try:
@@ -2512,7 +2538,8 @@ def verify_command(args) -> int:
                          emit_schema_template=getattr(args, "emit_schema_template", None),
                          shared_lineage=bool(getattr(args, "shared_lineage", False)),
                          null_order_runs=bool(getattr(args, "null_order_runs", False)),
-                         window_runs=getattr(args, "window_runs", None))
+                         window_runs=getattr(args, "window_runs", None),
+                         usage_infer=bool(getattr(args, "infer_from_usage", False)))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
