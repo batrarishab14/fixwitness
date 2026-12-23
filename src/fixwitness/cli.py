@@ -230,7 +230,7 @@ def cmd_equiv(args: argparse.Namespace) -> int:
         return 2
     try:
         res = verify_change(args.path, args.base, args.before, args.schema, args.sample, args.n, args.ordered,
-                            args.adapter)
+                            args.adapter, planner=bool(getattr(args, "planner", False)))
     except EquivError as exc:
         print(f"fixwitness: {exc}", file=sys.stderr)
         return 2

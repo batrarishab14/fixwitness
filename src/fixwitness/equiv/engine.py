@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .callargs import FRAMES_DERIVED_LIMIT as FRAMES_DERIVED, FRAMES_INFERRED_LIMIT as FRAMES_INFERRED, set_arg_override
 from .declared import frames_of as declared_frames
 from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for
 from .generate import generate_inputs
@@ -355,24 +356,29 @@ def _declared_list(name: str, f) -> list:
 
 def verify_change(path: str, base: str = "HEAD", before_path: str | None = None, schema=None,
                   sample_path: str | None = None, n: int = 3, ordered: bool = False,
-                  adapter_name: str | None = None, _use_constraints: bool = True) -> dict:
+                  adapter_name: str | None = None, _use_constraints: bool = True, planner: bool = False) -> dict:
     """Compare `path` in the working tree with its `base` version (or `before_path`).
 
     Constraints declared in SCHEMA (not_null / unique / min, see pyconstraints) keep generated frames legal. A FAIL that
     only appears without them is returned as status ILLEGAL_INPUT (verdict ILLEGAL_INPUT), never PASS."""
-    from . import declared
+    from . import callargs, declared
+    callargs.set_planner(planner)
     try:
-        return _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints)
+        return _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
+                                        planner=planner)
     finally:
         declared.set_filter(None, None)   # the legality filter never leaks into the next check
+        callargs.set_arg_override(None)   # nor an argument variant
+        callargs.set_planner(False)
 
 
-def _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints) -> dict:
-    result = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints)
+def _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
+                             planner: bool = False) -> dict:
+    result = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner=planner)
     cons = result.pop("_constraints", None)
     spec = result.pop("_spec", None)
     if _use_constraints and cons and result.get("verdict") == "PASS":
-        again = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, False)
+        again = _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, False, planner=planner)
         again.pop("_constraints", None)
         if again.get("verdict") == "FAIL":
             ce = {**again["counterexample"], "note": "found only without the declared constraints; the legal run showed no difference"}
@@ -402,7 +408,8 @@ def _sorts_output(src: str) -> bool:
     return bool(_SORT_CALL.search(src))
 
 
-def _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, use_constraints) -> dict:
+def _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, use_constraints,
+                   planner: bool = False) -> dict:
     load_builtin_adapters()
     from .callargs import reset_dict_args
     reset_dict_args()
@@ -550,6 +557,13 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         for _a in {id(adapter): adapter, id(adapter_b): adapter_b}.values():
             _a.constraints = cons or None
         resolved, names, illegal_inputs, repaired = None, [], [], 0
+        frames_inferred = False
+        if planner and decl is None and after_file.suffix.lower() == ".py" and getattr(art_b, "fn", None) is not None \
+                and getattr(art_a, "fn", None) is not None and sample is None:
+            decl = _inferred_frame_decl(adapter_b, art_b, art_a, sch)
+            if decl is not None:
+                frames_inferred = True
+                sch = decl.kinds()
         if decl is not None:
             from .callargs import frame_params
             fn = getattr(art_a, "fn", None) or getattr(art_b, "fn", None)
@@ -583,30 +597,48 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             adapter_b.schema = dict(sch)
         before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
         crashed_before, first_crash = 0, None
-        for i, inp in enumerate(inputs):
+        arg_of: dict = {}     # kept index -> the argument variant that input ran under (planner only)
+        arg_runs = 0
+        arg_params: list = []
+        loop = [(inp, None) for inp in inputs]
+        if planner and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None:
+            from .callargs import arg_variants
+            for inp in inputs[:6]:
+                for var in arg_variants(art_b.fn, art_a.fn, sch, declared_frames(inp)[0]):
+                    loop.append((inp, var))
+        for i, (inp, var) in enumerate(loop):
+            from .callargs import set_arg_override
+            set_arg_override(var)
             run_args = declared_frames(inp)
             try:
                 b = adapter_b.run(art_b, run_args)
             except Unrepresentable:
-                skipped += 1  # this stack cannot hold the input; say so, do not call it a bug
+                skipped += var is None  # this stack cannot hold the input; say so, do not call it a bug (variants are not counted)
                 continue
             except Exception as exc:
                 # the OLD code crashes on this input (typically NULLs): no behaviour to preserve here, so leave it out
                 # of the comparison, count it, and say so in the result
-                crashed_before += 1
-                first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                if var is None:
+                    crashed_before += 1
+                    first_crash = first_crash or f"{type(exc).__name__}: {exc}"
                 continue
             try:
                 a = adapter.run(art_a, run_args)
             except Unrepresentable:
-                skipped += 1
+                skipped += var is None
                 continue
             except Exception as exc:  # the NEW code crashes where the old one ran: that is a behaviour change
                 a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+            if var:
+                arg_of[len(kept)] = var
+                arg_runs += 1
+                arg_params += [k for k in var if k not in arg_params]
             kept.append(inp)
             before_out.append(b)
             after_out.append(a)
             diffs.append(compare_tables(b, a, ordered))
+        from .callargs import set_arg_override
+        set_arg_override(None)
 
         if not kept and crashed_before:
             return _inconclusive(f"the old code crashed on all {crashed_before} generated inputs ({first_crash})",
@@ -621,7 +653,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             return _inconclusive("no inputs were executed", path=path, adapter=pair_adapter_name)
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
         nullable_int_only = False
-        if verdict == "FAIL" and after_file.suffix.lower() == ".py" and (adapter_b.name == "pandas" or adapter.name == "pandas"):
+        if verdict == "FAIL" and after_file.suffix.lower() == ".py" and (adapter_b.name == "pandas" or adapter.name == "pandas") \
+                and not any(i in arg_of for i, d in enumerate(diffs) if d):
             nullable_int_only = _only_nullable_int(art_b, art_a, adapter_b, adapter, inputs, diffs, sch, ordered)
             if nullable_int_only:
                 status = "UNSURE"
@@ -645,8 +678,19 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             result["_spec"] = spec_used
             result["record"]["constraints"] = cons
             result["record"]["schema_spec"] = spec_used
-        if decl is not None:
+        if decl is not None and not frames_inferred:
             result["constraint_inputs"] = {"legal": len(inputs), "illegal": len(illegal_inputs), "repaired_into_legal": repaired}
+        if planner:
+            result["record"]["planner"] = True   # replay re-runs with the planner, so the same inputs come back
+            result["planner"] = {"frame_schemas_inferred": frames_inferred, "arg_variants": {"params": arg_params, "runs": arg_runs}}
+            if frames_inferred:
+                result["frame_schemas_inferred"] = True
+                result["limits"] = [FRAMES_INFERRED if x == FRAMES_DERIVED else x for x in result["limits"]]
+            if arg_runs:
+                result["limits"].append("arguments varied from literals in your code: " + ", ".join(arg_params))
+        if result["verdict"] == "FAIL":
+            _k = next((i for i, d in enumerate(diffs) if d), None)
+            set_arg_override(arg_of.get(_k))   # shrink and re-run under the argument variant that differed
         if result["verdict"] == "FAIL" and decl is not None:
             k = next(i for i, d in enumerate(diffs) if d)
             small = _shrink_frames(art_b, art_a, adapter_b, adapter, declared_frames(inputs[k]), ordered,
@@ -674,13 +718,16 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 needs = _null_columns(art_b, art_a, adapter_b, adapter, small, sch, ordered, (d0.kind, d0.detail, d0.column))
                 if needs:
                     result["counterexample"]["needs_null_in"] = needs
+        if result["verdict"] == "FAIL" and arg_of.get(_k):
+            result["counterexample"]["arguments"] = arg_of[_k]
+        set_arg_override(None)
         if nullable_int_only:
             result["verdict"] = "INCONCLUSIVE"
             result["record"]["status"] = "UNSURE"
             result["reason"] = ("the difference appears only when an int column holds a null in pandas' nullable Int64 form (the old "
                                 "code errors there or treats NA keys differently); with float NaN, how pandas normally holds missing "
                                 "numbers, the two versions agree on every differing input. Not shown as a migration bug.")
-        if decl is not None and result["verdict"] == "PASS" and illegal_inputs + inputs:
+        if decl is not None and not frames_inferred and result["verdict"] == "PASS" and illegal_inputs + inputs:
             found = _illegal_track(art_b, art_a, adapter_b, adapter, inputs, illegal_inputs, resolved, names, decl, ordered)
             if found and "fail" in found:   # the difference survives on legal data after all
                 result.update(verdict="FAIL", status="FAIL_DIVERGENCE", counterexample=found["fail"])
@@ -702,6 +749,30 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         return result
 
 
+def _inferred_frame_decl(adapter_b, art_b, art_a, sch):
+    """Planner: a per-frame schema read from the code when the function has 2 or more frame parameters and the schema is flat
+    (callargs.infer_frame_schemas). The old code is run once on a tiny table to place columns read only after a join."""
+    from .callargs import FRAMES_DERIVED_LIMIT, frame_params, infer_frame_schemas, _probe_table
+    from .declared import Declared, FrameDecl
+    fn = art_b.fn
+    if len(frame_params(fn)) < 2:
+        return None
+
+    def probe(per_frame: dict) -> None:
+        names = list(per_frame)
+        adapter_b.schema = dict(sch)
+        adapter_b.default_only = True
+        try:
+            adapter_b.run(art_b, [_probe_table(per_frame[n]) for n in names])
+        finally:
+            adapter_b.default_only = False
+
+    fs = infer_frame_schemas(fn, sch, probe)
+    if not fs:
+        return None
+    return Declared({p: FrameDecl(kinds=dict(k)) for p, k in fs.items()})
+
+
 def replay_record(record: dict, before_path: str | None = None) -> dict:
     """Re-run a saved record. Reproduced means the same digests come back."""
     if record.get("format") != RECORD_FORMAT:
@@ -710,7 +781,7 @@ def replay_record(record: dict, before_path: str | None = None) -> dict:
         return {"reproduced": False, "problems": ["the proof was edited after it was written"]}
     again = verify_change(record["path"], record["base"], before_path or record.get("before_path"),
                           record.get("schema_spec") or record["schema"], record.get("sample_path"), record["n"], record["ordered"],
-                          record["adapter"])
+                          record["adapter"], planner=bool(record.get("planner")))
     if "proof" not in again:
         return {"reproduced": False, "problems": [again.get("reason", "re-run failed")]}
     same = again["proof"]["digest"] == record["proof"]["digest"]

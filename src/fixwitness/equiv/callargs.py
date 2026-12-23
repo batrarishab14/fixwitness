@@ -18,6 +18,8 @@ from decimal import Decimal
 
 from .adapter import Table, Unrepresentable
 
+FRAMES_DERIVED_LIMIT = "frames after the first are derived from the first (shifted and duplicated keys), not independent data"
+FRAMES_INFERRED_LIMIT = "frames after the first have their own inferred schema (columns read from your code), not one derived from the first"
 _FRAME_WORDS = ("dataframe", "series", "frame")
 _MAX_EXTRA_VARIANTS = 20
 
@@ -92,6 +94,25 @@ def tables_for(fn, inputs: list[Table]) -> list[Table]:
 # Dict arguments are inferred from one side's code only (the first function bound) and then reused for the other
 # side, so old and new always receive the same argument even when they index the dict differently.
 _DICT_ARGS: dict = {}
+
+# Argument variants (planner only): while set, bind() gives these parameters these values on BOTH sides, after the user's own
+# FIXWITNESS_ARGS and before its own defaults. Cleared by the engine in a finally, so a failed check never leaks it.
+_ARG_OVERRIDE: dict = {}
+
+
+def set_arg_override(values: dict | None) -> None:
+    _ARG_OVERRIDE.clear()
+    if values:
+        _ARG_OVERRIDE.update(copy.deepcopy(values))
+
+
+# The planner's extra argument handling (scalar dict leaves, mapping dicts, argument variants) is on only inside a
+# verify_change(planner=True) call; with it off every generated input and verdict is the same as before.
+_PLANNER: list = [False]
+
+
+def set_planner(on: bool) -> None:
+    _PLANNER[0] = bool(on)
 
 
 def reset_dict_args() -> None:
@@ -199,6 +220,21 @@ def _infer_dict_arg(fn, param_name: str, ann: str, schema: dict):
             return idx % 2 == 0
         return 1.5
 
+    if _PLANNER[0]:
+        parents = {id(c): n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+        scalar_keys = []
+        for node in ast.walk(tree):
+            matched, key = _extract_subscript_or_get(node, param_name)
+            if not matched or key is None or key in scalar_keys:
+                continue
+            use = node.func if isinstance(node, ast.Call) else node
+            par = parents.get(id(node))
+            nested = (isinstance(par, ast.Subscript) and par.value is node) or (isinstance(par, ast.Attribute) and par.value is node)
+            if not nested and key not in nested_keys and not any(a == key for a in sub_aliases.values()):
+                scalar_keys.append(key)
+        if scalar_keys and not iterated_direct and all(k in scalar_keys for k in top_keys):
+            # `limits["hi"]` compared with a column: each key is one number (distinct per key), not a per-column spec
+            return {k: [1.5, 3.5, 0.5, 2.5][i % 4] for i, k in enumerate(top_keys)}
     if top_keys:
         if not base_cols:
             return None
@@ -218,7 +254,42 @@ def _infer_dict_arg(fn, param_name: str, ann: str, schema: dict):
             out[c] = {nk: _leaf_value(nk, idx, True) for nk in nkeys} if nkeys else _leaf_value(c, idx)
         return out
 
+    if _PLANNER[0]:
+        return _mapping_arg(tree, param_name, schema)
     return None
+
+
+_MAP_METHODS = ("map", "replace", "replace_strict", "replace_all", "apply", "map_elements", "map_dict")
+_MAP_KEYS = {"int": [1, 2], "float": [0.5, 1.5], "str": ["a", "b"], "bool": [True, False]}
+
+
+def _mapping_arg(tree, param: str, schema: dict):
+    """A dict used as a lookup (`df["cur"].map(rates)`, `.replace_strict(rates, ...)`, `rates.get(c)`): keys of the kind of
+    the column it looks up, a number for each. A column's own values rarely all hit it, so missing keys are exercised."""
+    col = None
+    used = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _MAP_METHODS:
+            args = list(node.args) + [k.value for k in node.keywords]
+            if any(isinstance(n, ast.Name) and n.id == param for a in args for n in ast.walk(a)):
+                used = True
+                for n in ast.walk(node.func.value):
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in schema:
+                        col = col or n.value
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" \
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == param and node.args \
+                and not isinstance(node.args[0], ast.Constant):
+            used = True
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == param \
+                and not isinstance(node.slice, ast.Constant):
+            used = True
+    if not used:
+        return None
+    kind = schema.get(col) if col else next((k for k in schema.values() if k in _MAP_KEYS), None)
+    keys = _MAP_KEYS.get(kind or "str")
+    if not keys:
+        return None
+    return {k: [1.5, 2.0][i] for i, k in enumerate(keys)}
 
 
 def bind(fn, frames: list, schema: dict) -> dict:
@@ -233,6 +304,9 @@ def bind(fn, frames: list, schema: dict) -> dict:
             continue
         if p.name in given:
             kwargs[p.name] = copy.deepcopy(given[p.name])
+            continue
+        if p.name in _ARG_OVERRIDE:
+            kwargs[p.name] = copy.deepcopy(_ARG_OVERRIDE[p.name])
             continue
         if p.default is not inspect.Parameter.empty:
             continue
@@ -281,7 +355,7 @@ def limits(fn, schema: dict, cross: bool) -> list[str]:
     if filled:
         out.append("arguments chosen by fixwitness (not from your code): " + ", ".join(filled))
     if len(fp) > 1:
-        out.append("frames after the first are derived from the first (shifted and duplicated keys), not independent data")
+        out.append(FRAMES_DERIVED_LIMIT)
     if cross:
         out.append("pandas index is not compared, NaN is treated as null, a Series name is ignored (pandas to Polars)")
     return out
@@ -482,3 +556,310 @@ def key_for(fn, kwargs: dict, schema: dict):
         if _is_key_name(c) or re.search(r"(^id$|_id$)", c, re.I):
             return c
     return None
+
+
+# --- ARGS part 1: one schema per frame parameter ------------------------------------------------------------------------
+
+_JOIN_METHODS = ("merge", "join")
+_CHAIN_COL_METHODS = ("select", "filter", "with_columns", "sort", "group_by", "groupby", "agg", "drop", "rename", "unique")
+
+
+def _const_strs(node) -> list[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return [e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+    return []
+
+
+def _guess_kind(col: str) -> str:
+    if re.search(r"(^id$|_id$|^id_|key$|^cid$)", col, re.I):
+        return "int"
+    return "float" if re.search(r"(amt|amount|price|qty|quantity|score|total|value|weight|rate|cost|count|num|sum|x$|y$)", col, re.I) else "str"
+
+
+def _chain(call):
+    """(root name or None, [Call nodes from the root outward]) of `p.a(...).b(...)`."""
+    calls, node = [], call
+    while True:
+        if isinstance(node, ast.Call):
+            calls.append(node)
+            node = node.func
+        elif isinstance(node, ast.Attribute):
+            node = node.value
+        elif isinstance(node, ast.Subscript):
+            node = node.value
+        else:
+            break
+    return (node.id if isinstance(node, ast.Name) else None), calls[::-1]
+
+
+def _probe_table(cols: dict) -> Table:
+    pools = {"int": [1, 2, 3], "float": [1.5, 2.5, 3.5], "str": ["a", "b", "c"], "bool": [True, False, True]}
+    names = list(cols)
+    vals = {c: pools.get(k) or _ALT_POOLS.get(k, _ALT_POOLS["str"])[:3] for c, k in cols.items()}
+    return Table(names, [tuple(vals[c][i % len(vals[c])] for c in names) for i in range(3)])
+
+
+def infer_frame_schemas(fn, flat: dict, probe=None) -> dict | None:
+    """{frame parameter: {column: kind}} for a function with 2 or more frame parameters given only a FLAT schema.
+    A column belongs to the frame that reads it directly (`p["c"]`, `p[["a","b"]]`, `p.c`, `pl.col("c")` in a chain that starts at
+    p, `groupby("k")`, the keys of merge/join). A column read only after the merge (`m[m["w"] > 5]`) goes to the first frame
+    that lets `probe(per_frame_schemas)` (the OLD code, run once on a tiny table) succeed; with no probe, to the first frame.
+    A flat column that no frame reads is dropped. None when nothing can be proven."""
+    fp = frame_params(fn)
+    if len(fp) < 2:
+        return None
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, SyntaxError):
+        return None
+    owned: dict[str, list[str]] = {p: [] for p in fp}
+
+    def add(p: str, c: str) -> None:
+        if p in owned and c not in owned[p]:
+            owned[p].append(c)
+
+    def other_frame(call) -> str | None:
+        cand = [a for a in call.args if isinstance(a, ast.Name) and a.id in fp] + \
+               [k.value for k in call.keywords if k.arg in ("right", "other") and isinstance(k.value, ast.Name) and k.value.id in fp]
+        return cand[0].id if cand else None
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id in fp:
+            for c in _const_strs(node.slice):
+                add(node.value.id, c)
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in fp and node.attr in flat:
+            add(node.value.id, node.attr)
+        elif isinstance(node, ast.Call):
+            root, calls = _chain(node)
+            f = node.func
+            if isinstance(f, ast.Attribute) and f.attr in _JOIN_METHODS:
+                left, right = (root if root in fp else None), other_frame(node)
+                if left is None and isinstance(f.value, ast.Name) and f.value.id not in fp:   # pd.merge(a, b, on=...)
+                    fr = [a.id for a in node.args if isinstance(a, ast.Name) and a.id in fp]
+                    left, right = (fr + [None, None])[:2]
+                kw = {k.arg: _const_strs(k.value) for k in node.keywords if k.arg}
+                for c in kw.get("on", []):
+                    add(left, c) if left else None
+                    add(right, c) if right else None
+                for c in kw.get("left_on", []):
+                    add(left, c) if left else None
+                for c in kw.get("right_on", []):
+                    add(right, c) if right else None
+            if root in fp and node is calls[-1] if calls else False:
+                for call in calls:   # `p.filter(pl.col("c") > 1).select(...)`: columns named before any join belong to p
+                    if isinstance(call.func, ast.Attribute) and call.func.attr in _JOIN_METHODS:
+                        break
+                    if isinstance(call.func, ast.Attribute) and call.func.attr in _CHAIN_COL_METHODS:
+                        for sub in ast.walk(call):
+                            if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "col" and sub.args:
+                                for c in _const_strs(sub.args[0]):
+                                    add(root, c)
+                        if call.func.attr in ("group_by", "groupby"):
+                            for a in call.args:
+                                for c in _const_strs(a):
+                                    add(root, c)
+    mentioned = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    attributed = {c for cs in owned.values() for c in cs}
+    # column-like strings the flat schema may have missed: subscripts, groupby/sort/col() arguments, agg(x=("col", "sum"))
+    named: list[str] = []
+    for node in ast.walk(tree):
+        found: list[str] = []
+        if isinstance(node, ast.Subscript):
+            found = _const_strs(node.slice)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr in ("groupby", "group_by", "sort_values", "sort", "col", "drop", "nlargest", "nsmallest", "sum", "mean"):
+                found = [c for a in node.args for c in _const_strs(a)]
+            for k in node.keywords:
+                if isinstance(k.value, ast.Tuple) and k.value.elts:
+                    found += _const_strs(k.value.elts[0])
+        named += [c for c in found if c not in named]
+    loose = [c for c in dict.fromkeys(list(flat) + named) if (c in flat and c in mentioned or c in named) and c not in attributed]
+
+    def build(assign: dict) -> dict:
+        out = {p: {c: flat.get(c) or _guess_kind(c) for c in owned[p]} for p in fp}
+        for c, p in assign.items():
+            out[p][c] = flat.get(c) or _guess_kind(c)
+        return out
+
+    import itertools
+    result = None
+    if not loose or probe is None:
+        result = build({c: fp[0] for c in loose})
+    else:
+        for combo in itertools.islice(itertools.product(fp, repeat=len(loose)), 81):
+            cand = build(dict(zip(loose, combo)))
+            if not all(cand.values()):
+                continue
+            try:
+                probe(cand)
+            except Exception:
+                continue
+            result = cand
+            break
+    if result is None or not all(result.values()):
+        return None
+    return result
+
+
+# --- ARGS part 2: argument variants -------------------------------------------------------------------------------------
+
+_MAX_VARIANTS = 8
+_LITERAL_CALLS = ("clip", "head", "tail", "nlargest", "nsmallest", "between", "round", "shift", "limit", "top_k", "bottom_k")
+
+
+def _literals(fn) -> list:
+    """Numbers, strings and ISO dates that the function compares with or combines with, in source order."""
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, SyntaxError):
+        return []
+    out: list = []
+
+    def take(n) -> None:
+        for sub in ast.walk(n):
+            if isinstance(sub, ast.Constant) and not isinstance(sub.value, bool) and isinstance(sub.value, (int, float, str)):
+                if sub.value not in out:
+                    out.append(sub.value)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare):
+            for side in [node.left] + list(node.comparators):
+                if isinstance(side, ast.Constant):
+                    take(side)
+        elif isinstance(node, ast.BinOp):
+            for side in (node.left, node.right):
+                if isinstance(side, ast.Constant):
+                    take(side)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _LITERAL_CALLS:
+            for a in list(node.args) + [k.value for k in node.keywords]:
+                if isinstance(a, ast.Constant):
+                    take(a)
+    return out
+
+
+def _around(v) -> list:
+    if isinstance(v, bool):
+        return []
+    if isinstance(v, (int, float)):
+        return [v, v + 1, v - 1, 0]
+    if isinstance(v, str):
+        try:
+            d = date.fromisoformat(v)
+        except ValueError:
+            return [v]
+        from datetime import timedelta
+        return [v, (d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()]
+    return []
+
+
+def _numeric_leaves(d, path=()):
+    if isinstance(d, dict):
+        for k, v in d.items():
+            yield from _numeric_leaves(v, path + (k,))
+    elif isinstance(d, (int, float)) and not isinstance(d, bool):
+        yield path
+
+
+def _set_path(d: dict, path: tuple, value) -> dict:
+    out = copy.deepcopy(d)
+    cur = out
+    for k in path[:-1]:
+        cur = cur[k]
+    cur[path[-1]] = value
+    return out
+
+
+def _data_values(table, schema: dict) -> list:
+    """Up to 3 distinct numbers read from the generated input's numeric columns: a threshold equal to a real value is how a
+    `>=` versus `>` edit is exercised."""
+    if table is None or not getattr(table, "rows", None):
+        return []
+    vals: list = []
+    for j, c in enumerate(table.columns):
+        if schema.get(c) not in ("int", "float"):
+            continue
+        for r in table.rows[:3]:
+            v = r[j]
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and v not in vals:
+                vals.append(v)
+    return vals[:3]
+
+
+def arg_variants(fn_old, fn_new, schema: dict, table=None) -> list[dict]:
+    """At most 8 {param: value} overrides, one parameter at a time, for parameters that have no default and no FIXWITNESS_ARGS value:
+    scalars from the literals in the two function bodies (the literal, +1, -1, 0; the day before and after for a date string) and
+    from values of the generated input; dicts from the base dict (keys reversed, one key removed, each number set to 0 and to a
+    negative, each number set to a value of the input)."""
+    per_param: dict[str, list] = {}
+    lits = []
+    for fn in (fn_old, fn_new):
+        for v in _literals(fn):
+            if v not in lits:
+                lits.append(v)
+    given = set()
+    for fn in (fn_old, fn_new):
+        given |= set((getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}))
+    fp = set(frame_params(fn_old))
+    data = _data_values(table, schema)
+    for p in inspect.signature(fn_old).parameters.values():
+        if p.name in fp or p.name in given or p.default is not inspect.Parameter.empty or p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+            continue
+        a = _ann(p)
+        cands: list = []
+        if _is_dict_ann(a):
+            base = None
+            for fn in (fn_old, fn_new):
+                base = _infer_dict_arg(fn, p.name, a, schema)
+                if base is not None:
+                    break
+            if not isinstance(base, dict) or not base:
+                continue
+            if len(base) > 1:
+                cands.append(dict(reversed(list(base.items()))))
+                cands.append({k: v for k, v in list(base.items())[1:]})
+            leaves = list(_numeric_leaves(base))
+            for leaf in leaves[:4]:
+                cands += [_set_path(base, leaf, 0), _set_path(base, leaf, -1.5)]
+                for dv in data[:2]:
+                    cands.append(_set_path(base, leaf, dv))
+        elif "bool" in a or "list" in a or "tuple" in a or "date" in a and not lits:
+            continue
+        elif p.name in schema and schema[p.name] in ("int", "float", "str") and not any(w in a for w in ("int", "float")):
+            continue   # bind gives it the same-named column's kind; no literal speaks for it
+        elif "str" in a and p.name not in schema:
+            cols = list(schema)
+            cands += [c for c in cols if c not in cands]
+            for v in lits:
+                if isinstance(v, str):
+                    cands += _around(v)
+        else:
+            nums = [v for v in lits if isinstance(v, (int, float))]
+            if "int" in a:
+                nums = [v for v in nums if isinstance(v, int)] or nums
+            if not nums and not data:
+                continue
+            for v in nums:
+                cands += _around(v)
+            cands += data
+            for v in lits:
+                if isinstance(v, str) and ("str" in a or not a):
+                    cands += _around(v)
+            if "int" in a:
+                cands = [int(v) if isinstance(v, float) and v == int(v) else v for v in cands]
+        seen, uniq = [], []
+        for v in cands:
+            if v not in seen:
+                seen.append(v)
+                uniq.append(v)
+        if uniq:
+            per_param[p.name] = uniq
+    out: list[dict] = []
+    i = 0
+    while len(out) < _MAX_VARIANTS and any(i < len(v) for v in per_param.values()):
+        for name, vals in per_param.items():
+            if i < len(vals) and len(out) < _MAX_VARIANTS:
+                out.append({name: vals[i]})
+        i += 1
+    return out
