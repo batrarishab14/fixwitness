@@ -35,7 +35,8 @@ class UsageInfer(unittest.TestCase):
         from fixwitness.standalone import verify_sql
         self.assertEqual(verify_sql(UN_OLD, UN_NEW, dialect="bigquery")["status"], "NEEDS_SCHEMA")
         rec = verify_sql(UN_OLD, UN_NEW, dialect="bigquery", usage_infer=True)
-        self.assertEqual(rec["status"], "UNSURE")   # array semantics differ between engines: by design
+        # arrays are translated now, but "no difference on generated inputs" over UNNEST is not reported as PASS
+        self.assertEqual(rec["status"], "UNSURE")
 
     def test_unqualified_ambiguous_column_still_refused_with_flag(self):
         from fixwitness.standalone import verify_sql

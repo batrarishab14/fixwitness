@@ -11,6 +11,7 @@ Pass --schema FILE to override the inference.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 
@@ -1925,6 +1926,40 @@ def _project_integer_columns(graph: dict | None, root, schema: dict) -> dict[str
         return {}
 
 
+# BigQuery array constructs whose DuckDB translation was checked against BigQuery's documented results
+# UNNEST in FROM / CROSS JOIN / comma / LEFT JOIN (rows with an
+# empty or NULL array drop out, or give one NULL row on LEFT JOIN, in both), array literals, GENERATE_ARRAY, and element
+# access. Not covered, still gated: WITH OFFSET (0-based there, 1-based here), ARRAY_AGG (NULL elements error and the
+# order is unspecified on BigQuery), JSON. Out-of-range OFFSET()/ORDINAL() is still caught by the transfer note.
+BQ_TRANSLATE_ARRAYS = os.environ.get("FW_BQ_ARRAYS", "1") != "0"   # FW_BQ_ARRAYS=0 restores the strict gate
+
+
+def _bq_array_translatable(node) -> bool:
+    from sqlglot import exp
+    if isinstance(node, exp.Unnest):
+        return not node.args.get("offset")
+    return isinstance(node, (exp.Array, exp.Bracket))
+
+
+def _bq_array_notes(texts: list) -> list:
+    """One note when BigQuery array constructs were run through the translation instead of being gated."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        names = set()
+        for text in texts:
+            for tree in sqlglot.parse(text, read="bigquery"):
+                for n in (tree.walk() if tree is not None else ()):
+                    n = n[0] if isinstance(n, tuple) else n
+                    if _bq_array_translatable(n):
+                        names.add("UNNEST" if isinstance(n, exp.Unnest) else "array literal" if isinstance(n, exp.Array) else "array index")
+        if names:
+            return ["translated, not run on BigQuery: " + ", ".join(sorted(names)) + " mapped to DuckDB (checked against BigQuery's documented array behaviour by probes in benchmark/transfer)"]
+    except Exception:
+        pass
+    return []
+
+
 def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     """Reasons a DuckDB verdict may not transfer to the warehouse. Any reason makes the status UNSURE: no verdict.
     Strict on purpose (0 false alarms matters more than recall): QUALIFY, JSON and array functions, integer
@@ -1959,6 +1994,10 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                 node = node[0] if isinstance(node, tuple) else node
                 if isinstance(node, exp.Qualify):
                     reasons.append("QUALIFY: tie and NULL handling differ between warehouses")
+                elif (dialect or "").lower() == "bigquery" and BQ_TRANSLATE_ARRAYS and _bq_array_translatable(node):
+                    continue   # proven equivalent in translation: noted, not gated
+                elif (dialect or "").lower() == "bigquery" and isinstance(node, exp.Unnest) and node.args.get("offset"):
+                    reasons.append("UNNEST ... WITH OFFSET: BigQuery offsets start at 0, the DuckDB translation starts at 1")
                 elif isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.ParseJSON, exp.JSONObject, exp.JSONArray,
                                        exp.Array, exp.Unnest, exp.ArrayAgg, exp.Explode)) or isinstance(node, exp.Bracket):
                     reasons.append(f"{type(node).__name__}: array/JSON semantics differ between engines")
@@ -2288,6 +2327,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         except Exception:
             pass
     reasons = dialect_gate([old_text, new_text], dialect, schema)
+    if (dialect or '').lower() == 'bigquery' and BQ_TRANSLATE_ARRAYS and not reasons:
+        inferred_notes.extend(_bq_array_notes([old_text, new_text]))
     if not prep and norm_notes:
         reasons = list(dict.fromkeys(reasons + dialect_gate(gate_texts, dialect, schema)))
     _win_eff = window_runs if window_runs is not None else bool(project_old or project_new)
@@ -2389,6 +2430,14 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         rec["status"] = "ORDER_DIVERGENCE"
     else:
         rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE", "illegal_input": "ILLEGAL_INPUT"}.get(rec["verdict"], "UNSURE")
+    if rec["status"] == "PASS" and "no difference on" in str(rec.get("detail", "")) and \
+            any(str(n).startswith("translated, not run on BigQuery") for n in rec["notes"]):
+        # generated inputs rarely fill arrays so a filter on elements is not exercised (measured: id > 3 vs id >= 3 over an
+        # UNNEST with an element filter passed on 215 inputs): a witness is concrete, "no difference found" is not evidence
+        rec["verdict"] = "unverified"
+        rec["status"] = "UNSURE"
+        rec["detail"] = ("no divergence found on generated inputs, but arrays are translated and rarely populated enough to exercise "
+                         "element filters, so this is not reported as PASS: " + str(rec.get("detail", "")))
     if rec["status"] in ("FAIL_DIVERGENCE", "ORDER_DIVERGENCE"):
         rec["repro_sql"] = repro_sql(rec)
         if rec["schema_source"] == "inferred" and any(k.startswith("nested:") for cols in schema.values() for k in cols.values()):
