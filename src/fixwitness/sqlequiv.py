@@ -297,7 +297,22 @@ def harvest_dates(*sqls: str) -> list[str]:
                     continue
                 if v not in out:
                     out.append(v)
+    if any(_NOW_RE.search(sql or "") for sql in sqls):
+        # "last N days" filters (bucket_end >= current_date - 7, incremental lookbacks) drop every row dated in
+        # 2024; give the generator dates around today so such rows survive both queries
+        today = date.today()
+        now_dates = [(today + timedelta(days=k)).isoformat() for k in (-1, 0, -2, -3, -6, -7, -8, -14, -29, -30, -31, -90, -365, 1)]
+        out += [v for v in now_dates if v not in out]
+        if today.isoformat() not in base_dates:
+            base_dates.append(today.isoformat())
+        dl = _DatesList(out, base_dates=base_dates)
+        dl.now_dates = now_dates   # generate_inputs puts these first, so typical rows are recent
+        return dl
     return _DatesList(out, base_dates=base_dates)
+
+
+_NOW_RE = re.compile(r"\b(current_timestamp|current_date|current_datetime|now\s*\(|getdate\s*\(|sysdate|systimestamp|localtimestamp)",
+                     re.IGNORECASE)
 
 
 _INT_CAST_RE = re.compile(r"^(BIG|SMALL|TINY|MEDIUM)?INT(EGER|2|4|8)?\b|^(SIGNED|UNSIGNED)\b")
@@ -1184,6 +1199,10 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     if dates:
         pools["date"] = _POOLS["date"] + [d for d in dates if d not in _POOLS["date"]]
         pools["timestamp"] = _POOLS["timestamp"] + [f"{d} 00:00:00" for d in dates]
+        now_dates = getattr(dates, "now_dates", None)
+        if now_dates:   # the query filters relative to now: typical rows must be recent or every row is dropped
+            pools["date"] = now_dates + [d for d in pools["date"] if d not in now_dates]
+            pools["timestamp"] = [f"{d} 12:00:00" for d in now_dates] + pools["timestamp"]
     extra_text = [v for v in (strings or []) if v not in _POOLS["text"]]
     if extra_text:  # random inputs draw from these too; the one-row targeted inputs for them come last (see below)
         pools["text"] = _POOLS["text"] + extra_text
