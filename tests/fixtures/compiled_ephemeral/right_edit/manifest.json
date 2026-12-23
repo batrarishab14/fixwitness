@@ -1,0 +1,338 @@
+{
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+  "dbt_version": "1.12.8",
+  "adapter_type": "duckdb"
+ },
+ "nodes": {
+  "seed.rc.orders": {
+   "database": "rc",
+   "schema": "main",
+   "name": "orders",
+   "resource_type": "seed",
+   "package_name": "rc",
+   "path": "orders.csv",
+   "original_file_path": "seeds/orders.csv",
+   "unique_id": "seed.rc.orders",
+   "fqn": [
+    "rc",
+    "orders"
+   ],
+   "alias": "orders",
+   "checksum": {
+    "name": "sha256",
+    "checksum": "080c6f4cbac1d4a43f5545ffaadfbfee02d331eb0c950b2f48f7fe40e7e305e8"
+   },
+   "config": {
+    "enabled": true,
+    "alias": null,
+    "schema": null,
+    "database": null,
+    "tags": [],
+    "meta": {},
+    "group": null,
+    "static_analysis": null,
+    "materialized": "seed",
+    "incremental_strategy": null,
+    "batch_size": null,
+    "lookback": 1,
+    "begin": null,
+    "persist_docs": {},
+    "post-hook": [],
+    "pre-hook": [],
+    "quoting": {},
+    "column_types": {},
+    "full_refresh": null,
+    "unique_key": null,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "grants": {},
+    "packages": [],
+    "docs": {
+     "show": true,
+     "node_color": null
+    },
+    "contract": {
+     "enforced": false,
+     "alias_types": true
+    },
+    "event_time": null,
+    "concurrent_batches": null,
+    "delimiter": ",",
+    "quote_columns": null
+   },
+   "tags": [],
+   "description": "",
+   "columns": {},
+   "meta": {},
+   "group": null,
+   "docs": {
+    "show": true,
+    "node_color": null
+   },
+   "patch_path": null,
+   "build_path": null,
+   "unrendered_config": {},
+   "created_at": 1797990727.8024538,
+   "relation_name": "\"rc\".\"main\".\"orders\"",
+   "raw_code": "",
+   "doc_blocks": [],
+   "root_path": "/fixture/rc",
+   "depends_on": {
+    "macros": []
+   }
+  },
+  "model.rc.cust_totals": {
+   "database": "rc",
+   "schema": "main",
+   "name": "cust_totals",
+   "resource_type": "model",
+   "package_name": "rc",
+   "path": "cust_totals.sql",
+   "original_file_path": "models/cust_totals.sql",
+   "unique_id": "model.rc.cust_totals",
+   "fqn": [
+    "rc",
+    "cust_totals"
+   ],
+   "alias": "cust_totals",
+   "checksum": {
+    "name": "sha256",
+    "checksum": "f0ad17339537f6b53b16bc676e0c760c760617c467f639b3bb5b915c6b919400"
+   },
+   "config": {
+    "enabled": true,
+    "alias": null,
+    "schema": null,
+    "database": null,
+    "tags": [],
+    "meta": {},
+    "group": null,
+    "static_analysis": null,
+    "materialized": "table",
+    "incremental_strategy": null,
+    "batch_size": null,
+    "lookback": 1,
+    "begin": null,
+    "persist_docs": {},
+    "post-hook": [],
+    "pre-hook": [],
+    "quoting": {},
+    "column_types": {},
+    "full_refresh": null,
+    "unique_key": null,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "grants": {},
+    "packages": [],
+    "docs": {
+     "show": true,
+     "node_color": null
+    },
+    "contract": {
+     "enforced": false,
+     "alias_types": true
+    },
+    "event_time": null,
+    "concurrent_batches": null,
+    "access": "protected",
+    "freshness": null,
+    "on_error": null,
+    "latest_version_pointer": {
+     "enabled": null,
+     "alias": null
+    }
+   },
+   "tags": [],
+   "description": "",
+   "columns": {},
+   "meta": {},
+   "group": null,
+   "docs": {
+    "show": true,
+    "node_color": null
+   },
+   "patch_path": null,
+   "build_path": null,
+   "unrendered_config": {
+    "materialized": "table"
+   },
+   "created_at": 1797990768.6200402,
+   "relation_name": "\"rc\".\"main\".\"cust_totals\"",
+   "raw_code": "select customer_id, sum(amount) as total, count(*) as n from {{ ref('eph_paid') }} group by customer_id",
+   "doc_blocks": [],
+   "language": "sql",
+   "refs": [
+    {
+     "name": "eph_paid",
+     "package": null,
+     "version": null
+    }
+   ],
+   "sources": [],
+   "metrics": [],
+   "functions": [],
+   "depends_on": {
+    "macros": [],
+    "nodes": [
+     "model.rc.eph_paid"
+    ]
+   },
+   "compiled_path": "target/compiled/rc/models/cust_totals.sql",
+   "compiled": true,
+   "compiled_code": "with __dbt__cte__eph_paid as (\n\nselect id, customer_id, amount from \"rc\".\"main\".\"orders\" where 'paid' = status\n) select customer_id, sum(amount) as total, count(*) as n from __dbt__cte__eph_paid group by customer_id",
+   "extra_ctes_injected": true,
+   "extra_ctes": [
+    {
+     "id": "model.rc.eph_paid",
+     "sql": " __dbt__cte__eph_paid as (\n\nselect id, customer_id, amount from \"rc\".\"main\".\"orders\" where 'paid' = status\n)"
+    }
+   ],
+   "contract": {
+    "enforced": false,
+    "alias_types": true,
+    "checksum": null
+   },
+   "access": "protected",
+   "constraints": [],
+   "version": null,
+   "latest_version": null,
+   "deprecation_date": null,
+   "primary_key": [],
+   "time_spine": null
+  },
+  "model.rc.eph_paid": {
+   "database": "rc",
+   "schema": "main",
+   "name": "eph_paid",
+   "resource_type": "model",
+   "package_name": "rc",
+   "path": "eph_paid.sql",
+   "original_file_path": "models/eph_paid.sql",
+   "unique_id": "model.rc.eph_paid",
+   "fqn": [
+    "rc",
+    "eph_paid"
+   ],
+   "alias": "eph_paid",
+   "checksum": {
+    "name": "sha256",
+    "checksum": "a7950c60eb2da416b701f700a8fedf86f8e93a86fe94e2a4c5a1d62200213a5a"
+   },
+   "config": {
+    "enabled": true,
+    "alias": null,
+    "schema": null,
+    "database": null,
+    "tags": [],
+    "meta": {},
+    "group": null,
+    "static_analysis": null,
+    "materialized": "ephemeral",
+    "incremental_strategy": null,
+    "batch_size": null,
+    "lookback": 1,
+    "begin": null,
+    "persist_docs": {},
+    "post-hook": [],
+    "pre-hook": [],
+    "quoting": {},
+    "column_types": {},
+    "full_refresh": null,
+    "unique_key": null,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "grants": {},
+    "packages": [],
+    "docs": {
+     "show": true,
+     "node_color": null
+    },
+    "contract": {
+     "enforced": false,
+     "alias_types": true
+    },
+    "event_time": null,
+    "concurrent_batches": null,
+    "access": "protected",
+    "freshness": null,
+    "on_error": null,
+    "latest_version_pointer": {
+     "enabled": null,
+     "alias": null
+    }
+   },
+   "tags": [],
+   "description": "",
+   "columns": {},
+   "meta": {},
+   "group": null,
+   "docs": {
+    "show": true,
+    "node_color": null
+   },
+   "patch_path": null,
+   "build_path": null,
+   "unrendered_config": {
+    "materialized": "ephemeral"
+   },
+   "created_at": 1797990768.642962,
+   "relation_name": null,
+   "raw_code": "{{ config(materialized='ephemeral') }}\nselect id, customer_id, amount from {{ ref('orders') }} where 'paid' = status",
+   "doc_blocks": [],
+   "language": "sql",
+   "refs": [
+    {
+     "name": "orders",
+     "package": null,
+     "version": null
+    }
+   ],
+   "sources": [],
+   "metrics": [],
+   "functions": [],
+   "depends_on": {
+    "macros": [],
+    "nodes": [
+     "seed.rc.orders"
+    ]
+   },
+   "compiled_path": "target/compiled/rc/models/eph_paid.sql",
+   "compiled": true,
+   "compiled_code": "\nselect id, customer_id, amount from \"rc\".\"main\".\"orders\" where 'paid' = status",
+   "extra_ctes_injected": true,
+   "extra_ctes": [],
+   "contract": {
+    "enforced": false,
+    "alias_types": true,
+    "checksum": null
+   },
+   "access": "protected",
+   "constraints": [],
+   "version": null,
+   "latest_version": null,
+   "deprecation_date": null,
+   "primary_key": [],
+   "time_spine": null
+  }
+ },
+ "sources": {},
+ "parent_map": {
+  "seed.rc.orders": [],
+  "model.rc.cust_totals": [
+   "model.rc.eph_paid"
+  ],
+  "model.rc.eph_paid": [
+   "seed.rc.orders"
+  ]
+ },
+ "child_map": {
+  "seed.rc.orders": [
+   "model.rc.eph_paid"
+  ],
+  "model.rc.cust_totals": [],
+  "model.rc.eph_paid": [
+   "model.rc.cust_totals"
+  ]
+ }
+}
