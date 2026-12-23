@@ -299,6 +299,7 @@ class _Column:
 
     def __init__(self, name: str, data_type=None):
         self.name = name
+        self.column = name                    # dbt's Column.column is the name too
         self.quoted = f'"{name}"'
         self.data_type = data_type
         self.dtype = data_type
@@ -307,7 +308,9 @@ class _Column:
         self.numeric_scale = None
 
     def _t(self) -> str:
-        return str(self.data_type or "").lower()
+        if self.data_type is None:            # a name-only column: answering is_string() etc. would be a guess
+            raise RenderError(f"the type of column {self.name} is not declared, so is_string()/is_number() cannot be answered")
+        return str(self.data_type).lower()
 
     def is_string(self):
         return any(k in self._t() for k in ("char", "text", "string"))
@@ -369,7 +372,15 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
     import re  # exposed on modules.re for regex matching in macros
 
     # Enable Jinja do extension so macros can mutate lists/dicts via {% do ... %}
-    env = SandboxedEnvironment(undefined=StrictUndefined, autoescape=False, keep_trailing_newline=True, extensions=["jinja2.ext.do"])
+    class _Env(SandboxedEnvironment):
+        def is_safe_attribute(self, obj, attr, value):
+            # dbt macros keep state on `namespace()` objects, sometimes under `_name` (dbt_utils union_relations uses
+            # ns._is_relation). That is plain data, so allow it; everything else stays under the sandbox rule.
+            if isinstance(obj, jinja2.utils.Namespace) and not attr.startswith("__"):
+                return True
+            return super().is_safe_attribute(obj, attr, value)
+
+    env = _Env(undefined=StrictUndefined, autoescape=False, keep_trailing_newline=True, extensions=["jinja2.ext.do"])
     glb = env.globals
 
     def _resolve_ref(args, kwargs):
@@ -524,6 +535,13 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
     )
     glb["return"] = do_return                 # `return` is a Python keyword: expose it under its dbt name
 
+    def set_strict(value):                    # dbt context function: set(value), but fails on a non-iterable
+        try:
+            return set(value)
+        except TypeError as exc:
+            raise RenderError(f"set_strict() needs an iterable, got {type(value).__name__}") from exc
+    glb["set_strict"] = set_strict
+
     compiled: dict = {}
 
     def resolve(n: str, source_map: dict[str, str] | None = None, cache_key: str | None = None):
@@ -607,7 +625,53 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
                 except (ValueError, SyntaxError, RenderError):
                     return None
                 return _declared_columns(parent, depth + 1, seen)
+        if node.get("resource_type") == "model" and isinstance(raw, str):
+            return _columns_from_rendered(node, depth, seen)
         return None
+
+    col_stack: list[str] = []
+
+    def _columns_from_rendered(node, depth: int, seen: set) -> list | None:
+        """Column names of a model whose yml declares none: render its SQL and read the outermost select list. Names
+        only (no types). A `*` is expanded only when it selects from one relation whose columns are declared; any
+        other case returns None, so the caller reports the columns as undeclared instead of guessing."""
+        name = node.get("name")
+        if name in col_stack or len(col_stack) >= 5:
+            return None
+        try:
+            import sqlglot
+            from sqlglot import exp
+        except ImportError:
+            return None
+        col_stack.append(name)
+        try:
+            body = _MACRO_BLOCK.sub("", node["raw_code"])
+            sql = env.from_string(body).render() if _LEFTOVER.search(body) else body
+            if _LEFTOVER.search(sql):
+                return None
+            tree = sqlglot.parse_one(sql, read="duckdb")
+        except Exception:
+            return None
+        finally:
+            col_stack.pop()
+        if not isinstance(tree, exp.Select):
+            return None
+        out: list = []
+        for item in tree.expressions:
+            if isinstance(item, exp.Star) or (isinstance(item, exp.Column) and isinstance(item.this, exp.Star)):
+                tables = list(tree.find_all(exp.Table))
+                if len(tables) != 1 or tree.args.get("joins") or tree.find(exp.CTE) or item.args.get("replace") or item.args.get("except"):
+                    return None
+                got = _declared_columns(tables[0].sql(dialect="duckdb"), depth + 1, seen)
+                if not got:
+                    return None
+                out.extend(got)
+                continue
+            col = item.alias_or_name
+            if not col:
+                return None
+            out.append({"name": col, "data_type": None})
+        return out or None
 
     def get_columns_in_relation(relation):
         rel = relation if isinstance(relation, str) else getattr(relation, "render", lambda: None)() or str(relation)

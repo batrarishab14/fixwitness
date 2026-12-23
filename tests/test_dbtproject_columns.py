@@ -48,8 +48,17 @@ def test_passthrough_cycle_does_not_hang():
         render_model("{{ adapter.get_columns_in_relation(ref('tmp')) }}", Project(None, manifest=m))
 
 
-def test_non_passthrough_model_is_not_guessed():
+def test_explicit_select_list_is_read_names_only():
+    """Names come from the select list; types stay undeclared, so asking for a type is an error, not a guess."""
     m = _m(["a"], tmp_raw="select a, 1 as z from {{ source('s','t') }}")
+    out = render_model("{% for c in adapter.get_columns_in_relation(ref('tmp')) %}{{ c.name }},{% endfor %}", Project(None, manifest=m))
+    assert out == "a,z,"
+    with pytest.raises(RenderError, match="type of column a is not declared"):
+        render_model("{% for c in adapter.get_columns_in_relation(ref('tmp')) %}{{ c.is_string() }}{% endfor %}", Project(None, manifest=m))
+
+
+def test_star_with_a_join_is_not_guessed():
+    m = _m(["a"], tmp_raw="select * from {{ source('s','t') }} x join other y using (a)")
     with pytest.raises(RenderError, match="are not declared"):
         render_model("{{ adapter.get_columns_in_relation(ref('tmp')) }}", Project(None, manifest=m))
 
