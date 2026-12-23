@@ -143,9 +143,10 @@ def sanitize_refs(sql: str, schema: dict[str, dict[str, str]], dialect: str | No
     for tree in trees:
         if tree is None:
             continue
-        ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
         for tbl in tree.find_all(exp.Table):
-            if not (tbl.db or tbl.catalog) or tbl.name.lower() in ctes:
+            # a qualified name (sch.orders) is always a real table, even when a CTE has the same bare name:
+            # dbt models commonly read `with orders as (select * from db.sch.orders)`
+            if not (tbl.db or tbl.catalog):
                 continue
             full = sanitize_name([tbl.catalog, tbl.db, tbl.name]).lower()
             target = low.get(full) or low.get(tbl.name.lower())
