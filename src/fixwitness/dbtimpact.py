@@ -178,11 +178,12 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
 
 
 def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str, notes: list[str],
-                   dialect: str, max_cases: int, seed: int, constraints: dict | None = None) -> dict:
+                   dialect: str, max_cases: int, seed: int, constraints: dict | None = None, planner: bool = False) -> dict:
     from fixwitness.constraints import for_schema
     cons = for_schema(constraints, schema) if constraints else None
     try:
-        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False, None, True, cons or None)
+        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False, None, True, cons or None,
+                                         planner=planner)
     except Exception as exc:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": f"the check failed: {type(exc).__name__}: {exc}", "inputs_source": inputs_source}
@@ -278,13 +279,15 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                render_failed: dict[str, str] | None = None,
                old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
                pin_known: bool | None = None, postgres_url: str | None = None,
-               warehouse_rules: bool = False) -> dict:
+               warehouse_rules: bool = False, planner: bool = False) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     `postgres_url` (off by default): for a Postgres project, run old and new on that Postgres server (see
     fixwitness.pgrun) instead of declining with "a DuckDB result has not been measured against it".
     `warehouse_rules` (off by default): for Snowflake and BigQuery, emulate the warehouse's NULL ordering, zero divisor
     and INT64 SUM rules and check ties both ways (see fixwitness.whrules) instead of declining for those reasons.
+    `planner` (off by default): generate each model's inputs with the input planner, exactly as `sql-equiv --planner`
+    (also reads CHECK bounds, foreign keys and integer widths from --schema). Combines with `warehouse_rules`.
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
     empty = dbtmode.Graph(adapter="duckdb")
     try:
@@ -308,7 +311,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     # declared constraints: the --schema file's PRIMARY KEY / UNIQUE / NOT NULL, plus the dbt tests (not_null, unique,
     # unique_combination_of_columns) that BOTH projects carry (reuses dbtmode's contract tracing, not a second model)
     from fixwitness import constraints as _cons
-    declared = _cons.parse_constraints(schema_text, adapter) if schema_text and schema_text.strip() else {}
+    declared = _cons.parse_constraints(schema_text, adapter, extended=bool(planner)) if schema_text and schema_text.strip() else {}
     project_tests = _cons.intersect(_cons.from_contracts(g0.contracts), _cons.from_contracts(g1.contracts))
     all_constraints = _cons.merge(declared, project_tests)
 
@@ -398,13 +401,13 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                         "models": [], "not_checked": _not_checked(g0, g1, False)}
         _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
-                       pin_known)
+                       pin_known, planner=planner)
     return _summarise(results, g0, g1, changed)
 
 
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
-                   pin_known=False) -> None:
+                   pin_known=False, planner=False) -> None:
     from fixwitness import whrules
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
@@ -446,11 +449,13 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                     row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
                     continue
             with whrules.emulating(rules) if rules else contextlib.nullcontext():
-                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints)
+                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
+                                          planner=planner)
                 if rules and whrules.tie_sensitive([o, n], adapter):
                     rec_f = res.get("record")
                     with whrules.reversed_rows():
-                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints)
+                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
+                                          planner=planner)
                     res = whrules.judge_two_orders(res, back)
                     if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
                         res["record"] = rec_f
@@ -539,6 +544,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="Snowflake and BigQuery only: when the only reasons for no verdict are NULL ordering, ties "
                         "(QUALIFY or a window ORDER BY), a possible zero divisor or a BigQuery SUM overflow, emulate the "
                         "warehouse's rule on DuckDB and check ties both ways instead of declining (off by default)")
+    p.add_argument("--planner", action="store_true",
+                   help="generate inputs with the input planner, as `fixwitness sql-equiv --planner` does (off by default; "
+                        "experimental). Can be used together with --warehouse-rules")
     p.add_argument("--json", action="store_true", dest="as_json")
     a = p.parse_args(argv)
     schema_text = Path(a.schema).read_text(encoding="utf-8") if a.schema else None
@@ -558,6 +566,7 @@ def main(argv: list[str] | None = None) -> int:
             out_dir=a.out,
             postgres_url=a.postgres_url,
             warehouse_rules=a.warehouse_rules,
+            planner=a.planner,
         )
     else:
         if not a.base_manifest or not a.manifest:
@@ -565,7 +574,8 @@ def main(argv: list[str] | None = None) -> int:
         res = dbt_impact(a.base_manifest, a.manifest, schema_text=schema_text, dialect=a.dialect,
                          max_cases=a.max_cases, seed=a.seed, out_dir=a.out,
                          old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog,
-                         postgres_url=a.postgres_url, warehouse_rules=a.warehouse_rules)
+                         postgres_url=a.postgres_url, warehouse_rules=a.warehouse_rules,
+                         planner=a.planner)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:

@@ -252,6 +252,7 @@ def dbt_impact_projects(
     postgres_url: str | None = None,
     warehouse_rules: bool = False,
     schema_file: str | Path | None = None,
+    planner: bool = False,
 ) -> dict[str, Any]:
     if schema_file is not None and not (schema_text and schema_text.strip()):
         schema_text = Path(schema_file).read_text(encoding="utf-8")
@@ -300,6 +301,7 @@ def dbt_impact_projects(
         render_failed=combined_failed or None,
         postgres_url=postgres_url,
         warehouse_rules=warehouse_rules,
+        planner=planner,
     )
     result["render"] = {
         "models": sorted(set(names0) | set(names1)),

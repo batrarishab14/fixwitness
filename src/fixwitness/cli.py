@@ -761,6 +761,9 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--json", action="store_true")
     vf.set_defaults(func=cmd_verify)
 
+    sub.add_parser("dbt-impact", add_help=False,
+                   help="two dbt projects or manifests: which models give different output on generated inputs "
+                        "(--planner and --warehouse-rules can be used together; `fixwitness dbt-impact --help`)")
     sd = sub.add_parser("schema-diff", help="dbt manifests old vs new: output columns, materialization, schema and incremental config")
     sd.add_argument("old", help="the old manifest.json")
     sd.add_argument("new", help="the new manifest.json")
@@ -822,6 +825,10 @@ def _no_command(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["dbt-impact"]:   # its own argument parser (fixwitness.dbtimpact.main); every flag passed through as is
+        from fixwitness import dbtimpact
+        return dbtimpact.main(argv[1:])
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
