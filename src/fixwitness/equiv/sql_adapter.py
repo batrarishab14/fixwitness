@@ -10,6 +10,8 @@ Implements `equiv.Adapter`. Two gaps in the core contract are handled here and r
 from __future__ import annotations
 
 import os
+import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +43,42 @@ def from_core_schema(schema: dict[str, dict[str, str]]) -> dict[str, dict[str, s
 _EMPTY = "\u0001empty\u0001"
 
 
+# Opening a DuckDB takes ~12 ms and a check runs the query hundreds of times (old and new, each input), so
+# on the planner path nearly all the time went into duckdb.connect. A plain single SELECT cannot change
+# anything except the tables this function creates, so for those one connection per thread is reused and
+# emptied after each run. Anything else, or any error, gets a fresh connection and drops the pooled one.
+_pool = threading.local()
+_PLAIN = re.compile(r"\s*(\(|select\b|with\b)", re.I)
+
+
+def _plain_select(query: str) -> bool:
+    return bool(_PLAIN.match(query)) and ";" not in query.strip().rstrip(";")
+
+
+def _take_connection(reuse: bool):
+    pooled = getattr(_pool, "con", None) if getattr(_pool, "pid", None) == os.getpid() else None
+    _pool.con = None
+    if reuse and pooled is not None:
+        return pooled
+    if pooled is not None:
+        pooled.close()
+    return _connect("duckdb")
+
+
+def _give_back(con, reuse: bool, ok: bool) -> None:
+    if reuse and ok:
+        try:
+            for (name,) in con.execute("SELECT table_name FROM duckdb_tables()").fetchall():
+                con.execute(f'DROP TABLE "{name}"')
+            if con.execute("SELECT count(*) FROM duckdb_tables()").fetchone()[0]:
+                raise RuntimeError("tables left")
+            _pool.con, _pool.pid = con, os.getpid()
+            return
+        except Exception:
+            pass
+    con.close()
+
+
 def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]],
             notes: list | None = None) -> Table:
     """Run one query on DuckDB over the given tables and return native (typed) results.
@@ -66,7 +104,9 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
     query = prepare(sql, "auto", dialect, "duckdb", set(schema), schema, notes)
     from fixwitness import whrules
     query = whrules.rewrite(query)   # no-op unless dbt-impact --warehouse-rules is checking a Snowflake/BigQuery model
-    con = _connect("duckdb")
+    reuse = _plain_select(query)
+    con = _take_connection(reuse)
+    ok = False
     try:
         load_tables(con, "duckdb", texts, types)
         for (t, c), k in nested.items():
@@ -80,9 +120,11 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
                     con.execute(f'UPDATE "{t}" SET "{c}" = \'\' WHERE "{c}" = \'{_EMPTY}\'')
         cur = con.execute(query)
         cols = [d[0].lower() for d in (cur.description or [])]
-        return Table(cols, [tuple(r) for r in cur.fetchall()])
+        result = Table(cols, [tuple(r) for r in cur.fetchall()])
+        ok = True
+        return result
     finally:
-        con.close()
+        _give_back(con, reuse, ok)
 
 
 def source_tables(sql: str, dialect: str | None) -> dict[str, None]:
