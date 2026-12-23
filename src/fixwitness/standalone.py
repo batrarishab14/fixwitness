@@ -1128,7 +1128,11 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
             parse_errors.append(f"could not read the SQL: {exc}")
             continue
         for tree in trees:
-            _collect(tree, facts)
+            try:
+                _collect(tree, facts)
+            except sqlglot.errors.OptimizeError as exc:
+                # e.g. two unaliased subqueries in one FROM: sqlglot cannot tell the sources apart
+                facts.problems.append(f"sqlglot could not resolve the sources of a SELECT ({exc.args[0] if exc.args else exc}); alias each subquery or pass --schema FILE")
         all_trees.extend(trees)
     if parse_errors:
         return None, [], list(dict.fromkeys(parse_errors + facts.problems))
