@@ -269,6 +269,27 @@ _PASSTHROUGH = re.compile(
     r"^\s*select\s+\*\s+from\s+\{\{\s*(ref|source)\s*\(\s*(['\"][^)]*)\)\s*\}\}\s*;?\s*$", re.I | re.S)
 
 
+_LEADING_NOISE = re.compile(r"^(?:\s+|--[^\n]*(?:\n|$)|/\*.*?\*/)*", re.S)
+
+
+def _starts_with_recursive(sql: str) -> bool:
+    rest = sql[_LEADING_NOISE.match(sql).end():]
+    return bool(re.match(r"with\s+recursive\b", rest, re.I))
+
+
+def _prepend_ctes(out: str, ctes: dict[str, str]) -> str:
+    """What dbt compiles: `with <ephemeral CTEs>` before the model; a model that starts with `with` is merged."""
+    head = ",\n".join(f"{n} as (\n{sql}\n)" for n, sql in ctes.items())
+    start = _LEADING_NOISE.match(out).end()
+    rest = out[start:]
+    if _starts_with_recursive(out):
+        raise RenderError("a model that starts with WITH RECURSIVE cannot be merged with ephemeral CTEs offline")
+    m = re.match(r"with\b", rest, re.I)
+    if m:
+        return f"with {head},\n{rest[m.end():].lstrip()}"
+    return f"with {head}\n{out}"
+
+
 def _dbt_version(project: "Project") -> str:
     meta = project.graph.get("metadata") if isinstance(project.graph, dict) else None
     ver = meta.get("dbt_version") if isinstance(meta, dict) else None
@@ -305,7 +326,7 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
                 continue
             mat = (node.get("config") or {}).get("materialized")
             if mat == "ephemeral":
-                raise RenderError(f"ref({name!r}) points to ephemeral model")
+                return _inline_ephemeral(name, node)
             rel = node.get("relation_name")
             if rel:
                 return rel
@@ -316,6 +337,39 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
         if not _IDENT.match(name):
             raise RenderError(f"ref target {name!r} is not a simple table name")
         return name
+
+    eph_ctes: dict[str, str] = {}      # cte name -> rendered SQL, dependencies first (dbt's emit order)
+    eph_stack: list[str] = []
+    env.globals["_fixwitness_eph_ctes"] = eph_ctes
+
+    def _inline_ephemeral(name, node):
+        cte = f"__dbt__cte__{name}"
+        if cte in eph_ctes:
+            return cte
+        if name in eph_stack:
+            raise RenderError(f"ephemeral cycle: {' -> '.join(eph_stack + [name])}")
+        if len(eph_stack) >= 20:
+            raise RenderError(f"ephemeral chain deeper than 20 at {name!r}")
+        raw = node.get("raw_code")
+        if not isinstance(raw, str):
+            raise RenderError(f"ephemeral model {name} failed to render: the manifest has no raw_code for it")
+        eph_stack.append(name)
+        try:
+            body = _MACRO_BLOCK.sub("", raw)
+            try:
+                sql = env.from_string(body).render() if _LEFTOVER.search(body) else body
+            except RenderError as exc:
+                raise RenderError(f"ephemeral model {name} failed to render: {exc}") from exc
+            except Exception as exc:
+                raise RenderError(f"ephemeral model {name} failed to render: {type(exc).__name__}: {exc}") from exc
+            if _LEFTOVER.search(sql):
+                raise RenderError(f"ephemeral model {name} failed to render: Jinja token left after rendering")
+            if _starts_with_recursive(sql):
+                raise RenderError(f"ephemeral model {name} uses WITH RECURSIVE, which is not inlined offline")
+        finally:
+            eph_stack.pop()
+        eph_ctes[cte] = sql.strip().rstrip(";").rstrip()
+        return cte
 
     def _resolve_source(args):
         if len(args) != 2 or not all(isinstance(a, str) for a in args):
@@ -617,6 +671,9 @@ def render_model(text: str, project: Project | None = None, model_name: str | No
         raise RenderError(f"Jinja token left after rendering: {out[m.start():m.start() + 40]!r}")
     if not out.strip():
         raise RenderError("rendered to nothing (a macro definition, not a model)")
+    eph = env.globals.get("_fixwitness_eph_ctes")
+    if eph:
+        out = _prepend_ctes(out, eph)
     used = env.globals.get("_fixwitness_shims_used") or []
     if used and notes is not None:
         from fixwitness import dbtshims

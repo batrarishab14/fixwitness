@@ -83,12 +83,18 @@ class TestDbtProject(unittest.TestCase):
         sql = dbtrender.render_model("select * from {{ source('src', 'stg') }}", proj, "stg")
         self.assertIn('"main"."raw_stg_tbl"', sql)
 
-    def test_ephemeral_ref_render_failed(self):
+    def test_ephemeral_ref_is_inlined_and_change_flows_to_consumer(self):
+        # was RENDER_FAILED before reach C; dbt inlines ephemeral models, so a changed one changes its consumer
         m0 = _manifest({"eph": {"raw_code": "select 1 as id", "config": {"materialized": "ephemeral"}}, "m": {"raw_code": "select * from {{ ref('eph') }}", "depends_on": ["eph"]}})
         m1 = _manifest({"eph": {"raw_code": "select 2 as id", "config": {"materialized": "ephemeral"}}, "m": {"raw_code": "select * from {{ ref('eph') }}", "depends_on": ["eph"]}})
         res = dbtproject.dbt_impact_projects(old_manifest=m0, new_manifest=m1, dialect="duckdb")
-        self.assertEqual(res["status"], "UNVERIFIED")
-        self.assertTrue(any(r.get("reason_code") == "RENDER_FAILED" for r in res["models"]))
+        self.assertEqual(res["status"], "DIFFERS")
+
+    def test_failing_ephemeral_ref_render_failed(self):
+        bad = {"eph": {"raw_code": "select {{ nonesuch() }} as id", "config": {"materialized": "ephemeral"}}, "m": {"raw_code": "select * from {{ ref('eph') }}", "depends_on": ["eph"]}}
+        res = dbtproject.dbt_impact_projects(old_manifest=_manifest(bad), new_manifest=_manifest(bad), dialect="duckdb")
+        self.assertNotEqual(res["status"], "SAME")
+        self.assertTrue(any(r.get("reason_code") == "RENDER_FAILED" for r in res["models"]) or res["status"] == "UNVERIFIED")
 
     def test_changed_failed_model_not_unchanged(self):
         m0 = _manifest({"m": {"raw_code": "{{ unknown_macro_a() }}"}})
