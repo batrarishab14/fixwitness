@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -159,15 +160,18 @@ for ty, (vals, sch, (lo, hi)) in DFS.items():
     b = bindings(f, lo, hi)
     if isinstance(b, str):
         print(json.dumps({"fatal": b})); sys.exit(0)
-    for i, kw in enumerate(b):
-        key = ty + "#" + str(i)
-        try:
-            first = evaluate(f, df, kw)
-            second = evaluate(f, df, kw)
-            first["stable"] = first == second
-            res[key] = first
-        except Exception as e:
-            res[key] = {"error": type(e).__name__ + ": " + str(e)[:160].replace("\n", " ")}
+    for ansi in ("true", "false"):   # NULL, cast and overflow behaviour depends on this session setting
+        sp.conf.set("spark.sql.ansi.enabled", ansi)
+        for i, kw in enumerate(b):
+            key = ty + "#" + str(i) + ("" if ansi == "true" else "@ansi0")
+            try:
+                first = evaluate(f, df, kw)
+                second = evaluate(f, df, kw)
+                first["stable"] = first == second
+                res[key] = first
+            except Exception as e:
+                res[key] = {"error": type(e).__name__ + ": " + str(e)[:160].replace("\n", " ")}
+    sp.conf.set("spark.sql.ansi.enabled", "true")
 print(json.dumps(res))
 '''
 
@@ -188,6 +192,19 @@ def _run_side(root: Path, module: str, func: str, timeout: int) -> dict:
     return {"fatal": ("no output: " + (r.stderr.strip().splitlines() or ["?"])[-1])[:200]}
 
 
+_CLOCK_TEXT = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?")
+
+
+def _same_rows(a: list, b: list) -> bool:
+    """Equal rows, where a timestamp written into a text value (a message that quotes the current time) is ignored
+    when both sides carry one in the same place: two runs a few seconds apart never agree on it."""
+    if a == b:
+        return True
+    return [_CLOCK_TEXT.sub("<time>", x) for x in a] == [_CLOCK_TEXT.sub("<time>", x) for x in b] and \
+        any(_CLOCK_TEXT.search(x) for x in a) and all(
+            (x == y) or (_CLOCK_TEXT.search(x) is not None and _CLOCK_TEXT.search(y) is not None) for x, y in zip(a, b))
+
+
 def compare(old: dict, new: dict) -> dict:
     for side, d in (("old", old), ("new", new)):
         if "fatal" in d:
@@ -202,7 +219,7 @@ def compare(old: dict, new: dict) -> dict:
                               "cannot be given the same arguments"}
         only_base = True   # only optional parameters differ: compare calls that pass the required ones alone
     inputs, differs, ran, informative = [], [], 0, 0
-    for key in sorted(k for k in old if k != "__params" and (not only_base or k.endswith("#0"))):
+    for key in sorted(k for k in old if k != "__params" and (not only_base or k.split("@")[0].endswith("#0"))):
         o, n = old[key], new.get(key, {"error": "missing"})
         if "error" in o and "error" in n:
             inputs.append((key, "both fail"))
@@ -218,8 +235,8 @@ def compare(old: dict, new: dict) -> dict:
         vals = {v for v in o["rows"] if v != "None"}
         if len(vals) >= 2 or len({v for v in n["rows"] if v != "None"}) >= 2:
             informative += 1
-        if o["rows"] != n["rows"] or o["type"] != n["type"]:
-            differs.append({"input": key, "kind": "value" if o["rows"] != n["rows"] else "type", "old": o, "new": n})
+        if not _same_rows(o["rows"], n["rows"]) or o["type"] != n["type"]:
+            differs.append({"input": key, "kind": "value" if not _same_rows(o["rows"], n["rows"]) else "type", "old": o, "new": n})
         elif o["names"] != n["names"]:
             differs.append({"input": key, "kind": "column name only", "old": o, "new": n})
     if differs:

@@ -111,3 +111,34 @@ def rule(input_col, context) -> Column:
         o = make(tmp.name, "o", body.format(n="1"))
         n = make(tmp.name, "n", body.format(n="2"))
         self.assertEqual(sparkcolumn.check(o, n, "m.py", "rule")["status"], "DIFFERS")
+
+
+@unittest.skipUnless(RUNNABLE, "needs pyspark and Java")
+class AnsiTests(unittest.TestCase):
+    def test_a_change_visible_only_with_ansi_off_is_found(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        body = """
+def rule(column: str | Column) -> Column:
+    return {expr}
+"""
+        o = make(tmp.name, "o", body.format(expr='F.col(column).cast("int").isNull()'))
+        n = make(tmp.name, "n", body.format(expr='F.col(column).try_cast("int").isNull()'))
+        r = sparkcolumn.check(o, n, "m.py", "rule")
+        self.assertEqual(r["status"], "DIFFERS", r)
+
+
+class ClockTextTests(unittest.TestCase):
+    def test_a_time_quoted_in_a_message_is_not_a_difference(self):
+        def side(t):
+            return {"__params": ["c"], "string#0": {"names": ["a"], "type": "string", "stable": True,
+                                                    "rows": ["None", f"\"Value 'x' is after '{t}'\"", "'b'"]}}
+        r = sparkcolumn.compare(side("2026-12-24 07:37:09"), side("2026-12-24 07:37:39"))
+        self.assertEqual(r["status"], "SAME", r)
+
+    def test_a_changed_value_next_to_a_time_still_differs(self):
+        o = {"__params": ["c"], "string#0": {"names": ["a"], "type": "string", "stable": True,
+                                            "rows": ["\"is after '2026-12-24 07:37:09'\"", "'b'"]}}
+        n = {"__params": ["c"], "string#0": {"names": ["a"], "type": "string", "stable": True,
+                                            "rows": ["\"is after '2026-12-24 07:37:39'\"", "'c'"]}}
+        self.assertEqual(sparkcolumn.compare(o, n)["status"], "DIFFERS")
