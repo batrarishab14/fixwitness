@@ -1706,6 +1706,35 @@ def _versions() -> dict[str, str]:
     return out
 
 
+_PARAM_TABLE = "fw_query_params"
+
+
+def _null_param_inputs(inputs: list, sqls: tuple, dialect: str | None) -> list:
+    """Extra inputs with a NULL query parameter, only for a query that says what to do then (@p IS NULL, COALESCE(@p, ..)):
+    a generated parameter always had a value, so that branch never ran and a change inside it read `equivalent`."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        tested: set = set()
+        for sql in sqls:
+            for tree in sqlglot.parse(sql, read=dialect):
+                for sub in (tree.find_all(exp.Subquery) if tree is not None else ()):
+                    cols = [c for c in sub.find_all(exp.Column) if c.table == _PARAM_TABLE]
+                    node = sub.parent
+                    while isinstance(node, (exp.Paren, exp.Cast, exp.TryCast, exp.Date)):
+                        node = node.parent
+                    if cols and (isinstance(node, exp.Coalesce) or isinstance(node, exp.Is) and isinstance(node.expression, exp.Null)):
+                        tested.add(cols[0].name)
+    except Exception:
+        return []
+    out: list = []
+    for name in sorted(tested):
+        for inp in [i for i in inputs if i.tables.get(_PARAM_TABLE)][:60]:
+            rows = [{**r, name: None} for r in inp.tables[_PARAM_TABLE]]
+            out.append(Input(f"{inp.label}, @{name} NULL", {**inp.tables, _PARAM_TABLE: rows}, inp.mechanism))
+    return out
+
+
 def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                       ordered: bool = False,
@@ -1871,6 +1900,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         # the planner may add up to 60 inputs above the legacy budget, so what it adds never pushes out an input main would run
         inputs, rep = budget_select(inputs, max_inputs + 60)
         record.setdefault("planner", {})["budget"] = rep
+    inputs += _null_param_inputs(inputs, (old_sql, new_sql), old_dialect or new_dialect)
     illegal: list = []
     if constraints:
         from fixwitness.constraints import split_inputs

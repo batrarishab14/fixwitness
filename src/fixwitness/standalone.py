@@ -392,6 +392,7 @@ class _Facts:
     params: set = field(default_factory=set)     # function parameters in scope: not columns
     struct_fields: dict = field(default_factory=dict)  # (table, col) -> set of field path tuples
     declared: dict = field(default_factory=dict)       # {table: {column: kind}}
+    lateral_alias: bool = True   # the dialect may name a SELECT alias in WHERE / ON / the SELECT list
 
     def vote(self, key, kind, weight=1):
         self.votes.setdefault(key, {}).setdefault(kind, 0)
@@ -521,9 +522,21 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
 
 def _legacy_projected(proj, s, facts: _Facts, depth: int):
     """Older behaviour: follow every column the projected expression reads (kind comes from other evidence)."""
+    from sqlglot import exp
+    # a CASE/IF condition column is read but its value never comes out: comparing the result must not type it
+    tests = []
+    for node in proj.find_all(exp.Case, exp.If):
+        if isinstance(node, exp.Case):
+            tests.append(node.this)
+        elif not isinstance(node.parent, exp.Case) or node.arg_key != "ifs":
+            tests.append(node.this)
+        tests.extend(i.this for i in node.args.get("ifs") or [])
+    conditions = {id(c) for t in tests if t is not None for c in t.find_all(exp.Column)}
     res = []
-    for c in [c for c in proj.find_all(__import__("sqlglot").exp.Column) if c.parent is not None]:
-        res += _resolve(c, s, facts, depth + 1)
+    for c in [c for c in proj.find_all(exp.Column) if c.parent is not None]:
+        keys = _resolve(c, s, facts, depth + 1)
+        if id(c) not in conditions:
+            res += keys
     return res
 
 
@@ -912,11 +925,37 @@ def _collect(tree, facts: _Facts):
             if owner.get(id(col), scope) is not scope:
                 continue
             keys = _resolve(col, scope, facts)
+            if facts.lateral_alias and any(k[0] != "_derived" for k in keys) and _may_be_select_alias(col, scope):
+                # a source column wins when there is one, else the SELECT's own alias: the SQL cannot say which,
+                # and inventing the column made two different queries agree
+                facts.problems.append(f"column {col.name} is also a SELECT alias, so it may not be an input column")
+                continue
             for key in keys:
                 if key[0] != "_derived":
                     facts.tables.add(key[0])
                 facts.votes.setdefault(key, {})
                 _evidence(col, key, scope, facts)
+
+
+# dialects whose WHERE/ON/SELECT list cannot name a SELECT alias: a bare name there is always an input column
+_NO_LATERAL_ALIAS = ("bigquery", "postgres", "mysql", "tsql", "oracle", "trino", "presto", "hive")
+
+
+def _may_be_select_alias(col, scope) -> bool:
+    """A bare name in WHERE, a JOIN condition or the SELECT list that is also the alias of a DIFFERENT expression."""
+    from sqlglot import exp
+    select = scope.expression
+    if col.table or not isinstance(select, exp.Select) or col.find_ancestor(exp.Select) is not select:
+        return False
+    node = col
+    while node.parent is not None and node.parent is not select:
+        node = node.parent
+    if node.arg_key not in ("where", "joins", "expressions"):
+        return False   # GROUP BY, HAVING, ORDER BY are resolved as aliases already
+    name = col.name.lower()
+    return any(isinstance(e, exp.Alias) and e is not node and e.alias.lower() == name
+               and not any(c.name.lower() == name for c in e.this.find_all(exp.Column))
+               for e in select.expressions)
 
 
 def _evidence(col, key, scope, facts: _Facts):
@@ -931,7 +970,8 @@ def _evidence(col, key, scope, facts: _Facts):
         col, p = p, p.parent
     if isinstance(p, (exp.Sum, exp.Avg, exp.Stddev, exp.Variance)):
         facts.vote(key, "number", 3)
-    elif isinstance(p, (exp.Lower, exp.Upper, exp.Trim, exp.Length, exp.Substring, exp.Concat, exp.Like, exp.ILike)):
+    elif isinstance(p, (exp.Lower, exp.Upper, exp.Trim, exp.Length, exp.Substring, exp.Concat, exp.Like, exp.ILike, exp.DPipe,
+                        exp.RegexpLike, exp.RegexpExtract)):
         facts.vote(key, "text", 3)
     elif isinstance(p, (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)):
         other = p.expression if p.this is col else p.this
@@ -1123,6 +1163,7 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
     facts = _Facts()
     facts.tables.update(declared or {})
     facts.declared = dict(declared or {})
+    facts.lateral_alias = dialect not in _NO_LATERAL_ALIAS
     all_trees: list = []
     parse_errors: list[str] = []
     for sql in sqls:
@@ -1162,7 +1203,8 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
     for a, b in facts.links:
         parent[find(a)] = find(b)
     groups: dict = {}
-    for key in set(facts.votes) | {x for l in facts.links for x in l}:
+    # first-appearance order, never set order: table and column order decide which inputs are generated
+    for key in dict.fromkeys([*facts.votes, *(x for l in facts.links for x in l)]):
         groups.setdefault(find(key), []).append(key)
     kind_of = {}
     for members in groups.values():
@@ -1214,7 +1256,7 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
     if nested_problems:
         return None, [], list(dict.fromkeys(nested_problems))
     schema: dict = {}
-    for key in set(facts.votes) | set(kind_of):
+    for key in dict.fromkeys([*facts.votes, *kind_of]):
         if key[0] == "_derived" or len(key) != 2:
             continue
         t, c = key
