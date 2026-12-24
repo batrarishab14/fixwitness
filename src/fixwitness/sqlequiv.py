@@ -1760,6 +1760,19 @@ def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str
                             "this is NOT evidence of equivalence")
         record["precision_gate"] = {"version": 1, "old": a, "new": b}
 
+def _tautology_gap(gap: dict, dialect: str | None) -> bool:
+    """A gap on a term that can never be false by construction (`x IS NOT NULL OR x IS NULL`): not evidence of an unexercised change."""
+    from fixwitness import coverage
+    where = str(gap.get("where", ""))
+    m = re.search(r"query, (?:WHERE|HAVING|QUALIFY|ON|JOIN|CASE\w*|\w+) (.*)$", where)
+    if not m:
+        return False
+    try:
+        import sqlglot
+        return coverage._is_tautology(sqlglot.parse_one(m.group(1), read=dialect))
+    except Exception:
+        return False
+
 
 def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None) -> None:
     """No `equivalent` while a changed condition was not exercised: it was never true, never false (or filtered nothing among the
@@ -1767,7 +1780,7 @@ def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str |
     Narrower than require_coverage, which also blocks changes the coverage report does not measure."""
     if record.get("verdict") != "equivalent" or record.get("static"):
         return
-    hit = [g for g in ((record.get("coverage") or {}).get("gaps") or []) if g.get("reason")]
+    hit = [g for g in ((record.get("coverage") or {}).get("gaps") or []) if g.get("reason") and not _tautology_gap(g, dialect)]
     if not hit:
         return
     record["verdict"] = "unverified"
