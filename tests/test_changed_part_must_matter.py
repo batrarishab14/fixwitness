@@ -95,3 +95,31 @@ def test_outermost_order_by_change_is_left_to_the_order_check():
     assert all(sensitivity._inert(l) for l in tree.find_all(sqlglot.exp.Literal))
     tree = sqlglot.parse_one("select a, b from t order by 1 limit 3")   # with LIMIT the order decides which rows
     assert not any(sensitivity._inert(l) for l in tree.find_all(sqlglot.exp.Literal))
+
+
+def test_boundary_operator_swap_with_no_input_on_the_boundary_is_never_pass():
+    # The queries differ only where price * 0.0825 is exactly 100.
+    from fixwitness import sqlequiv
+    r = sqlequiv.check_equivalence("select id from l where price * 0.0825 >= 100", "select id from l where price * 0.0825 > 100",
+                                   {"l": {"id": "integer", "price": "number"}}, None, None, 200, 1337, False, literal_gate=True)
+    assert r["verdict"] != "equivalent", r.get("detail")
+
+
+def test_sql_equiv_cli_runs_the_gates(tmp_path, capsys):
+    from fixwitness.cli import main
+    (tmp_path / "s.sql").write_text("create table t(id int, amt int);")
+    (tmp_path / "old.sql").write_text("select id, amt from t")
+    (tmp_path / "limit.sql").write_text("select id, amt from t limit 100")
+    (tmp_path / "extra.sql").write_text("create temp table x as select 1;\nselect id, amt from t")
+    for new in ("limit.sql", "extra.sql"):
+        code = main(["sql-equiv", str(tmp_path / "old.sql"), str(tmp_path / new), "--schema", str(tmp_path / "s.sql")])
+        out = capsys.readouterr().out
+        assert code != 0 and "EQUIVALENT" not in out.split("\n")[0], (new, out[:300])
+
+
+def test_same_leading_statements_still_compare_the_last():
+    from fixwitness import sqlequiv
+    r = sqlequiv.check_equivalence("create temp table x as select 1 as c;\nselect id from a where k > 1",
+                                   "create temp table x as select 1 as c;\nselect id from a where k >= 2",
+                                   {"a": {"id": "integer", "k": "integer"}}, None, None, 200, 1337, False)
+    assert r["verdict"] == "equivalent", r.get("detail")

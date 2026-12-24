@@ -221,6 +221,28 @@ def _live_sql(sql: str, schema, dialect: str | None) -> str | None:
         return None
 
 
+def _boundary_swaps(o, n) -> list:
+    """[(old node, new node)]: a comparison whose operator only moved the boundary (`>=` <-> `>`, `<=` <-> `<`) with the
+    same two sides. The queries differ only on a row where both sides are equal, so a PASS means no input was on the
+    boundary (price * 0.0825 >= 100 -> > 100; a nudged 100 shows a difference without ever testing it)."""
+    from sqlglot import exp
+    pairs = {(exp.GTE, exp.GT), (exp.GT, exp.GTE), (exp.LTE, exp.LT), (exp.LT, exp.LTE)}
+    news = [c for c in n.find_all(exp.GT, exp.GTE, exp.LT, exp.LTE)]
+    old_text = {c.sql() for c in o.find_all(exp.GT, exp.GTE, exp.LT, exp.LTE)}
+    new_text = {c.sql() for c in news}
+    out = []
+    for a in o.find_all(exp.GT, exp.GTE, exp.LT, exp.LTE):
+        if a.sql() in new_text:
+            continue
+        for b in news:
+            if b.sql() in old_text or (type(a), type(b)) not in pairs:
+                continue
+            if a.left.sql() == b.left.sql() and a.right.sql() == b.right.sql():
+                out.append((a, b))
+                break
+    return out
+
+
 def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs, run, compare) -> list[str]:
     """Descriptions of changed parts no input could tell apart; [] when each was shown to matter (or cannot be mutated).
 
@@ -238,6 +260,11 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
     if not parts:
         return []
     blind = []
+    swapped = set()
+    for a, b in _boundary_swaps(o, n):
+        blind.append(f"old query: {a.sql()}; new query: {b.sql()} (no input on the boundary)")
+        swapped.update((id(a), id(b)))
+    parts = [(sd, nd) for sd, nd in parts if id(nd) not in swapped]
     base_out: dict = {}   # (side, input index) -> run result: the unmutated query is run once per input, not once per mutant
     for side, node in parts:
         tree = o if side == "old" else n

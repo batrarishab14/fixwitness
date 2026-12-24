@@ -1775,11 +1775,37 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         _COLUMNS_BY_NAME.reset(token)
     if columns_by_name:
         record["columns_by_name"] = True
+    _apply_statement_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     if literal_gate:
+        record["gated"] = True   # replay_proof re-runs with the same gates
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
         _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     return record
+
+
+def _apply_statement_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> None:
+    """No `equivalent` when a file holds more than one statement and the statements before the last one differ: only the
+    last statement's result is compared, so an added DELETE, UPDATE or CREATE before it was never checked."""
+    if record.get("verdict") != "equivalent":
+        return
+
+    def lead(sql, d):
+        import sqlglot
+        try:
+            trees = [t for t in sqlglot.parse(sql, read=d) if t is not None]
+        except Exception:
+            return None
+        return [t.sql() for t in trees[:-1]]
+
+    a, b = lead(old_sql, old_dialect or new_dialect), lead(new_sql, new_dialect or old_dialect)
+    if a is None or b is None or a == b:
+        return
+    record["verdict"] = "unverified"
+    record["detail"] = (f"no difference in the last statement on {record.get('inputs_run')} generated inputs, but the "
+                        f"statements before it differ ({len(a)} in the old file, {len(b)} in the new one) and only the last "
+                        "statement's result is compared; this is NOT evidence of equivalence")
+    record["statement_gate"] = {"version": 1, "old": a[:5], "new": b[:5]}
 
 
 def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None,
@@ -2160,7 +2186,8 @@ def replay_proof(record: dict) -> tuple[bool, str]:
                               record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"],
                               record.get("sample_rows"), record.get("prove", True), record.get("constraints"),
                               planner=bool(record.get("planner")),
-                              columns_by_name=bool(record.get("columns_by_name", False)))
+                              columns_by_name=bool(record.get("columns_by_name", False)),
+                              literal_gate=bool(record.get("gated")))
     if again["verdict"] != record["verdict"]:
         return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
     if again.get("inputs_digest") != record.get("inputs_digest"):
