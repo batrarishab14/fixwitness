@@ -446,7 +446,7 @@ class PandasAdapter:
         return base + extra[:10] + tie_and_dense_tables(schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        from .callargs import bind, combine, frame_variants, tables_for
+        from .callargs import bind, combine, frame_variants, invoke, tables_for
         tables = tables_for(artifact.fn, inputs)
         cons = getattr(self, "constraints", None)
         if cons:   # declared constraints: derived frames (shifted, duplicated keys) and every variant must be legal (pyconstraints)
@@ -464,7 +464,7 @@ class PandasAdapter:
                 if fr is not None and col in getattr(fr, "columns", ()):
                     kwargs[pname] = fr.set_index(col, drop=False)
                     kwargs[pname].index.name = None
-            return to_table(artifact.fn(**kwargs), self.cross_framework)
+            return to_table(invoke(artifact.fn, kwargs), self.cross_framework)
 
         outs = [once(tables, artifact.index_mode)]
         # the input each entry of outs ran on (entry 0 = the given inputs), so a counterexample can name the variant's input

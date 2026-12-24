@@ -185,7 +185,7 @@ class PolarsAdapter:
         return base + extra[:10] + tie_and_dense_tables(schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        from .callargs import bind, combine, frame_variants, tables_for
+        from .callargs import bind, combine, frame_variants, invoke, tables_for
         tables = tables_for(artifact.fn, inputs)
         cons = getattr(self, "constraints", None)
         if cons:   # declared constraints: derived frames (shifted, duplicated keys) and every variant must be legal (pyconstraints)
@@ -196,7 +196,7 @@ class PolarsAdapter:
 
         def once(tabs):
             frames = [None if t is None else to_frame(t, self.schema, self.cross_framework) for t in tabs]
-            return to_table(artifact.fn(**bind(artifact.fn, frames, self.schema)), self.cross_framework)
+            return to_table(invoke(artifact.fn, bind(artifact.fn, frames, self.schema)), self.cross_framework)
 
         outs = [once(tables)]
         # the input each entry of outs ran on (entry 0 = the given inputs), so a counterexample can name the variant's input

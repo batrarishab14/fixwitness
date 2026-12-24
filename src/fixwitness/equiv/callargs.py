@@ -115,8 +115,12 @@ def set_planner(on: bool) -> None:
     _PLANNER[0] = bool(on)
 
 
+OPTIONAL_AS_NONE: list[str] = []   # optional parameters of an unknown type that were left as None in this check
+
+
 def reset_dict_args() -> None:
     _DICT_ARGS.clear()
+    OPTIONAL_AS_NONE.clear()
 
 
 def _is_dict_ann(ann: str) -> bool:
@@ -292,6 +296,17 @@ def _mapping_arg(tree, param: str, schema: dict):
     return {k: [1.5, 2.0][i] for i, k in enumerate(keys)}
 
 
+def invoke(fn, kwargs: dict):
+    """Call fn(**kwargs); a functools.singledispatch function dispatches on its first positional argument, so pass that one by position."""
+    if hasattr(fn, "dispatch") and hasattr(fn, "registry") and kwargs:
+        first = next(iter(inspect.signature(fn).parameters), None)
+        if first in kwargs:
+            kw = dict(kwargs)
+            head = kw.pop(first)
+            return fn(head, **kw)
+    return fn(**kwargs)
+
+
 def bind(fn, frames: list, schema: dict) -> dict:
     """Keyword arguments for fn: the frames, then a value for every other parameter without a default."""
     fp = frame_params(fn)
@@ -342,6 +357,10 @@ def bind(fn, frames: list, schema: dict) -> dict:
                     f"add FIXWITNESS_ARGS = {{{p.name!r}: ...}} to the module"
                 )
             kwargs[p.name] = inferred
+        elif re.search(r"\bnone\b|optional", a):   # `X | None` / Optional[X] of a type the generator cannot build: the None path
+            kwargs[p.name] = None
+            if p.name not in OPTIONAL_AS_NONE:
+                OPTIONAL_AS_NONE.append(p.name)
         else:
             raise Unrepresentable(f"parameter {p.name!r} ({a or 'no annotation'}) needs a value the generator cannot invent: "
                                   f"add FIXWITNESS_ARGS = {{{p.name!r}: ...}} to the module")
