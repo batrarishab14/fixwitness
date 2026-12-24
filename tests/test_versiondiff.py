@@ -66,3 +66,11 @@ def test_shaped_string_tables_hold_parseable_text_per_family():
     assert all(r[1] == 1 for t in out for r in t.rows)           # non-str columns keep a pool value
     assert {r[0] for r in out[0].rows} <= set(_SHAPED_FAMILIES[0])  # one family per table, all parseable
     assert _shaped_string_tables(base, {"n": "int"}) == []         # no str column, nothing added
+
+
+def test_missing_column_is_read_from_the_worker_keyerror():
+    from fixwitness.equiv.versiondiff import _missing_column
+    assert _missing_column("KeyError: 'date'") == "date"
+    assert _missing_column('KeyError: "a b"') == "a b"
+    assert _missing_column("TypeError: bad") is None
+    assert _missing_column("") is None

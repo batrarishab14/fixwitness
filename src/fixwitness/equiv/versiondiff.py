@@ -239,6 +239,7 @@ class RemoteAdapter:
             return table_from_json(res["table"])
         if res["kind"] == "unrepresentable":
             raise Unrepresentable(res["error"])
+        self.last_error = f'{res["kind"]}: {res.get("error", "")}'
         raise RuntimeError(res["kind"])
 
     def close(self, side: str | None = None) -> None:
@@ -281,6 +282,16 @@ def _shaped_string_tables(tables: list, schema: dict) -> list:
     return out
 
 
+MAX_LEARNED_COLUMNS = 8
+
+
+def _missing_column(msg: str):
+    """The column name in a worker error `KeyError: 'col'`, else None."""
+    import re
+    m = re.match(r"KeyError: ['\"](.+)['\"]$", (msg or "").strip())
+    return m.group(1) if m else None
+
+
 def check_versions(path: str, schema: dict | None, env_before: str, env_after: str, stack: str = "pandas",
                    packages=(), n: int = 3, ordered: bool = False, sample: Table | None = None) -> dict:
     """Run ``path`` (``file.py:function``) under both environments. Returns the harness result
@@ -295,13 +306,34 @@ def check_versions(path: str, schema: dict | None, env_before: str, env_after: s
         schema = _schema_constant(src) or guess_schema(src)
     if not schema:
         raise VersionDiffError("no schema: pass one or define SCHEMA = {...} in the file")
-    ad = RemoteAdapter(stack, env_before, env_after, packages)
-    ad._literals = path, tuple(source_literals(file))
-    ad.schema = dict(schema)
-    try:
-        res = driver.check(ad, path, path, schema, sample=sample, n=n, ordered=ordered)
-    finally:
-        ad.close()
+    schema = dict(schema)
+    added: list[str] = []
+    kind_of_added = "str"
+    for _round in range(MAX_LEARNED_COLUMNS * 2 + 2):
+        ad = RemoteAdapter(stack, env_before, env_after, packages)
+        ad.last_error = ""
+        ad._literals = path, tuple(source_literals(file))
+        ad.schema = dict(schema)
+        try:
+            res = driver.check(ad, path, path, schema, sample=sample, n=n, ordered=ordered)
+        finally:
+            ad.close()
+        missing = _missing_column(ad.last_error) if res.get("all_error") else None
+        if missing and missing not in schema and len(added) < MAX_LEARNED_COLUMNS:
+            # The function reads a column the schema does not name (a constant, an f-string, a config value).
+            # The KeyError names it: add it and run again, so a real project's function is not lost to a schema guess.
+            schema[missing] = kind_of_added
+            added.append(missing)
+            continue
+        if res.get("all_error") and added and kind_of_added == "str":
+            # The columns are there but the code wants numbers (or the reverse): try them as float once.
+            kind_of_added = "float"
+            for c in added:
+                schema[c] = "float"
+            continue
+        break
+    res["schema_learned"] = {c: schema[c] for c in added}
+    res["last_error"] = ad.last_error
     res["versions"], res["stack"] = ad.versions, stack
     return res
 
