@@ -1441,6 +1441,8 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             ltg = ltg + precision_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
             from fixwitness.pdiff import discriminator_targets
             ltg = ltg + discriminator_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
+            from fixwitness.pdiff import pattern_targets
+            ltg = ltg + pattern_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
             lplanted = plant(schema, specs, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect, base, ltg) if ltg else []
         except Exception:
             lplanted = []
@@ -1627,6 +1629,7 @@ def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
 import contextvars
 
 _COLUMNS_BY_NAME: contextvars.ContextVar[bool] = contextvars.ContextVar("_columns_by_name", default=False)
+_LAST_INPUTS: contextvars.ContextVar = contextvars.ContextVar("_last_inputs", default=None)
 
 
 def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | None:
@@ -1775,6 +1778,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     if literal_gate:
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
         _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect)
+        _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     return record
 
 
@@ -1806,6 +1810,28 @@ def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str
                             f"type or strictness ({a} -> {b}) and a difference shows only on values with enough digits; "
                             "this is NOT evidence of equivalence")
         record["precision_gate"] = {"version": 1, "old": a, "new": b}
+
+
+
+def _apply_sensitivity_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> None:
+    """No `equivalent` while a changed literal or condition is one no generated input could tell apart (see sensitivity.py)."""
+    if record.get("verdict") != "equivalent" or record.get("static"):
+        return
+    last = _LAST_INPUTS.get()
+    if not last or old_dialect != new_dialect and old_dialect and new_dialect:
+        return
+    inputs, schema, ordered = last
+    from fixwitness import sensitivity
+    dialect = old_dialect or new_dialect
+    blind = sensitivity.blind_parts(old_sql, new_sql, schema, dialect, inputs, _run,
+                                    lambda a, b: compare(a, b, ordered))
+    if blind:
+        record["verdict"] = "unverified"
+        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but no input could tell apart the "
+                            f"changed part ({'; '.join(blind[:3])}): changing it there changes no output, so a difference "
+                            "could not show; this is NOT evidence of equivalence")
+        record["sensitivity_gate"] = {"version": 1, "blind": blind}
+
 
 def _tautology_gap(gap: dict, dialect: str | None) -> bool:
     """A gap on a term that can never be false by construction (`x IS NOT NULL OR x IS NULL`): not evidence of an unexercised change."""
@@ -2057,6 +2083,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                 notes.append(note)
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=detail)
+        _LAST_INPUTS.set((inputs[:ran], schema, ordered))
         try:
             from fixwitness.coverage import coverage_gaps
             record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, inputs)
