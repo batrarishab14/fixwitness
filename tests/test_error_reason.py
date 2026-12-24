@@ -20,3 +20,9 @@ def test_real_column_rename_still_reported_as_columns():
     diffs = compare_tables(before, after)
     assert [d.kind for d in diffs] == ["columns"]
     assert "output column names changed" in diffs[0].detail
+
+
+def test_both_versions_raising_is_not_a_difference():
+    before = Table(["__error__"], [("ValueError: empty frame",)])
+    after = Table(["__error__"], [("KeyError: 'returned'",)])
+    assert compare_tables(before, after) == []

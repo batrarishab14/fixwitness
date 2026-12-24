@@ -324,7 +324,11 @@ def bind(fn, frames: list, schema: dict) -> dict:
         elif "float" in a:
             kwargs[p.name] = 0.5
         elif "str" in a:  # a column name: a value column unless the parameter is a key/id/by
-            kwargs[p.name] = cols[0] if _is_key_name(p.name) or not numeric else numeric[0]
+            pool = cols if _is_key_name(p.name) or not numeric else numeric
+            # two column-name parameters (group and item, key and value) get different columns: the same column twice is an
+            # input no caller would pass, and it made old/new differ only in how they handle that
+            taken = {v for v in kwargs.values() if isinstance(v, str)}
+            kwargs[p.name] = next((c for c in pool if c not in taken), pool[0])
         elif "date" in a:
             kwargs[p.name] = date(2024, 1, 1)
         elif _is_dict_ann(a):

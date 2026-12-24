@@ -108,6 +108,9 @@ def _sort_key(row):
 
 def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20, columns_by_name: bool = False) -> list[Difference]:
     """Compare two tables under the shared rules. Empty list means equivalent."""
+    if after.columns == ["__error__"] and before.columns == ["__error__"]:
+        # both versions raised on this input: there is no output to differ, and an exception's type or wording is not data
+        return []
     if after.columns == ["__error__"] and before.columns != ["__error__"]:
         # the new code raised where the old one ran: a behaviour change, reported as an error, not as a column rename
         return [Difference("error", f"new code raises an error: {after.rows[0][0] if after.rows else 'unknown error'}")]

@@ -75,3 +75,13 @@ class CallArgsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_two_column_name_parameters_get_different_columns():
+    from fixwitness.equiv import callargs
+
+    def top_n(df: "pd.DataFrame", group_col: str, item_col: str):
+        return df
+
+    kw = callargs.bind(top_n, [object()], {"quantity": "int", "price": "float", "region": "str"})
+    assert kw["group_col"] != kw["item_col"]
