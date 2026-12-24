@@ -178,10 +178,31 @@ def _follow(root, path):
     return cur
 
 
+def _live_sql(sql: str, schema, dialect: str | None) -> str | None:
+    """The query with every column the result never uses removed (sqlglot qualify + pushdown_projections), or None.
+    A literal in such a column (`select 1` vs `select *` under `count(*)`, `coalesce(count_a, 0)` when only diff_count is
+    summed) changes nothing however the inputs look, so it is not an untested change."""
+    try:
+        import sqlglot
+        from sqlglot.optimizer.qualify import qualify
+        from sqlglot.optimizer.pushdown_projections import pushdown_projections
+        sch = {t: {c: "TEXT" for c in cols} for t, cols in (schema or {}).items()}
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        tree = qualify(tree, schema=sch, dialect=dialect, validate_qualify_columns=False, quote_identifiers=False)
+        return pushdown_projections(tree, schema=sch).sql(dialect=dialect)
+    except Exception:
+        return None
+
+
 def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs, run, compare) -> list[str]:
     """Descriptions of changed parts no input could tell apart; [] when each was shown to matter (or cannot be mutated).
 
     `run(sql, dialect, schema, tables)` and `compare(a, b)` are sqlequiv's own, so a mutant is judged the way a verdict is."""
+    lo, ln = _live_sql(old_sql, schema, dialect), _live_sql(new_sql, schema, dialect)
+    if lo is not None and ln is not None:
+        if lo == ln:
+            return []   # the change sits only in columns the result never uses
+        old_sql, new_sql = lo, ln
     try:
         parts, (o, n) = changed_parts(old_sql, new_sql, dialect)
     except Exception:
@@ -220,7 +241,7 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
                     base_out[(side, i)] = run(base_sql, dialect, schema, inp.tables)
                 a = base_out[(side, i)]
                 b = run(mut_sql, dialect, schema, inp.tables)
-                ran = ran or b[0] == "ok"
+                ran = ran or (a[0] == "ok" and b[0] == "ok")
                 if a[0] == "ok" and b[0] == "ok" and compare(a, b) is not None:
                     shown = True
                     break

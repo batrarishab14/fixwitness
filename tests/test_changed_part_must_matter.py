@@ -76,3 +76,12 @@ def test_column_inside_a_comparison_is_not_a_bare_condition():
                                    "select sum(o.amount) as s from orders o left join (select distinct code from promos) p on o.promo = p.code",
                                    schema, None, None, 200, 1337, False, literal_gate=True)
     assert r["verdict"] == "equivalent", r.get("detail")
+
+
+def test_change_in_a_column_the_result_never_uses_keeps_pass():
+    # dbt-utils: `select *` -> `select 1` under count(*); the literal can never change the output.
+    from fixwitness import sqlequiv
+    old = "select count(*) as n from (select * from t where not(a > 0)) q"
+    new = "select count(*) as n from (select 1 from t where not(a > 0)) q"
+    r = sqlequiv.check_equivalence(old, new, {"t": {"a": "integer"}}, None, None, 200, 1337, False, literal_gate=True)
+    assert r["verdict"] == "equivalent", r.get("detail")
