@@ -635,7 +635,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             # whose .schema is a table->columns dict, not the core schema) must not be overwritten.
             adapter_b.schema = dict(sch)
         before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
-        crashed_before, first_crash = 0, None
+        crashed_before, first_crash, first_unrep = 0, None, None
         arg_of: dict = {}     # kept index -> the argument variant that input ran under (planner only)
         arg_runs = 0
         arg_params: list = []
@@ -651,8 +651,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             run_args = declared_frames(inp)
             try:
                 b = adapter_b.run(art_b, run_args)
-            except Unrepresentable:
+            except Unrepresentable as exc:
                 skipped += var is None  # this stack cannot hold the input; say so, do not call it a bug (variants are not counted)
+                if var is None and first_unrep is None:
+                    first_unrep = str(exc)
                 continue
             except Exception as exc:
                 # the OLD code crashes on this input (typically NULLs): no behaviour to preserve here, so leave it out
@@ -663,8 +665,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 continue
             try:
                 a = adapter.run(art_a, run_args)
-            except Unrepresentable:
+            except Unrepresentable as exc:
                 skipped += var is None
+                if var is None and first_unrep is None:
+                    first_unrep = str(exc)
                 continue
             except Exception as exc:  # the NEW code crashes where the old one ran: that is a behaviour change
                 a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
@@ -683,7 +687,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             return _inconclusive(f"the old code crashed on all {crashed_before} generated inputs ({first_crash})",
                                  path=path, adapter=pair_adapter_name)
         if not kept:
-            return _inconclusive(f"all {skipped} generated inputs were unrepresentable in {pair_adapter_name}",
+            return _inconclusive(f"all {skipped} generated inputs were unrepresentable in {pair_adapter_name}"
+                                 + (f" ({first_unrep[:160]})" if first_unrep else ""),
                                  path=path, adapter=pair_adapter_name)
         inputs = kept
         proof = build_proof(pair_adapter_name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
@@ -705,6 +710,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 limits.append("input columns were guessed from the code (heuristic); pass --schema or SCHEMA = {...} to fix them")
             if getattr(art_a, "fn", None) is not None:
                 limits += _limits(art_a.fn, sch, adapter_b is not adapter)
+        from .callargs import OPTIONAL_AS_NONE
+        if OPTIONAL_AS_NONE:
+            limits.append("optional parameter(s) of a type the generator cannot build were passed as None: "
+                          + ", ".join(OPTIONAL_AS_NONE) + " (the None path only; add FIXWITNESS_ARGS to cover the others)")
         if generic_schema:
             limits.append("the code names no column, so generic columns (a int, b str, c float, d timestamp) were used; "
                           "pass --schema if it needs particular ones")

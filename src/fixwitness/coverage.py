@@ -182,7 +182,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     except Exception:
                         rp_sql = None   # the reached-rows check is an extra; the plain probe above already ran
                     if rp_sql:
-                        r_rows = r_true = r_ran = 0
+                        r_rows = r_true = r_false = r_ran = 0
                         for inp in inputs:
                             r = _run(rp_sql, dialect, schema, inp.tables)
                             if r[0] != "ok":
@@ -191,13 +191,52 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                             row = r[1].rows[0] if r[1].rows else (0, 0, 0)
                             r_rows += int(row[0] or 0)
                             r_true += int(row[1] or 0)
-                        if r_ran == len(inputs) and r_true == 0:
+                            r_false += int(row[2] or 0)
+                        if r_ran == len(inputs) and r_rows and r_false == 0 and r_true:
+                            # the term was never what decided a row: every row that passed the other terms passed this one too, so
+                            # a query that adds, drops or changes it returns the same rows on these inputs
+                            why = (f"never false on the {r_rows} rows that pass the other WHERE terms "
+                                   f"(it filtered nothing there)")
+                            rows, true_n, false_n = r_rows, r_true, 0
+                        elif r_ran == len(inputs) and r_true == 0:
                             why = (f"never true on the {r_rows} rows that pass the other WHERE terms "
                                    f"(they make this term unreachable)" if r_rows else
                                    "never true: no generated row passes the other WHERE terms, so this term is never reached")
                             rows, true_n, false_n = r_rows, 0, 0
                 if why:
                     gaps.append({"where": label, "reason": why, "rows": rows, "true": true_n, "false": false_n})
+    # a QUALIFY that is new or different must have removed a row on some input; a dedupe nothing was duplicated for is untested
+    q_texts = {s: {_strip(sel.args["qualify"].this).sql().lower() for sel in _selects(t) if sel.args.get("qualify") is not None}
+               for s, (t, _) in trees.items()}
+    for side, (tree, dialect) in trees.items():
+        for sel in _selects(tree):
+            q = sel.args.get("qualify")
+            if q is None or _from_of(sel) is None or _strip(q.this).sql().lower() in q_texts[other[side]]:
+                continue
+            changed += 1
+            label = f"{side} query, QUALIFY {q.this.sql(dialect=dialect)}"
+            try:
+                from sqlglot import exp
+                bare = sel.copy()
+                bare.set("qualify", None)
+                sqls = []
+                for part in (bare, sel.copy()):
+                    probe = exp.select(exp.alias_(exp.Count(this=exp.Star()), "n")).from_(part.subquery("fw_q"))
+                    sqls.append(_with_ctes(tree, sel, probe).sql(dialect=dialect))
+            except Exception as exc:
+                not_analysed.append(f"{label}: {exc}")
+                continue
+            removed = ran = 0
+            for inp in inputs:
+                rb, rw = (_run(x, dialect, schema, inp.tables) for x in sqls)
+                if rb[0] != "ok" or rw[0] != "ok":
+                    continue
+                ran += 1
+                removed += int((rb[1].rows[0][0] if rb[1].rows else 0) or 0) - int((rw[1].rows[0][0] if rw[1].rows else 0) or 0)
+            if ran == 0:
+                not_analysed.append(f"{label}: probe failed on every input")
+            elif removed == 0:
+                gaps.append({"where": label, "reason": f"removed no rows on any of {ran} inputs (no input repeated the key it keeps one row for), so a difference there could not show", "rows": 0, "true": 0, "false": 0})
     return {"changed": changed, "gaps": gaps, "not_analysed": not_analysed, "inputs": len(inputs)}
 
 

@@ -219,3 +219,37 @@ class ObjectInsideResultTests(unittest.TestCase):
             f.write_text(f.read_text().replace("df.shape[0]", "len(df)"))
             res = verify_change(str(f), schema="a=int")
             self.assertNotEqual(res["verdict"], "FAIL", res)
+
+
+@unittest.skipUnless(pandas, "pandas needed")
+class OptionalArgTests(unittest.TestCase):
+    def test_optional_parameter_of_unknown_type_runs_the_none_path_and_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "o.py"
+            f.write_text("from __future__ import annotations\nimport pandas as pd\n\ndef g(df, y: Mystery | None):\n"
+                         "    return df[df['a'] > 0]\n")
+            _git(tmp, "init", "-q")
+            _git(tmp, "add", "-A")
+            _git(tmp, "commit", "-qm", "b")
+            f.write_text(f.read_text().replace("> 0", ">= 0"))
+            res = verify_change(str(f), schema="a=int")
+            self.assertEqual(res["verdict"], "FAIL", res)
+            f.write_text(f.read_text().replace(">= 0", "> 0"))
+            res = verify_change(str(f), schema="a=int")
+            self.assertEqual(res["verdict"], "PASS", res)
+            self.assertTrue(any("passed as None" in l for l in res["limits"]), res["limits"])
+
+
+@unittest.skipUnless(pandas, "pandas needed")
+class SingleDispatchTests(unittest.TestCase):
+    def test_singledispatch_function_is_called_by_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "sd.py"
+            f.write_text("import pandas as pd\nfrom functools import singledispatch\n\n@singledispatch\n"
+                         "def n_rows(df: pd.DataFrame):\n    return len(df)\n")
+            _git(tmp, "init", "-q")
+            _git(tmp, "add", "-A")
+            _git(tmp, "commit", "-qm", "b")
+            f.write_text(f.read_text().replace("len(df)", "len(df) + 1"))
+            res = verify_change(str(f), schema="a=int")
+            self.assertEqual(res["verdict"], "FAIL", res)

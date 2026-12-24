@@ -158,3 +158,76 @@ def repair_frames(frames: list, params: list[str], cons: dict, kinds: dict):
             return None
         out.append(fixed)
     return out
+
+
+def from_pandera(spec: str) -> dict:
+    """SCHEMA dict read from a pandera DataFrameSchema in the project: `pandera:path/to/file.py[:NAME]` (first schema when no name).
+
+    Read from the source (nothing is imported or run): column dtype, `nullable` (pandera's default is False, so not_null),
+    `unique`, and a lower bound from Check.gt / ge / in_range. An upper bound, isin, regex and cross-column checks are NOT
+    enforced here: a witness outside them can still appear, so the result keeps saying so (see PANDERA_LIMIT)."""
+    import ast
+    from pathlib import Path
+    body = spec[len("pandera:"):] if spec.startswith("pandera:") else spec
+    path, _, name = body.partition(":")
+    if len(path) == 1 and name[:1] in ("\\", "/"):   # a Windows drive letter
+        path, _, name = body.partition(":")[0] + ":" + name, "", ""
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    found = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and getattr(node.value.func, "attr", getattr(node.value.func, "id", "")) == "DataFrameSchema":
+            targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            if not name or name in targets:
+                found = node.value
+                break
+    if found is None or not found.args or not isinstance(found.args[0], ast.Dict):
+        raise ValueError(f"no pandera DataFrameSchema{' named ' + name if name else ''} with a column dict in {path}")
+
+    def kind_of(n) -> str | None:
+        text = ast.unparse(n).strip("'\"").lower()
+        for key, kind in (("datetime", "timestamp"), ("timestamp", "timestamp"), ("date", "date"), ("int", "int"), ("float", "float"),
+                          ("bool", "bool"), ("decimal", "decimal"), ("str", "str"), ("object", "str")):
+            if key in text:
+                return kind
+        return None
+
+    def number(n):
+        try:
+            return ast.literal_eval(n)
+        except Exception:
+            return None
+
+    out: dict = {}
+    for key, val in zip(found.args[0].keys, found.args[0].values):
+        col = number(key)
+        if not isinstance(col, str) or not isinstance(val, ast.Call):
+            continue
+        kind = kind_of(val.args[0]) if val.args else None
+        for kw in val.keywords:
+            if kw.arg == "dtype":
+                kind = kind_of(kw.value)
+        if kind is None:
+            continue
+        spec_c: dict = {"kind": kind}
+        nullable = next((kw.value for kw in val.keywords if kw.arg == "nullable"), None)
+        if not (isinstance(nullable, ast.Constant) and nullable.value is True):
+            spec_c["not_null"] = True
+        if any(kw.arg == "unique" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in val.keywords):
+            spec_c["unique"] = True
+        checks = [a for a in val.args[1:] if isinstance(a, ast.Call)] + [kw.value for kw in val.keywords if kw.arg == "checks" and isinstance(kw.value, ast.Call)]
+        for chk in checks:
+            fn = getattr(chk.func, "attr", "")
+            arg = number(chk.args[0]) if chk.args else None
+            if not isinstance(arg, (int, float)) or isinstance(arg, bool) or kind not in ("int", "float", "decimal"):
+                continue
+            if fn in ("ge", "greater_than_or_equal_to", "in_range"):
+                spec_c["min"] = arg
+            elif fn in ("gt", "greater_than"):
+                spec_c["min"] = arg + 1 if kind == "int" and isinstance(arg, int) else arg + 1e-6
+        out[col] = spec_c if len(spec_c) > 1 else kind
+    if not out:
+        raise ValueError(f"the pandera schema in {path} has no column this check can read")
+    return out
+
+
+PANDERA_LIMIT = "pandera rules read: dtype, nullable, unique, lower bounds; upper bounds, isin, regex and cross-column checks are not enforced"

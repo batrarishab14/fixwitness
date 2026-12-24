@@ -60,3 +60,21 @@ def test_same_literal_in_other_branch_does_not_hide_a_new_branch():
     new = old.replace("ELSE", "WHEN source = 'b' AND raw = 'x' THEN 'C' ELSE")
     rec = standalone.verify_sql(old, new, None, dialect="bigquery")
     assert rec["verdict"] == "different", rec
+
+
+def test_added_date_filter_that_filtered_nothing_is_not_pass():
+    """ethereum-etl-airflow afd3b34f: `AND TIMESTAMP_TRUNC(block_timestamp, day) > TIMESTAMP('2023-10-29')` added; PASS before."""
+    old = "SELECT token_address FROM t WHERE from_address = 'a' AND to_address = 'b' AND value = '0'"
+    new = old + " AND TIMESTAMP_TRUNC(block_timestamp, day) > TIMESTAMP('2023-10-29')"
+    sch = "CREATE TABLE t (token_address VARCHAR, from_address VARCHAR, to_address VARCHAR, value VARCHAR, block_timestamp TIMESTAMP);"
+    rec = standalone.verify_sql(old, new, sch, dialect="bigquery")
+    assert rec["verdict"] != "equivalent", rec
+
+
+def test_added_qualify_that_removed_nothing_is_not_pass():
+    """data-infra 987ba6e7: a QUALIFY dedupe added; no input repeated the key, PASS before."""
+    old = "SELECT id, k, v FROM t"
+    new = "SELECT id, k, v FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY k ORDER BY v DESC, id) = 1"
+    sch = "CREATE TABLE t (id INTEGER, k VARCHAR, v INTEGER);"
+    rec = standalone.verify_sql(old, new, sch, dialect="bigquery")
+    assert rec["verdict"] != "equivalent", rec
