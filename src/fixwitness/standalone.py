@@ -1934,10 +1934,14 @@ def _project_integer_columns(graph: dict | None, root, schema: dict) -> dict[str
 BQ_TRANSLATE_ARRAYS = os.environ.get("FW_BQ_ARRAYS", "1") != "0"   # FW_BQ_ARRAYS=0 restores the strict gate
 
 
-def _bq_array_translatable(node) -> bool:
+def _bq_array_translatable(node, schema: dict | None = None) -> bool:
     from sqlglot import exp
     if isinstance(node, exp.Unnest):
-        return not node.args.get("offset")
+        if not node.args.get("offset"):
+            return True
+        from fixwitness.sql import shift_unnest_offsets
+        top = node.root().copy()   # the check must not rewrite the tree being walked
+        return shift_unnest_offsets(top, schema)
     return isinstance(node, (exp.Array, exp.Bracket))
 
 
@@ -1994,10 +1998,11 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                 node = node[0] if isinstance(node, tuple) else node
                 if isinstance(node, exp.Qualify):
                     reasons.append("QUALIFY: tie and NULL handling differ between warehouses")
-                elif (dialect or "").lower() == "bigquery" and BQ_TRANSLATE_ARRAYS and _bq_array_translatable(node):
+                elif (dialect or "").lower() == "bigquery" and BQ_TRANSLATE_ARRAYS and _bq_array_translatable(node, schema):
                     continue   # proven equivalent in translation: noted, not gated
                 elif (dialect or "").lower() == "bigquery" and isinstance(node, exp.Unnest) and node.args.get("offset"):
-                    reasons.append("UNNEST ... WITH OFFSET: BigQuery offsets start at 0, the DuckDB translation starts at 1")
+                    reasons.append("UNNEST ... WITH OFFSET: BigQuery offsets start at 0 and the offset name could not be shifted safely "
+                                   "(it is also a column, an alias, repeated or qualified)")
                 elif isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.ParseJSON, exp.JSONObject, exp.JSONArray,
                                        exp.Array, exp.Unnest, exp.ArrayAgg, exp.Explode)) or isinstance(node, exp.Bracket):
                     reasons.append(f"{type(node).__name__}: array/JSON semantics differ between engines")
@@ -2543,7 +2548,11 @@ def repro_sql(rec: dict) -> str:
         if dia and dia not in ("duckdb",):
             try:
                 import sqlglot
-                q = sqlglot.transpile(q, read=dia, write="duckdb")[0]
+                _t = sqlglot.parse_one(q, read=dia)
+                if dia == "bigquery":
+                    from fixwitness.sql import shift_unnest_offsets
+                    shift_unnest_offsets(_t, schema)   # same rewrite the run used, so the repro replays the same rows
+                q = _t.sql(dialect="duckdb")
             except Exception:
                 pass
         texts.append(q.strip().rstrip(";"))
