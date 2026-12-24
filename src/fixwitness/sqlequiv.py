@@ -1437,6 +1437,10 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             from fixwitness.planner import plant
             atoms, _ = extract_atoms(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
             ltg = literal_targets(atoms)
+            from fixwitness.pdiff import precision_targets
+            ltg = ltg + precision_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
+            from fixwitness.pdiff import discriminator_targets
+            ltg = ltg + discriminator_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
             lplanted = plant(schema, specs, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect, base, ltg) if ltg else []
         except Exception:
             lplanted = []
@@ -1770,8 +1774,38 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         record["columns_by_name"] = True
     if literal_gate:
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
+        _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect)
     return record
 
+
+def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None) -> None:
+    """No `equivalent` while a numeric CAST changed its precision, scale or strictness: the generated numbers rarely carry
+    enough digits (or a non-terminating average) to show it (mimic-code 332f0aa1 TRY_CAST(AVG(..) AS DECIMAL) ->
+    CAST(.. AS DECIMAL(38,9)) was PASS on 279 inputs)."""
+    if record.get("verdict") != "equivalent" or record.get("static"):
+        return
+    try:
+        import sqlglot
+        from sqlglot import exp
+
+        def casts(sql):
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+            out = []
+            for n in tree.find_all(exp.Cast, exp.TryCast):
+                to = n.args.get("to")
+                if to is not None and to.is_type(*exp.DataType.NUMERIC_TYPES):
+                    out.append((type(n).__name__, to.sql()))
+            return sorted(out)
+
+        a, b = casts(old_sql), casts(new_sql)
+    except Exception:
+        return
+    if a != b:
+        record["verdict"] = "unverified"
+        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but a numeric CAST changed its "
+                            f"type or strictness ({a} -> {b}) and a difference shows only on values with enough digits; "
+                            "this is NOT evidence of equivalence")
+        record["precision_gate"] = {"version": 1, "old": a, "new": b}
 
 def _tautology_gap(gap: dict, dialect: str | None) -> bool:
     """A gap on a term that can never be false by construction (`x IS NOT NULL OR x IS NULL`): not evidence of an unexercised change."""
