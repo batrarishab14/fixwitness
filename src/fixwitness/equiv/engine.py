@@ -645,10 +645,25 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             for inp in inputs[:6]:
                 for var in arg_variants(art_b.fn, art_a.fn, sch, declared_frames(inp)[0]):
                     loop.append((inp, var))
+        _tr = _chg = None
+        if adapter_b is adapter and after_file.suffix.lower() == ".py" and getattr(art_a, "fn", None) is not None \
+                and getattr(art_b, "fn", None) is not None and art_a.fn is not art_b.fn:
+            from . import linecov
+            try:
+                _chg = linecov.changed_lines(art_b.fn, art_a.fn)
+                if _chg is not None and (any(_chg[0].values()) or any(_chg[1].values())):
+                    _tr = linecov.Tracer(art_b.fn, art_a.fn)
+                    _tr.__enter__()
+                else:
+                    _chg = None
+            except Exception:
+                _tr = _chg = None
         for i, (inp, var) in enumerate(loop):
             from .callargs import set_arg_override
             set_arg_override(var)
             run_args = declared_frames(inp)
+            if _tr is not None:
+                _tr.side = "old"
             try:
                 b = adapter_b.run(art_b, run_args)
             except Unrepresentable:
@@ -661,6 +676,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                     crashed_before += 1
                     first_crash = first_crash or f"{type(exc).__name__}: {exc}"
                 continue
+            if _tr is not None:
+                _tr.side = "new"
             try:
                 a = adapter.run(art_a, run_args)
             except Unrepresentable:
@@ -678,6 +695,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             diffs.append(compare_tables(b, a, ordered))
         from .callargs import set_arg_override
         set_arg_override(None)
+        line_report = None
+        if _tr is not None:
+            _tr.side = None
+            _tr.__exit__()
+            line_report = linecov.report(_tr, _chg)
 
         if not kept and crashed_before:
             return _inconclusive(f"the old code crashed on all {crashed_before} generated inputs ({first_crash})",
@@ -691,13 +713,24 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if verdict == "PASS" and not before_out:
             return _inconclusive("no inputs were executed", path=path, adapter=pair_adapter_name)
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
+        line_note = None
+        if line_report is not None and verdict == "PASS":
+            ran = line_report["old"]["ran"] + line_report["new"]["ran"]
+            tot = line_report["old"]["changed"] + line_report["new"]["changed"]
+            if tot and ran == 0:
+                # no input ran a single changed line: "no difference" says nothing about the edit
+                return _inconclusive(f"no generated input ran any of the {tot} changed lines, so a PASS would say nothing about the edit. "
+                                     "Fix: pass --schema or --sample with values that reach the changed code, or arguments that do",
+                                     path=path, adapter=pair_adapter_name)
+            if tot and ran < tot:
+                line_note = f"{tot - ran} of {tot} changed lines never ran on any generated input"
         nullable_int_only = False
         if verdict == "FAIL" and after_file.suffix.lower() == ".py" and (adapter_b.name == "pandas" or adapter.name == "pandas") \
                 and not any(i in arg_of for i, d in enumerate(diffs) if d):
             nullable_int_only = _only_nullable_int(art_b, art_a, adapter_b, adapter, inputs, diffs, sch, ordered)
             if nullable_int_only:
                 status = "UNSURE"
-        limits = []
+        limits = [line_note] if line_note else []
         if after_file.suffix.lower() == ".py":
             from .callargs import limits as _limits
             if schema_inferred and not sample and not (getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None)):
