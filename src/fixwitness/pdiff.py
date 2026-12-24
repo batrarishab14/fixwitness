@@ -862,6 +862,38 @@ def literal_targets(atoms: list[Atom], limit: int = 12) -> list:
     return out
 
 
+def pattern_targets(old_sql: str, new_sql: str, schema: dict, dialect: str | None = None, limit: int = 12) -> list:
+    """Text for a changed LIKE pattern: `'%foo%bar%'` -> two LIKEs differs only on a value holding bar before foo, which a
+    generator that draws short strings never makes. Plants each segment alone, in order, reversed and doubled."""
+    from fixwitness.planner import Target
+    import sqlglot
+    pats: list[tuple[str, str]] = []
+    for sql in (old_sql, new_sql):
+        try:
+            tree = sqlglot.parse_one(sql, read=dialect)
+        except Exception:
+            return []
+        for lk in tree.find_all(exp.Like, exp.ILike):
+            col, lit = lk.this, lk.expression
+            if isinstance(col, exp.Column) and isinstance(lit, exp.Literal) and lit.is_string:
+                pats.append((col.name.lower(), str(lit.this)))
+    out, done = [], set()
+    for cname, pat in pats:
+        segs = [x for x in pat.replace("_", "%").split("%") if x]
+        if not segs:
+            continue
+        vals = [" ".join(segs), " ".join(reversed(segs)), "".join(segs), segs[0], segs[-1], segs[0] + "x"]
+        for t, cols in schema.items():
+            for c, kind in cols.items():
+                if c.lower() != cname or kind != "text":
+                    continue
+                for v in vals:
+                    if (t, c, v) not in done:
+                        done.add((t, c, v))
+                        out.append(Target(t, c, v, "pdiff"))
+    return out[:limit]
+
+
 def pdiff_targets(
     old_sql: str,
     new_sql: str,
