@@ -340,7 +340,9 @@ class PandasPolarsGapTests(unittest.TestCase):
             """,
         )
         res = verify_change(f"{new}:sum_targets", before_path=f"{old}:sum_targets")
-        self.assertEqual(res["status"], "PASS")
+        # the changed line sits behind `if col in df.columns` with a computed column name: no generated input has such a
+        # column, so no input ran the changed line and a PASS would claim more than was tested
+        self.assertEqual(res["status"], "UNSURE")
 
     def test_g4_unprovable_dynamic_column_stays_unsure(self):
         old = self.write(
