@@ -69,3 +69,33 @@ def test_no_rows_is_no_verdict():
     _need_postgres()
     empty = BASE.replace("amount > 40", "amount > 40 AND amount < 0")
     assert pgverify.verify_postgres(empty, empty.replace("id, amount", "amount AS id, id AS amount"))["status"] != "PASS"
+
+
+@pytest.mark.parametrize("old,new", [
+    ("SELECT id, $$A$$ AS k FROM t", "SELECT id, $$a$$ AS k FROM t"),
+    ("SELECT id, E'A' AS k FROM t", "SELECT id, E'a' AS k FROM t"),
+    ('SELECT id AS "A" FROM t', 'SELECT id AS "a" FROM t'),
+    ("SELECT id, x FROM t ORDER BY x", "SELECT id, x FROM t ORDER BY x DESC"),
+    ("SELECT id, x FROM t", "SELECT id, x - 1 AS x FROM t"),
+])
+def test_wrong_pass_cases_found_on_24_dec(old, new):
+    _need_postgres()
+    assert pgverify.verify_postgres(old, new)["status"] != "PASS"
+
+
+def test_large_exact_numbers_are_not_compared_with_a_tolerance():
+    from decimal import Decimal
+
+    from fixwitness.equiv.types import cells_equal
+    assert not cells_equal(2147483647, 2147483646)
+    assert not cells_equal(Decimal("10000000000.01"), Decimal("10000000000.02"))
+    assert cells_equal(1, Decimal("1.00"))
+
+
+def test_a_switched_table_is_not_a_difference_by_itself():
+    """Two differently named tables get different made-up rows; that alone must not be reported as a change."""
+    _need_postgres()
+    old = "SELECT id, amount FROM orders WHERE amount > 40"
+    assert pgverify.verify_postgres(old, old.replace("orders", "stg_orders"))["status"] == "UNSURE"
+    changed = pgverify.verify_postgres(old, old.replace("orders", "stg_orders").replace("> 40", "> 4"))
+    assert changed["status"] == "FAIL_DIVERGENCE" and "assuming stg_orders" in changed["detail"]

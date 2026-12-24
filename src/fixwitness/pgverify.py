@@ -7,6 +7,7 @@ rows, the same answer with the input rows reversed, and no coverage blocker. Any
 """
 from __future__ import annotations
 
+import re
 import time
 
 from fixwitness import pglocal, pgrun
@@ -42,10 +43,17 @@ def _statements(text: str) -> list:
     return [s for s in out if s]
 
 
-def _key(tokens) -> tuple:
-    """A statement compared without comments, spacing or keyword case."""
-    return tuple((t.token_type.name, t.text if t.token_type.name in ("STRING", "IDENTIFIER") else t.text.lower())
-                 for t in tokens)
+_BARE_WORD = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\s+[A-Za-z_]+)*")
+
+
+def _key(tokens, text: str) -> tuple:
+    """A statement compared without comments, spacing or the case of bare words (keywords and unquoted names, which
+    Postgres folds). Everything else, every kind of string literal included, is compared exactly as written."""
+    out = []
+    for t in tokens:
+        raw = text[t.start:t.end + 1]
+        out.append((t.token_type.name, " ".join(raw.lower().split()) if _BARE_WORD.fullmatch(raw) else raw))
+    return tuple(out)
 
 
 def _unqualified(wrapper: tuple) -> tuple:
@@ -73,7 +81,7 @@ def split_file(text: str) -> tuple[str, tuple]:
         words = [t.text.lower() for t in stmts[0]]
         if len(words) < 3 or words[1] not in ("table", "view") or "," in words:
             raise Refused("only DROP TABLE/VIEW of one name may come before the query")
-        wrapper.append(_key(stmts.pop(0)))
+        wrapper.append(_key(stmts.pop(0), text))
     if len(stmts) != 1:
         raise Refused("the file must hold exactly one query (optionally inside CREATE TABLE/VIEW ... AS)")
     toks = stmts[0]
@@ -91,7 +99,7 @@ def split_file(text: str) -> tuple[str, tuple]:
         head = [t.text.lower() for t in toks[:start]]
         if not start or start >= len(toks) or not ({"table", "view"} & set(head)):
             raise Refused("only CREATE TABLE/VIEW ... AS may wrap the query")
-        wrapper.append(_key(toks[:start]))
+        wrapper.append(_key(toks[:start], text))
     return text[toks[start].start:toks[-1].end + 1], tuple(wrapper)
 
 
@@ -140,6 +148,20 @@ def check_query(sql: str) -> list[tuple[str, str]]:
     return list(dict.fromkeys(names))
 
 
+def _swapped_table(old_q: str, new_q: str, gone: list, came: list) -> str:
+    """`new_q` with the one new table renamed back to the one it replaced, or raise Refused."""
+    what = f"the new query reads {', '.join(came)} instead of {', '.join(gone)}"
+    if len(gone) != 1 or len(came) != 1:
+        raise Refused(f"{what}: nothing here says whether those hold the same rows")
+    out, last = [], 0
+    for t in _tokens(new_q):
+        raw = new_q[t.start:t.end + 1]
+        if raw.strip('"').lower() == came[0]:
+            out.append(new_q[last:t.start] + gone[0])
+            last = t.end + 1
+    return "".join(out) + new_q[last:]
+
+
 def _result(verdict: str, status: str, detail: str, **more) -> dict:
     return dict(verdict=verdict, status=status, detail=detail, **more)
 
@@ -155,6 +177,28 @@ def verify_postgres(old_text: str, new_text: str, schema_text: str | None = None
 
 
 def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s) -> dict:
+    """A query that switched to a differently named table would differ on any made-up data, because the two tables get
+    different rows. So it is checked as if the new table held the old one's rows: a difference is then real, and
+    agreement is not a PASS."""
+    (old_q, old_wrap), (new_q, new_wrap) = split_file(old_text), split_file(new_text)
+    before, after = ({t for _, t in check_query(q)} for q in (old_q, new_q))
+    gone, came = sorted(before - after), sorted(after - before)
+    if not (gone and came):
+        return _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
+    renamed = _swapped_table(old_q, new_q, gone, came)
+    head = new_text.index(new_q)
+    rec = _check(old_text, new_text[:head] + renamed + new_text[head + len(new_q):], schema_text, max_inputs, seed,
+                 ordered, budget_s)
+    swap = f"assuming {came[0]} holds the same rows as {gone[0]}"
+    if rec["status"] == "PASS":
+        rec.update(verdict="unverified", status="UNSURE",
+                   detail=f"same result {swap}, but nothing here shows that it does")
+    else:
+        rec["detail"] = f"{rec['detail']} ({swap})"
+    return rec
+
+
+def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s) -> dict:
     from fixwitness import sqlequiv
     from fixwitness.standalone import InferenceError, infer_sql_schema
     (old_q, old_wrap), (new_q, new_wrap) = split_file(old_text), split_file(new_text)
@@ -164,7 +208,7 @@ def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s
         if _unqualified(old_wrap) != _unqualified(new_wrap):
             raise Refused("the DROP/CREATE statements around the query changed, and they are not run")
         moved = " (the schema of the table or view being written also changed; that is not tested)"
-    if _key(_tokens(old_q)) == _key(_tokens(new_q)):
+    if _key(_tokens(old_q), old_q) == _key(_tokens(new_q), new_q):
         return _result("equivalent", "PASS", "the queries are identical apart from comments and layout; nothing was run" + moved,
                        notes=["comment or layout change only"])
     where: dict[str, set] = {}
@@ -193,7 +237,7 @@ def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s
     with pglocal.cluster() as con:
         version = con.info.server_version
         state = {"con": con, "declared": {}, "schemas": schemas, "deadline": time.monotonic() + budget_s,
-                 "rows_seen": set(), "resource_error": ""}
+                 "rows_seen": set(), "resource_error": "", "counted": (old_q, new_q), "columns": {}}
         with pgrun.local(state):
             def check(o, n):
                 return sqlequiv.check_equivalence(o, n, schema, "postgres", "postgres", max_inputs, seed, ordered,
@@ -210,16 +254,25 @@ def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s
         rec.pop(k, None)   # proof replay and repro.sql run on DuckDB, which this verdict did not use
     rec["engine"] = f"postgres {version // 10000}.{version % 10000}"
     rec["notes"] = list(rec.get("notes", [])) + notes + [f"both queries run as written on a throwaway {rec['engine']}"]
+    types = [state["columns"].get(q) for q in (old_q, new_q)]
     ran_ok = rec.get("inputs_run", 0) - rec.get("inputs_both_failed", 0)
     if state["resource_error"]:
         rec.update(verdict="unverified", detail=f"a query hit a server limit: {state['resource_error']}")
     elif rec["verdict"] == "equivalent" and (ran_ok < sqlequiv.MIN_LEGAL_INPUTS or len(state["rows_seen"]) < MIN_ROW_INPUTS):
         rec.update(verdict="unverified", detail=f"no difference, but too little was exercised to say so: both queries ran "
                    f"on {ran_ok} inputs and returned rows on {len(state['rows_seen'])}")
+    elif rec["verdict"] == "equivalent" and rec.get("order_divergence"):
+        ce = rec["order_divergence"]
+        rec.update(verdict="different", counterexample=ce, detail=f"the same rows come back in a different order ({ce['label']})")
+    elif rec["verdict"] == "equivalent" and all(types) and types[0] != types[1]:
+        changed = ", ".join(f"{a[0]} {a[1]} -> {b[1]}" for a, b in zip(*types) if a[1] != b[1])
+        rec.update(verdict="unverified", detail=f"same values, but the output column types changed: {changed}")
     elif rec["verdict"] == "different" and not schema_text and str(rec.get("detail", "")).startswith("the ") \
             and "query fails on this input" in rec["detail"]:
         rec.update(verdict="unverified", detail=f"{rec['detail']}; with guessed column types this may not be real "
                    "(pass --schema)")
     rec["detail"] = f"{rec.get('detail', '')}{moved}"
     rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
+    if rec.get("order_divergence") and rec["verdict"] == "different":
+        rec["status"] = "ORDER_DIVERGENCE"
     return rec

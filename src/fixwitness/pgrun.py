@@ -71,6 +71,11 @@ def is_local() -> bool:
     return bool(st and st.get("local"))
 
 
+def _type_name(con, oid: int) -> str:
+    info = con.adapters.types.get(oid)
+    return info.name if info else str(oid)
+
+
 def _execute_local(st: dict, sql: str, schema, tables) -> Table:
     import time
     if time.monotonic() > st["deadline"]:
@@ -104,9 +109,11 @@ def _execute_local(st: dict, sql: str, schema, tables) -> Table:
                 if code == "57014" or code[:2] in ("53", "54", "58"):
                     st["resource_error"] = f"{type(exc).__name__} ({code})"
                 raise
-            if out:
+            if sql in st["counted"]:
+                st["columns"][sql] = [(d[0], _type_name(con, d.type_code)) for d in cur.description]
+            if out and sql in st["counted"]:   # probe queries of the coverage check do not count as exercising it
                 st["rows_seen"].add(repr(sorted((t, sorted(map(repr, r))) for t, r in tables.items())))
-            return Table([d[0].lower() for d in cur.description], out)
+            return Table([d[0] for d in cur.description], out)   # as Postgres names them: "A" is not a
     finally:
         con.rollback()
 

@@ -66,6 +66,8 @@ def cells_equal(a, b) -> bool:
         return x is None and y is None
     if isinstance(x, tuple) or isinstance(y, tuple):
         return x == y
+    if isinstance(x, (int, Decimal)) and isinstance(y, (int, Decimal)) and not isinstance(x, bool) and not isinstance(y, bool):
+        return x == y   # both exact: a tolerance would hide 2147483647 against 2147483646
     nx, ny = _as_number(x), _as_number(y)
     if nx is not None and ny is not None:
         if math.isinf(nx) or math.isinf(ny):
