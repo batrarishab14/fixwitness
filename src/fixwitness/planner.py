@@ -561,7 +561,10 @@ def _fits_kind(kind, value) -> bool:
     if value is None:
         return True
     if k == "integer":
-        return (isinstance(value, int) and not isinstance(value, bool)) or (isinstance(value, float) and value.is_integer())
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        # a literal such as 9223372036854775808 (a hash threshold) cannot be stored in a 64-bit integer column
+        return isinstance(value, int) and not isinstance(value, bool) and -(2 ** 63) <= value < 2 ** 63
     if k == "number":
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if k == "boolean":

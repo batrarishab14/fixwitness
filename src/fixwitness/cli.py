@@ -785,6 +785,8 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--manifest-old", metavar="FILE", help="dbt manifest.json for the OLD file")
     vf.add_argument("--manifest-new", metavar="FILE", help="dbt manifest.json for the NEW file")
     vf.add_argument("--dbt-parse", action="store_true", help="run `dbt parse` into a temp dir to produce manifest.json when a project dir is given")
+    vf.add_argument("--catalog", metavar="FILE", help="dbt catalog.json (`dbt docs generate`): the schema is read from it for the tables the model reads (default: target/catalog.json of --project, or next to --manifest)")
+    vf.add_argument("--time-budget", type=float, default=240.0, metavar="SECONDS", help="SQL: stop generating and running inputs after this many seconds (default 240; 0 = no limit). A check that ran out of time says UNSURE with the number of inputs that ran, never PASS")
     vf.add_argument("--shared-lineage", action="store_true", help="dbt: inline the models both queries read down to sources and seeds, so inputs are generated for those root tables only (needs --project with --dbt-parse, or a manifest; off by default)")
     vf.add_argument("--null-order-runs", action="store_true", help="when the only reason for UNSURE is an ORDER BY without NULLS FIRST/LAST, run the check once per way engines sort NULLs (the --dialect's own way if given) instead; any difference is reported with the way that shows it (off by default)")
     vf.add_argument("--window-runs", action="store_true", default=None, help="when the only reasons for UNSURE are window/LIMIT ORDER BY without NULLS FIRST/LAST or QUALIFY, run each way engines sort NULLs and check ties with rows reversed (defaults on for --project runs)")

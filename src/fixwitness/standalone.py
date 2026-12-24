@@ -2014,8 +2014,10 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                 elif (dialect or "").lower() == "bigquery" and isinstance(node, exp.Unnest) and node.args.get("offset"):
                     reasons.append("UNNEST ... WITH OFFSET: BigQuery offsets start at 0 and the offset name could not be shifted safely "
                                    "(it is also a column, an alias, repeated or qualified)")
-                elif isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.ParseJSON, exp.JSONObject, exp.JSONArray,
-                                       exp.Array, exp.Unnest, exp.ArrayAgg, exp.Explode)) or isinstance(node, exp.Bracket):
+                elif (dialect or "").lower() != "duckdb" and (
+                        isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.ParseJSON, exp.JSONObject, exp.JSONArray,
+                                          exp.Array, exp.Unnest, exp.ArrayAgg, exp.Explode)) or isinstance(node, exp.Bracket)):
+                    # (dialect duckdb: both sides run on the engine that produces the data, as for integer division below)
                     reasons.append(f"{type(node).__name__}: array/JSON semantics differ between engines")
                 elif isinstance(node, exp.Div):
                     def floaty(n):
@@ -2127,7 +2129,8 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                emit_schema_template: str | None = None, shared_lineage: bool = False,
                null_order_runs: bool = False,
                window_runs: bool | None = None,
-               usage_infer: bool = False) -> dict:
+               usage_infer: bool = False, catalog: str | None = None,
+               time_budget_seconds: float | None = None) -> dict:
     """Old vs new standalone SQL. Without `schema_text` the schema is inferred; if that is not possible the
     record's verdict is "unverified" and nothing was run."""
     ctx = {
@@ -2139,9 +2142,11 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     }
     token = _STAR_CTX.set(ctx)
     try:
-        rec = _verify_sql_impl(old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove,
-                               project_old, project_new, model_name, manifest_old, manifest_new, dbt_parse,
-                               shared_lineage, null_order_runs, window_runs)
+        from fixwitness.equiv.sql_adapter import time_budget
+        with time_budget(time_budget_seconds):   # None or 0: no limit (the default for library callers)
+            rec = _verify_sql_impl(old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove,
+                                   project_old, project_new, model_name, manifest_old, manifest_new, dbt_parse,
+                                   shared_lineage, null_order_runs, window_runs, catalog)
     finally:
         _STAR_CTX.reset(token)
     _downgrade_vacuous_pass(rec)
@@ -2194,15 +2199,53 @@ def _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_
     return po, pn
 
 
+def _project_duckdb_dialect(project_old, project_new, manifest_old, manifest_new, dbt_parse) -> str | None:
+    """"duckdb" when the dbt project's own warehouse is DuckDB (manifest adapter_type, else the profile's), else None.
+    Only DuckDB is returned: a project on DuckDB runs its models on the engine that runs the check, so its SQL is read
+    as DuckDB (`//`, `position(x in y)`) and no transfer to another warehouse is in question. Other adapters stay
+    opt-in through --dialect."""
+    if not (project_old or project_new or manifest_old or manifest_new):
+        return None
+    from pathlib import Path
+    adapter = None
+    try:
+        for m in (manifest_old, manifest_new):
+            if isinstance(m, dict):
+                adapter = (m.get("metadata") or {}).get("adapter_type")
+            elif m:
+                import json
+                adapter = (json.loads(Path(m).read_text(encoding="utf-8")).get("metadata") or {}).get("adapter_type")
+            if adapter:
+                break
+        if not adapter:
+            from fixwitness.dialect import profile_adapter
+            from fixwitness.dbtmode import project_settings
+            for proj in (project_old, project_new):
+                if proj:
+                    adapter, _ = profile_adapter(project_settings(Path(proj)).get("profile"), [Path(proj)])
+                    if adapter:
+                        break
+    except Exception:
+        return None
+    return "duckdb" if (adapter or "").lower() == "duckdb" else None
+
+
 def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = None, dialect: str | None = None,
                      max_cases: int = 200, seed: int = 1337, ordered: bool = False, prove: bool = True,
                      project_old: str | None = None, project_new: str | None = None, model_name: str | None = None,
                      manifest_old: str | None = None, manifest_new: str | None = None,
                      dbt_parse: bool = False, shared_lineage: bool = False, null_order_runs: bool = False,
-                     window_runs: bool | None = None) -> dict:
+                     window_runs: bool | None = None, catalog: str | None = None) -> dict:
     """Inner implementation of verify_sql."""
     from fixwitness import sqlequiv
     raw_old, raw_new = old_text, new_text
+    if schema_text is not None and not schema_text.strip():
+        schema_text = None   # a blank --schema file (a model that reads no table has nothing to declare): infer, as without it
+    dialect_note = None
+    if not dialect:
+        dialect = _project_duckdb_dialect(project_old, project_new, manifest_old, manifest_new, dbt_parse)
+        if dialect:
+            dialect_note = "SQL read as DuckDB: the dbt project's adapter is duckdb (pass --dialect to override)"
     jinja_reasons, best_old, best_new = _collect_jinja_blockers(raw_old, raw_new)
     blockers: list[dict] = [{"stage": "jinja", "reason": r} for r in jinja_reasons]
 
@@ -2218,7 +2261,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                 r = r + " (schema unknown)"
             blockers.append({"stage": "gate", "reason": r})
 
-    render_notes: list = []
+    render_notes: list = [dialect_note] if dialect_note else []
     render_fail = None
     lineage_projects = None
     from fixwitness import scriptunwrap
@@ -2296,6 +2339,22 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
             lineage_roots, lineage_note = [], sharedlineage.NOTE_NOT_NEEDED
         else:
             lineage_note = sharedlineage.NOTE.format(roots=", ".join(lineage_roots))
+    auto_schema = False
+    _has_project = bool(project_old or project_new or manifest_old or manifest_new)
+    if not schema_text and _has_project:
+        from fixwitness import dbtschema
+        _cat = dbtschema.find_catalog(catalog, (project_old, project_new), (manifest_old, manifest_new))
+        if _cat is None:
+            render_notes.append("no schema given and no catalog.json found: " + dbtschema.NO_CATALOG_HINT)
+        else:
+            try:
+                _ddl, _why = dbtschema.schema_from_catalog(_cat, [old_text, new_text], dialect)
+                if _ddl:
+                    sqlequiv.parse_schema(_ddl, dialect)   # a type the check cannot read: fall back to inference
+                    schema_text, auto_schema = _ddl, True
+            except Exception as _exc:
+                _ddl, _why = None, f"catalog.json types could not be read ({str(_exc)[:100]})"
+            render_notes.append(_why + ("" if _ddl else "; the schema is inferred from the SQL instead"))
     _ctx = _STAR_CTX.get()
     if _ctx is not None:
         _ctx["sqls"] = (old_text, new_text)
@@ -2341,7 +2400,11 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
             _, _, inf_probs = _infer_sql_schema_collect(old_text, new_text, dialect=dialect, declared=pinned)
             blockers.extend({"stage": "inference", "reason": r} for r in (inf_probs or [str(exc)]))
         best_effort_downstream(skip_inference=True, schema_for_gate=None)
-        return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
+        _hint = ""
+        if _has_project and not schema_text:
+            from fixwitness import dbtschema
+            _hint = " Or " + dbtschema.NO_CATALOG_HINT + "."
+        return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}{_hint}", "notes": [],
                 "schema_source": "none", "warnings": [], "blockers": blockers}
     _scope_constraints = None
     if schema_text and not prep:
@@ -2358,7 +2421,6 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
             gate_texts = [sqlite_rules.rewrite(t, schema, _scope_constraints)[0] for t in gate_texts]
             inferred_notes.extend(dict.fromkeys(_n1 + _n2))
     _rule_projects = None
-    _has_project = bool(project_old or project_new or manifest_old or manifest_new)
     if _has_project and not schema_text:
         try:
             _lp = lineage_projects
@@ -2423,7 +2485,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                 "notes": inferred_notes, "dialect_gate": reasons, "warnings": [], "blockers": blockers}
     from fixwitness.constraints import parse_constraints
     constraints = (_scope_constraints if _scope_constraints is not None else parse_constraints(schema_text, dialect)) if schema_text else None
-    if _has_project and not schema_text:
+    if _has_project and (not schema_text or auto_schema):
         try:
             from fixwitness.constraints import for_schema, from_manifest_tests, intersect, merge
             if _rule_projects is None:
@@ -2685,7 +2747,9 @@ def verify_command(args) -> int:
                          shared_lineage=bool(getattr(args, "shared_lineage", False)),
                          null_order_runs=bool(getattr(args, "null_order_runs", False)),
                          window_runs=getattr(args, "window_runs", None),
-                         usage_infer=bool(getattr(args, "infer_from_usage", False)))
+                         usage_infer=bool(getattr(args, "infer_from_usage", False)),
+                         catalog=getattr(args, "catalog", None),
+                         time_budget_seconds=getattr(args, "time_budget", None))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")

@@ -210,7 +210,8 @@ _DEFAULT = {"integer": 1, "number": 1.0, "text": "a", "date": "2024-01-01", "tim
 def _bump(v, kind: str, step: int):
     """A different value of the same kind, or None when the kind has none to offer."""
     if kind == "integer" and isinstance(v, int) and not isinstance(v, bool):
-        return v + step
+        # at the top of the 64-bit range step down instead of overflowing the BIGINT column
+        return v + step if v + step < 2 ** 63 else v - step
     if kind == "number" and isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v) + step if not math.isnan(v) else float(step)
     if kind == "text" and isinstance(v, str):

@@ -27,6 +27,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fixwitness.sql import SqlError, make_bundle, run_query
+from fixwitness.equiv.sql_adapter import TimeBudgetExceeded, budget_left, clear_prepared, time_budget
 
 PROOF_FORMAT = "fixwitness.equiv/1"
 
@@ -442,6 +443,9 @@ def _extract_cast_or_round_col(node, num_fn) -> str | None:
     return None
 
 
+_INT64_MIN, _INT64_MAX = -(2 ** 63), 2 ** 63 - 1
+
+
 def harvest_bounds(*sqls: str, dialect: str | None = None, limit: int = 60) -> list[tuple[str | None, float | int]]:
     """Numbers the queries compare a column with (=, <>, >, >=, <, <=, IN, BETWEEN), as (column name, value): the literal
     and its neighbours literal-1 and literal+1, plus 0. A rewrite of `x > 10` into `x >= 10` (or of a BETWEEN's end) only
@@ -629,6 +633,8 @@ def _expr_threshold_inputs(schema, base, pools, expr_bounds) -> list[Input]:
                         if not float(v).is_integer():
                             continue
                         typed_v: float | int = int(v)
+                        if not _INT64_MIN <= typed_v <= _INT64_MAX:
+                            continue
                     else:
                         typed_v = float(v)
                     if typed_v in pools[k]:
@@ -821,7 +827,7 @@ def _fanout_literal_inputs(schema, classes, pools, extra_text, dates, bounds) ->
     for _, v in bounds or []:
         if v == 0:
             continue
-        if float(v).is_integer() and int(v) not in _POOLS["integer"] and int(v) not in lits["integer"] and len(lits["integer"]) < 4:
+        if float(v).is_integer() and _INT64_MIN <= int(v) <= _INT64_MAX and int(v) not in _POOLS["integer"] and int(v) not in lits["integer"] and len(lits["integer"]) < 4:
             lits["integer"].append(int(v))
         if float(v) not in _POOLS["number"] and float(v) not in lits["number"] and len(lits["number"]) < 4:
             lits["number"].append(float(v))
@@ -1344,6 +1350,8 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     v = int(v) if k == "integer" and float(v).is_integer() else (float(v) if k == "number" else None)
                     if v is None or v in pools[k]:
                         continue
+                    if k == "integer" and not _INT64_MIN <= v <= _INT64_MAX:
+                        continue  # a threshold on a hash or a 128-bit value: no BIGINT column can hold it
                     label = f"{t}.{c} = {v!r} in one row (boundary)"
                     if label not in have:
                         have.add(label)
@@ -1460,6 +1468,8 @@ def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], n
         return "ok", execute(sql, dialect, schema, rows, notes)
     except SqlError as exc:
         return "unreadable", str(exc)
+    except TimeBudgetExceeded:
+        raise
     except Exception as exc:
         return "error", f"{type(exc).__name__}: {exc}"[:300]
 
@@ -1712,11 +1722,19 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         # The gate trusts the input planner's predicate search; without it, a boundary the plain generator never
         # plants passes the gate as covered. So the gate always runs with the planner.
         planner = True
+    clear_prepared()   # translations are cached for the length of one check only
     token = _COLUMNS_BY_NAME.set(bool(columns_by_name))
     try:
         record = _check_equivalence_impl(old_sql, new_sql, schema, old_dialect, new_dialect,
                                          max_inputs, seed, ordered, sample_rows, prove, constraints, planner,
                                          require_coverage=require_coverage)
+    except TimeBudgetExceeded:   # the budget ran out outside the input loop (planning, the final analysis)
+        record = {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
+                  "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)}, "schema": schema,
+                  "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove, "versions": _versions(),
+                  "verdict": "unverified", "time_budget_reached": True,
+                  "detail": "time budget reached before the check finished; this is NOT evidence of equivalence. Raise "
+                            "--time-budget, lower --max-cases, or check the query on a smaller upstream (--shared-lineage)"}
     finally:
         _COLUMNS_BY_NAME.reset(token)
     if columns_by_name:
@@ -1868,8 +1886,17 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     first_error = ""
     order_candidate: dict | None = None
     unobserved_order_diff = False
+    timed_out = False
     for inp in inputs:
-        o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
+        left = budget_left()
+        if ran >= 1 and left is not None and left <= 0:
+            timed_out = True
+            break
+        try:
+            o, n = _run(old_sql, old_dialect, schema, inp.tables, notes), _run(new_sql, new_dialect, schema, inp.tables, notes)
+        except TimeBudgetExceeded:
+            timed_out = True
+            break
         for side, r in (("old", o), ("new", n)):
             if r[0] == "unreadable":
                 record.update(verdict="error", detail=f"the {side} query could not be read or translated: {r[1]}")
@@ -1889,8 +1916,9 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             first_error = first_error or o[1]
         why = compare(o, n, ordered)
         if why:
-            small = _shrink(schema, inp.tables, old_sql, new_sql, old_dialect, new_dialect, ordered)
-            so, sn = _run(old_sql, old_dialect, schema, small), _run(new_sql, new_dialect, schema, small)
+            with time_budget(None):   # a divergence is found: shrinking it is bounded by its own step budget
+                small = _shrink(schema, inp.tables, old_sql, new_sql, old_dialect, new_dialect, ordered)
+                so, sn = _run(old_sql, old_dialect, schema, small), _run(new_sql, new_dialect, schema, small)
             why = compare(so, sn, ordered) or why
             record.update(verdict="different", inputs_run=ran, detail=why,
                           counterexample={"label": inp.label,
@@ -1925,6 +1953,13 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                                            "why": "same rows, different row order"}
                 else:
                     unobserved_order_diff = True
+    if timed_out:
+        record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed, time_budget_reached=True,
+                      detail=f"time budget reached: ran {ran} of {len(inputs)} generated inputs, no difference on those; "
+                             "this is NOT evidence of equivalence. The inputs make the query slow (a join that fans out, "
+                             "a large generated table): raise --time-budget, lower --max-cases, or check the query on a "
+                             "smaller upstream (--shared-lineage)")
+        return record
     if constraints and illegal and both_failed != ran and not drops:
         found = _illegal_track(old_sql, new_sql, old_dialect, new_dialect, schema, constraints, illegal, ordered)
         if found is not None:

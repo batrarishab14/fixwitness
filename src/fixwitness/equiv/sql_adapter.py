@@ -25,6 +25,39 @@ _TO_CORE = {"integer": "int", "number": "float", "text": "str", "boolean": "bool
             "timestamp": "timestamp"}
 
 
+class TimeBudgetExceeded(Exception):
+    """The wall-clock budget of a check ran out (see `time_budget`); the query in flight was interrupted."""
+
+
+# monotonic deadline of the running check, or None (no budget). Set only through `time_budget`.
+_DEADLINE: float | None = None
+
+
+class time_budget:
+    """`with time_budget(seconds):` queries started after the deadline raise TimeBudgetExceeded, and a query running
+    when it passes is interrupted in DuckDB (a join that fans out on generated rows must not hold a check forever).
+    None or 0: no budget."""
+
+    def __init__(self, seconds: float | None):
+        self.seconds = seconds
+
+    def __enter__(self):
+        global _DEADLINE
+        import time
+        self.prev = _DEADLINE
+        _DEADLINE = time.monotonic() + self.seconds if self.seconds and self.seconds > 0 else None
+        return self
+
+    def __exit__(self, *exc):
+        global _DEADLINE
+        _DEADLINE = self.prev
+
+
+def budget_left() -> float | None:
+    import time
+    return None if _DEADLINE is None else _DEADLINE - time.monotonic()
+
+
 @dataclass
 class SqlArtifact:
     sql: str
@@ -79,6 +112,31 @@ def _give_back(con, reuse: bool, ok: bool) -> None:
     con.close()
 
 
+_PREPARED: dict = {}
+
+
+def clear_prepared() -> None:
+    _PREPARED.clear()
+
+
+def _prepared(sql: str, dialect: str | None, schema: dict, notes: list | None) -> str:
+    """prepare() once per (query, dialect, schema): a check runs the same two queries on hundreds of generated inputs, and
+    translating a long dbt model with sqlglot took longer than running it (a 300-line model: ~40 ms a run, a minute in all)."""
+    import json
+    from fixwitness import semantics
+    key = (sql, dialect, json.dumps(schema, sort_keys=True, default=str), semantics.ENABLED)
+    hit = _PREPARED.get(key)
+    if hit is None:
+        added: list = []
+        hit = (prepare(sql, "auto", dialect, "duckdb", set(schema), schema, added), added)
+        if len(_PREPARED) >= 32:
+            _PREPARED.pop(next(iter(_PREPARED)))
+        _PREPARED[key] = hit
+    if notes is not None:
+        notes.extend(n for n in hit[1] if n not in notes)
+    return hit[0]
+
+
 def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]],
             notes: list | None = None) -> Table:
     """Run one query on DuckDB over the given tables and return native (typed) results.
@@ -101,7 +159,7 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
     nested = {(t, c): k for t, cols in schema.items() for c, k in cols.items() if k.startswith("nested:")}
     flat = {t: {c: ("text" if k.startswith("nested:") else k) for c, k in cols.items()} for t, cols in schema.items()}
     types = {t: dict(cols) for t, cols in flat.items()}
-    query = prepare(sql, "auto", dialect, "duckdb", set(schema), schema, notes)
+    query = _prepared(sql, dialect, schema, notes)
     from fixwitness import whrules
     query = whrules.rewrite(query)   # no-op unless dbt-impact --warehouse-rules is checking a Snowflake/BigQuery model
     reuse = _plain_select(query)
@@ -118,9 +176,23 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
             for c, k in cols.items():
                 if k in ("text", "str", "string"):
                     con.execute(f'UPDATE "{t}" SET "{c}" = \'\' WHERE "{c}" = \'{_EMPTY}\'')
-        cur = con.execute(query)
-        cols = [d[0].lower() for d in (cur.description or [])]
-        result = Table(cols, [tuple(r) for r in cur.fetchall()])
+        left = budget_left()
+        if left is not None and left <= 0:
+            raise TimeBudgetExceeded()
+        timer = threading.Timer(left, con.interrupt) if left is not None else None
+        if timer is not None:
+            timer.start()
+        try:
+            cur = con.execute(query)
+            cols = [d[0].lower() for d in (cur.description or [])]
+            result = Table(cols, [tuple(r) for r in cur.fetchall()])
+        except Exception as exc:
+            if timer is not None and type(exc).__name__ == "InterruptException":
+                raise TimeBudgetExceeded() from exc
+            raise
+        finally:
+            if timer is not None:
+                timer.cancel()
         ok = True
         return result
     finally:
