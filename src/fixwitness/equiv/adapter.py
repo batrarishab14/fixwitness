@@ -45,6 +45,9 @@ class Table:
 
     columns: list[str]
     rows: list[tuple] = field(default_factory=list)
+    # (stack name, one dtype name per column): set by an adapter that knows its column types. Only two tables from the same
+    # stack are compared by it (a pandas int64 and a Polars Int64 are not a difference).
+    dtypes: tuple | None = None
 
     def __post_init__(self) -> None:
         width = len(self.columns)

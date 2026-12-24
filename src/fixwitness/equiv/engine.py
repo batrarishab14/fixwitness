@@ -693,7 +693,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
         nullable_int_only = False
         if verdict == "FAIL" and after_file.suffix.lower() == ".py" and (adapter_b.name == "pandas" or adapter.name == "pandas") \
-                and not any(i in arg_of for i, d in enumerate(diffs) if d):
+                and not any(i in arg_of for i, d in enumerate(diffs) if d) \
+                and not all(x.kind == "dtype" for d in diffs for x in d):   # a dtype change is real, not a nullable-Int64 artefact
             nullable_int_only = _only_nullable_int(art_b, art_a, adapter_b, adapter, inputs, diffs, sch, ordered)
             if nullable_int_only:
                 status = "UNSURE"
