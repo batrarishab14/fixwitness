@@ -916,8 +916,8 @@ class DbtContractTests(TempDirTest):
         (self.tmp / "base.json").write_text(json.dumps(data))
         self.assertEqual(read_manifest(self.tmp / "base.json", self.tmp).contracts, [])
 
-    def test_published_models_downstream_are_compared(self):
-        """A mart that another mart reads is compared too; staging and intermediate models are not."""
+    def test_every_model_downstream_of_a_change_is_compared(self):
+        """Staging and intermediate models are compared too; a model that reads nothing changed is not."""
         from fixwitness.dbtmode import Graph, compared_models
         g = Graph(adapter="duckdb")
         for name, path, deps in [("stg_a", "models/staging/stg_a.sql", []),
@@ -926,7 +926,8 @@ class DbtContractTests(TempDirTest):
                                  ("stage_history", "models/stage_history.sql", ["interview_enhanced"]),
                                  ("other", "models/other.sql", [])]:
             g.models[name], g.paths[name], g.depends[name] = "select 1", path, set(deps)
-        self.assertEqual(compared_models(g, ["int_b"]), ["interview_enhanced", "stage_history"])
+        self.assertEqual(compared_models(g, ["int_b"]), ["int_b", "interview_enhanced", "stage_history"])
+        self.assertEqual(compared_models(g, ["stg_a"]), ["int_b", "interview_enhanced", "stage_history", "stg_a"])
         self.assertEqual(compared_models(g, ["stage_history"]), ["stage_history"])
 
     def test_contract_breaks(self):
@@ -2200,7 +2201,7 @@ class WholeChangeTests(TempDirTest):
 
 class DbtManifestTests(TempDirTest):
     """A dbt project checked from manifests (what dbt compile writes): relation names, the graph,
-    seeds as tables, and the published models downstream of the change."""
+    seeds as tables, and the models downstream of the change."""
 
     def _manifests(self):
         R = lambda n: f'"memory"."main"."{n}"'  # noqa: E731
@@ -2243,13 +2244,26 @@ class DbtManifestTests(TempDirTest):
         bad = self.check(manifest="bad.json", base_manifest="base.json", engine="sqlite")
         self.assertEqual(bad["verdict"], "FAIL")
         self.assertEqual(bad["inputs"]["dbt"]["changed_models"], ["stg_orders"])
-        self.assertEqual(bad["inputs"]["dbt"]["compared"], ["revenue"])
+        self.assertEqual(bad["inputs"]["dbt"]["compared"], ["revenue", "stg_orders"])
         self.assertIn("case", {d["category"] for d in bad["differences"]})
         ok = self.check(manifest="ok.json", base_manifest="base.json", engine="sqlite")
         self.assertEqual(ok["verdict"], "PASS", ok["reasons"])
         from fixwitness.report import write_outputs
         result = replay(json.loads(write_outputs(ok, self.tmp / "out").read_text()))
         self.assertTrue(result["reproduced"], result["problems"])
+
+    def test_change_only_a_staging_table_shows_fails(self):
+        """The mart never reads `status` values, but the staging table stores them: that is a difference."""
+        self._manifests()
+        base = json.loads((self.tmp / "base.json").read_text())
+        code = base["nodes"]["model.shop.stg_orders"]["compiled_code"]
+        base["nodes"]["model.shop.stg_orders"]["compiled_code"] = code.replace("amount,", "amount * 1000 as amount_ms, amount,")
+        (self.tmp / "extra.json").write_text(json.dumps(base))
+        base["nodes"]["model.shop.stg_orders"]["compiled_code"] = code.replace("amount,", "amount as amount_ms, amount,")
+        (self.tmp / "units.json").write_text(json.dumps(base))
+        report = self.check(manifest="extra.json", base_manifest="units.json", engine="sqlite")
+        self.assertEqual(report["verdict"], "FAIL", report["reasons"])
+        self.assertIn("stg_orders", report["inputs"]["dbt"]["compared"])
 
     def test_no_change_is_reported(self):
         self._manifests()

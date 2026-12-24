@@ -981,22 +981,11 @@ def changed_models(g0: Graph, g1: Graph) -> list[str]:
                   or _norm(bare_sql(g0, n)) != _norm(bare_sql(g1, n)))
 
 
-# dbt's project structure (staging, intermediate, marts): models in the first two layers are
-# building blocks; the rest are what people and tools query.
-INTERNAL_PREFIXES = ("stg_", "int_", "base_", "tmp_", "_")
-INTERNAL_DIRS = {"staging", "intermediate", "base", "tmp", "utils", "utilities", "util"}
-
-
-def is_published(g: Graph, name: str) -> bool:
-    folders = {p.lower() for p in Path(g.paths.get(name, "")).parts[:-1]}
-    return not (name.lower().startswith(INTERNAL_PREFIXES) or name.lower().endswith("_tmp") or folders & INTERNAL_DIRS)
-
-
 def compared_models(g: Graph, changed: list[str]) -> list[str]:
-    """The models to compare for a change: every published model (not staging or intermediate)
-    downstream of a changed model, or changed itself, and the final models. A mart that another
-    mart reads is compared too: people query it, and the mart that reads it may hide a difference
-    (a count distinct over duplicated rows)."""
+    """The models to compare for a change: every changed model and everything downstream of one,
+    staging and intermediate included (their tables are in the warehouse and people query them; a
+    column dropped or a unit changed there need not reach any mart). A model that reads nothing
+    changed has the same SQL over the same inputs, so it is left out."""
     readers: dict[str, set[str]] = {m: set() for m in g.models}
     for m, deps in g.depends.items():
         for d in deps:
@@ -1007,7 +996,7 @@ def compared_models(g: Graph, changed: list[str]) -> list[str]:
         if m not in reach:
             reach.add(m)
             todo += list(readers.get(m, ()))
-    return sorted({m for m in reach if is_published(g, m)} | set(final_downstream(g, changed)))
+    return sorted(reach | set(final_downstream(g, changed)))
 
 
 def final_downstream(g: Graph, changed: list[str]) -> list[str]:

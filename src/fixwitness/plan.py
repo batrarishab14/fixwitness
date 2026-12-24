@@ -725,12 +725,12 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
     if upgrade is not None:
         notes.append(f"dbt upgrade: {len(g0.models)} models; compiled SQL differs between the two dbt versions in "
                      + (", ".join(compiled_differently) if compiled_differently else "no model")
-                     + f"; comparing {', '.join(outputs)} (the published models: not staging or intermediate; "
-                     f"--sql-outputs all compares every model)")
+                     + f"; comparing {', '.join(outputs)}")
     else:
         notes.append(f"dbt: {len(g0.models)} models; compiled SQL changed in {', '.join(changed)}; comparing "
-                     f"{', '.join(outputs)} (the published models downstream of the change: not staging or "
-                     f"intermediate; --sql-outputs all compares every model)")
+                     f"{', '.join(outputs)}"
+                     + ("" if cfg.sql_outputs else " (the changed models and everything downstream of them, "
+                        "staging included)"))
     for skipped in sorted(set(g0.skipped) | set(g1.skipped)):
         notes.append(f"dbt: not run: {skipped}")
     # Tables: the seeds (cut to their first rows) and a sample for each source, of those the compared
@@ -1013,7 +1013,7 @@ def _build_upgrade(cfg: Config, work: Path, canary_dir: Path) -> Plan:
     d = [describe(e) for e in envs]
     notes.append(f"dbt upgrade: the same project, {shown.name}, built twice. Original: {envs[0].label()}. "
                  f"New: {envs[1].label()}. Each side's models are run by its own environment's DuckDB; "
-                 "only the published models' outputs are compared.")
+                 "every model both versions built is compared.")
     inputs = {"mode": "files", "dbt_upgrade": {"project": shown.name, "original": d[0], "new": d[1]}}
     replay = {"mode": "files", "dbt_upgrade": list(cfg.dbt_upgrade), "path": str(target)}
     plan = _build_dbt(cfg, work, canary_dir, "files", (manifests[0], manifests[1]), (projects[0], projects[1]),

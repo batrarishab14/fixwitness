@@ -520,7 +520,7 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--dbt-upgrade", nargs=2, metavar=("OLD", "NEW"),
                    help="dbt: build the same project with two sets of package versions (comma-separated pins, e.g. "
                         "'dbt-core==1.8.9,dbt-duckdb==1.8.4' 'dbt-core==1.11.17,dbt-duckdb==1.11.1'), each installed "
-                        "into its own virtual environment, and compare the published models (the path is the dbt project)")
+                        "into its own virtual environment, and compare the models (the path is the dbt project)")
     p.add_argument("--function", metavar="NAME",
                    help="Python DataFrame code: the function to call with the tables (pandas, polars or PySpark)")
     p.add_argument("--library", choices=["auto", "pandas", "polars", "pyspark"],
@@ -530,7 +530,7 @@ def _selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--dialect", help="SQL/dbt: the warehouse the SQL is written for (snowflake, bigquery, "
                                      "postgres, tsql, ...); translated with sqlglot to the engine")
     p.add_argument("--sql-outputs", metavar="MODEL,...",
-                   help="SQL/dbt folder of models: the models to compare (default: the final ones; 'all' for every model)")
+                   help="SQL/dbt folder of models: the models to compare (default: the final ones; dbt project: every changed model and everything downstream; 'all' for every model)")
     p.add_argument("--run-after", help="run command for the fix when it differs (e.g. a rewrite in another language)")
     p.add_argument("--columns", help="comma-separated columns to probe (default: all)")
     p.add_argument("--review", help="comma-separated categories where differences are expected")
