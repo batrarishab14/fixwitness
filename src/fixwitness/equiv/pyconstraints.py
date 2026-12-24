@@ -14,7 +14,7 @@ import math
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-_OPTS = {"kind", "not_null", "unique", "min"}
+_OPTS = {"kind", "not_null", "unique", "min", "max", "isin"}
 KINDS = ("int", "float", "str", "bool", "date", "timestamp", "decimal")
 
 
@@ -31,7 +31,7 @@ def split_spec(spec):
         kinds, cons = {}, {}
         for c, v in spec.items():
             kinds[str(c)] = v if isinstance(v, str) else v["kind"]
-            opts = {k: v[k] for k in ("not_null", "unique", "min") if isinstance(v, dict) and k in v and v[k] is not None and v[k] is not False}
+            opts = {k: v[k] for k in ("not_null", "unique", "min", "max", "isin") if isinstance(v, dict) and k in v and v[k] is not None and v[k] is not False}
             if opts:
                 cons[str(c)] = opts
         return kinds, ({"*": cons} if cons else {})
@@ -66,6 +66,10 @@ def table_breaks(columns: list[str], rows: list[tuple], colcons: dict) -> list[s
                 found.append(f"{c} unique")
         if "min" in o and any((not _null(v)) and isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) and v < o["min"] for v in vals):
             found.append(f"{c} min {o['min']}")
+        if "max" in o and any((not _null(v)) and isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) and v > o["max"] for v in vals):
+            found.append(f"{c} max {o['max']}")
+        if "isin" in o and any((not _null(v)) and v not in o["isin"] for v in vals):
+            found.append(f"{c} isin")
     return found
 
 
@@ -113,6 +117,15 @@ def repair_table(table, colcons: dict, kinds: dict):
                 for r in rows:
                     if not _null(r[j]) and isinstance(r[j], (int, float, Decimal)) and not isinstance(r[j], bool) and r[j] < o["min"]:
                         r[j] = type(r[j])(o["min"]) if not isinstance(r[j], Decimal) else Decimal(str(o["min"]))
+            if "max" in o:
+                for r in rows:
+                    if not _null(r[j]) and isinstance(r[j], (int, float, Decimal)) and not isinstance(r[j], bool) and r[j] > o["max"]:
+                        r[j] = type(r[j])(o["max"]) if not isinstance(r[j], Decimal) else Decimal(str(o["max"]))
+            if o.get("isin"):
+                allowed = list(o["isin"])
+                for k, r in enumerate(rows):
+                    if not _null(r[j]) and r[j] not in allowed:
+                        r[j] = allowed[k % len(allowed)]   # cycles through the allowed values so they still vary
             if o.get("not_null"):
                 fill = next((r[j] for r in rows if not _null(r[j])), None)
                 if fill is None:
@@ -164,8 +177,8 @@ def from_pandera(spec: str) -> dict:
     """SCHEMA dict read from a pandera DataFrameSchema in the project: `pandera:path/to/file.py[:NAME]` (first schema when no name).
 
     Read from the source (nothing is imported or run): column dtype, `nullable` (pandera's default is False, so not_null),
-    `unique`, and a lower bound from Check.gt / ge / in_range. An upper bound, isin, regex and cross-column checks are NOT
-    enforced here: a witness outside them can still appear, so the result keeps saying so (see PANDERA_LIMIT)."""
+    `unique`, bounds from Check.gt / ge / le / lt / in_range and isin when the list is literal or defined in the same file.
+    Regex, cross-column checks and lists imported from elsewhere are NOT enforced here: a witness outside them can still appear, so the result keeps saying so (see PANDERA_LIMIT)."""
     import ast
     from pathlib import Path
     body = spec[len("pandera:"):] if spec.startswith("pandera:") else spec
@@ -218,9 +231,25 @@ def from_pandera(spec: str) -> dict:
         for chk in checks:
             fn = getattr(chk.func, "attr", "")
             arg = number(chk.args[0]) if chk.args else None
+            if fn == "isin" and chk.args:
+                vals = number(chk.args[0])
+                if vals is None and isinstance(chk.args[0], ast.Name):   # a list defined in the same file
+                    for a in ast.walk(tree):
+                        if isinstance(a, ast.Assign) and any(isinstance(t, ast.Name) and t.id == chk.args[0].id for t in a.targets):
+                            vals = number(a.value)
+                if isinstance(vals, (list, tuple, set)) and vals and all(isinstance(v, (str, int, float)) and not isinstance(v, bool) for v in vals):
+                    spec_c["isin"] = list(vals)
+                continue
             if not isinstance(arg, (int, float)) or isinstance(arg, bool) or kind not in ("int", "float", "decimal"):
                 continue
-            if fn in ("ge", "greater_than_or_equal_to", "in_range"):
+            if fn == "in_range":
+                spec_c["min"] = arg
+                hi = number(chk.args[1]) if len(chk.args) > 1 else None
+                if isinstance(hi, (int, float)) and not isinstance(hi, bool):
+                    spec_c["max"] = hi
+            elif fn in ("le", "less_than_or_equal_to", "lt", "less_than"):
+                spec_c["max"] = arg if fn in ("le", "less_than_or_equal_to") else (arg - 1 if kind == "int" and isinstance(arg, int) else arg - 1e-6)
+            elif fn in ("ge", "greater_than_or_equal_to"):
                 spec_c["min"] = arg
             elif fn in ("gt", "greater_than"):
                 spec_c["min"] = arg + 1 if kind == "int" and isinstance(arg, int) else arg + 1e-6
@@ -230,4 +259,4 @@ def from_pandera(spec: str) -> dict:
     return out
 
 
-PANDERA_LIMIT = "pandera rules read: dtype, nullable, unique, lower bounds; upper bounds, isin, regex and cross-column checks are not enforced"
+PANDERA_LIMIT = "pandera rules read: dtype, nullable, unique, bounds, isin (a list written in the file); regex, cross-column checks and imported lists are not enforced"
