@@ -228,6 +228,7 @@ class RemoteAdapter:
         from .generate import generate_inputs
         self.schema = dict(schema)
         tables = generate_inputs(schema, sample, n, literals=self._literals)
+        tables = tables + _shaped_string_tables(tables, schema)
         # Old library versions often cannot even build or process an empty frame; that is noise, not
         # the behaviour change we look for, so zero-row inputs are left out (documented in the README).
         return [t for t in tables if t.rows] if self.skip_empty else tables
@@ -245,6 +246,39 @@ class RemoteAdapter:
             w = self.workers.pop(s, None)
             if w:
                 w.close()
+
+
+_SHAPED_FAMILIES = [
+    ["2024-01-15", "2024-03-31", "2023-12-01", "2024-02-29"],
+    ["15/01/2024", "31/03/2024", "01/12/2023", "29/02/2024"],
+    ["01/15/2024", "03/31/2024", "12/01/2023", "02/29/2024"],
+    ["2024-01-15 10:30:00", "2024-03-31 23:59:59", "2023-12-01 00:00:00", "2024-02-29 12:00:00"],
+    ["2024-01-15T10:30:00Z", "2024-03-31T23:59:59Z", "2023-12-01T00:00:00Z", "2024-02-29T12:00:00Z"],
+    ["12", "-3", "007", "1000"],
+    ["3.5", "-0.25", "1e3", "2.0"],
+    ["true", "false", "True", "False"],
+]
+
+
+def _shaped_string_tables(tables: list, schema: dict) -> list:
+    """Upgrade check only: one table whose str columns hold date-, number- and bool-shaped text.
+
+    Real code parses text (dates, numbers) in try/except branches that random words never reach; an upgrade that
+    removes an API there is swallowed and the old pool says PASS. Only the
+    version-diff path gets this table, so the SQL equivalence pools are untouched."""
+    str_cols = [c for c, k in schema.items() if k == "str"]
+    base = next((t for t in tables if t.rows and all(v is not None for v in t.rows[0])), None)
+    if not str_cols or base is None:
+        return []
+    from .adapter import Table
+    cols = list(schema)
+    out = []
+    for fam in _SHAPED_FAMILIES:
+        # one family per table: code that parses text usually needs EVERY value of the column to parse
+        rows = [tuple(fam[(i + j) % len(fam)] if schema[c] == "str" else base.rows[0][idx]
+                      for j, (idx, c) in enumerate(enumerate(cols))) for i in range(len(fam))]
+        out.append(Table(cols, rows))
+    return out
 
 
 def check_versions(path: str, schema: dict | None, env_before: str, env_after: str, stack: str = "pandas",

@@ -55,3 +55,14 @@ class RealUpgradeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_shaped_string_tables_hold_parseable_text_per_family():
+    from fixwitness.equiv.adapter import Table
+    from fixwitness.equiv.versiondiff import _SHAPED_FAMILIES, _shaped_string_tables
+    base = [Table(["d", "n"], [("a", 1)])]
+    out = _shaped_string_tables(base, {"d": "str", "n": "int"})
+    assert len(out) == len(_SHAPED_FAMILIES)
+    assert all(r[1] == 1 for t in out for r in t.rows)           # non-str columns keep a pool value
+    assert {r[0] for r in out[0].rows} <= set(_SHAPED_FAMILIES[0])  # one family per table, all parseable
+    assert _shaped_string_tables(base, {"n": "int"}) == []         # no str column, nothing added
