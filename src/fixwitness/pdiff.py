@@ -809,6 +809,59 @@ def diff_groups(con, agg_atoms_on_column: list[dict], groups: list[tuple]) -> li
 
 
 
+def literal_targets(atoms: list[Atom], limit: int = 12) -> list:
+    """A string literal that only one query has, planted on its column together with the other columns its own condition needs.
+
+    `CASE WHEN source = 'GA4' AND raw IN (..., '/new/')`: the value '/new/' only shows a difference on a row whose source is
+    also 'GA4'. The per-column search above ANDs every condition of a query together, which is never true for a many-branch
+    CASE, so this reads one condition at a time: its other columns' equality literals become the planting context."""
+    from fixwitness.planner import Target
+
+    def lits(a: Atom) -> list[str]:
+        return [str(n.this) for n in a.expr.find_all(exp.Literal) if n.is_string and n.this]
+
+    def eq_lit(b: Atom):
+        e = b.expr
+        # LOWER(col) = 'x' and UPPER/TRIM(col) = 'x' count: the literal is what the row must hold up to case
+        if isinstance(e, exp.EQ):
+            node = e.right if isinstance(e.right, exp.Literal) else e.left
+            if isinstance(node, exp.Literal) and node.is_string:
+                return str(node.this)
+        elif isinstance(e, exp.In) and e.expressions and isinstance(e.expressions[0], exp.Literal):
+            return str(e.expressions[0].this)
+        return None
+
+    def ctx_of(a: Atom) -> tuple:
+        out_ctx = []
+        for b in atoms:
+            if b.side != a.side or b.clause != a.clause or b.table != a.table or b.column == a.column or b.kind != "text":
+                continue
+            v = eq_lit(b)
+            if v is not None:
+                out_ctx.append((b.column, v))
+        return tuple(sorted(dict(out_ctx).items()))
+
+    rows: list[tuple[Atom, str, tuple]] = []
+    seen: dict[tuple, set[str]] = {}
+    for a in atoms:
+        if a.kind != "text":
+            continue
+        c = ctx_of(a)
+        for lit in lits(a):
+            rows.append((a, lit, c))
+            seen.setdefault((a.table, a.column, lit, c), set()).add(a.side)
+    out, done = [], set()
+    for a, lit, c in rows:
+        key = (a.table, a.column, lit, c)
+        if len(seen[key]) != 1 or key in done:
+            continue
+        done.add(key)
+        out.append(Target(a.table, a.column, lit, "pdiff", context=c or None))
+        if len(out) >= limit:
+            return out
+    return out
+
+
 def pdiff_targets(
     old_sql: str,
     new_sql: str,
@@ -900,6 +953,8 @@ def pdiff_targets(
                     targets.append(Target(tbl, col, grp[0], "pdiff", agg={"fn": fn, "op": op, "threshold": thr}, values=grp))
         finally:
             con.close()
+        have = {(t.table, t.column, t.value) for t in targets}
+        targets = [t for t in literal_targets(atoms) if (t.table, t.column, t.value) not in have] + targets
         report = {
             "atoms": len(atoms),
             "string_atoms": sum(1 for a in atoms if a.kind == "text"),

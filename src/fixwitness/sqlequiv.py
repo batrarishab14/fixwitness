@@ -1421,6 +1421,22 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if key not in existing:
                 existing.add(key)
                 extra.append(Input(label, tables))
+    if witness_sqls and not planner:
+        # even without the planner: a string literal only one query has is planted with the other columns of its own
+        # condition (a new `raw IN (...)` value needs `source = 'GA4'` on the same row to change a CASE result)
+        try:
+            from fixwitness.pdiff import extract_atoms, literal_targets
+            from fixwitness.planner import plant
+            atoms, _ = extract_atoms(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
+            ltg = literal_targets(atoms)
+            lplanted = plant(schema, specs, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect, base, ltg) if ltg else []
+        except Exception:
+            lplanted = []
+        for label, tables in lplanted:
+            key = json.dumps(tables, sort_keys=True, default=str)
+            if key not in existing:
+                existing.add(key)
+                extra.append(Input(label, tables))
     if planner:
         from fixwitness.planner import tag_inputs
         return tag_inputs(prefix + extra)

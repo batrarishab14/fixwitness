@@ -44,3 +44,19 @@ def test_added_case_literal_is_still_caught():
     new = "SELECT CASE c WHEN 'a' THEN 1 WHEN 'zz' THEN 2 ELSE 0 END AS r FROM t"
     rec = standalone.verify_sql(old, new, "CREATE TABLE t (c VARCHAR);")
     assert rec["verdict"] == "different"
+
+
+def test_added_udf_literal_with_sibling_condition_is_found():
+    """The changed literal needs `source = 'GA4'` on the same row; the generator plants both."""
+    rec = standalone.verify_sql(_udf(), _udf(", '/new-thing/'"), None, dialect="bigquery")
+    assert rec["verdict"] == "different", rec
+    row = rec["counterexample"] if "counterexample" in rec else None
+    assert "/new-thing/" in str(rec)
+
+
+def test_same_literal_in_other_branch_does_not_hide_a_new_branch():
+    old = ("CREATE FUNCTION f(raw STRING, source STRING) RETURNS STRING AS (CASE WHEN source = 'a' AND raw = 'x' THEN 'A' "
+           "WHEN source = 'b' AND raw = 'y' THEN 'B' ELSE 'O' END);")
+    new = old.replace("ELSE", "WHEN source = 'b' AND raw = 'x' THEN 'C' ELSE")
+    rec = standalone.verify_sql(old, new, None, dialect="bigquery")
+    assert rec["verdict"] == "different", rec
