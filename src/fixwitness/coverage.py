@@ -112,6 +112,28 @@ def _reached_probe(select, idx: int):
     return p
 
 
+def _is_tautology(e) -> bool:
+    """`x IS NOT NULL OR x IS NULL`, TRUE, 1 = 1: a term that cannot be false, so "never false" says nothing about reach."""
+    from sqlglot import exp
+    if isinstance(e, exp.Paren):
+        return _is_tautology(e.this)
+    if isinstance(e, exp.Boolean):
+        return bool(e.this)
+    if isinstance(e, exp.EQ) and isinstance(e.left, exp.Literal) and e.left == e.right:
+        return True
+    if isinstance(e, exp.Or):
+        def split(n):
+            n = n.this if isinstance(n, exp.Paren) else n
+            if isinstance(n, exp.Not) and isinstance(n.this, exp.Is):
+                return ("notnull", n.this.this)
+            if isinstance(n, exp.Is) and isinstance(n.expression, exp.Null):
+                return ("null", n.this)
+            return None
+        l, r = split(e.left), split(e.right)
+        return bool(l and r and l[0] != r[0] and l[1] == r[1])
+    return False
+
+
 def _with_ctes(tree, select, probe):
     """Give a probe the CTEs its SELECT can see (a SELECT that reads a CTE cannot run without them)."""
     try:
