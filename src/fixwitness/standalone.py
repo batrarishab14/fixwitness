@@ -2144,10 +2144,34 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                                shared_lineage, null_order_runs, window_runs)
     finally:
         _STAR_CTX.reset(token)
+    _downgrade_vacuous_pass(rec)
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
         rec["status"] = "NEEDS_SCHEMA"
         rec["detail"] = f"nothing was run: {ctx['star_unresolved_msg']}"
     return rec
+
+
+VACUOUS_SHARE = 0.5
+
+
+def _downgrade_vacuous_pass(rec: dict) -> None:
+    """A PASS where most generated inputs made BOTH queries fail (a type clash in the inferred schema, an unsatisfiable
+    constraint) rests on the few inputs that ran, and the inputs that reach a changed condition are often among the failed
+    ones (found on real mimic-code: `age <= 50` -> `age < 50` read PASS with 283 of 335 inputs failed on both sides).
+    That is no evidence: report UNSURE and say why. A proof (no inputs run) is not affected."""
+    if rec.get("status") != "PASS":
+        return
+    try:
+        run, failed = int(rec.get("inputs_run") or 0), int(rec.get("inputs_both_failed") or 0)
+    except (TypeError, ValueError):
+        return
+    if run and failed > VACUOUS_SHARE * run:
+        rec["status"] = "UNSURE"
+        rec["verdict"] = "unverified"
+        rec["detail"] = (f"nothing is proven: {failed} of {run} generated inputs made both queries fail (often a column "
+                         "type the schema inference guessed wrong; pass --schema FILE), so the {} that ran may not reach "
+                         "the changed code".format(run - failed))
+        rec.setdefault("blockers", []).append({"stage": "vacuous", "reason": rec["detail"]})
 
 
 def _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse):

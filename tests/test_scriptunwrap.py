@@ -32,3 +32,21 @@ class UnwrapTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VacuousPassTests(unittest.TestCase):
+    def test_most_inputs_failing_on_both_sides_is_unsure(self):
+        from fixwitness.standalone import _downgrade_vacuous_pass
+        rec = {"status": "PASS", "verdict": "equivalent", "inputs_run": 335, "inputs_both_failed": 283}
+        _downgrade_vacuous_pass(rec)
+        self.assertEqual(rec["status"], "UNSURE")
+        self.assertIn("283 of 335", rec["detail"])
+
+    def test_few_failures_and_proofs_keep_pass(self):
+        from fixwitness.standalone import _downgrade_vacuous_pass
+        for rec in ({"status": "PASS", "inputs_run": 335, "inputs_both_failed": 95},
+                    {"status": "PASS", "inputs_run": 0, "inputs_both_failed": 0},
+                    {"status": "FAIL_DIVERGENCE", "inputs_run": 10, "inputs_both_failed": 9}):
+            before = rec["status"]
+            _downgrade_vacuous_pass(rec)
+            self.assertEqual(rec["status"], before)
