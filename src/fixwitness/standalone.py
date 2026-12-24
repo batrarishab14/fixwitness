@@ -1283,6 +1283,9 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
     if usage_guesses:
         notes.append("--infer-from-usage: types GUESSED from field names, no evidence in the SQL: " + "; ".join(usage_guesses)
                      + ". A PASS holds only for these assumed types.")
+    # Table/column order must not depend on set iteration (PYTHONHASHSEED): the generator draws
+    # inputs in schema order, so an unordered schema gave a different verdict on each run.
+    schema = {t: dict(sorted(cols.items())) for t, cols in sorted(schema.items())}
     return schema, notes, []
 
 
