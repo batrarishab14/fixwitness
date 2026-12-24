@@ -82,3 +82,32 @@ class SignatureTests(unittest.TestCase):
         r = sparkcolumn.compare({"__params": ["column"], "long#0": self.ok},
                                 {"__params": ["column", "flag="], "long#0": self.ok, "long#1": bad})
         self.assertEqual(r["status"], "SAME")
+
+
+@unittest.skipUnless(RUNNABLE, "needs pyspark and Java")
+class DictParameterTests(unittest.TestCase):
+    def test_config_dict_keys_are_found_and_a_changed_branch_is_caught(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        body = """
+def rule(input_col, transform, context) -> Column:
+    if context["dataset"] == "b":
+        return F.col(input_col) + transform["value"] + {extra}
+    return F.col(input_col)
+"""
+        o = make(tmp.name, "o", body.format(extra="0"))
+        n = make(tmp.name, "n", body.format(extra="1"))
+        r = sparkcolumn.check(o, n, "m.py", "rule")
+        self.assertEqual(r["status"], "DIFFERS", r)
+        self.assertEqual(sparkcolumn.check(o, o, "m.py", "rule")["status"], "SAME")
+
+    def test_unused_parameter_is_bound_to_none(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        body = """
+def rule(input_col, context) -> Column:
+    return F.col(input_col) + {n}
+"""
+        o = make(tmp.name, "o", body.format(n="1"))
+        n = make(tmp.name, "n", body.format(n="2"))
+        self.assertEqual(sparkcolumn.check(o, n, "m.py", "rule")["status"], "DIFFERS")

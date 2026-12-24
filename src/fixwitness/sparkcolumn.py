@@ -48,9 +48,41 @@ def load():
     spec = importlib.util.spec_from_file_location("fw_target", root + "/" + module_path)
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 
+def dict_keys(f, name):
+    """String keys the function's body reads from parameter `name` (name["k"], name.get("k"), g(name, "k"))."""
+    import ast, textwrap
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(f)))
+    except (OSError, TypeError, SyntaxError):
+        return []
+    keys = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == name \
+                and isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str):
+            keys.append(n.slice.value)
+        elif isinstance(n, ast.Call):
+            if isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == name \
+                    and n.func.attr in ("get", "pop", "setdefault") and n.args \
+                    and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
+                keys.append(n.args[0].value)
+            elif len(n.args) >= 2 and isinstance(n.args[0], ast.Name) and n.args[0].id == name \
+                    and isinstance(n.args[1], ast.Constant) and isinstance(n.args[1].value, str):
+                keys.append(n.args[1].value)
+    return list(dict.fromkeys(keys))
+
+def unused(f, name):
+    """True when the body never reads parameter `name` (a callback-style signature): any value will do."""
+    import ast, textwrap
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(f)))
+    except (OSError, TypeError, SyntaxError):
+        return False
+    fn = tree.body[0]
+    return not any(isinstance(n, ast.Name) and n.id == name for st in fn.body for n in ast.walk(st))
+
 def bindings(f, lo, hi):
     """(base kwargs, list of variant kwargs) or a string reason it cannot be bound."""
-    kw, flips, optional = {}, [], {}
+    kw, flips, optional, dicts = {}, [], {}, {}
     for p in inspect.signature(f).parameters.values():
         if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
             continue
@@ -61,6 +93,10 @@ def bindings(f, lo, hi):
             kw[n] = ["c"]
         elif "Column" in a and not has_default:
             kw[n] = "c"
+        elif not has_default and (a.startswith("dict") or a.startswith("Dict") or a.startswith("Mapping")
+                                  or a.endswith("_empty")) and dict_keys(f, n):
+            dicts[n] = dict_keys(f, n)
+            kw[n] = {k: "a" for k in dicts[n]}
         elif has_default:
             if a.startswith("bool") or isinstance(p.default, bool):
                 flips.append(n)
@@ -83,11 +119,26 @@ def bindings(f, lo, hi):
             kw[n] = hi
         elif n.startswith("col") or n.endswith("_col") or n.endswith("_column"):
             kw[n] = "c"
+        elif unused(f, n):
+            kw[n] = None
         else:
             return "cannot bind parameter " + n + " (annotation " + a + ")"
     variants = [kw] + [dict(kw, **{n: not (kw.get(n, inspect.signature(f).parameters[n].default))}) for n in flips]
     if optional:
         variants.append(dict(kw, **optional))
+    cand = ["a", "b", 1]   # config values: a branch that tests for one value is reached by one of these
+    if dicts:
+        for v in ("b", 1):
+            variants.append(dict(kw, **{n: {k: v for k in ks} for n, ks in dicts.items()}))
+        flat = [(n, k) for n, ks in dicts.items() for k in ks]
+        if len(flat) <= 2:   # every combination of the candidate values
+            import itertools
+            combos = list(itertools.product(cand, repeat=len(flat)))
+        else:                # too many keys for all combinations: three rotations
+            combos = [tuple(cand[(i + sh) % 3] for i in range(len(flat))) for sh in (1, 2)]
+        for combo in combos:
+            pick = dict(zip(flat, combo))
+            variants.append(dict(kw, **{n: {k: pick[(n, k)] for k in ks} for n, ks in dicts.items()}))
     return variants
 
 def evaluate(f, df, kw):
