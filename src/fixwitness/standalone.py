@@ -467,6 +467,9 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
         src = sc.sources.get(col.table) if sc is not None else None
         if src is not None:
             cands = [(col.table, src)]
+        elif col.table == _QP_TABLE and not col.db:
+            # our own rewrite of a @parameter: sqlglot can list it under an outer scope that does not see the table
+            return [(_QP_TABLE, col.name)]
         else:
             # head.field[.field]: the head may be a STRUCT column that exactly one table in scope owns
             head = parts[0]
@@ -1134,6 +1137,9 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
             except sqlglot.errors.OptimizeError as exc:
                 # e.g. two unaliased subqueries in one FROM: sqlglot cannot tell the sources apart
                 facts.problems.append(f"sqlglot could not resolve the sources of a SELECT ({exc.args[0] if exc.args else exc}); alias each subquery or pass --schema FILE")
+        if not declared and any(t.find(sqlglot.exp.Pivot) is not None for t in trees):
+            # the columns PIVOT/UNPIVOT produce would be taken for input columns and hide the real output: a wrong PASS
+            facts.problems.append("the query uses PIVOT or UNPIVOT, so the input columns cannot be inferred safely")
         all_trees.extend(trees)
     if parse_errors:
         return None, [], list(dict.fromkeys(parse_errors + facts.problems))
