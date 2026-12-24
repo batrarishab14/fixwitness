@@ -22,7 +22,9 @@ class UnreachableCondition(unittest.TestCase):
         r = sqlequiv.check_equivalence("select id from t where a > 5",
                                        "select id from t where a > 5 and a > 4", S)
         self.assertEqual(r["verdict"], "equivalent")
-        self.assertEqual(r["coverage"]["gaps"], [], r["coverage"])
+        # reported as a gap ("filtered nothing"), and verify/check_edit (literal_gate) end UNSURE instead of PASS for it
+        self.assertFalse(any("never true" in g["reason"] for g in r["coverage"]["gaps"]), r["coverage"])
+        self.assertTrue(all("filtered nothing" in g["reason"] for g in r["coverage"]["gaps"]), r["coverage"])
 
     def test_verdict_unchanged_by_the_extra_probe(self):
         r = sqlequiv.check_equivalence("select id from t where a > 5 and a < 3",

@@ -1727,32 +1727,20 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
 
 
 def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None) -> None:
-    """No `equivalent` while a condition holding a literal that only one query has was never true on any input.
-    A changed literal no input ever reached cannot show a difference. Narrower than require_coverage, which also blocks changes that are not literals."""
+    """No `equivalent` while a changed condition was not exercised: it was never true, never false (or filtered nothing among the
+    rows past the other WHERE terms), saw no row, or a new QUALIFY removed no row. A difference in such a part could not have shown.
+    Narrower than require_coverage, which also blocks changes the coverage report does not measure."""
     if record.get("verdict") != "equivalent" or record.get("static"):
         return
-    gaps = (record.get("coverage") or {}).get("gaps") or []
-    if not gaps:
+    hit = [g for g in ((record.get("coverage") or {}).get("gaps") or []) if g.get("reason")]
+    if not hit:
         return
-    from collections import Counter
-    lits = []
-    for sql in (old_sql, new_sql):
-        try:
-            import sqlglot
-            from sqlglot import exp
-            lits.append(Counter(n.this for n in sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect).find_all(exp.Literal)
-                                if n.is_string and n.this))
-        except Exception:
-            lits.append(Counter(re.findall(r"'((?:[^']|'')*)'", sql)))
-    changed = {k for k in (lits[0].keys() | lits[1].keys()) if lits[0][k] != lits[1][k]}
-    hit = [g for g in gaps if str(g.get("reason", "")).startswith("never true")
-           and any(f"'{k}'" in str(g.get("where", "")) for k in changed)]
-    if hit:
-        record["verdict"] = "unverified"
-        head = "; ".join(f"{g['where']}: {g['reason']}" for g in hit[:3])
-        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but a changed string literal was never "
-                            f"reached by any input, so a difference there could not show: {head}; this is NOT evidence of equivalence")
-        record["literal_gate"] = {"version": 1, "gaps": hit}
+    record["verdict"] = "unverified"
+    head = "; ".join(f"{g['where']}: {g['reason']}" for g in hit[:3])
+    record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but a changed condition was not exercised "
+                        f"(never true, never false, no row reached it, or it removed nothing), so a difference there could not show: "
+                        f"{head}; this is NOT evidence of equivalence")
+    record["literal_gate"] = {"version": 2, "gaps": hit}
 
 
 def _apply_coverage_gate(record: dict, old_sql: str, new_sql: str, schema: dict[str, dict[str, str]],
