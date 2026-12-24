@@ -2180,6 +2180,12 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     render_notes: list = []
     render_fail = None
     lineage_projects = None
+    from fixwitness import scriptunwrap
+    _uo, _no = scriptunwrap.unwrap(old_text, dialect)
+    _un, _nn = scriptunwrap.unwrap(new_text, dialect)
+    if _no and _nn:
+        old_text, new_text = _uo, _un
+        render_notes.append(_nn)
     try:
         old_text, new_text = _render_jinja_pair(old_text, new_text)
     except InferenceError as exc:
