@@ -157,7 +157,8 @@ def to_table(result, cross_framework: bool = False) -> Table:
         rows = [tuple(_py(v) for v in r) for r in df.itertuples(index=False, name=None)]
         if cross_framework:  # a pandas NaN is a polars null
             rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
-        return Table(cols, rows)
+        dtypes = None if cross_framework else ("pandas", [str(d) for d in df.dtypes])
+        return Table(cols, rows, dtypes=dtypes)
     if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
     return Table(["value"], [(_py(result),)])

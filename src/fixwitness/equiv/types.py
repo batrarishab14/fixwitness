@@ -145,4 +145,39 @@ def compare_tables(before: Table, after: Table, ordered: bool = False, limit: in
                 out.append(Difference("cell", "value differs", i, before.columns[j], cb, ca))
                 if len(out) >= limit:
                     return out
+    if not out:
+        return _dtype_differences(before, after, rows_b, rows_a, order)
     return out
+
+
+def _dtype_class(name: str) -> str:
+    if "|" in str(name):
+        return "|".join(_dtype_class(x) for x in str(name).split("|"))
+    n = str(name).lower()
+    if n.startswith("datetime64"):
+        return "datetime64" + (",tz" if "," in n else "")   # the unit (ns, us) changes between pandas versions: not a type change
+    return {"object": "text", "str": "text", "string": "text", "string[python]": "text", "string[pyarrow]": "text"}.get(n, n)
+
+
+def _dtype_differences(before: Table, after: Table, rows_b, rows_a, order) -> list[Difference]:
+    """Same values, but a column's dtype changed (int64 -> uint32, int -> float): a downstream join key, a parquet schema or an
+    integer division can break on it. Only for two tables of the same stack that report dtypes; empty and all-NULL columns are
+    skipped (their dtype is whatever the library defaults to)."""
+    db, da = before.dtypes, after.dtypes
+    if not db or not da or db[0] != da[0] or not rows_b:
+        return []
+    tb, ta = list(db[1]), list(da[1])
+    if order is not None:
+        ta = [ta[k] for k in order]
+    if len(tb) != len(before.columns) or len(ta) != len(tb):
+        return []
+    for j, (x, y) in enumerate(zip(tb, ta)):
+        if _dtype_class(x) == _dtype_class(y):
+            continue
+        if all(r[j] is None for r in rows_b) and all(r[j] is None for r in rows_a):
+            continue
+        xs, ys = str(x).split("|"), str(y).split("|")
+        k = next((i for i, (p, q) in enumerate(zip(xs, ys)) if _dtype_class(p) != _dtype_class(q)), 0)
+        x, y = xs[k], ys[min(k, len(ys) - 1)]
+        return [Difference("dtype", f"column dtype changes {x} -> {y} (values are equal)", None, before.columns[j], x, y)]
+    return []

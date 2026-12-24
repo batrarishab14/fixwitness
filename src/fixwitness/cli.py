@@ -771,6 +771,7 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("new", help="the new query or function file")
     vf.add_argument("--schema", help="SQL: a CREATE TABLE file (overrides inference). Python: 'id=int,name=str'")
     vf.add_argument("--dialect", help="sqlglot dialect of both SQL files")
+    vf.add_argument("--postgres-local", action="store_true", help="SQL: run both queries as written on a throwaway Postgres that fixwitness creates and deletes (needs initdb/pg_ctl and psycopg); reads only, one query per file")
     vf.add_argument("--max-cases", type=int, help="generated inputs (default 200)")
     vf.add_argument("--seed", type=int)
     vf.add_argument("--ordered", action="store_true", help="row order is part of the result")

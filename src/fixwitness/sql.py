@@ -135,6 +135,39 @@ def strip_sql(sql: str) -> str:
     return sql
 
 
+def shift_unnest_offsets(tree, schema: dict | None = None) -> bool:
+    """BigQuery `UNNEST(arr) AS x WITH OFFSET AS o` counts from 0; the DuckDB translation (WITH ORDINALITY) counts from 1.
+    Rewrite the tree in place so every use of `o` reads `(ordinality - 1)`. Returns False and leaves the tree as it was
+    when that cannot be done safely (the offset name is also a table column, a select alias or another UNNEST's offset,
+    or it is used with a qualifier), so the caller keeps the construct gated."""
+    from sqlglot import exp
+    unnests = [u for u in tree.find_all(exp.Unnest) if u.args.get("offset")]
+    if not unnests:
+        return True
+    cols = {c.lower() for t in (schema or {}).values() for c in t}
+    plan = []
+    names = [u.args["offset"].name.lower() for u in unnests]
+    for u, name in zip(unnests, names):
+        sel = u.find_ancestor(exp.Select)
+        if sel is None or names.count(name) != 1 or name in cols:
+            return False
+        if any(isinstance(e, exp.Alias) and e.alias.lower() == name for e in sel.find_all(exp.Alias)):
+            return False
+        uses = [c for c in sel.find_all(exp.Column) if c.name.lower() == name]
+        if any(c.table for c in uses):
+            return False
+        plan.append((u, name, uses))
+    for u, name, uses in plan:
+        internal = f"__fw_off_{name}"
+        u.set("offset", exp.to_identifier(internal))
+        for c in uses:
+            repl = exp.Paren(this=exp.Sub(this=exp.column(internal), expression=exp.Literal.number(1)))
+            if isinstance(c.parent, exp.Select) and c.arg_key == "expressions":
+                repl = exp.Alias(this=repl, alias=exp.to_identifier(name))
+            c.replace(repl)
+    return True
+
+
 def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | None = None,
               schema: dict | None = None, notes: list | None = None) -> str:
     """Translate one statement from a warehouse dialect to the local engine's SQL.
@@ -164,6 +197,8 @@ def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | Non
             table.set("catalog", None)
             table.set("db", None)
             table.set("this", exp.to_identifier(known[name]))
+    if dialect == "bigquery" and engine != "warehouse":
+        shift_unnest_offsets(tree, schema)
     if schema and engine != "warehouse":
         from fixwitness.semantics import adjust
         tree, found = adjust(tree, dialect, schema)

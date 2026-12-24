@@ -22,9 +22,22 @@ class BigQueryArrayTranslation(unittest.TestCase):
         r = v("select id, x from t, unnest(arr) x where x = 1 and id > 3", "select id, x from t, unnest(arr) x where x = 1 and id >= 3")
         self.assertNotEqual(r["status"], "PASS")
 
-    def test_with_offset_stays_unsure(self):
+    def test_with_offset_counts_from_zero(self):
+        import duckdb, sqlglot
+        from fixwitness.sql import shift_unnest_offsets
+        tree = sqlglot.parse_one("select x, o from unnest(['a','b']) x with offset as o order by o", read="bigquery")
+        self.assertTrue(shift_unnest_offsets(tree))
+        self.assertEqual(duckdb.connect().execute(tree.sql(dialect="duckdb")).fetchall(), [("a", 0), ("b", 1)])
         r = v("select id, o from t, unnest(arr) x with offset o", "select id, o from t, unnest(arr) x with offset o where o > 0")
-        self.assertEqual(r["status"], "UNSURE")
+        self.assertEqual(r["status"], "FAIL_DIVERGENCE")
+        self.assertIn("(__fw_off_o - 1)", r["repro_sql"])   # the repro replays the shifted query
+
+    def test_with_offset_unsafe_names_stay_unsure(self):
+        q = "select id, x from t, unnest(arr) x with offset id"          # offset name is also a column
+        self.assertEqual(v(q, q + " where 1 = 1")["status"], "UNSURE")
+        o = "select x, o from t, unnest(arr) x with offset o"
+        n = "select x, o + 1 as o from t, unnest(arr) x with offset o"   # select alias with the same name
+        self.assertEqual(v(o, n)["status"], "UNSURE")
 
     def test_array_agg_and_oob_offset_stay_unsure(self):
         self.assertEqual(v("select array_agg(id) a from t", "select array_agg(id) a from t")["status"], "UNSURE")

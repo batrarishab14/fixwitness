@@ -1934,10 +1934,14 @@ def _project_integer_columns(graph: dict | None, root, schema: dict) -> dict[str
 BQ_TRANSLATE_ARRAYS = os.environ.get("FW_BQ_ARRAYS", "1") != "0"   # FW_BQ_ARRAYS=0 restores the strict gate
 
 
-def _bq_array_translatable(node) -> bool:
+def _bq_array_translatable(node, schema: dict | None = None) -> bool:
     from sqlglot import exp
     if isinstance(node, exp.Unnest):
-        return not node.args.get("offset")
+        if not node.args.get("offset"):
+            return True
+        from fixwitness.sql import shift_unnest_offsets
+        top = node.root().copy()   # the check must not rewrite the tree being walked
+        return shift_unnest_offsets(top, schema)
     return isinstance(node, (exp.Array, exp.Bracket))
 
 
@@ -1980,8 +1984,13 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                 pass   # every construct maps to DuckDB through sqlglot and none is a known difference: run (the verdict keeps its transfer note)
             else:
                 reasons += notes + (["sqlglot could not map every construct to DuckDB"] if only_head else [])
+        elif dialect == "sqlite":
+            from fixwitness import sqlite_rules
+            reasons += sqlite_rules.gate_reasons(list(texts), schema)
         else:
             reasons.append(f"dialect {dialect}: a DuckDB result has not been measured against it")
+    from fixwitness import semantics
+    _kinds_by_name = semantics._kinds(schema)
     int_cols = {c for cols in schema.values() for c, k in cols.items() if k == "integer"}
     float_cols = {c for cols in schema.values() for c, k in cols.items() if k == "number"}
     for text in texts:
@@ -1994,10 +2003,11 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                 node = node[0] if isinstance(node, tuple) else node
                 if isinstance(node, exp.Qualify):
                     reasons.append("QUALIFY: tie and NULL handling differ between warehouses")
-                elif (dialect or "").lower() == "bigquery" and BQ_TRANSLATE_ARRAYS and _bq_array_translatable(node):
+                elif (dialect or "").lower() == "bigquery" and BQ_TRANSLATE_ARRAYS and _bq_array_translatable(node, schema):
                     continue   # proven equivalent in translation: noted, not gated
                 elif (dialect or "").lower() == "bigquery" and isinstance(node, exp.Unnest) and node.args.get("offset"):
-                    reasons.append("UNNEST ... WITH OFFSET: BigQuery offsets start at 0, the DuckDB translation starts at 1")
+                    reasons.append("UNNEST ... WITH OFFSET: BigQuery offsets start at 0 and the offset name could not be shifted safely "
+                                   "(it is also a column, an alias, repeated or qualified)")
                 elif isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.ParseJSON, exp.JSONObject, exp.JSONArray,
                                        exp.Array, exp.Unnest, exp.ArrayAgg, exp.Explode)) or isinstance(node, exp.Bracket):
                     reasons.append(f"{type(node).__name__}: array/JSON semantics differ between engines")
@@ -2012,9 +2022,15 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                         if isinstance(n, exp.Column):
                             return n.name in float_cols and n.name not in int_cols
                         return False
-                    if (dialect or "").lower() != "duckdb" and not (floaty(node.this) or floaty(node.expression)):
+                    # A real division on every engine when either side is surely float (`100.0 * x / y`, AVG(x) / y,
+                    # a float column ...); for SQLite, two known integers are translated to `//` instead (semantics.py).
+                    def surely_float(n):
+                        return floaty(n) or semantics.float_valued(n, _kinds_by_name)
+                    translated = (dialect or "").lower() == "sqlite" and semantics.division_translatable(node, _kinds_by_name)
+                    if (dialect or "").lower() != "duckdb" and not (surely_float(node.this) or surely_float(node.expression)
+                                                                    or translated):
                         reasons.append("integer division: the result type of `/` on integers differs between engines")
-                elif isinstance(node, exp.Order):
+                elif isinstance(node, exp.Order) and (dialect or "").lower() != "sqlite":   # sqlite: translated, see sqlite_rules
                     owner = node.parent
                     if isinstance(owner, (exp.Window, exp.Select)) and (isinstance(owner, exp.Window) or owner.args.get("limit")):
                         for o in node.expressions:
@@ -2175,6 +2191,12 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     render_notes: list = []
     render_fail = None
     lineage_projects = None
+    from fixwitness import scriptunwrap
+    _uo, _no = scriptunwrap.unwrap(old_text, dialect)
+    _un, _nn = scriptunwrap.unwrap(new_text, dialect)
+    if _no and _nn:
+        old_text, new_text = _uo, _un
+        render_notes.append(_nn)
     try:
         old_text, new_text = _render_jinja_pair(old_text, new_text)
     except InferenceError as exc:
@@ -2291,6 +2313,20 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
                 "schema_source": "none", "warnings": [], "blockers": blockers}
+    _scope_constraints = None
+    if schema_text and not prep:
+        from fixwitness.constraints import parse_constraints as _pc
+        from fixwitness.scope import scope_schema
+        _scope_constraints = _pc(schema_text, dialect)
+        schema, _scope_note = scope_schema(schema, [old_text, new_text], dialect, _scope_constraints)
+        if _scope_note:
+            inferred_notes.append(_scope_note)
+        if dialect == "sqlite":
+            from fixwitness import sqlite_rules
+            old_text, _n1 = sqlite_rules.rewrite(old_text, schema, _scope_constraints)
+            new_text, _n2 = sqlite_rules.rewrite(new_text, schema, _scope_constraints)
+            gate_texts = [sqlite_rules.rewrite(t, schema, _scope_constraints)[0] for t in gate_texts]
+            inferred_notes.extend(dict.fromkeys(_n1 + _n2))
     _rule_projects = None
     _has_project = bool(project_old or project_new or manifest_old or manifest_new)
     if _has_project and not schema_text:
@@ -2356,7 +2392,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                 "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
                 "notes": inferred_notes, "dialect_gate": reasons, "warnings": [], "blockers": blockers}
     from fixwitness.constraints import parse_constraints
-    constraints = parse_constraints(schema_text, dialect) if schema_text else None
+    constraints = (_scope_constraints if _scope_constraints is not None else parse_constraints(schema_text, dialect)) if schema_text else None
     if _has_project and not schema_text:
         try:
             from fixwitness.constraints import for_schema, from_manifest_tests, intersect, merge
@@ -2543,7 +2579,11 @@ def repro_sql(rec: dict) -> str:
         if dia and dia not in ("duckdb",):
             try:
                 import sqlglot
-                q = sqlglot.transpile(q, read=dia, write="duckdb")[0]
+                _t = sqlglot.parse_one(q, read=dia)
+                if dia == "bigquery":
+                    from fixwitness.sql import shift_unnest_offsets
+                    shift_unnest_offsets(_t, schema)   # same rewrite the run used, so the repro replays the same rows
+                q = _t.sql(dialect="duckdb")
             except Exception:
                 pass
         texts.append(q.strip().rstrip(";"))
@@ -2587,6 +2627,22 @@ def verify_command(args) -> int:
     if new.suffix.lower() == ".sql":
         from fixwitness import sqlequiv
         schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema else None
+        if getattr(args, "postgres_local", False):
+            from fixwitness.pgverify import verify_postgres
+            rec = verify_postgres(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
+                                  args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered)
+            if args.json:
+                print(json.dumps(rec, indent=2, default=str))
+            else:
+                print(f"fixwitness verify [{rec['status']}]: {rec['detail']}")
+                ce = rec.get("counterexample")
+                if ce:
+                    for t, rows in ce["tables"].items():
+                        print(f"--- input {t}\n{rows.rstrip()}")
+                    print(f"--- old result\n{ce['old_result'].rstrip()}\n--- new result\n{ce['new_result'].rstrip()}")
+                for n in rec.get("notes", []):
+                    print("note: " + n)
+            return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
         rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text, args.dialect,
                          args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove,
                          getattr(args, "project_old", None) or getattr(args, "project", None),
@@ -2617,6 +2673,8 @@ def verify_command(args) -> int:
                 print("\n".join(rest))
             if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
                 print(f"reproducer written to {args.emit_repro}: run `duckdb < {args.emit_repro}`")
+            if (args.dialect or "").lower() in ("postgres", "postgresql") and rec.get("status") == "UNSURE":
+                print("note: with a local Postgres installed, --postgres-local runs both queries on a throwaway server instead")
             print("\n".join("note: " + n for n in rec.get("notes", [])
                             if n.startswith("schema INFERRED") or n.startswith("SELECT *") or n == "order not defined by the query"))
         if rec.get("status") == "ORDER_DIVERGENCE":
