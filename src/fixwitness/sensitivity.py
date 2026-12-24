@@ -93,6 +93,7 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
     if not parts:
         return []
     blind = []
+    base_out: dict = {}   # (side, input index) -> run result: the unmutated query is run once per input, not once per mutant
     for side, node in parts:
         tree = o if side == "old" else n
         base_sql = tree.sql(dialect=dialect)
@@ -123,8 +124,10 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
             target.replace(m)
             mut_sql = holder.sql(dialect=dialect)
             tried += 1
-            for inp in inputs:
-                a = run(base_sql, dialect, schema, inp.tables)
+            for i, inp in enumerate(inputs):
+                if (side, i) not in base_out:
+                    base_out[(side, i)] = run(base_sql, dialect, schema, inp.tables)
+                a = base_out[(side, i)]
                 b = run(mut_sql, dialect, schema, inp.tables)
                 if a[0] == "ok" and b[0] == "ok" and compare(a, b) is not None:
                     shown = True
