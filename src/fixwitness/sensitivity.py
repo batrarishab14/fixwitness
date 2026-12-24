@@ -66,13 +66,21 @@ def changed_parts(old_sql: str, new_sql: str, dialect: str | None):
 
 
 def _inert(node) -> bool:
-    """A literal whose value cannot change any output: the select list of an EXISTS subquery (`exists (select 1 ...)`)
-    and the argument of COUNT (`count(1)`). Nudging it proves nothing, so it is not a changed part to test."""
+    """A literal whose value cannot change any output: the select list of an EXISTS subquery (`exists (select 1 ...)`),
+    the argument of COUNT (`count(1)`) and the outermost ORDER BY of a query with no LIMIT (`order by 1` -> `order by 2`). Nudging it proves nothing, so it is not a changed part to test."""
     from sqlglot import exp
     if not isinstance(node, exp.Literal):
         return False
     if isinstance(node.parent, exp.Count):
         return True
+    p = node
+    while p.parent is not None:   # the outermost ORDER BY without LIMIT: only the order changes, which ORDER_DIVERGENCE
+        if isinstance(p.parent, exp.Order) and p.parent.parent is not None and p.parent.parent.parent is None \
+                and not any(p.parent.parent.args.get(k) for k in ("limit", "offset", "fetch")):
+            return True   # reports, not the unordered comparison a mutant is judged by
+        if isinstance(p.parent, exp.Window):
+            break
+        p = p.parent
     p = node
     while p.parent is not None:
         if isinstance(p.parent, exp.Select) and p.arg_key == "expressions" and isinstance(p.parent.parent, exp.Exists):

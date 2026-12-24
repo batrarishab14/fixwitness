@@ -85,3 +85,13 @@ def test_change_in_a_column_the_result_never_uses_keeps_pass():
     new = "select count(*) as n from (select 1 from t where not(a > 0)) q"
     r = sqlequiv.check_equivalence(old, new, {"t": {"a": "integer"}}, None, None, 200, 1337, False, literal_gate=True)
     assert r["verdict"] == "equivalent", r.get("detail")
+
+
+def test_outermost_order_by_change_is_left_to_the_order_check():
+    # `order by 1` -> `order by 2`: only the order changes, which the order check reports; the gate must not turn it UNSURE.
+    from fixwitness import sensitivity
+    import sqlglot
+    tree = sqlglot.parse_one("select a, b from t order by 1")
+    assert all(sensitivity._inert(l) for l in tree.find_all(sqlglot.exp.Literal))
+    tree = sqlglot.parse_one("select a, b from t order by 1 limit 3")   # with LIMIT the order decides which rows
+    assert not any(sensitivity._inert(l) for l in tree.find_all(sqlglot.exp.Literal))
