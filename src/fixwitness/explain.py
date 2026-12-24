@@ -28,6 +28,9 @@ IMPACTS = {
 
 # ---------------------------------------------------------------- tables from bytes
 
+from fixwitness.compare import _named_options, compare
+
+
 def _csv_table(data: bytes) -> tuple[list[str], list[list[str]]] | None:
     try:
         text = data.decode("utf-8-sig")
@@ -295,7 +298,7 @@ def _first_line(text: str | None) -> str:
     return lines[-1][:160] if lines else "no output"
 
 
-def explain_case(case, before, after, output_mode: str, input_fmt: str, tables: bool, tol: float) -> dict:
+def explain_case(case, before, after, output_mode: str, input_fmt: str, tables: bool, tol: float, opts=None) -> dict:
     """The plain-English sentence, the impact and the evidence tables for one difference."""
     from fixwitness.sql import read_bundle, read_outputs
     result: dict = {"impact": None, "sentence": None, "input": None, "outputs": None, "error": None, "model": None}
@@ -353,6 +356,9 @@ def explain_case(case, before, after, output_mode: str, input_fmt: str, tables: 
     if named_b is not None and named_a is not None:
         for name in sorted(set(named_b) | set(named_a)):
             if named_b.get(name) != named_a.get(name):
+                if opts is not None and name in named_a and name in named_b \
+                        and compare(named_b[name], named_a[name], _named_options(opts, name))[0] != "changed":
+                    continue  # it differs only in what the comparison leaves out
                 result["model"] = name
                 if name not in named_a:
                     result["impact"] = "rows"
@@ -369,6 +375,14 @@ def explain_case(case, before, after, output_mode: str, input_fmt: str, tables: 
         result["impact"] = "values"
         result["sentence"] = f"{_lead(phrase)}, the output changes."
         return result
+    if opts is not None and opts.ignore_columns:
+        # never quote a column the comparison left out (a clock column, say) as the difference
+        left_out = (_named_options(opts, result["model"]) if result["model"] else opts).ignore_columns
+        left_out = left_out & set(tb[0]) & set(ta[0])
+        if left_out:
+            tb, ta = ((
+                [h for h in head if h not in left_out],
+                sorted([v for h, v in zip(head, r) if h not in left_out] for r in rows)) for head, rows in (tb, ta))
     view = align(tb, ta, tol)
     impact, effect = _effect(view, result["model"])
     result["impact"], result["outputs"] = impact, view

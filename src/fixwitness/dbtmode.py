@@ -51,6 +51,8 @@ class Graph:
     seeds: dict[str, Path] = field(default_factory=dict)          # seed name -> CSV file
     sources: dict[str, tuple[str, str]] = field(default_factory=dict)  # table name -> (source, table)
     skipped: list[str] = field(default_factory=list)
+    # the same models by name: (file path, names of the models it reads), so a change to one is never passed over
+    skipped_models: dict[str, tuple[str, set[str]]] = field(default_factory=dict)
     paths: dict[str, str] = field(default_factory=dict)            # model -> its file in the project
     # The project's own dbt tests, as rules on the input tables: {"table", "columns", "test", "values",
     # "from"}. A generated input that breaks one is reviewed instead of failed: the project says such
@@ -436,6 +438,47 @@ def translate_seed_types(project: Path) -> list[str]:
     return [f"{o} -> {n}" for o, n in sorted(changes.items())]
 
 
+def quote_seed_columns(project: Path) -> None:
+    """In fixwitness's own copy of a project: load seeds with quoted column names, so a column called `end` or
+    `order` (fine on the warehouse the package is written for) is not a DuckDB syntax error. DuckDB matches
+    identifiers without regard to case even when quoted, so the models read the columns as before."""
+    import yaml
+    f = project / "dbt_project.yml"
+    cfg = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+    seeds = cfg.get("seeds") or {}
+    seeds["+quote_columns"] = True
+    cfg["seeds"] = seeds
+    f.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+
+def _seed_again(error: Exception, dbt: str, common: list[str], project: Path, env: dict, timeout: int,
+                lenient: bool, notes: list[str] | None) -> None:
+    """`dbt seed` failed in a private DuckDB copy: repair what is known and seed again, or raise the error."""
+    done: set[str] = set()
+    while True:
+        text = str(error)
+        if "quoting" not in done and "Parser Error: syntax error at or near" in text:
+            done.add("quoting")
+            quote_seed_columns(project)
+            note = ("dbt: seed column names quoted in fixwitness's copy of " + project.name
+                    + " (one is a reserved word in DuckDB)")
+        elif "types" not in done and lenient and "Type with name" in text and "does not exist" in text \
+                and (translated := translate_seed_types(project)):
+            done.add("types")
+            note = ("dbt: seed column types translated to DuckDB in fixwitness's copy of the project: "
+                    + ", ".join(translated))
+        else:
+            raise error
+        try:
+            _run([dbt, "seed", "--full-refresh", *common], project, dict(env, DBT_PARTIAL_PARSE="false"), timeout)
+        except DbtError as again:
+            error = again
+            continue
+        if notes is not None:
+            notes.append(note)
+        return
+
+
 def compile_cached(tree: Path, project: Path, out: Path, notes: list[str] | None = None,
                    warehouse: str | None = None, timeout: int = 900, enable: dict | None = None,
                    lenient: bool = False) -> Path:
@@ -599,16 +642,9 @@ def compile_project(project: Path, out: Path, timeout: int = 900, notes: list[st
                 _run([dbt, "seed", *common], project, env, timeout)
             except DbtError as exc:
                 own_copy = project.resolve().is_relative_to((out.resolve().parent.parent / "trees"))
-                if not (lenient and not warehouse and own_copy and "Type with name" in str(exc)
-                        and "does not exist" in str(exc)):
+                if warehouse or not own_copy:
                     raise
-                done = translate_seed_types(project)
-                if not done:
-                    raise
-                if notes is not None:
-                    notes.append("dbt: seed column types translated to DuckDB in fixwitness's copy of the project: "
-                                 + ", ".join(done))
-                _run([dbt, "seed", "--full-refresh", *common], project, dict(env, DBT_PARTIAL_PARSE="false"), timeout)
+                _seed_again(exc, dbt, common, project, env, timeout, lenient, notes)
             if warehouse:
                 write_warehouse_seed_types(warehouse, schema, manifest, out / "target" / SEED_TYPES_FILE)
             else:
@@ -763,6 +799,38 @@ def seed_types(manifest: Path) -> tuple[str | None, dict[str, dict[str, str]]]:
     return "duckdb", data
 
 
+def _remember_skipped(g: "Graph", node: dict) -> None:
+    reads = {str(d).split(".")[-1] for d in (node.get("depends_on") or {}).get("nodes", [])
+             if str(d).startswith("model.")}
+    g.skipped_models[node["name"]] = (node.get("original_file_path") or node.get("path") or "", reads)
+
+
+def unchecked_models(g0: "Graph", g1: "Graph", changed: list[str], edited) -> list[str]:
+    """Models that could not be run (not compiled, or not SQL) although the change can reach them: their own
+    file was edited (`edited(name, old_path, new_path)`), or they read a changed model. A check that left one of
+    these out has not seen the whole change."""
+    skipped = {**g0.skipped_models, **g1.skipped_models}
+    reached = set(changed)
+    out = set()
+    for name, (path, _) in skipped.items():
+        if edited(name, g0.skipped_models.get(name, ("", set()))[0] or g0.paths.get(name, ""),
+                  g1.skipped_models.get(name, ("", set()))[0] or g1.paths.get(name, "")):
+            out.add(name)
+    reached |= out
+    reads: dict[str, set[str]] = {}
+    for g in (g0, g1):
+        for name, deps in g.depends.items():
+            reads.setdefault(name, set()).update(deps)
+        for name, (_, deps) in g.skipped_models.items():
+            reads.setdefault(name, set()).update(deps)
+    while True:
+        more = {n for n, deps in reads.items() if n not in reached and deps & reached}
+        if not more:
+            break
+        reached |= more
+    return sorted(out | (reached & set(skipped)))
+
+
 def read_manifest(manifest_path: Path, project: Path | None) -> Graph:
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     meta = data.get("metadata", {})
@@ -785,6 +853,7 @@ def read_manifest(manifest_path: Path, project: Path | None) -> Graph:
             mat = (n.get("config") or {}).get("materialized")
             if n.get("language", "sql") != "sql":
                 g.skipped.append(f"{n['name']} ({n.get('language')} model)")
+                _remember_skipped(g, n)
                 continue
             if mat == "ephemeral":  # inlined by dbt into the models that use it
                 ephemeral[uid] = list((n.get("depends_on") or {}).get("nodes", []))
@@ -795,6 +864,7 @@ def read_manifest(manifest_path: Path, project: Path | None) -> Graph:
                        if m.get("resource_type") == "model"):
                     # fixwitness left this model out of the compile because it failed on the sample data
                     g.skipped.append(f"{n['name']} (did not compile on the sample data)")
+                    _remember_skipped(g, n)
                     continue
                 raise DbtError(f"the manifest has no compiled SQL for {n['name']}: run `dbt compile`, not `dbt parse`")
             g.models[n["name"]] = code

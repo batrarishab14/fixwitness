@@ -369,8 +369,9 @@ def _explain(plan: Plan, opts: CompareOptions, kept: dict, entries: list[dict], 
         k = kept.get(e["id"])
         if k is not None:
             try:
+                own = dataclasses.replace(opts, ignore_columns=opts.ignore_columns | k.get("left_out", set()))
                 out[e["id"]] = explain_case(k["case"], k["original"], k["fix"], plan.output, plan.sample_format,
-                                            plan.sql is not None, opts.tolerance or 1e-9)
+                                            plan.sql is not None, opts.tolerance or 1e-9, own)
                 continue
             except Exception as exc:  # an explanation must never break a check
                 out[e["id"]] = {"sentence": None, "impact": None, "error": f"no explanation: {exc}"}
@@ -382,6 +383,44 @@ def _explain(plan: Plan, opts: CompareOptions, kept: dict, entries: list[dict], 
             out[e["id"]] = {"impact": "fails" if e["status"] == "after-failed" else "values",
                             "sentence": f"{_lead(phrase)}, {'the fix fails' if e['status'] == 'after-failed' else 'the output changes'} ({first[:120]})."}
     return out
+
+
+def _list_order_only(plan: Plan, opts: CompareOptions, changed: list[dict], kept: dict) -> bool:
+    """Whether every difference of a dbt check goes away once lists built without ORDER BY are sorted (listorder)."""
+    if not plan.inputs.get("dbt") or plan.sql is None or plan.sql.get("engine") != "duckdb" \
+            or any(e["status"] != "changed" or e["id"] not in kept for e in changed):
+        return False
+    from fixwitness.listorder import sort_lists
+    sides, rewritten = [], False
+    for label, side in (("b", plan.before), ("a", plan.after)):
+        if side.script is None:
+            return False
+        src = (side.root / side.script) if side.root is not None else Path(side.script)
+        if not src.is_dir():
+            return False
+        dest = plan.work / "listorder" / label
+        shutil.copytree(src, dest, dirs_exist_ok=True)
+        for f in dest.rglob("*.sql"):
+            text = f.read_text(encoding="utf-8")
+            new = sort_lists(text)
+            if new != text:
+                rewritten = True
+                f.write_text(new, encoding="utf-8")
+        sides.append(dataclasses.replace(side, root=None, script=dest))
+    if not rewritten:
+        return False
+    for e in changed:
+        k = kept[e["id"]]
+        case_dir = plan.work / "listorder" / "run" / e["id"]
+        b = run_side(plan.invocation, sides[0], case_dir / "b", k["case"].content)
+        a = run_side(plan.fix_invocation, sides[1], case_dir / "a", k["case"].content)
+        shutil.rmtree(case_dir, ignore_errors=True)
+        if not (b.ok and a.ok and b.output is not None and a.output is not None):
+            return False
+        own = dataclasses.replace(opts, ignore_columns=opts.ignore_columns | k.get("left_out", set()))
+        if compare(b.output, a.output, own)[0] == "changed":
+            return False
+    return True
 
 
 def _accepted(cfg: Config) -> list[dict]:
@@ -976,6 +1015,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                 left = compare(b.output, a.output, dataclasses.replace(opts, ignore_columns=opts.ignore_columns | cols)) \
                     if cols and not problem else ("unstable", [])
                 if left[0] == "changed":
+                    run_cols.update({case.id: cols})
                     details = left[1] + [f"left out on this input because the original's own output changes from run "
                                          f"to run: {', '.join(sorted(cols)[:6])}"]
                 else:
@@ -983,10 +1023,11 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                     details = ["the original gave a different output when run again on this input, so the "
                                "difference is not the change's: " + "; ".join(det[:2])]
         if entry["status"] in ("changed", "after-failed") and entry["kind"] != "attack":
-            kept[case.id] = {"case": case, "original": b, "fix": a}
+            kept[case.id] = {"case": case, "original": b, "fix": a, "left_out": run_cols.get(case.id, set())}
         return (entry, details), rows
 
     kept: dict[str, dict] = {}
+    run_cols: dict[str, set] = {}
     orig_errors: list[str] = []
     if len(ordered) >= 50 and sys.stderr.isatty():   # a long check should not look like a hang
         print(f"fixwitness: running {len(ordered)} generated inputs on {workers} workers; this can take a minute "
@@ -1061,8 +1102,15 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
                 if edge:
                     unseen[e["id"]] = edge
     only_unseen = bool(changed) and len(unseen) == len(changed) and not still_open and not incident_failed
-    verdict = "FAIL" if (still_open or incident_failed or (changed and not only_unseen)) \
-        else ("REVIEW" if only_unseen else ("INCONCLUSIVE" if not identical else "PASS"))
+    only_list_order = bool(changed) and not only_unseen and not still_open and not incident_failed \
+        and _list_order_only(plan, opts, changed, kept)
+    verdict = "FAIL" if (still_open or incident_failed or (changed and not only_unseen and not only_list_order)) \
+        else ("REVIEW" if only_unseen or only_list_order else ("INCONCLUSIVE" if not identical else "PASS"))
+    if only_list_order:
+        reasons.clear()
+        reasons.append(f"the outputs differ only in the order of values in lists built without ORDER BY (string_agg, "
+                       f"array_agg), which the engine does not fix: with each such list sorted, all {len(changed)} "
+                       f"differing inputs give the same output. Check whether anything relies on that order")
     if only_unseen:
         kinds = sorted(set(unseen.values()))
         reasons.clear()
@@ -1083,6 +1131,10 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
             notes_extra = []
     else:
         notes_extra = []
+    unchecked = (plan.inputs.get("dbt") or {}).get("unchecked")
+    if unchecked and verdict == "PASS":
+        verdict = "INCONCLUSIVE"
+        reasons.append(f"the change reaches models that could not be run: {', '.join(unchecked)}")
     exercise = _exercise(plan, cases) if cfg.exercise_check else {"assessed": False, "exercisable": None,
                                                                    "findings": []}
     proven = bool(expected) or bool(incident and incident["status"] == "resolved") \
@@ -1141,6 +1193,7 @@ def _run(plan: Plan, cfg: Config, started: float | None = None) -> dict:
         },
         "verdict": verdict,
         "reasons": reasons,
+        **({"list_order_only": True} if only_list_order else {}),
         "confidence": score,
         "incident": incident,
         "security": {

@@ -15,6 +15,7 @@ REASON_CODES = (
     "STILL_EXPLOITABLE",  # FAIL: a security payload still works on the fix
     "INCIDENT_NOT_RESOLVED",  # FAIL: the recorded incident still fails or resolves wrongly
     "EDGE_CASE_ONLY",     # REVIEW: differs only on edge cases the data does not contain today
+    "LIST_ORDER_ONLY",    # REVIEW: differs only in the order of lists built without ORDER BY
     "NOT_EXERCISABLE",    # INCONCLUSIVE: the sample does not reach what the change touched
     "NO_COMPARABLE_INPUT",  # INCONCLUSIVE: the original failed on every input
     "EXPECTED_CHANGE_ABSENT",  # INCONCLUSIVE: the change you expected did not show
@@ -26,7 +27,7 @@ def reason_code(proof: dict) -> str:
     if v == "PASS":
         return "NO_DIFFERENCE"
     if v == "REVIEW":
-        return "EDGE_CASE_ONLY"
+        return "LIST_ORDER_ONLY" if proof.get("list_order_only") else "EDGE_CASE_ONLY"
     if v == "FAIL":
         if (proof.get("security") or {}).get("fix_exploited"):
             return "STILL_EXPLOITABLE"

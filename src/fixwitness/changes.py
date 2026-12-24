@@ -176,7 +176,7 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
         first = next((d.get("explanation") for d in proof["differences"]
                       if d["kind"] != "review" and d.get("explanation")), None)
         entry = {"target": item.target, "kind": item.kind, "verdict": proof["verdict"],
-                 "score": proof["confidence"]["score"], "reason": first or "; ".join(proof["reasons"]) or "-",
+                 "score": proof["confidence"]["score"], "reason": (None if proof.get("list_order_only") else first) or "; ".join(proof["reasons"]) or "-",
                  "proof_id": proof["proof_id"][:16], "proof": None, "_proof": proof,
                  **receipt_fields(proof)}
         if out_dir is not None:
