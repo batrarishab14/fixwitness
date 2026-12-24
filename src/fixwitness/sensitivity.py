@@ -17,6 +17,11 @@ def _key(n) -> str:
     return n.sql()
 
 
+def _logical():
+    from sqlglot import exp
+    return (exp.And, exp.Or, exp.Not, exp.Paren, exp.Where, exp.Having, exp.Filter, exp.Join, exp.If, exp.Qualify)
+
+
 def changed_parts(old_sql: str, new_sql: str, dialect: str | None):
     """[(side, node)]: literals and conditions that are not the same in both queries. side says which query holds the node
     (and so which query the mutant is built from)."""
@@ -26,6 +31,7 @@ def changed_parts(old_sql: str, new_sql: str, dialect: str | None):
     o = sqlglot.parse_one(old_sql.strip().rstrip(";"), read=dialect)
     n = sqlglot.parse_one(new_sql.strip().rstrip(";"), read=dialect)
     out: list[tuple[str, object]] = []
+    _LOGICAL = _logical()   # a bare column is a changed condition only where it is used as one (`and f`, `on b.f`)
     for e in diff(o, n, delta_only=True):
         if isinstance(e, (Keep, Move)):
             continue
@@ -38,6 +44,8 @@ def changed_parts(old_sql: str, new_sql: str, dialect: str | None):
         else:
             continue
         for side, node in srcs:
+            if isinstance(node, exp.Column) and not isinstance(node.parent, _LOGICAL):
+                continue   # a column inside a comparison, a function or the select list: the condition holding it is tested
             if isinstance(e, (Insert, Remove)):
                 node._fw_added_or_removed = True
             if isinstance(node, exp.Literal) and node.this not in ("", None):

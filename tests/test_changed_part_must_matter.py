@@ -65,3 +65,14 @@ def test_cross_dialect_division_port_is_not_a_precision_change():
     r = sqlequiv.check_equivalence("select id / 2 as h from orders", "select div(id, 2) as h from orders",
                                    {"orders": {"id": "integer"}}, "postgres", "bigquery", 200, 1337, False, literal_gate=True)
     assert r["verdict"] == "equivalent", r.get("detail")
+
+
+def test_column_inside_a_comparison_is_not_a_bare_condition():
+    # A left join to a de-duplicated table that cannot fan out. The new p.code is a column of a comparison,
+    # not a condition of its own; negating it tests nothing, so it must not make the PASS UNSURE.
+    from fixwitness import sqlequiv
+    schema = {"orders": {"id": "integer", "promo": "text", "amount": "number"}, "promos": {"code": "text", "pct": "number"}}
+    r = sqlequiv.check_equivalence("select sum(o.amount) as s from orders o",
+                                   "select sum(o.amount) as s from orders o left join (select distinct code from promos) p on o.promo = p.code",
+                                   schema, None, None, 200, 1337, False, literal_gate=True)
+    assert r["verdict"] == "equivalent", r.get("detail")
