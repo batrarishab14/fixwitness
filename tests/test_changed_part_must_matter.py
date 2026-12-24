@@ -33,3 +33,35 @@ def test_real_equivalent_rewrite_keeps_pass():
     assert r["verdict"] in ("equivalent", "PASS"), r.get("detail")
     r = verify_sql("select id, amt+1 x from a", "select id, 1+amt x from a", SCHEMA, dialect="duckdb")
     assert r["verdict"] in ("equivalent", "PASS"), r.get("detail")
+
+
+def test_split_part_index_change_is_never_pass():
+    r = verify_sql("select split_part(st,'-',4) x from a", "select split_part(st,'-',5) x from a", SCHEMA, dialect="duckdb")
+    assert r["verdict"] not in ("equivalent", "PASS"), r.get("detail")
+
+
+FX_SCHEMA = """create table orders (id integer, customer_id integer, amount double, discount double, status text, created_at timestamp);
+create table customers (id integer, name text, region text, signup_date date);"""
+
+KEEP_PASS = {
+    "in_to_exists": ("select id from orders where customer_id in (select id from customers where region = 'EU')",
+                     "select o.id from orders o where exists (select 1 from customers c where c.id = o.customer_id and c.region = 'EU')"),
+    "date_range_to_trunc": ("select id from orders where created_at >= date '2024-01-01' and created_at < date '2024-02-01'",
+                            "select id from orders where date_trunc('month', created_at) = date '2024-01-01'"),
+    "count_star_to_count_1": ("select customer_id, count(*) n from orders group by customer_id",
+                              "select customer_id, count(1) n from orders group by customer_id"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(KEEP_PASS))
+def test_correct_rewrite_keeps_pass(name):
+    old, new = KEEP_PASS[name]
+    r = verify_sql(old, new, FX_SCHEMA, dialect="duckdb")
+    assert r["verdict"] in ("equivalent", "PASS"), (name, r.get("verdict"), r.get("detail"))
+
+
+def test_cross_dialect_division_port_is_not_a_precision_change():
+    from fixwitness import sqlequiv
+    r = sqlequiv.check_equivalence("select id / 2 as h from orders", "select div(id, 2) as h from orders",
+                                   {"orders": {"id": "integer"}}, "postgres", "bigquery", 200, 1337, False, literal_gate=True)
+    assert r["verdict"] == "equivalent", r.get("detail")

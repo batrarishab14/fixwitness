@@ -1777,12 +1777,13 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         record["columns_by_name"] = True
     if literal_gate:
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
-        _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect)
+        _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     return record
 
 
-def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None) -> None:
+def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None,
+                          new_dialect: str | None = None) -> None:
     """No `equivalent` while a numeric CAST changed its precision, scale or strictness: the generated numbers rarely carry
     enough digits (or a non-terminating average) to show it (mimic-code 332f0aa1 TRY_CAST(AVG(..) AS DECIMAL) ->
     CAST(.. AS DECIMAL(38,9)) was PASS on 279 inputs)."""
@@ -1792,8 +1793,8 @@ def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str
         import sqlglot
         from sqlglot import exp
 
-        def casts(sql):
-            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        def casts(sql, d):   # each query read in its own dialect: BigQuery div(a, b) read as Postgres is a CAST
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=d)
             out = []
             for n in tree.find_all(exp.Cast, exp.TryCast):
                 to = n.args.get("to")
@@ -1801,7 +1802,7 @@ def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str
                     out.append((type(n).__name__, to.sql()))
             return sorted(out)
 
-        a, b = casts(old_sql), casts(new_sql)
+        a, b = casts(old_sql, dialect), casts(new_sql, new_dialect or dialect)
     except Exception:
         return
     if a != b:

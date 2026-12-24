@@ -41,7 +41,8 @@ def changed_parts(old_sql: str, new_sql: str, dialect: str | None):
             if isinstance(e, (Insert, Remove)):
                 node._fw_added_or_removed = True
             if isinstance(node, exp.Literal) and node.this not in ("", None):
-                out.append((side, node))
+                if not _inert(node):
+                    out.append((side, node))
             elif isinstance(node, (exp.Condition,)) and isinstance(node, (exp.And, exp.Or, exp.Column, exp.Boolean, exp.EQ, exp.NEQ, exp.GT, exp.GTE,
                                                                           exp.LT, exp.LTE, exp.Like, exp.ILike, exp.In,
                                                                           exp.Between, exp.Not, exp.Is)):
@@ -56,9 +57,70 @@ def changed_parts(old_sql: str, new_sql: str, dialect: str | None):
     return kept[:MAX_EDITS], (o, n)
 
 
+def _inert(node) -> bool:
+    """A literal whose value cannot change any output: the select list of an EXISTS subquery (`exists (select 1 ...)`)
+    and the argument of COUNT (`count(1)`). Nudging it proves nothing, so it is not a changed part to test."""
+    from sqlglot import exp
+    if not isinstance(node, exp.Literal):
+        return False
+    if isinstance(node.parent, exp.Count):
+        return True
+    p = node
+    while p.parent is not None:
+        if isinstance(p.parent, exp.Select) and p.arg_key == "expressions" and isinstance(p.parent.parent, exp.Exists):
+            return True
+        p = p.parent
+    return False
+
+
+def _conjuncts(cond) -> set[str]:
+    from sqlglot import exp
+    if isinstance(cond, exp.Paren):
+        return _conjuncts(cond.this)
+    if isinstance(cond, exp.And):
+        return _conjuncts(cond.left) | _conjuncts(cond.right)
+    return {cond.sql()}
+
+
+def _plain_add_or_drop(node, other_tree) -> bool:
+    """True when `node` is a term added to or dropped from a conjunction that the other query holds otherwise unchanged
+    (old `x AND y AND f`, new `x AND y`), so the PASS means only that no input ever had f decide a row. A term that came
+    with a rewritten condition (IN -> EXISTS, WHERE rk = 1 -> HAVING ...) is not that: it is tested by negating it."""
+    from sqlglot import exp
+    top = node
+    while isinstance(top.parent, (exp.And, exp.Paren)):
+        top = top.parent
+    if top is node:
+        return False
+    rest = _conjuncts(top) - {node.sql()}
+    if not rest:
+        return False
+    for cand in other_tree.find_all(exp.Condition):
+        if isinstance(cand.parent, (exp.And, exp.Paren)):
+            continue   # only whole conditions (a WHERE, ON, FILTER or HAVING body), not parts of one
+        if _conjuncts(cand) == rest:
+            return True
+    return False
+
+
+def _date_text(v: str):
+    import datetime
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.datetime.strptime(v, fmt), fmt
+        except ValueError:
+            pass
+    return None
+
+
 def _nudges(lit):
     from sqlglot import exp
     if lit.is_string:
+        dt = _date_text(str(lit.this))
+        if dt:   # a date literal: a day either side (a text suffix would only make the cast fail)
+            import datetime
+            d, fmt = dt
+            return [exp.Literal.string((d + datetime.timedelta(days=k)).strftime(fmt)) for k in (1, -1)]
         return [exp.Literal.string(str(lit.this) + "x")]
     try:
         v = float(lit.this)
@@ -76,10 +138,36 @@ def _mutations(node):
     from sqlglot import exp
     if isinstance(node, exp.Literal):
         return [(node, m) for m in _nudges(node)]
-    lits = [l for l in node.find_all(exp.Literal) if l.this not in ("", None)]
+    lits = [l for l in node.find_all(exp.Literal) if l.this not in ("", None) and not _inert(l)]
     if lits:
         return [(l, m) for l in lits[:4] for m in _nudges(l)]
     return [(node, exp.Not(this=exp.Paren(this=node.copy())))]
+
+
+def _path(node, root):
+    """[(arg_key, index)] from root down to node, so the same node can be found again in a copy of root (two literals
+    with the same text, such as the 1 in `limit 1` and in `x = 1`, are told apart)."""
+    out = []
+    while node is not None and node is not root:
+        out.append((node.arg_key, node.index))
+        node = node.parent
+    return None if node is None else out[::-1]
+
+
+def _follow(root, path):
+    if path is None:
+        return None
+    cur = root
+    for key, idx in path:
+        v = cur.args.get(key)
+        if isinstance(v, list):
+            if idx is None or idx >= len(v):
+                return None
+            v = v[idx]
+        cur = v
+        if cur is None:
+            return None
+    return cur
 
 
 def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs, run, compare) -> list[str]:
@@ -98,10 +186,10 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
         tree = o if side == "old" else n
         base_sql = tree.sql(dialect=dialect)
         # locate the node in its own tree by identity of the diff (the diff yields nodes of these very trees)
-        if getattr(node, "_fw_added_or_removed", False) and not isinstance(node, __import__("sqlglot").exp.Literal) \
-                and not list(node.find_all(__import__("sqlglot").exp.Literal)) \
-                and isinstance(node.parent, (__import__("sqlglot").exp.And, __import__("sqlglot").exp.Where,
-                                             __import__("sqlglot").exp.Filter, __import__("sqlglot").exp.Join)):
+        from sqlglot import exp as _exp
+        if getattr(node, "_fw_added_or_removed", False) and not isinstance(node, _exp.Literal) \
+                and not [l for l in node.find_all(_exp.Literal) if not _inert(l)] \
+                and _plain_add_or_drop(node, n if side == "old" else o):
             # a bare condition added to or dropped from a conjunction: the inputs gave the same rows with and without it,
             # so on these inputs it never decided a row; nothing to mutate, that is the finding
             blind.append(f"{side} query: {node.sql()} (never the deciding term)")
@@ -113,25 +201,23 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
         tried = 0
         for tnode, m in ms:
             holder = tree.copy()
-            target = None
-            for cand in holder.walk():
-                c = cand[0] if isinstance(cand, tuple) else cand
-                if type(c) is type(tnode) and c.sql() == tnode.sql():
-                    target = c
-                    break
+            target = _follow(holder, _path(tnode, tree))
             if target is None:
                 continue
             target.replace(m)
             mut_sql = holder.sql(dialect=dialect)
-            tried += 1
+            ran = False
             for i, inp in enumerate(inputs):
                 if (side, i) not in base_out:
                     base_out[(side, i)] = run(base_sql, dialect, schema, inp.tables)
                 a = base_out[(side, i)]
                 b = run(mut_sql, dialect, schema, inp.tables)
+                ran = ran or b[0] == "ok"
                 if a[0] == "ok" and b[0] == "ok" and compare(a, b) is not None:
                     shown = True
                     break
+            if ran:
+                tried += 1   # a mutant that never runs (NOT over a text column) tests nothing
             if shown:
                 break
         if tried and not shown:
