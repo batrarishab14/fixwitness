@@ -2690,7 +2690,11 @@ def verify_command(args) -> int:
         from fixwitness.equiv.engine import EquivError, dump_record, summary_text, verify_change
         from fixwitness.equiv.repro import repro_py
         try:
-            res = verify_change(str(new), None, str(old), args.schema, None, 3, args.ordered, None)
+            _spec = args.schema
+            if isinstance(_spec, str) and _spec.startswith("pandera:"):
+                from fixwitness.equiv.pyconstraints import from_pandera
+                _spec = from_pandera(_spec)
+            res = verify_change(str(new), None, str(old), _spec, None, 3, args.ordered, None)
         except EquivError as exc:
             print(f"fixwitness verify: {exc}", file=sys.stderr)
             return 2
