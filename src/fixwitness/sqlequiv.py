@@ -1792,8 +1792,10 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     if constraints:
         record["constraints"] = constraints
     # schema-qualified names (a.orders, db.sch.orders) are rewritten to the schema's names; the record keeps the user's text
-    old_sql = sanitize_refs(old_sql, schema, old_dialect)
-    new_sql = sanitize_refs(new_sql, schema, new_dialect)
+    from fixwitness import pgrun
+    if not pgrun.is_local():   # on the throwaway Postgres the tables are created under their own names
+        old_sql = sanitize_refs(old_sql, schema, old_dialect)
+        new_sql = sanitize_refs(new_sql, schema, new_dialect)
     ran = both_failed = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)

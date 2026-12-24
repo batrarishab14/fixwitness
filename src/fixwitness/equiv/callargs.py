@@ -507,7 +507,12 @@ def combine(outs: list) -> Table:
         return outs[0]
     cols0 = outs[0].columns
     if all(isinstance(o, Table) and o.columns == cols0 for o in outs):
-        return Table(["__variant"] + list(cols0), [(i,) + tuple(r) for i, o in enumerate(outs) for r in o.rows])
+        dts = None
+        if all(o.dtypes and o.dtypes[0] == outs[0].dtypes[0] and len(o.dtypes[1]) == len(cols0) for o in outs if o.dtypes) \
+                and all(o.dtypes for o in outs):
+            # one dtype signature per column: the dtype in every run, joined (a run with a NaN may legitimately be float)
+            dts = (outs[0].dtypes[0], ["int64"] + ["|".join(str(o.dtypes[1][j]) for o in outs) for j in range(len(cols0))])
+        return Table(["__variant"] + list(cols0), [(i,) + tuple(r) for i, o in enumerate(outs) for r in o.rows], dtypes=dts)
     # mixed shapes (a variant raised, or returned other columns): keep every run's rows so the data is still compared,
     # not just the column lists (an erroring variant must not hide a wrong value in the default run)
     rows = []

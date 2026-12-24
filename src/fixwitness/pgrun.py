@@ -56,6 +56,62 @@ def _connect(url: str):
 
 
 @contextlib.contextmanager
+def local(state: dict):
+    """Within this block, run on the throwaway server of fixwitness.pglocal (read-only queries, names as written)."""
+    state["local"] = True
+    token = _ACTIVE.set(state)
+    try:
+        yield
+    finally:
+        _ACTIVE.reset(token)
+
+
+def is_local() -> bool:
+    st = _ACTIVE.get()
+    return bool(st and st.get("local"))
+
+
+def _execute_local(st: dict, sql: str, schema, tables) -> Table:
+    import time
+    if time.monotonic() > st["deadline"]:
+        st["resource_error"] = "the time budget for this check ran out"
+        raise RuntimeError(st["resource_error"])
+    con = st["con"]
+    try:
+        with con.cursor() as cur:
+            try:
+                for t, cols in schema.items():
+                    defs = ", ".join(f"{_qi(c)} {KIND_TYPES.get(k, 'TEXT')}" for c, k in cols.items())
+                    where = st["schemas"].get(t, "")
+                    if where:
+                        cur.execute(f"CREATE SCHEMA IF NOT EXISTS {_qi(where)}")
+                        name = f"{_qi(where)}.{_qi(t)}"
+                        cur.execute(f"CREATE TABLE {name} ({defs})")
+                    else:
+                        name = _qi(t)
+                        cur.execute(f"CREATE TEMP TABLE {name} ({defs}) ON COMMIT DROP")
+                    rows = tables.get(t, [])
+                    if rows:
+                        cur.executemany(f"INSERT INTO {name} VALUES ({', '.join(['%s'] * len(cols))})", rows)
+            except Exception as exc:
+                raise LoadError(f"input does not fit the column types: {type(exc).__name__}: {exc}"[:300]) from exc
+            cur.execute("SET TRANSACTION READ ONLY")
+            try:
+                cur.execute(sql, prepare=True)   # extended protocol: the server refuses a second statement
+                out = [tuple(r) for r in cur.fetchall()]
+            except Exception as exc:
+                code = getattr(exc, "sqlstate", "") or ""
+                if code == "57014" or code[:2] in ("53", "54", "58"):
+                    st["resource_error"] = f"{type(exc).__name__} ({code})"
+                raise
+            if out:
+                st["rows_seen"].add(repr(sorted((t, sorted(map(repr, r))) for t, r in tables.items())))
+            return Table([d[0].lower() for d in cur.description], out)
+    finally:
+        con.rollback()
+
+
+@contextlib.contextmanager
 def engine(url: str, declared: dict | None = None):
     """Within this block, Postgres SQL checked by sqlequiv runs on the server at `url`.
     `declared`: {table: {column: SQL type as the project declares it}} (lower-case names)."""
@@ -86,6 +142,8 @@ def execute(sql: str, schema: dict[str, dict[str, str]], tables: dict[str, list[
     st = _ACTIVE.get()
     if st is None:
         raise RuntimeError("pgrun.execute called outside pgrun.engine")
+    if st.get("local"):
+        return _execute_local(st, sql, schema, tables)
     con = st["con"]
     try:
         with con.cursor() as cur:
