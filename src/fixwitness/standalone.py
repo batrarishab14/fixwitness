@@ -1984,8 +1984,13 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                 pass   # every construct maps to DuckDB through sqlglot and none is a known difference: run (the verdict keeps its transfer note)
             else:
                 reasons += notes + (["sqlglot could not map every construct to DuckDB"] if only_head else [])
+        elif dialect == "sqlite":
+            from fixwitness import sqlite_rules
+            reasons += sqlite_rules.gate_reasons(list(texts), schema)
         else:
             reasons.append(f"dialect {dialect}: a DuckDB result has not been measured against it")
+    from fixwitness import semantics
+    _kinds_by_name = semantics._kinds(schema)
     int_cols = {c for cols in schema.values() for c, k in cols.items() if k == "integer"}
     float_cols = {c for cols in schema.values() for c, k in cols.items() if k == "number"}
     for text in texts:
@@ -2017,9 +2022,15 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
                         if isinstance(n, exp.Column):
                             return n.name in float_cols and n.name not in int_cols
                         return False
-                    if (dialect or "").lower() != "duckdb" and not (floaty(node.this) or floaty(node.expression)):
+                    # A real division on every engine when either side is surely float (`100.0 * x / y`, AVG(x) / y,
+                    # a float column ...); for SQLite, two known integers are translated to `//` instead (semantics.py).
+                    def surely_float(n):
+                        return floaty(n) or semantics.float_valued(n, _kinds_by_name)
+                    translated = (dialect or "").lower() == "sqlite" and semantics.division_translatable(node, _kinds_by_name)
+                    if (dialect or "").lower() != "duckdb" and not (surely_float(node.this) or surely_float(node.expression)
+                                                                    or translated):
                         reasons.append("integer division: the result type of `/` on integers differs between engines")
-                elif isinstance(node, exp.Order):
+                elif isinstance(node, exp.Order) and (dialect or "").lower() != "sqlite":   # sqlite: translated, see sqlite_rules
                     owner = node.parent
                     if isinstance(owner, (exp.Window, exp.Select)) and (isinstance(owner, exp.Window) or owner.args.get("limit")):
                         for o in node.expressions:
@@ -2302,6 +2313,20 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         best_effort_downstream(skip_inference=True, schema_for_gate=None)
         return {"verdict": "unverified", "status": "NEEDS_SCHEMA", "detail": f"nothing was run: {exc}", "notes": [],
                 "schema_source": "none", "warnings": [], "blockers": blockers}
+    _scope_constraints = None
+    if schema_text and not prep:
+        from fixwitness.constraints import parse_constraints as _pc
+        from fixwitness.scope import scope_schema
+        _scope_constraints = _pc(schema_text, dialect)
+        schema, _scope_note = scope_schema(schema, [old_text, new_text], dialect, _scope_constraints)
+        if _scope_note:
+            inferred_notes.append(_scope_note)
+        if dialect == "sqlite":
+            from fixwitness import sqlite_rules
+            old_text, _n1 = sqlite_rules.rewrite(old_text, schema, _scope_constraints)
+            new_text, _n2 = sqlite_rules.rewrite(new_text, schema, _scope_constraints)
+            gate_texts = [sqlite_rules.rewrite(t, schema, _scope_constraints)[0] for t in gate_texts]
+            inferred_notes.extend(dict.fromkeys(_n1 + _n2))
     _rule_projects = None
     _has_project = bool(project_old or project_new or manifest_old or manifest_new)
     if _has_project and not schema_text:
@@ -2367,7 +2392,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                 "detail": "nothing was run (dialect gate, no verdict on purpose): " + "; ".join(reasons),
                 "notes": inferred_notes, "dialect_gate": reasons, "warnings": [], "blockers": blockers}
     from fixwitness.constraints import parse_constraints
-    constraints = parse_constraints(schema_text, dialect) if schema_text else None
+    constraints = (_scope_constraints if _scope_constraints is not None else parse_constraints(schema_text, dialect)) if schema_text else None
     if _has_project and not schema_text:
         try:
             from fixwitness.constraints import for_schema, from_manifest_tests, intersect, merge

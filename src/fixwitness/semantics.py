@@ -99,6 +99,54 @@ def _kind(node, kinds: dict[str, str]) -> str | None:
     return None
 
 
+def float_valued(node, kinds: dict[str, str]) -> bool:
+    """True when the expression is a floating-point (or decimal) number on every engine, so `x / y` with it on either
+    side is a real division everywhere (SQLite, Postgres, SQL Server, DuckDB, BigQuery ...): a decimal literal, a
+    float cast, a column the schema declares float, AVG, and arithmetic (+ - * /) or SUM/MIN/MAX/ABS/ROUND/CASE
+    of those. `100.0 * x` is float whatever x is. Unknown operands never make an expression float on their own,
+    and a CASE or COALESCE is float only when every branch is."""
+    from sqlglot import exp
+    if isinstance(node, (exp.Paren, exp.Neg)):
+        return float_valued(node.this, kinds)
+    if isinstance(node, exp.Window):
+        return float_valued(node.this, kinds)
+    if isinstance(node, exp.Literal):
+        return not node.is_string and not node.name.lstrip("-").isdigit()
+    if isinstance(node, exp.Column):
+        return kinds.get(node.name.lower()) == "number"
+    if isinstance(node, exp.Avg):
+        return True
+    if isinstance(node, (exp.Sum, exp.Min, exp.Max, exp.Abs, exp.Round)):
+        arg = node.this
+        if isinstance(arg, exp.Distinct) and len(arg.expressions) == 1:
+            arg = arg.expressions[0]
+        return float_valued(arg, kinds)
+    if isinstance(node, (exp.Cast, exp.TryCast)):
+        dt = node.to
+        if isinstance(dt, exp.DataType):
+            tn = (dt.this.name if hasattr(dt.this, "name") else str(dt.this)).upper()
+            return tn in _NUM_TYPES
+        return False
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div)):
+        return float_valued(node.this, kinds) or float_valued(node.expression, kinds)
+    if isinstance(node, exp.Case):
+        vals = [i.args.get("true") for i in (node.args.get("ifs") or [])] + [node.args.get("default")]
+        vals = [v for v in vals if v is not None and not isinstance(v, exp.Null)]
+        return bool(vals) and all(float_valued(v, kinds) for v in vals)
+    if isinstance(node, exp.If):
+        vals = [node.args.get("true"), node.args.get("false")]
+        vals = [v for v in vals if v is not None and not isinstance(v, exp.Null)]
+        return bool(vals) and all(float_valued(v, kinds) for v in vals)
+    if isinstance(node, exp.Coalesce):
+        return all(float_valued(v, kinds) for v in [node.this] + list(node.expressions))
+    return False
+
+
+def division_translatable(div, kinds: dict[str, str]) -> bool:
+    """True when `adjust` turns this `/` into an integer division (both operands known integers)."""
+    return _kind(div.this, kinds) == "integer" and _kind(div.expression, kinds) == "integer"
+
+
 def adjust(tree, dialect: str | None, schema: dict | None):
     """Return (tree, notes). The tree is changed in place."""
     from sqlglot import exp
@@ -109,6 +157,15 @@ def adjust(tree, dialect: str | None, schema: dict | None):
         return tree, notes
     d = (dialect or "").lower()
     kinds = _kinds(schema)
+    if d == "sqlite":
+        # SQLite: x / 0 and x / 0.0 are NULL; DuckDB gives inf for a float. Guard every real division the same way.
+        # (An integer division by zero is NULL on both; the `//` below handles it.)
+        for div in list(tree.find_all(exp.Div)):
+            if div.args.get("typed") and not division_translatable(div, kinds) and (
+                    float_valued(div.this, kinds) or float_valued(div.expression, kinds)):
+                div.set("expression", exp.Anonymous(this="NULLIF", expressions=[div.expression.copy(), exp.Literal.number(0)]))
+                if "sqlite: a float division by zero is NULL (as in SQLite), not inf" not in notes:
+                    notes.append("sqlite: a float division by zero is NULL (as in SQLite), not inf")
     for div in list(tree.find_all(exp.Div)):
         if div.args.get("typed") and _kind(div.this, kinds) == "integer" and _kind(div.expression, kinds) == "integer":
             right = div.expression
