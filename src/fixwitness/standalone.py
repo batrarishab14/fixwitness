@@ -2792,6 +2792,12 @@ def verify_command(args) -> int:
                          usage_infer=bool(getattr(args, "infer_from_usage", False)),
                          catalog=getattr(args, "catalog", None),
                          time_budget_seconds=getattr(args, "time_budget", None))
+        if rec.get("status") == "FAIL_DIVERGENCE" and not getattr(args, "no_legality", False):
+            from fixwitness import legality
+            _po = getattr(args, "project_old", None) or getattr(args, "project", None)
+            _mo = getattr(args, "manifest_old", None) or getattr(args, "manifest", None)
+            rec = legality.annotate(rec, legality.graph_for(_po, _mo, bool(getattr(args, "dbt_parse", False))),
+                                    getattr(args, "model_name", None) or new.stem, types=legality.catalog_types(_po, getattr(args, "catalog", None)))
         if args.proof and rec.get("format"):
             from fixwitness.proofenvelope import add
             Path(args.proof).write_text(json.dumps(add(rec, proof_path=args.proof), indent=2), encoding="utf-8")
@@ -2807,6 +2813,10 @@ def verify_command(args) -> int:
                 print(f"WARN_FINOPS {w['code']}: {w['message']} (old={w['old_measure']}, new={w['new_measure']}, input={w['input_label']})")
             if rest:
                 print("\n".join(rest))
+            from fixwitness import legality as _lg
+            _line = _lg.summary_line(rec)
+            if _line:
+                print("note: " + _line)
             if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
                 print(f"reproducer written to {args.emit_repro}: run `duckdb < {args.emit_repro}`")
             if (args.dialect or "").lower() in ("postgres", "postgresql") and rec.get("status") == "UNSURE":

@@ -794,6 +794,7 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--emit-schema-template", metavar="FILE", help="when SELECT * columns are unknown, write a CREATE TABLE template with known columns here")
     vf.add_argument("--infer-from-usage", action="store_true", help="SQL: when the SQL gives no evidence for the type of an array-element or struct field, guess it from the field name instead of answering NEEDS_SCHEMA; a PASS then holds only for those assumed types (off by default)")
     vf.add_argument("--json", action="store_true")
+    vf.add_argument("--no-legality", action="store_true", help="skip the check that the counterexample passes the dbt project's own tests (and its repair)")
     vf.set_defaults(func=cmd_verify)
 
     sub.add_parser("dbt-check", add_help=False,
