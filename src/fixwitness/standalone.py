@@ -2627,6 +2627,22 @@ def verify_command(args) -> int:
     if new.suffix.lower() == ".sql":
         from fixwitness import sqlequiv
         schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema else None
+        if getattr(args, "postgres_local", False):
+            from fixwitness.pgverify import verify_postgres
+            rec = verify_postgres(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
+                                  args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered)
+            if args.json:
+                print(json.dumps(rec, indent=2, default=str))
+            else:
+                print(f"fixwitness verify [{rec['status']}]: {rec['detail']}")
+                ce = rec.get("counterexample")
+                if ce:
+                    for t, rows in ce["tables"].items():
+                        print(f"--- input {t}\n{rows.rstrip()}")
+                    print(f"--- old result\n{ce['old_result'].rstrip()}\n--- new result\n{ce['new_result'].rstrip()}")
+                for n in rec.get("notes", []):
+                    print("note: " + n)
+            return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
         rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text, args.dialect,
                          args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove,
                          getattr(args, "project_old", None) or getattr(args, "project", None),
@@ -2657,6 +2673,8 @@ def verify_command(args) -> int:
                 print("\n".join(rest))
             if getattr(args, "emit_repro", None) and rec.get("repro_sql"):
                 print(f"reproducer written to {args.emit_repro}: run `duckdb < {args.emit_repro}`")
+            if (args.dialect or "").lower() in ("postgres", "postgresql") and rec.get("status") == "UNSURE":
+                print("note: with a local Postgres installed, --postgres-local runs both queries on a throwaway server instead")
             print("\n".join("note: " + n for n in rec.get("notes", [])
                             if n.startswith("schema INFERRED") or n.startswith("SELECT *") or n == "order not defined by the query"))
         if rec.get("status") == "ORDER_DIVERGENCE":
