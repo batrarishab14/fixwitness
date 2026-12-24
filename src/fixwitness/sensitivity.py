@@ -81,6 +81,23 @@ def _inert(node) -> bool:
     return False
 
 
+def _whole_number_round(lit, schema) -> bool:
+    """`round(x, 2)` over a whole-number column (`x` typed integer in every table that has it) equals `x` for any digits
+    >= 0: its digits literal can never change the output (project rules: seed amounts are whole numbers)."""
+    from sqlglot import exp
+    r = lit.parent
+    if not (isinstance(r, exp.Round) and lit.arg_key == "decimals" and isinstance(r.this, exp.Column)):
+        return False
+    try:
+        if float(lit.this) < 0:
+            return False
+    except (TypeError, ValueError):
+        return False
+    name = r.this.name.lower()
+    kinds = {str(k).lower() for cols in (schema or {}).values() for c, k in cols.items() if c.lower() == name}
+    return bool(kinds) and kinds <= {"integer", "int", "bigint", "smallint", "tinyint", "hugeint"}
+
+
 def _conjuncts(cond) -> set[str]:
     from sqlglot import exp
     if isinstance(cond, exp.Paren):
@@ -141,15 +158,17 @@ def _nudges(lit):
 
 
 def _mutations(node):
-    """[(path-free target node, replacement)]: for a changed literal, the literal nudged; for a changed condition that holds
-    literals (`count(*) >= 20`, `like '%foo%bar%'`), each of them nudged; for one without (`f`), the condition negated."""
+    """[(target node, replacement)]: for a changed literal, the literal nudged; for a changed condition that holds
+    literals (`count(*) >= 20`, `like '%foo%bar%'`), each of them nudged; for one without, nothing."""
     from sqlglot import exp
     if isinstance(node, exp.Literal):
         return [(node, m) for m in _nudges(node)]
     lits = [l for l in node.find_all(exp.Literal) if l.this not in ("", None) and not _inert(l)]
-    if lits:
-        return [(l, m) for l in lits[:4] for m in _nudges(l)]
-    return [(node, exp.Not(this=exp.Paren(this=node.copy())))]
+    # No literal: nothing to nudge. Negating the whole condition is no test of the inputs: when even that changes no
+    # output, the condition does not matter in this query (a LEFT JOIN no column is read from, under COUNT(DISTINCT)),
+    # which is not an untested change. A bare term added to or dropped from a conjunction is
+    # handled before this, in blind_parts.
+    return [(l, m) for l in lits[:4] for m in _nudges(l)]
 
 
 def _path(node, root):
@@ -207,6 +226,7 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
         parts, (o, n) = changed_parts(old_sql, new_sql, dialect)
     except Exception:
         return []
+    parts = [(sd, nd) for sd, nd in parts if not _whole_number_round(nd, schema)]
     if not parts:
         return []
     blind = []

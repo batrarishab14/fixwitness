@@ -1429,7 +1429,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if key not in existing:
                 existing.add(key)
                 extra.append(Input(label, tables))
-    if witness_sqls and not planner:
+    if witness_sqls:   # with the planner too: it may only add inputs to the legacy ones, never drop them
         # even without the planner: a string literal only one query has is planted with the other columns of its own
         # condition (a new `raw IN (...)` value needs `source = 'GA4'` on the same row to change a CASE result)
         try:
