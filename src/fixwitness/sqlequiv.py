@@ -1283,6 +1283,127 @@ def coerce_sample_rows(raw: dict, schema: dict[str, dict[str, str]]) -> dict[str
     return out
 
 
+_NOW_INPUT_CAP = 240   # late inputs for "relative to now" filters; each is one run of both queries
+
+
+def _months_back(d, months: int):
+    from datetime import date
+    y, m = divmod(d.year * 12 + d.month - 1 - months, 12)
+    for day in (d.day, 30, 29, 28):
+        try:
+            return date(y, m + 1, day)
+        except ValueError:
+            continue
+    return d
+
+
+def _now_boundary_inputs(schema, bases, dates, sqls) -> list[Input]:
+    """One row dated on and beside each edge of a window relative to today (`>= now() - interval '30 days'`).
+
+    The targeted inputs for these dates come late in a wide schema and were cut by the input limit, so two versions
+    of such a filter never met a row on the edge (dbt_google_ads 08a5f5d: a cast to DATE adds the whole 30th day back,
+    and the check said SAME). `bases` are starting rows, the ones whose join keys match first: the edge row only shows
+    if it reaches the output. Appended after every other input, so nothing is traded away."""
+    from datetime import date, timedelta
+    if not getattr(dates, "now_dates", None):
+        return []
+    text = " ".join(q or "" for q in sqls).lower()
+    nums = {0, 1, 7, 30} | {int(x) for x in re.findall(r"(?<![\w.])(\d{1,3})(?![\w.])", text)}
+    today = date.today()
+    days: list = []
+    for n in sorted(nums, key=lambda v: (v not in (0, 1, 7, 30), v)):
+        found = [today - timedelta(days=n), today - timedelta(days=n + 1), today - timedelta(days=max(n - 1, 0))]
+        if "month" in text and n:
+            back = _months_back(today, n)
+            found += [back, back - timedelta(days=1), back + timedelta(days=1)]
+        if "week" in text and n:
+            found += [today - timedelta(weeks=n), today - timedelta(weeks=n, days=1)]
+        if "year" in text and 0 < n <= 10:
+            back = _months_back(today, 12 * n)
+            found += [back, back - timedelta(days=1), back + timedelta(days=1)]
+        days += [d for d in found if d not in days]
+    cols = [(t, c, k) for t, cs in schema.items() for c, k in cs.items()
+            if k in ("date", "timestamp") and re.search(rf"\b{re.escape(c.lower())}\b", text)]
+    out: list[Input] = []
+    for d in days:
+        for base in bases:
+            for t, c, k in cols:
+                if not base.get(t):
+                    continue
+                v = d.isoformat() if k == "date" else f"{d.isoformat()} 00:00:00"
+                rows = [{**base[t][0], c: v}] + base[t][1:]
+                out.append(Input(f"{t}.{c} = {v!r} in one row (window edge)", {**base, t: rows}))
+                if len(out) >= _NOW_INPUT_CAP:
+                    return out
+    return out
+
+
+def _partition_sets(sql: str, dialect: str | None) -> set[frozenset[str]]:
+    """The column sets of every PARTITION BY in a query, table qualifiers dropped."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return set()
+    out: set[frozenset[str]] = set()
+    for win in tree.find_all(exp.Window):
+        parts = []
+        for e in win.args.get("partition_by") or []:
+            e = e.copy()
+            for col in ([e] if isinstance(e, exp.Column) else list(e.find_all(exp.Column))):
+                col.set("table", None)
+                col.set("db", None)
+                col.set("catalog", None)
+            parts.append(e.sql().lower().replace('"', "").replace("`", ""))
+        out.add(frozenset(parts))
+    return out
+
+
+def _partition_inputs(schema, base, pools, sqls, dialect) -> list[Input]:
+    """Rows that share the partition columns both queries use and differ in the ones only one of them uses
+    (dbt-data-reliability c11e511: `dimension` added to PARTITION BY, and no input had two rows of one metric with two
+    dimensions, so the check said SAME)."""
+    old, new = _partition_sets(sqls[0], dialect), _partition_sets(sqls[1], dialect)
+    changed = old ^ new
+    if not changed:
+        return []
+    every = old | new
+    union = set().union(*changed)
+    common = set.intersection(*[set(x) for x in every]) if every else set()
+    differing = union - common
+    now_dates = None
+    out: list[Input] = []
+    for t, cols in schema.items():
+        if not base.get(t):
+            continue
+        by_low = {c.lower(): c for c in cols}
+        here = [by_low[c] for c in sorted(differing) if c in by_low]
+        if not here:
+            continue
+        shared = {by_low[c] for c in common if c in by_low}
+        groups = [[c] for c in here] + ([here] if len(here) > 1 else [])
+        for vary in groups:
+            for distinct_time in (True, False):
+                rows = []
+                for i in range(4):
+                    row = dict(base[t][0])
+                    for c, k in cols.items():
+                        if c in shared:
+                            continue
+                        pool = [v for v in pools[k] if v is not None]
+                        if c in vary:
+                            row[c] = pool[(i % 2) % len(pool)]
+                        elif c not in here and k in ("number", "integer"):
+                            row[c] = (1, 2, 5, 11)[i]
+                        elif distinct_time and k in ("date", "timestamp"):
+                            row[c] = pool[i % len(pool)]
+                    rows.append(row)
+                how = "other dates" if distinct_time else "same dates"
+                out.append(Input(f"{t}: rows of one partition that differ in {', '.join(vary)} ({how})", {**base, t: rows}))
+    return out[:40]
+
+
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
                     sample: dict[str, list[dict]] | None = None,
@@ -1540,6 +1661,14 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if key not in existing:
                 existing.add(key)
                 extra.append(Input(label, tables))
+    if witness_sqls:   # last of all: window edges relative to today, and rows that separate two PARTITION BY lists
+        joined = [wit[0][1]] if wit else []
+        for inp in (_partition_inputs(schema, base, pools, witness_sqls, witness_dialect)
+                    + _now_boundary_inputs(schema, joined + [base], dates, witness_sqls)):
+            key = json.dumps(inp.tables, sort_keys=True, default=str)
+            if key not in existing:
+                existing.add(key)
+                extra.append(inp)
     if planner:
         from fixwitness.planner import tag_inputs
         return tag_inputs(prefix + extra)
@@ -1918,6 +2047,7 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
     if literal_gate:
         record["gated"] = True   # replay_proof re-runs with the same gates
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
+        _apply_evidence_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     return record
@@ -1945,6 +2075,28 @@ def _apply_statement_gate(record: dict, old_sql: str, new_sql: str, old_dialect:
                         f"statements before it differ ({len(a)} in the old file, {len(b)} in the new one) and only the last "
                         "statement's result is compared; this is NOT evidence of equivalence")
     record["statement_gate"] = {"version": 1, "old": a[:5], "new": b[:5]}
+
+
+def _apply_evidence_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None,
+                         new_dialect: str | None = None) -> None:
+    """No `equivalent` when the inputs could not have shown the change: no input gave either query a single row, or the
+    PARTITION BY columns changed and no input told the two apart."""
+    if record.get("verdict") != "equivalent" or record.get("static"):
+        return
+    if record.get("inputs_run") and record.get("inputs_with_rows") == 0:
+        record["verdict"] = "unverified"
+        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but neither query returned a row "
+                            "on any of them (a filter no generated row passes), so this is NOT evidence of equivalence")
+        record["evidence_gate"] = {"version": 1, "no_rows": True}
+        return
+    old, new = _partition_sets(old_sql, dialect), _partition_sets(new_sql, new_dialect or dialect)
+    if old and new and old != new:
+        show = lambda sets: "; ".join(", ".join(sorted(x)) or "(none)" for x in sorted(sets, key=sorted))
+        record["verdict"] = "unverified"
+        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but PARTITION BY changed "
+                            f"({show(old)} -> {show(new)}), which changes results on real data unless the columns determine "
+                            "each other; this is NOT evidence of equivalence")
+        record["evidence_gate"] = {"version": 1, "partition_changed": True}
 
 
 def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None,
@@ -2093,7 +2245,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     if not pgrun.is_local():   # on the throwaway Postgres the tables are created under their own names
         old_sql = sanitize_refs(old_sql, schema, old_dialect)
         new_sql = sanitize_refs(new_sql, schema, new_dialect)
-    ran = both_failed = 0
+    ran = both_failed = with_rows = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
     from fixwitness.transfer import transfer_notes
@@ -2189,6 +2341,8 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             record.update(verdict="error", inputs_run=1, detail=f"the {side} query fails on ordinary rows: {r[1]}")
             return record
         ran += 1
+        if any(r[0] == "ok" and getattr(r[1], "rows", True) for r in (o, n)):
+            with_rows += 1
         if o[0] == "error" and n[0] == "error":
             both_failed += 1
             first_error = first_error or o[1]
@@ -2270,7 +2424,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             if note not in notes:
                 notes.append(note)
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
-                      detail=detail)
+                      inputs_with_rows=with_rows, detail=detail)
         _LAST_INPUTS.set((inputs[:ran], schema, ordered))
         try:
             from fixwitness.coverage import coverage_gaps
