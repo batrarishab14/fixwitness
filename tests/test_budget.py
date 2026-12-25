@@ -112,8 +112,9 @@ class BudgetRunTests(unittest.TestCase):
         # 10 to 25 cases pass, 26 and up fail. With 26 the one-per-pair set still finds it.
         self.write("before.py", sleep=0.1)
         self.write("after.py", sleep=0.1, expr='r["amount"] or "x"')  # differs only when amount is empty
+        # The count is fixed above, so the budget here only decides when cases stop being started. A long one keeps
         with mock.patch("fixwitness.core.cases_that_fit", return_value=26):
-            proof = run_check(self.cfg(time_budget=5))
+            proof = run_check(self.cfg(time_budget=120))
         self.assertEqual(proof["config"]["case_limit"], 26)
         self.assertEqual(proof["verdict"], "FAIL")
 
