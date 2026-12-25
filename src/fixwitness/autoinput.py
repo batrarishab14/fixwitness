@@ -197,6 +197,11 @@ class Fixer(ast.NodeTransformer):
             return node
         if STACK == "numpy":
             return node
+        if ast.unparse(f).split(".")[-1] == "is_object_dtype" and len(node.args) == 1 and not node.keywords:
+            self.count += 1   # also true for text that pandas 3 reads as `str`; never `str` on pandas 2
+            wrap = ast.parse("(lambda _v: _f(_v) or str(getattr(_v, 'dtype', _v)) == 'str')").body[0].value
+            wrap.body.values[0].func = f
+            return ast.copy_location(ast.Call(func=wrap, args=node.args, keywords=[]), node)
         if isinstance(f, ast.Attribute) and f.attr == "astype" and node.args:
             a = node.args[0]
             s = ast.unparse(a)
@@ -437,14 +442,115 @@ def analyse(fn):
             TEXT_KEYS.add(n.func.value.slice.value)
     PARAM_ATTRS.clear(); PARAM_ATTRS.update({k: sorted(v) for k, v in param_attrs.items()})
     NUMS_SEEN[:] = nums
+    stubs, col_attrs = table_stubs(tree) if STACK == "pandas" else ([], {})
+    allsrc = src
+    for h in HELPERS:
+        try:
+            allsrc += "\n" + textwrap.dedent(inspect.getsource(h))
+        except Exception:
+            pass
     VSETS[:] = value_sets([fn] + HELPERS)
     KEYS_NAMED.clear(); KEYS_NAMED.update(keys)
     for x in module_strings([fn] + HELPERS):
         if x not in strs:
             strs.append(x)
-    return dict(src=src, keys=sorted(keys), nums=nums, strs=strs, self_attrs=sorted(self_attrs), self_cmp=self_cmp,
+    return dict(src=src, allsrc=allsrc, stubs=stubs, col_attrs=col_attrs, keys=sorted(keys), nums=nums, strs=strs, self_attrs=sorted(self_attrs), self_cmp=self_cmp,
                 param_keys={k: sorted(v) for k, v in param_keys.items()},
                 param_attrs={k: sorted(v) for k, v in param_attrs.items()})
+
+
+def table_stubs(tree):
+    """`t = self.ranker.get(...)` followed by `t[self.name]`: the method hands back a table whose columns are named by
+    attributes of self. Returns the (attribute, method) pairs and, for each naming attribute, its shape."""
+    made = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) \
+                and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute):
+            owner = n.value.func.value
+            if isinstance(owner, ast.Attribute) and isinstance(owner.value, ast.Name) and owner.value.id == "self":
+                made[n.targets[0].id] = (owner.attr, n.value.func.attr)
+
+    def is_col(n):
+        return isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id in made \
+            and isinstance(n.slice, ast.Attribute) and isinstance(n.slice.value, ast.Name) and n.slice.value.id == "self"
+
+    stubs, cols = set(), {}
+    for n in ast.walk(tree):
+        if is_col(n):
+            stubs.add(made[n.value.id])
+            a = n.slice.attr
+            cols.setdefault(a, {"many": bool(re.search(r"(names|cols|columns|keys|features|categories)_?$", a)),
+                                "optional": False})
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and is_col(n.func.value) \
+                and any(k.arg == "axis" for k in n.keywords):
+            cols[n.func.value.slice.attr]["many"] = True   # reduced across columns: a list of names
+        if isinstance(n, ast.If) and isinstance(n.test, ast.Attribute) and n.test.attr in cols:
+            cols[n.test.attr]["optional"] = True
+    return sorted(stubs), cols
+
+
+def stub_table(obj, info, variant):
+    """Give `obj` the naming attributes and the table-returning methods: word counts, one column per name."""
+    names = []
+    for attr, shape in sorted(info["col_attrs"].items()):
+        if shape["many"]:
+            k = 0 if shape["optional"] and variant % 2 == 0 else (1 if shape["optional"] else 2)
+            val = [f"col{len(names) + i}" for i in range(k)]
+            names += val
+        else:
+            val = f"col{len(names)}"
+            names.append(val)
+        setattr(obj, attr, val)
+    rng = np.random.default_rng(4000 + variant)
+    table = pd.DataFrame({c: rng.integers(1, 6 if variant % 3 == 1 else 60, N_ROWS) for c in names},
+                         index=[f"term{i}" for i in range(N_ROWS)])
+    holders = {}
+    for attr, method in info["stubs"]:
+        h = holders.setdefault(attr, types.SimpleNamespace())
+        setattr(h, method, lambda *a, _t=table, **k: _t.copy())
+    for attr, h in holders.items():
+        setattr(obj, attr, h)
+
+
+RARE = 8                # input pattern for code that handles categories (6 is the Polars large input)
+RARE_ROWS = 200
+RARE_RE = re.compile(r"value_counts|get_dummies|select_dtypes|nunique|CategoricalDtype|[\'\"]category[\'\"]")
+GRAPH_RE = re.compile(r"\bobsp\b|connectivities|sc\.tl\.|sc\.pp\.neighbors|diffmap")
+CELLS = [False]
+
+
+def rare_text(rng):
+    """Two common values and two that occur once each, in random order."""
+    vals = ["north"] * 120 + ["south"] * (RARE_ROWS - 122) + ["east", "west"]
+    return pd.Series([vals[i] for i in rng.permutation(RARE_ROWS)])   # dtype as the installed pandas reads text
+
+
+def cell_data(info, variant, cols):
+    """Single-cell data with a computed neighbor graph: cells along one path and, except in the first pattern, a
+    small group far from it, so that the graph has two parts."""
+    import anndata
+    rng = np.random.default_rng(3000 + variant)
+    n = 120
+    far = 0 if variant == 0 else 18 + 4 * variant
+    t = np.concatenate([np.linspace(0, 1, n - far), np.linspace(0, 1, far)])
+    X = t[:, None] * np.linspace(1, 5, 10) + rng.normal(0, 0.05, (n, 10))
+    X[n - far:] += 100.0
+    types_ = [f"type{min(3, int(v * 4))}" for v in t[:n - far]] + ["type4"] * far
+    obs = pd.DataFrame({"cell_type": pd.Categorical(types_), "batch": pd.Categorical([f"b{i % 2}" for i in range(n)])},
+                       index=[f"cell{i}" for i in range(n)])
+    for c in sorted((set(cols) - STORE_ONLY) | set(LEARNED) | info.get("key_defaults", set())):
+        if c not in obs:
+            obs[c] = t
+    ad = anndata.AnnData(X=X.astype(np.float32), obs=obs)
+    ad.obsm["X_pca"] = ad.X.copy()
+    ad.obsm["X_emb"] = ad.X.copy()
+    try:
+        import scanpy
+        scanpy.pp.neighbors(ad, use_rep="X")
+    except Exception:
+        pass
+    return ad
 
 
 # ------------------------------------------------------------------ build values
@@ -482,6 +588,11 @@ def datetimes(n, variant):
 
 
 def column(name, kind, n, variant, lits, rng, pos=0):
+    if variant == RARE:
+        n = RARE_ROWS
+        if kind == "str":
+            return rare_text(rng)
+        variant = 0
     if kind == "date":
         return pd.Series(datetimes(n, variant))
     if kind == "str":
@@ -512,6 +623,11 @@ def column(name, kind, n, variant, lits, rng, pos=0):
 
 
 def frame(cols, n, variant, lits, rng, epoch, date_index=False):
+    if variant == RARE:
+        n = RARE_ROWS
+        if not any(col_kind(c, epoch) == "str" for c in cols):
+            cols = list(cols) + ["group"]
+            TEXT_KEYS.add("group")
     d = {}
     for i, c in enumerate(cols):
         d[c] = column(c, col_kind(c, epoch), n, variant, lits, rng, i).values
@@ -624,6 +740,7 @@ VALUE_SET = [None]
 HELPERS = []
 PATTERNS = ["40 regular rows", "40 regular rows, one outlier", "outlier, 2 empty cells, the code's own literals",
             "as 2, all values negated", "small values of both signs (other column kind)", "small values of both signs"]
+RARE_DESC = "200 rows, text with two common values and two rare ones"
 FIX_DIFF = ['']
 POS = [0]
 LEARNED = []
@@ -635,8 +752,15 @@ def value_for(pname, default, info, variant, rng, epoch, cols):
     l = pname.lower()
     keys = info["param_keys"].get(pname, [])
     attrs = info["param_attrs"].get(pname, [])
+    if default is inspect.Parameter.empty:
+        if variant == RARE and _has(pname, ("thresh", "threshold", "frac", "fraction", "ratio", "prop")):
+            return 0.05
+        if CELLS[0] and re.search(r"(label|cluster|cell_?type|group|ct)(_?key|_?col)?$", l):
+            return "cell_type"
     if default is None:
         return None
+    if variant == RARE and default is not inspect.Parameter.empty:
+        return default      # unusual data, ordinary options
     if isinstance(default, (int, float)) and not isinstance(default, bool) and not math.isnan(default):
         lit = [x for x in info["nums"] if x != default]
         return lit[0] if (variant >= 2 and lit) else default
@@ -673,12 +797,14 @@ def value_for(pname, default, info, variant, rng, epoch, cols):
             finally:
                 DEPTH[0] -= 1
             return obj
-    if akind == "anndata" or (akind is None and l.startswith("adata") and {"obs", "X", "obsm", "var", "uns"} & set(attrs)):
+    if akind == "anndata" or (akind is None and l.startswith("adata") and {"obs", "obsp", "X", "obsm", "var", "uns"} & set(attrs)):
         try:
             import anndata
         except Exception:
             akind = "frame"
         else:   # single-cell data object: a numeric matrix with a generated cell table (obs) holding the code's keys
+            if STACK == "pandas" and GRAPH_RE.search(info.get("allsrc", "")):
+                return cell_data(info, variant, cols)
             use = sorted((set(cols) - STORE_ONLY) | set(LEARNED)) or ["value"]
             obs = frame(use, N_ROWS, variant, info, rng, epoch)
             obs.index = [f"cell{i}" for i in range(len(obs))]
@@ -821,6 +947,8 @@ def _make_self(info, variant, rng, epoch, inst):
             setattr(obj, a, sub)
         else:
             setattr(obj, a, value_for(a, inspect.Parameter.empty, info, variant, rng, epoch, cols))
+    if info.get("stubs"):
+        stub_table(obj, info, variant)
     return obj
 
 
@@ -833,6 +961,9 @@ def call_variant(fn, bound_self, info, variant, epoch, extra_cols):
     ANNOT.clear()
     ANNOT.update(ORIG_ANNOT or {p.name: p.annotation for p in sig.parameters.values() if p.annotation is not inspect.Parameter.empty})
     cols = sorted(set(info["keys"]) | set(extra_cols))
+    CELLS[0] = STACK == "pandas" and any(p.name.lower().startswith("adata") or "AnnData" in str(p.annotation) for p in sig.parameters.values())
+    info["key_defaults"] = {p.default for p in sig.parameters.values()
+                            if p.name.endswith("_key") and isinstance(p.default, str)}
     args, kwargs = [], {}
     for p in sig.parameters.values():
         if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
@@ -887,7 +1018,7 @@ def canon(v, depth=0):
         return [canon(x, depth + 1) for x in list(v)]
     if isinstance(v, np.ndarray):
         return [canon(x, depth + 1) for x in v.tolist()] if v.dtype.kind != "M" else [canon(pd.Timestamp(x)) for x in v]
-    if isinstance(v, (list, tuple)):
+    if isinstance(v, (list, tuple, pd.api.extensions.ExtensionArray)):   # text arrays on pandas 3 are not ndarrays
         return [canon(x, depth + 1) for x in v]
     if isinstance(v, dict):
         return {str(k): canon(x, depth + 1) for k, x in v.items()}
@@ -1019,6 +1150,8 @@ def main(argv=None):
     is_init = name == "__init__"
     nlit = max([len(v) for v in info["self_cmp"].values()] or [1])
     plan = [(v, k, None) for k in range(min(nlit, 4)) for v in range(6)] + [(0, 0, i) for i in range(len(VSETS))]
+    if STACK == "pandas" and RARE_RE.search(info["allsrc"]):
+        plan.append((RARE, 0, None))
     if STACK == "polars":
         plan.append((6, 0, None))   # large input: where Polars 2's streaming engine changes row order
     for variant, k, vs in plan:
@@ -1030,7 +1163,7 @@ def main(argv=None):
         extra = LEARNED
         extra.clear()
         rec = {"variant": variant, "self_pick": k, "described": (f"{LARGE_ROWS:,} rows (40-row pattern repeated)" if LARGE[0]
-               else PATTERNS[variant] + (f", NumPy dtype {NP_DTYPES[variant]}" if STACK == "numpy" else ""))
+               else RARE_DESC if variant == RARE else PATTERNS[variant] + (f", NumPy dtype {NP_DTYPES[variant]}" if STACK == "numpy" else ""))
                + (f", self literal #{k}" if nlit > 1 else "")
                + (f", text from the code's value set {VSETS[vs][:4]}" if vs is not None else "")}
         for attempt in range(9):

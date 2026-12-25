@@ -49,6 +49,57 @@ class FixerTest(unittest.TestCase):
         self.assertEqual(n, 0)
 
 
+class NewInputFamiliesTest(unittest.TestCase):
+    def test_is_object_dtype_also_true_for_str(self):
+        out, n = rewrite("def f(df):\n    if is_object_dtype(df.columns):\n        return 1\n")
+        self.assertEqual(n, 1)
+        self.assertIn("is_object_dtype(_v) or str(getattr(_v, 'dtype', _v)) == 'str'", out)
+        compile(out, "x", "exec")
+
+    def test_table_returned_by_a_method_on_self(self):
+        tree = ast.parse(textwrap.dedent("""
+            def f(self):
+                t = self.ranker.get_ranks('')
+                a = t[self.category_name]
+                b = t[self.other_names].sum(axis=1)
+                if self.neutral_names:
+                    c = t[self.neutral_names].sum(axis=1)
+        """))
+        stubs, cols = A.table_stubs(tree)
+        self.assertEqual(stubs, [("ranker", "get_ranks")])
+        self.assertEqual(cols["category_name"], {"many": False, "optional": False})
+        self.assertEqual(cols["other_names"], {"many": True, "optional": False})
+        self.assertEqual(cols["neutral_names"], {"many": True, "optional": True})
+
+    def test_no_stub_without_a_named_column(self):
+        tree = ast.parse("def f(self):\n    t = self.db.query('x')\n    return t['a']\n")
+        self.assertEqual(A.table_stubs(tree), ([], {}))
+
+    def test_dtype_name_is_not_learned_as_a_column(self):
+        self.assertEqual(A.learn_columns(TypeError("Invalid column value for dtype 'str'"), []), [])
+
+
+class MemoryAddressTest(unittest.TestCase):
+    def test_object_ids_are_not_compared(self):
+        import types
+        try:
+            import numpy, pandas
+        except ImportError:
+            self.skipTest("pandas not installed")
+        A.np, A.pd = numpy, pandas
+        o = types.SimpleNamespace(name="a", _plot_id=140737353888768, user_id=7)
+        self.assertEqual(A.canon(o), {"name": "a"})
+
+
+    def test_pandas_text_arrays_compare_by_value(self):
+        try:
+            import numpy, pandas
+        except ImportError:
+            self.skipTest("pandas not installed")
+        A.np, A.pd = numpy, pandas
+        self.assertEqual(A.canon(pandas.array(["a", "b"], dtype="string")), ["a", "b"])
+
+
 class LearnColumnsTest(unittest.TestCase):
     def test_bare_keyerror(self):
         self.assertEqual(A.learn_columns(KeyError("price"), []), ["price"])
