@@ -1874,13 +1874,35 @@ def _tautology_gap(gap: dict, dialect: str | None) -> bool:
         return False
 
 
+def _dead_case_gap(gap: dict, old_sql: str, new_sql: str, dialect: str | None) -> bool:
+    """A gap on the condition of a CASE whose every branch and ELSE give the same expression
+    (`case when extract(hour from ts) >= 0 then d else d end`): no row can make it change the output."""
+    where = str(gap.get("where", ""))
+    m = re.search(r"^(old|new) query, CASE\w* (.*)$", where)
+    if not m:
+        return False
+    try:
+        import sqlglot
+        from sqlglot import exp
+        tree = sqlglot.parse_one((old_sql if m.group(1) == "old" else new_sql).strip().rstrip(";"), read=dialect)
+        for case in tree.find_all(exp.Case):
+            outs = [i.args.get("true") for i in case.args.get("ifs") or []] + [case.args.get("default")]
+            if all(o is not None for o in outs) and len({o.sql() for o in outs}) == 1 \
+                    and any(i.this.sql() == m.group(2) for i in case.args.get("ifs") or []):
+                return True
+    except Exception:
+        return False
+    return False
+
+
 def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None) -> None:
     """No `equivalent` while a changed condition was not exercised: it was never true, never false (or filtered nothing among the
     rows past the other WHERE terms), saw no row, or a new QUALIFY removed no row. A difference in such a part could not have shown.
     Narrower than require_coverage, which also blocks changes the coverage report does not measure."""
     if record.get("verdict") != "equivalent" or record.get("static"):
         return
-    hit = [g for g in ((record.get("coverage") or {}).get("gaps") or []) if g.get("reason") and not _tautology_gap(g, dialect)]
+    hit = [g for g in ((record.get("coverage") or {}).get("gaps") or []) if g.get("reason") and not _tautology_gap(g, dialect)
+           and not _dead_case_gap(g, old_sql, new_sql, dialect)]
     if not hit:
         return
     record["verdict"] = "unverified"

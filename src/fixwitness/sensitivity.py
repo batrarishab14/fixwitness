@@ -106,6 +106,21 @@ def _whole_number_round(lit, schema) -> bool:
     return bool(kinds) and kinds <= {"integer", "int", "bigint", "smallint", "tinyint", "hugeint"}
 
 
+def _dead_case_condition(node) -> bool:
+    """`node` sits in the condition of a CASE whose every branch and ELSE give the same expression
+    (`case when hour >= 0 then d else d end`): no value of it can change the output."""
+    from sqlglot import exp
+    p = node
+    while p.parent is not None:
+        if isinstance(p.parent, exp.If) and p.arg_key == "this" and isinstance(p.parent.parent, exp.Case):
+            case = p.parent.parent
+            outs = [i.args.get("true") for i in case.args.get("ifs") or []] + [case.args.get("default")]
+            if all(o is not None for o in outs) and len({o.sql() for o in outs}) == 1:
+                return True
+        p = p.parent
+    return False
+
+
 def _conjuncts(cond) -> set[str]:
     from sqlglot import exp
     if isinstance(cond, exp.Paren):
@@ -256,7 +271,7 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
         parts, (o, n) = changed_parts(old_sql, new_sql, dialect)
     except Exception:
         return []
-    parts = [(sd, nd) for sd, nd in parts if not _whole_number_round(nd, schema)]
+    parts = [(sd, nd) for sd, nd in parts if not _whole_number_round(nd, schema) and not _dead_case_condition(nd)]
     if not parts:
         return []
     blind = []
