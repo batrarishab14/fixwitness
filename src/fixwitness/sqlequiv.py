@@ -18,6 +18,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import itertools
 import json
 import math
 import random
@@ -1027,6 +1028,16 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             out.append(v)
     for lit in exact:  # every whole literal first, so the variants below cannot push one past `limit`
         add(lit)
+    # two LIKE patterns in one value: which CASE branch wins only shows when a string matches both
+    likes = list(dict.fromkeys(f for found in per_sql for lit in found if "%" in lit and len(lit) <= 40 for f in _fragments(lit) if f))[:4]
+    for i, a in enumerate(likes):
+        for b in likes[i + 1:]:
+            add(a + " " + b)
+    # a delimiter twice in one value: split_part and a regex over the same text differ only there
+    if any(re.search(r"split|regexp|instr|strpos|position", q, re.I) for q in sqls if q):
+        for d in list(dict.fromkeys(lit for lit in exact if len(lit) <= 2 and not any(ch.isalnum() or ch.isspace() for ch in lit)))[:3]:
+            add("a" + d + "b" + d + "c")
+            add("a" + d + d + "b")
     # a regex literal: a string it matches in full, and the same inside other text (a change between whole-text and
     # part-of-text matching, such as DuckDB 2.0's `~`, only shows on these)
     for found in per_sql:
@@ -1237,6 +1248,56 @@ def _multiplicity_inputs(schema, classes, rnd, pools) -> list[Input]:
     for t in names[:4]:  # one table has many rows per key, the others one
         out.append(build(f"join keys shared, {t} has 3 rows per key, others 1", {u: (3 if u == t else 1) for u in names}, False, 2))
     return out
+
+
+def _keyed_inputs(schema, classes, constraints, seed: int, literals: list[str] | None = None,
+                  sql: str = "", limit: int = 40) -> list[Input]:
+    """Inputs for declared single-column keys: parent rows with distinct keys, children that point at one or more of
+    them, and every other column equal across rows. The fan-out inputs above repeat a key, so they are illegal here,
+    and repairing them renumbers one parent without its children: two orders of one customer that both have items
+    (COUNT against COUNT DISTINCT) then never happen. On top: one column NULL in the middle row (IGNORE NULLS), and a
+    literal of the queries in the first row only (a filter moved past a window function)."""
+    unique = {(t, u[0]) for t, i in constraints.items() for u in i.get("unique", []) if len(u) == 1 and u[0] in schema.get(t, {})}
+    if not unique:
+        return []
+    groups = [[x for x in g if x[0] in schema] for g in classes]
+    keyed = [g for g in groups if any(x in unique for x in g)]
+    class_of = {x: n for n, g in enumerate(keyed) for x in g}
+    every = frozenset(range(len(keyed)))
+    modes = [frozenset(), every] + [frozenset([n]) for n in range(len(keyed))]
+
+    def build(turn: int, one_parent: frozenset) -> dict:
+        base = _typical(schema, random.Random(seed + turn))
+        # turn 0: rows that a `> 0`, a flag or an `end >= start` filter keeps
+        plain = {"integer": 2, "number": 2.5, "boolean": True, "date": "2024-03-31",
+                 "timestamp": "2024-03-31 12:00:00"} if turn == 0 else {}
+        tables = {}
+        for t, cols in schema.items():
+            rows = []
+            for i in range(3):
+                row = {}
+                for c, k in cols.items():
+                    values = [v for v in _POOLS.get(k, []) if v not in (None, "", 0, False)]
+                    if (t, c) in unique and len(values) > 2:
+                        row[c] = sorted(values)[i % len(values)]   # ascending, so the middle row is between the others
+                    elif (t, c) in class_of and len(values) > 1:
+                        row[c] = values[0 if class_of[(t, c)] in one_parent else i % 2]
+                    else:
+                        row[c] = plain.get(k, base[t][0][c])
+                rows.append(row)
+            tables[t] = rows
+        return tables
+
+    one = build(0, every)
+    named = {w.lower() for w in re.findall(r"\w+", sql)}
+    free = [(t, c, k) for t, cols in schema.items() for c, k in cols.items()
+            if (t, c) not in unique and (t, c) not in class_of and c.lower() in named]
+    nulls = [{**one, t: [one[t][0], {**one[t][1], c: None}, one[t][2]]} for t, c, _ in free]
+    planted = [{**one, t: [{**one[t][0], c: v}] + one[t][1:]} for v in (literals or [])[:6] for t, c, k in free if k == "text"]
+    made: list[dict] = [build(0, mode) for mode in dict.fromkeys(modes)]
+    made += [x for pair in itertools.zip_longest(planted, nulls) for x in pair if x is not None]
+    made += [build(turn, mode) for turn in (1, 2) for mode in dict.fromkeys(modes)]
+    return [Input(f"declared keys kept distinct, shared children ({n + 1})", tables) for n, tables in enumerate(made[:limit])]
 
 
 def load_sample_rows(path: str, schema: dict[str, dict[str, str]]) -> dict[str, list[dict]]:
@@ -1669,10 +1730,33 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if key not in existing:
                 existing.add(key)
                 extra.append(inp)
+    for inp in _half_way_inputs(schema, witness_sqls, strings):   # last, so every earlier input is unchanged
+        key = json.dumps(inp.tables, sort_keys=True, default=str)
+        if key not in existing:
+            existing.add(key)
+            extra.append(inp)
     if planner:
         from fixwitness.planner import tag_inputs
         return tag_inputs(prefix + extra)
     return prefix + extra
+
+
+def _half_way_inputs(schema, sqls: tuple[str, str] | None, strings: list[str] | None) -> list[Input]:
+    """One query rounds and the other does not (round() swapped for a CAST): DuckDB's CAST rounds a half to even,
+    round() away from zero, so they differ only on a value that divides to a half with an even whole part. For a
+    division by a whole number d those are d/2 and 5d/2, in the row whose text columns hold a literal of the queries."""
+    if not sqls or len({len(re.findall(r"\bround\s*\(", q or "", re.I)) for q in sqls}) < 2:
+        return []
+    divisors = [int(float(d)) for d in dict.fromkeys(re.findall(r"/\s*(\d+(?:\.0+)?)(?![\w.])", " ".join(sqls)))]
+    values = list(dict.fromkeys(v for d in divisors if d >= 2 and d % 2 == 0 for v in (d // 2, 5 * d // 2)))[:8]
+    words = [w for w in (strings or []) if w.isalpha()][:6] or ["a"]
+    out = []
+    for w in words:
+        for v in values:
+            tables = {t: [{c: v if k in ("integer", "number") else w if k == "text" else _POOLS.get(k, [None, None])[1]
+                           for c, k in cols.items()}] for t, cols in schema.items()}
+            out.append(Input(f"half-way value {v} with {w!r}", tables))
+    return out
 
 
 # ---------------------------------------------------------------- running and comparing
@@ -2372,6 +2456,10 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     if constraints:
         from fixwitness.constraints import split_inputs
         inputs, illegal, repaired = split_inputs(inputs, schema, constraints, Input)
+        from fixwitness.constraints import breaks
+        literals = harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect)
+        inputs += [i for i in _keyed_inputs(schema, keys, constraints, seed, literals, f"{old_sql} {new_sql}")
+                   if not breaks(i.tables, constraints)]
         record["constraint_inputs"] = {"legal": len(inputs), "illegal": len(illegal), "repaired_into_legal": repaired}
         if planner:
             record.setdefault("planner", {})["illegal_catches"] = sum(

@@ -956,6 +956,8 @@ def _contracts(nodes: dict, by_id: dict, g: Graph) -> list[dict]:
         for _ in range(6):
             if name in g.seeds or name in g.sources:
                 have = {c.lower(): c for c in header(name)}
+                if not have and name in g.sources:  # a source has no file to read: the test names its column
+                    return (name, list(cols))
                 if not have:
                     return None
                 got = [have.get(c.lower()) for c in cols]
