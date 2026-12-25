@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 ADAPTER_API_VERSION = 1
-KINDS = ("int", "float", "str", "bool", "date", "timestamp", "decimal")
+KINDS = ("int", "float", "str", "bool", "date", "timestamp", "decimal", "struct", "map", "array")
+COMPOSITE_KINDS = ("struct", "map", "array")   # nested columns: only the PySpark adapter builds them (struct<a:int,b:string>, map<string,int>, array<int>)
 
 
 class Unrepresentable(Exception):

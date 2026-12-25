@@ -307,8 +307,9 @@ def invoke(fn, kwargs: dict):
     return fn(**kwargs)
 
 
-def bind(fn, frames: list, schema: dict) -> dict:
-    """Keyword arguments for fn: the frames, then a value for every other parameter without a default."""
+def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
+    """Keyword arguments for fn: the frames, then a value for every other parameter without a default.
+    `extra` (an adapter's own values, e.g. callables) is used for a parameter after the user's FIXWITNESS_ARGS."""
     fp = frame_params(fn)
     kwargs = dict(zip(fp, frames))
     cols = list(schema)
@@ -325,6 +326,9 @@ def bind(fn, frames: list, schema: dict) -> dict:
             continue
         if p.name in _ARG_OVERRIDE:
             kwargs[p.name] = copy.deepcopy(_ARG_OVERRIDE[p.name])
+            continue
+        if extra and p.name in extra:
+            kwargs[p.name] = extra[p.name]
             continue
         if p.default is not inspect.Parameter.empty:
             continue

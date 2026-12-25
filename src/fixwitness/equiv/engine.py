@@ -693,6 +693,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             adapter_b.schema = dict(sch)
         before_out, after_out, diffs, kept, skipped = [], [], [], [], 0
         crashed_before, first_crash, first_unrep = 0, None, None
+        crash_probed, new_ok_after_crash, first_new_ok = 0, 0, None
         arg_of: dict = {}     # kept index -> the argument variant that input ran under (planner only)
         arg_runs = 0
         arg_params: list = []
@@ -740,6 +741,14 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 if var is None:
                     crashed_before += 1
                     first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                    if crash_probed < 5:   # does the NEW code return where the old one raised? (not a verdict: said in the limits)
+                        crash_probed += 1
+                        try:
+                            adapter.run(art_a, run_args)
+                            new_ok_after_crash += 1
+                            first_new_ok = first_new_ok or first_crash
+                        except Exception:
+                            pass
                 continue
             if _tr is not None:
                 _tr.side = "new"
@@ -808,6 +817,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 limits.append("input columns were guessed from the code (heuristic); pass --schema or SCHEMA = {...} to fix them")
             if getattr(art_a, "fn", None) is not None:
                 limits += _limits(art_a.fn, sch, adapter_b is not adapter)
+        if new_ok_after_crash:
+            limits.append(f"the old code raised on {crashed_before} generated inputs ({first_new_ok}); on {new_ok_after_crash} of the first "
+                          f"{crash_probed} of them the new code returns a result: the behaviour changed there (an error became output)")
         from .callargs import OPTIONAL_AS_NONE
         if OPTIONAL_AS_NONE:
             limits.append("optional parameter(s) of a type the generator cannot build were passed as None: "
@@ -818,7 +830,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if auto_ordered:
             limits.append("row order was compared because the old code sorts its result (pass nothing; this is automatic)")
         result = {"verdict": verdict, "status": status, "limits": limits, "adapter": pair_adapter_name, "path": path, "base": base,
-                  "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before,
+                  "inputs_checked": len(inputs), "inputs_skipped": skipped, "inputs_old_crashed": crashed_before, "old_crashed_new_returns": new_ok_after_crash,
                   "old_crash_example": first_crash, "proof": proof,
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
                              "schema": decl.to_json() if decl is not None else sch, "sample_path": sample_path, "n": n, "ordered": ordered,

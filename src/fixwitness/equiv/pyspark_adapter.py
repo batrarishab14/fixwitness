@@ -15,11 +15,13 @@ INCONCLUSIVE ("UNVERIFIED: ..."): nothing is run and nothing is claimed.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import inspect
 import os
 import re
 import shutil
+import textwrap
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -36,6 +38,8 @@ _TIME = re.compile(r"(date|time|_at$|^ts$|_ts$|timestamp)", re.I)
 _KEYISH = re.compile(r"(^id$|_id$|name|group|key|type|status|code|city|country|category|label)", re.I)
 
 _SESSION = None
+# code that names no column (it reads df.schema / df.columns, or only passes frames on) gets a small mixed-type frame
+_GENERIC = {"id": "int", "name": "str", "amount": "float", "created_at": "timestamp"}
 
 
 def available() -> str | None:
@@ -59,18 +63,57 @@ def _spark():
     return _SESSION
 
 
+_COL_CALLS = {"groupBy", "groupby", "orderBy", "sort", "dropDuplicates", "select", "withColumn", "drop", "agg", "sum", "avg", "mean",
+              "min", "max", "first", "last", "count", "countDistinct", "collect_list", "collect_set", "col", "isNull", "isNotNull"}
+_FLOATY = re.compile(r"(total|amount|price|value|rate|ratio|score|cost|revenue)", re.I)
+
+
+def _kind_of(name: str) -> str:
+    return "timestamp" if _TIME.search(name) else "str" if _KEYISH.search(name) else "float" if _FLOATY.search(name) else "int"
+
+
+def _literal_columns(source: str) -> list[str]:
+    """Every string literal passed to a column-taking call (`groupBy("a", "b")`, `F.sum("x")`, `select("a", "b")`)."""
+    try:
+        tree = ast.parse(textwrap.dedent(source))
+    except SyntaxError:
+        return []
+    out: list[str] = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call):
+            f = n.func
+            attr = f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+            if attr in _COL_CALLS:
+                out += [a.value for a in n.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                        and re.fullmatch(r"[A-Za-z_]\w*", a.value) and a.value not in out]
+    return out
+
+
 def guess_schema(source: str) -> dict:
     cols: dict[str, str] = {}
     for m in _COL.finditer(source):
         name = m.group(1) or m.group(2) or m.group(3)
-        cols[name] = "timestamp" if _TIME.search(name) else "str" if _KEYISH.search(name) else "int"
+        cols[name] = _kind_of(name)
+    for name in _literal_columns(source):
+        cols.setdefault(name, _kind_of(name))
+    # code that names a nested type (StructType, MapType, ArrayType) or is called flatten_struct/..._map/..._array works on
+    # nested columns, which no column literal shows: add one of each named kind next to an id column
+    nested = [k for k, t in (("struct", "StructType"), ("map", "MapType"), ("array", "ArrayType")) if t in source]
+    if not nested:
+        head = re.search(r"def\s+(\w+)", source)
+        nested = [k for k in ("struct", "map", "array") if head and re.search(rf"(^|_){k}($|_)", head.group(1))]
+    if nested and not any(k in cols for k in (f"{n}_col" for n in nested)):
+        cols.setdefault("id", "int")
+        cols.update({f"{k}_col": k for k in nested})
     return cols
 
 
 def _types():
     from pyspark.sql import types as T
     return {"int": T.LongType(), "float": T.DoubleType(), "str": T.StringType(), "bool": T.BooleanType(),
-            "date": T.DateType(), "timestamp": T.TimestampType(), "decimal": T.DecimalType(38, 2)}
+            "date": T.DateType(), "timestamp": T.TimestampType(), "decimal": T.DecimalType(38, 2),
+            "struct": T.StructType([T.StructField("a", T.LongType()), T.StructField("b", T.StringType())]),
+            "map": T.MapType(T.StringType(), T.LongType()), "array": T.ArrayType(T.LongType())}
 
 
 def to_frame(table: Table, schema: dict | None):
@@ -143,7 +186,12 @@ class PySparkAdapter:
         from .repoload import load_module
         mod = load_module(file, f"fw_pyspark_{side}_{abs(hash(file))}")
         self._schema_hint = getattr(mod, "SCHEMA", None)
-        return _Artifact(_pick(mod, func, file), f"{file}:{func}")
+        art = _Artifact(_pick(mod, func, file), f"{file}:{func}")
+        try:   # both sides' source: a rewrite may name the columns in a list or in SQL text where the other side names them as literals
+            self._sources = getattr(self, "_sources", []) + [inspect.getsource(art.fn)]
+        except (OSError, TypeError):
+            pass
+        return art
 
     def infer_schema(self, artifact: _Artifact) -> dict:
         """Module ``SCHEMA`` if present, else a guess from ``F.col("x")`` / ``df["x"]`` / ``groupBy("x")`` literals
@@ -151,20 +199,167 @@ class PySparkAdapter:
         if isinstance(self._schema_hint, dict) and self._schema_hint:
             return dict(self._schema_hint)
         try:
-            return guess_schema(inspect.getsource(artifact.fn))
+            try:
+                own = [inspect.getsource(artifact.fn)]
+            except (OSError, TypeError):
+                own = []
+            srcs = own + [x for x in getattr(self, "_sources", []) if x]
+            merged: dict = {}
+            for src in srcs:
+                for k, v in guess_schema(src).items():
+                    merged.setdefault(k, v)
+            return merged or dict(_GENERIC)
         except (OSError, TypeError):
-            return {}
+            return dict(_GENERIC)
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
         return generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        frames = [to_frame(t, self.schema) for t in inputs]
-        if len(frames) == 1:
-            return to_table(artifact.fn(frames[0]))
-        names = list(inspect.signature(artifact.fn).parameters)[: len(frames)]
-        return to_table(artifact.fn(**dict(zip(names, frames))))
+        """One run per input, plus runs on the same input under other argument values and column names (small inputs
+        only, to bound the Spark cost). A run that raises is recorded as its error class, so old and new compare like
+        for like: raising on one side and returning on the other is a difference, not a pass."""
+        from .callargs import bind, combine
+        fn = artifact.fn
+        fp = _frame_params(fn)
+        tables = _tables_for(fp, inputs)
+        base_extra = _extra_args(fn, fp, self.schema)
+
+        def once(extra: dict, style: str | None, tabs: list | None = None):
+            frames = [to_frame(t, self.schema) for t in (tabs or tables)]
+            kwargs = bind(fn, frames if fp else [], self.schema, extra)
+            if style:
+                keep = {v for v in kwargs.values() if isinstance(v, str)}
+                frames[0] = _rename(frames[0], style, keep)
+                if fp:
+                    kwargs[fp[0]] = frames[0]
+            res = fn(**kwargs)
+            if callable(res) and not hasattr(res, "collect"):   # a factory (with_columns_renamed(fun)): apply it to the frame
+                res = res(frames[0])
+            return to_table(res)
+
+        outs = [once({k: v[0] for k, v in base_extra.items()}, None)]
+        if getattr(self, "default_only", False) or not inputs[0].rows or len(inputs[0].rows) > _VARIANT_ROWS:
+            return outs[0]
+        variants = [({k: v[0] for k, v in base_extra.items()}, st) for st in _NAME_STYLES]
+        for k, vals in base_extra.items():
+            variants += [({**{a: b[0] for a, b in base_extra.items()}, k: alt}, None) for alt in vals[1:]]
+        variants = [(e, st, None) for e, st in variants]
+        if fp and len(fp) > 1:   # several frames: the second empty, drawn independently, a column dropped (callargs.frame_variants)
+            from .callargs import frame_variants
+            variants += [(dict(variants[0][0]), None, v) for v in frame_variants(fn, tables, self.schema)[:_FRAME_VARIANTS]
+                         if not any(t is None for t in v)]
+        for extra, style, tabs in variants:
+            try:
+                outs.append(once(extra, style, tabs))
+            except Unrepresentable:
+                continue
+            except Exception as exc:
+                outs.append(Table(["__error__"], [(_error_class(exc),)]))
+        return combine(outs)
+
+
+_FRAME_VARIANTS = 4
+_VARIANT_ROWS = 2   # variants run only on inputs this small
+_NAME_STYLES = ("duplicate", "dotted", "quoted")   # column names Spark accepts but SQL text must quote: repeated, with a dot, with a backtick
+_COLUMN_PARAM = re.compile(r"(^|_)(col|cols|column|columns|field)(_name)?$", re.I)
+_PREDICATE_PARAM = re.compile(r"^(is_|has_|should|keep|filter|predicate|cond|change_|select|when)", re.I)
+
+
+def _error_class(exc: Exception) -> str:
+    """How a raised error is recorded. Spark's own errors (AnalysisException, ParseException, ...) are all just "error": two
+    different refusals of the same input are the same behaviour. Any other class (ValueError, the code's own exceptions) is
+    its type name, since callers catch those. An error on one side and a result on the other is always a difference."""
+    try:
+        from pyspark.errors import PySparkException
+        if isinstance(exc, PySparkException):
+            return "error"
+    except ImportError:
+        pass
+    return type(exc).__name__
+
+
+def _frame_params(fn) -> list[str]:
+    """The DataFrame parameters: those annotated as frames; else the first parameter, unless that is a callable (then fn builds
+    a transformation: with_columns_renamed(fun) returns a function of a DataFrame)."""
+    ps = list(inspect.signature(fn).parameters.values())
+    named = [p.name for p in ps if any(w in _ann(p) for w in ("dataframe", "frame"))]
+    if named:
+        return named
+    return [] if not ps or "callable" in _ann(ps[0]) else [ps[0].name]
+
+
+def _ann(p) -> str:
+    a = p.annotation
+    return "" if a is inspect.Parameter.empty else (a if isinstance(a, str) else getattr(a, "__name__", None) if isinstance(a, type) else str(a)).lower()
+
+
+def _tables_for(fp: list, inputs: list[Table]) -> list[Table]:
+    """One table per frame parameter; the ones the generator did not make are derived from the first (same columns,
+    shifted keys, a duplicated key)."""
+    from .callargs import _disjoint_key_table
+    n = max(len(fp), 1)
+    return list(inputs) + [_disjoint_key_table(inputs[0])] * (n - len(inputs)) if len(inputs) < n else list(inputs)
+
+
+def _callables(p) -> list:
+    """Values for a callable parameter, default first: a renaming function for `Callable[[str], str]`, a predicate for a
+    parameter annotated `-> bool` or named like one. The variants rename every column to one name, or to a name that needs
+    quoting, so code that builds SQL text from the result is exercised."""
+    a = _ann(p)
+    if re.search(r"\]\s*,\s*bool", a) or _PREDICATE_PARAM.match(p.name):
+        return [lambda s: len(s) % 2 == 0, lambda s: True, lambda s: False]
+    if re.search(r"\[\[\s*str\s*\]\s*,\s*str\s*\]", a):
+        return [lambda s: s.upper(), lambda s: s + "`x", lambda s: "x", lambda s: s + ".x"]
+    return []
+
+
+def _choices(fn, name: str) -> list:
+    """The string values the code compares a parameter with (`if order not in ["asc", "desc"]`, `mode == "x"`)."""
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, SyntaxError):
+        return []
+    out: list = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id == name:
+            for c in node.comparators:
+                elts = c.elts if isinstance(c, (ast.List, ast.Tuple, ast.Set)) else [c]
+                out += [e.value for e in elts if isinstance(e, ast.Constant) and isinstance(e.value, str) and e.value not in out]
+    return out[:3]
+
+
+def _extra_args(fn, fp: list, schema: dict) -> dict:
+    """{parameter: [values, default first]} for the parameters callargs.bind cannot fill: callables, a string the code
+    compares with constants, the name of a nested column (flatten_struct(df, col_name))."""
+    out: dict = {}
+    nested = [c for c, k in schema.items() if k in ("struct", "map", "array")]
+    for p in inspect.signature(fn).parameters.values():
+        if p.name in fp or p.default is not inspect.Parameter.empty or p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+            continue
+        if "callable" in _ann(p):
+            vals = _callables(p)
+        elif _COLUMN_PARAM.search(p.name) and nested and "str" in _ann(p):
+            fname = getattr(fn, "__name__", "")
+            vals = [next((c for c in nested if schema[c] in fname), nested[0])]
+        elif "str" in _ann(p):
+            vals = _choices(fn, p.name)
+        else:
+            vals = []
+        if vals:
+            out[p.name] = vals
+    return out
+
+
+def _rename(frame, style: str, keep: set):
+    names = list(frame.columns)
+    if style == "duplicate":
+        new = [names[0] if i == 1 else n for i, n in enumerate(names)] if len(names) > 1 and names[1] not in keep else names
+    else:
+        suffix = ".x" if style == "dotted" else "`x"
+        new = [n if n in keep else n + suffix for n in names]
+    return frame.toDF(*new)
 
 
 PysparkAdapter = PySparkAdapter  # `fixwitness upgrade pyspark` / version-diff look the class up as <stack>.capitalize() + "Adapter"

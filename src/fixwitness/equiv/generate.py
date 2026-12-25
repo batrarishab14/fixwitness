@@ -32,6 +32,10 @@ _VALUES = {
         datetime(2024, 3, 31, 1, 30, tzinfo=timezone(timedelta(hours=2))),
     ],
     "decimal": [None, Decimal("0"), Decimal("-0.01"), Decimal("1234567.89")],
+    # nested kinds (PySpark): a null value, an empty one, one with a null inside, and map keys that need quoting in SQL text
+    "struct": [None, (1, "x"), (None, None), (0, "")],
+    "map": [None, {}, {"a": 1}, {"a": 1, "b": None}, {"a`b": 1, "c.d": 2}],
+    "array": [None, [], [1, 2], [None], [0, 0]],
 }
 
 
