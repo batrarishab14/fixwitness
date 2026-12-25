@@ -298,6 +298,16 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
         what = "--from-bin and --to-bin (the bin folders of the two PostgreSQL installs)" if kind == "postgres" else "--from and --to (versions)"
         print(f"fixwitness upgrade {kind}: give {what}", file=sys.stderr)
         return 2
+    if getattr(args, "auto", False):
+        if kind != "pandas" or not args.package:
+            print("fixwitness upgrade --auto: pandas only, and give --package PKG==VERSION (the installed code to check)",
+                  file=sys.stderr)
+            return 2
+        from fixwitness import autoinput
+        res = autoinput.run_auto(kind, args.path, before, after, args.package, python=args.python,
+                                 with_both=args.with_both or "")
+        print(json.dumps(res, indent=2, default=repr) if args.json else upgradecheck.render(res))
+        return upgradecheck.EXIT[res["verdict"]]
     res = upgradecheck.run_upgrade(kind, args.path, before=before, after=after, schema=args.schema, n=args.n,
                                    ordered=args.ordered, dialect=args.dialect, seed=args.seed,
                                    max_cases=args.max_cases, extra_before=args.with_before or args.with_both or "",
@@ -737,6 +747,10 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("--ordered", action="store_true", help="row order matters")
     up.add_argument("--json", action="store_true")
     up.add_argument("--strict-warnings", action="store_true", help="treat new deprecation warnings on pass as warn (exit 3)")
+    up.add_argument("--auto", action="store_true",
+                    help="pandas: PATH is MODULE:FUNCTION of an installed package (--package); inputs are generated from "
+                         "the function's own code, and a generic rewrite is tried to explain any difference")
+    up.add_argument("--package", metavar="PKG==VERSION", help="with --auto: the package that holds the function")
     up.set_defaults(func=cmd_upgrade)
     eq = sub.add_parser("sql-equiv", help="SQL old vs new on generated inputs from a schema (no data, no warehouse)")
     eq.add_argument("old", nargs="?", help="the old query (.sql)")

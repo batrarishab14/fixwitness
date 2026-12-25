@@ -137,17 +137,37 @@ def _env_root() -> Path:
     return Path(os.environ.get("FIXWITNESS_ENV_DIR") or Path.home() / ".cache" / "fixwitness" / "envs")
 
 
-def ensure_env(spec: str) -> str:
-    """Path of a Python interpreter holding exactly this spec. Builds and caches it on first use."""
+def ensure_env(spec: str, override: list[str] | None = None) -> str:
+    """Path of a Python interpreter holding exactly this spec. Builds and caches it on first use.
+
+    override: requirements that win over every package's own pins (uv --override), e.g. ["pandas==3.1.2"] to put a
+    package that caps pandas<3 on pandas 3. Parallel builds of the same environment wait on a lock file."""
     spec = spec.strip()
     if spec in ("", "current"):
         return sys.executable
     py, reqs = parse_env_spec(spec)
-    key = hashlib.sha256(" ".join([py or "", *sorted(reqs)]).encode()).hexdigest()[:16]
+    key = hashlib.sha256(" ".join([py or "", *sorted(reqs), *(["override:"] + sorted(override) if override else [])])
+                         .encode()).hexdigest()[:16]
     env = _env_root() / key
     exe = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if (env / ".ok").exists() and exe.exists():
         return str(exe)
+    _env_root().mkdir(parents=True, exist_ok=True)
+    lock = open(_env_root() / f"{key}.lock", "w")
+    try:
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    except ImportError:   # Windows: no lock, same behaviour as before
+        pass
+    try:
+        if (env / ".ok").exists() and exe.exists():
+            return str(exe)
+        return _build_env(spec, py, reqs, env, exe, override)
+    finally:
+        lock.close()
+
+
+def _build_env(spec, py, reqs, env, exe, override):
     if env.exists():
         shutil.rmtree(env)
     env.parent.mkdir(parents=True, exist_ok=True)
@@ -157,8 +177,13 @@ def ensure_env(spec: str) -> str:
             subprocess.run([uv, "venv", "-q", *(["--python", py] if py else []), str(env)],
                            check=True, capture_output=True, text=True)
             if reqs:
-                subprocess.run([uv, "pip", "install", "-q", "--only-binary", ":all:", "--no-binary", "pyspark", "--python", str(exe), *reqs],
-                               check=True, capture_output=True, text=True)
+                ov = []
+                if override:
+                    ovf = env / "overrides.txt"
+                    ovf.write_text("\n".join(override) + "\n", encoding="utf-8")
+                    ov = ["--override", str(ovf)]
+                subprocess.run([uv, "pip", "install", "-q", "--only-binary", ":all:", "--no-binary", "pyspark", "--python", str(exe),
+                                *ov, *reqs], check=True, capture_output=True, text=True)
         else:
             if py:
                 raise VersionDiffError(f"python={py} needs uv installed (pip cannot fetch other Python versions)")

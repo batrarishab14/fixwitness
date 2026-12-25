@@ -206,6 +206,11 @@ def _sql_upgrade(kind: str, path: str, schema_path: str | None, before: str, aft
     keys = join_key_classes(schema, sql, sql, dialect=dialect)
     inputs = generate_inputs(schema, seed, n, harvest_dates(sql, sql), harvest_strings(sql, sql, dialect=dialect), keys,
                              sample_rows, harvest_bounds(sql, sql, dialect=dialect))
+    cast_cols = numeric_cast_columns(sql, dialect or ("postgres" if kind == "postgres" else "duckdb"))
+    if cast_cols:
+        for inp in inputs:
+            inp.tables = _numeric_text(inp.tables, schema, cast_cols)
+        record["numeric_text_columns"] = sorted(cast_cols)
     # Postgres runs the text as written on both sides; DuckDB goes through sqlglot when a dialect is named, and
     # then a dropped construct would be dropped on BOTH sides and could never show up as a difference.
     drops = translation_drops(sql, dialect, "duckdb") if kind == "duckdb" else []
@@ -297,6 +302,48 @@ def _frame_schema(text: str | None) -> dict | None:
     if not schema:
         raise UpgradeCheckError(f"--schema names no column; {hint}")
     return schema
+
+
+def numeric_cast_columns(sql: str, dialect: str | None) -> set:
+    """Text columns the query casts to a number (CAST(x AS INT), x::INTEGER, also through REGEXP_REPLACE/TRIM...).
+    TRY_CAST is left out: it does not fail on text that is not a number."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return set()
+    out = set()
+    for c in tree.find_all(exp.Cast):
+        if isinstance(c, exp.TryCast) or c.args.get("safe"):
+            continue
+        to = c.args.get("to")
+        if to is not None and to.is_type(*exp.DataType.INTEGER_TYPES, *exp.DataType.REAL_TYPES, exp.DataType.Type.DECIMAL):
+            out.update(col.name for col in c.this.find_all(exp.Column))
+    return out
+
+
+def _numeric_text(tables: dict, schema: dict, cols: set) -> dict:
+    """Keep inputs runnable when the query casts a text column to a number: a value with no digit becomes its length
+    as text (deterministic), other values keep their digits' meaning. NULL stays NULL."""
+    if not cols:
+        return tables
+    out = {}
+    for t, rows in tables.items():
+        tc = [c for c in schema.get(t, {}) if c in cols and schema[t][c] == "text"]
+        if not tc:
+            out[t] = rows
+            continue
+        new = []
+        for r in rows:
+            r = dict(r)
+            for c in tc:
+                v = r.get(c)
+                if isinstance(v, str) and not v.strip().lstrip("-").isdigit():
+                    r[c] = str(len(v))
+            new.append(r)
+        out[t] = new
+    return out
 
 
 def _has_top_level_order(sql: str, dialect: str | None) -> bool:
@@ -710,6 +757,21 @@ def render(rec: dict) -> str:
         for w in new_warns:
             lines.append(f"  {w[:160]}")
         lines.append("  The output is identical on the generated inputs today; the new version warns that this code stops working in a later release.")
+    elif v == "fail" and rec.get("mode") == "auto":
+        cx = rec["counterexample"] or {}
+        fx = rec.get("fix") or {}
+        lines.append(f"  {rec['package']}  {rec['path']}   pandas {rec['from']} -> {rec['to']}")
+        lines.append(f"  The upgrade changes what this code returns on {rec['inputs_differ']} of {rec['inputs_compared']} "
+                     f"generated inputs ({rec['inputs']}).")
+        lines.append(f"  input:  {cx.get('input')}")
+        lines.append(f"  before: {cx.get('before')}\n  after:  {cx.get('after')}")
+        if fx.get("fixed_after_equals_before"):
+            lines.append(f"  Proven: the rewrite below on pandas {rec['to']} gives back the {rec['from']} output"
+                         + (", and leaves the old version unchanged." if fx.get("fixed_before_unchanged") else "."))
+            if fx.get("diff"):
+                lines.append("\n".join("    " + l for l in fx["diff"].splitlines()[:30]))
+        else:
+            lines.append("  Not explained by the generic rewrite: check by hand.")
     elif v == "fail":
         cx = rec["counterexample"] or {}
         lines.append("  The upgrade changes what this code returns.")

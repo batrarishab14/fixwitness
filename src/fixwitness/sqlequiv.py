@@ -910,6 +910,77 @@ def _fragments(lit: str) -> list[str]:
     return [p for p in pieces if p]
 
 
+def regex_example(pattern: str) -> str | None:
+    """A short string the regex matches IN FULL (first choice of every branch, minimum repeats, at least one), or None.
+    Text that a pattern only recognises when it is whole (or only in part) is what a full-vs-partial match change shows on."""
+    try:
+        try:
+            from re import _parser as sre_parse    # Python 3.11+
+        except ImportError:                       # pragma: no cover
+            import sre_parse
+    except Exception:
+        return None
+    try:
+        tree = sre_parse.parse(pattern)
+    except Exception:
+        return None
+    import string as _s
+
+    def walk(items, depth=0) -> str:
+        if depth > 8:
+            raise ValueError
+        out = []
+        for op, av in items:
+            name = str(op)
+            if name == "LITERAL":
+                out.append(chr(av))
+            elif name == "NOT_LITERAL":
+                out.append("a" if chr(av) != "a" else "b")
+            elif name == "ANY":
+                out.append("a")
+            elif name == "IN":
+                out.append(pick_in(av))
+            elif name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
+                lo, _hi, sub = av
+                out.append(walk(sub, depth + 1) * max(lo, 1))
+            elif name == "SUBPATTERN":
+                out.append(walk(av[-1], depth + 1))
+            elif name == "BRANCH":
+                out.append(walk(av[1][0], depth + 1))
+            elif name in ("AT", "ASSERT", "ASSERT_NOT", "GROUPREF"):
+                continue
+            else:
+                raise ValueError(name)
+        return "".join(out)
+
+    def pick_in(av):
+        neg = any(str(op) == "NEGATE" for op, _ in av)
+        cands = []
+        for op, v in av:
+            n = str(op)
+            if n == "LITERAL":
+                cands.append(chr(v))
+            elif n == "RANGE":
+                cands.append(chr(v[0]))
+            elif n == "CATEGORY":
+                cands.append({"CATEGORY_DIGIT": "0", "CATEGORY_WORD": "a", "CATEGORY_SPACE": " ",
+                              "CATEGORY_NOT_DIGIT": "a", "CATEGORY_NOT_WORD": "-", "CATEGORY_NOT_SPACE": "a"}.get(str(v), "a"))
+        if neg:
+            for c in "a0Z-_ ":
+                if c not in cands:
+                    return c
+        return cands[0] if cands else "a"
+
+    try:
+        ex = walk(list(tree))
+    except Exception:
+        return None
+    try:
+        return ex if ex and re.fullmatch(pattern, ex) else None
+    except Exception:
+        return None
+
+
 def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> list[str]:
     """Strings the generator should produce for text columns, built from the string literals in the queries
     (comparison values, LIKE patterns, split/regex/replace arguments): each literal's text alone, inside other
@@ -953,6 +1024,15 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             out.append(v)
     for lit in exact:  # every whole literal first, so the variants below cannot push one past `limit`
         add(lit)
+    # a regex literal: a string it matches in full, and the same inside other text (a change between whole-text and
+    # part-of-text matching, such as DuckDB 2.0's `~`, only shows on these)
+    for found in per_sql:
+        for lit in found:
+            if lit and len(lit) <= 120 and re.search(r"[\[\](){}\\^$*+?|]", lit):
+                ex = regex_example(lit)
+                if ex:
+                    add(ex)
+                    add("x" + ex + "x")
     for lit in lits:
         add(lit)
         add("x" + lit)
