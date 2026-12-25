@@ -2329,7 +2329,7 @@ def render(record: dict) -> str:
         lines.append(f"Legal inputs run: {record.get('inputs_run', 0)} (no difference). If the table does not really enforce these "
                      f"constraints, treat this as a failure ({ci.get('illegal', 0)} generated inputs were illegal).")
     elif v == "unverified":
-        lines.append("Run the queries on their own engine (`fixwitness migrate`) or rewrite the flagged construct, then check again.")
+        lines.append("Rewrite the flagged construct, or run both queries on their real engine yourself, then check again.")
     elif v == "equivalent" and record.get("order_divergence"):
         ce = record["order_divergence"]
         lines.append(f"smallest input found ({ce['label']}):")
