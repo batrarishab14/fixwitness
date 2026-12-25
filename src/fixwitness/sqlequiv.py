@@ -981,6 +981,9 @@ def regex_example(pattern: str) -> str | None:
         return None
 
 
+_TRIM_CALL = re.compile(r"\b(?:trim|ltrim|rtrim|btrim)\s*\(", re.I)
+
+
 def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> list[str]:
     """Strings the generator should produce for text columns, built from the string literals in the queries
     (comparison values, LIKE patterns, split/regex/replace arguments): each literal's text alone, inside other
@@ -1033,6 +1036,12 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
                 if ex:
                     add(ex)
                     add("x" + ex + "x")
+    # one query trims and the other does not: they differ only on the literal with spaces around it
+    trims = [len(_TRIM_CALL.findall(q)) for q in sqls if q]
+    if len(trims) == 2 and trims[0] != trims[1]:
+        for lit in exact:
+            add(" " + lit)
+            add(lit + " ")
     for lit in lits:
         add(lit)
         add("x" + lit)
