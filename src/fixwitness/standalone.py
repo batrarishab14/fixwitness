@@ -2257,7 +2257,7 @@ def _downgrade_vacuous_pass(rec: dict) -> None:
         rec.setdefault("blockers", []).append({"stage": "vacuous", "reason": rec["detail"]})
 
 
-def _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse):
+def _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse, dialect=None):
     """The dbt projects (with graph) for --shared-lineage when the render step did not need them."""
     from fixwitness import dbtrender
     mo = manifest_old
@@ -2270,8 +2270,8 @@ def _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_
                 mn = dbtrender.run_dbt_parse(project_new)
             elif mn is None:
                 mn = mo
-        po = dbtrender.Project(project_old, manifest=mo) if (project_old or mo is not None) else None
-        pn = (dbtrender.Project(project_new, manifest=mn) if (project_new or mn is not None) else po) or po
+        po = dbtrender.Project(project_old, manifest=mo, sql_dialect=dialect) if (project_old or mo is not None) else None
+        pn = (dbtrender.Project(project_new, manifest=mn, sql_dialect=dialect) if (project_new or mn is not None) else po) or po
     except Exception:  # unreadable manifest, no dbt: no graph, the caller reports UNSURE
         return None, None
     return po, pn
@@ -2372,8 +2372,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
             if _ctx is not None:
                 _ctx["manifest_old"] = mo
                 _ctx["manifest_new"] = mn
-            po = dbtrender.Project(project_old, manifest=mo)
-            pn = dbtrender.Project(project_new, manifest=mn) if project_new else po
+            po = dbtrender.Project(project_old, manifest=mo, sql_dialect=dialect)
+            pn = dbtrender.Project(project_new, manifest=mn, sql_dialect=dialect) if project_new else po
             lineage_projects = (po, pn)
             old_text, new_text = dbtrender.render_pair(raw_old, raw_new, po, pn, model_name)
             render_notes.append("rendered by the dbt render step (project macros and vars, no dbt run)")
@@ -2410,7 +2410,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     if shared_lineage:
         from fixwitness import sharedlineage
         if lineage_projects is None:
-            lineage_projects = _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse)
+            lineage_projects = _lineage_projects(project_old, project_new, manifest_old, manifest_new, dbt_parse, dialect)
         old_text, new_text, lineage_roots, why = sharedlineage.inline_lineage(
             old_text, new_text, lineage_projects[0], lineage_projects[1], dialect, model_name)
         if why:

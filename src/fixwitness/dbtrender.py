@@ -7,7 +7,8 @@ project's own macros is an error, and an error is reported as UNSURE (never gues
   - project macros (the macro-paths of dbt_project.yml) are loaded and callable by bare name and as project.name;
     adapter.dispatch('m') resolves to duckdb__m or default__m in the project. Package macros that are not on disk
     (dbt_utils, ...) are unknown and make the model UNSURE.
-  - a small built-in `dbt` namespace gives the type_* macros as DuckDB type names.
+  - a small built-in `dbt` namespace gives the type_* macros as DuckDB type names, and dbt's cross-database macros
+    (datediff, date_trunc ...) in the dialect the caller reads the SQL in (Project.sql_dialect, see dbtdialects).
   - `target` only knows `type` (duckdb); target.name, target.schema ... are errors (the real value is unknown).
   - is_incremental() is False.
   - Any Jinja token left in the output is an error.
@@ -112,7 +113,8 @@ class Project:
     `manifest` (a path or an already-loaded dict) adds dbt's `graph` and the manifest node of each model."""
 
     def __init__(self, root: str | Path | None = None, manifest: str | Path | dict | None = None, adapter: str | None = None,
-                 target_info: dict | None = None, columns_by_relation: dict | None = None):
+                 target_info: dict | None = None, columns_by_relation: dict | None = None,
+                 sql_dialect: str | None = None):
         self.root = Path(root) if root else None
         # relation (quotes stripped, lower case) or bare table name -> [{"name":..., "data_type":...}] declared by the caller
         self.columns_by_relation: dict[str, list[dict]] = {_norm_rel(k): list(v) for k, v in (columns_by_relation or {}).items() if v}
@@ -124,6 +126,9 @@ class Project:
         self.manifest_path: str | None = None
         self.graph: dict | None = None
         self.adapter: str = (adapter or "duckdb").lower()
+        # the dialect the caller reads the rendered SQL in (default: the adapter's): dbt's cross-database macros are
+        # written in it, since DuckDB text read as another dialect can mean something else (see dbtdialects)
+        self.sql_dialect: str = (sql_dialect or self.adapter).lower()
         if self.root is not None:
             self._load()
         if manifest is not None:
@@ -663,7 +668,8 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             sql = env.from_string(body).render() if _LEFTOVER.search(body) else body
             if _LEFTOVER.search(sql):
                 return None
-            tree = sqlglot.parse_one(sql, read="duckdb")
+            from fixwitness.dialect import sqlglot_dialect
+            tree = sqlglot.parse_one(sql, read=sqlglot_dialect(project.sql_dialect) or "duckdb")
         except Exception:
             return None
         finally:
@@ -759,7 +765,9 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
             raise RenderError("dbt.replace() needs string arguments")
         return f"replace({field}, {old}, {new})"
     dbt_ns["replace"] = sql_replace
-    from fixwitness import dbtshims
+    from fixwitness import dbtdialects, dbtshims
+    own_dialect = dbtdialects.macros(project.sql_dialect)
+    dbt_ns.update({k: own_dialect[k] for k in dbt_ns if k in own_dialect})
     shims_used: list[str] = []
     for full_name, fn in dbtshims.SHIMS.items():
         if not (force_shims or dbtshims.active(full_name)):
@@ -773,7 +781,7 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
                             shims_used.append(n)
                         return f(*a, **kw)
                     return _call
-                dbt_ns[short] = _make_shim(fn, full_name)
+                dbt_ns[short] = _make_shim(own_dialect.get(short, fn), full_name)
     if model_name:
         node_dict = None
         if project.graph is not None:
@@ -803,7 +811,7 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
                         shims_used.append(n)
                     return f(*a, **kw)
                 return _call
-            dbt_utils_ns[short] = _make_utils_shim(fn, full_name)
+            dbt_utils_ns[short] = _make_utils_shim(own_dialect.get(short, fn), full_name)
     if dbt_utils_ns:
         glb["dbt_utils"] = _Locked("dbt_utils", **dbt_utils_ns)
     env.globals["_fixwitness_shims_used"] = shims_used
@@ -912,7 +920,7 @@ def render_model(text: str, project: Project | None = None, model_name: str | No
     used = env.globals.get("_fixwitness_shims_used") or []
     if used and notes is not None:
         from fixwitness import dbtshims
-        notes.append(dbtshims.render_note(used))
+        notes.append(dbtshims.render_note(used, project.sql_dialect))
     return out
 
 

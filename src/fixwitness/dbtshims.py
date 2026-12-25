@@ -29,11 +29,14 @@ def active(name: str) -> bool:
     return isinstance(entry, dict) and entry.get("status") == "verified"
 
 
-def render_note(names: list[str]) -> str:
+def render_note(names: list[str], dialect: str | None = None) -> str:
     data = _load_oracle()
     versions = sorted({str(data[n].get("dbt_core", "unknown")) for n in names if isinstance(data.get(n), dict)})
     ver = versions[0] if versions else "unknown"
-    return f"rendered with offline shims verified against dbt-core {ver}: {', '.join(names)}"
+    from fixwitness import dbtdialects
+    own = dbtdialects.macros(dialect)
+    where = f" (written as {dialect} SQL)" if any(n.split(".", 1)[-1] in own for n in names) else ""
+    return f"rendered with offline shims verified against dbt-core {ver}: {', '.join(names)}{where}"
 
 
 def _render_error(msg: str) -> Exception:
@@ -144,7 +147,7 @@ def dbt_concat(fields: list[str] | tuple[str, ...]) -> str:
     return " || ".join(fields)
 
 
-def dbt_date_spine(datepart: str, start_date: str, end_date: str) -> str:
+def dbt_date_spine(datepart: str, start_date: str, end_date: str, *, dateadd: Callable[..., str] = dbt_dateadd) -> str:
     unit = str(datepart).lower()
     if unit not in _SUPPORTED_SPINE_PARTS:
         raise _render_error(f"dbt.date_spine does not support datepart {datepart!r}")
@@ -152,7 +155,7 @@ def dbt_date_spine(datepart: str, start_date: str, end_date: str) -> str:
     end_dt = _parse_literal_date(end_date)
     intervals = _intervals_between(start_dt, end_dt, unit)
     rawdata_sql = _generate_series_sql(intervals)
-    add_expr = dbt_dateadd(unit, "row_number() over (order by 1) - 1", start_date)
+    add_expr = dateadd(unit, "row_number() over (order by 1) - 1", start_date)
     return (
         "with rawdata as (\n"
         f"{rawdata_sql}\n"
@@ -167,7 +170,8 @@ def dbt_date_spine(datepart: str, start_date: str, end_date: str) -> str:
 
 
 def dbt_utils_generate_surrogate_key(field_list: list[str] | tuple[str, ...],
-                                     treat_nulls_as_empty_strings: bool = False) -> str:
+                                     treat_nulls_as_empty_strings: bool = False, *,
+                                     hash_: Callable[..., str] = dbt_hash) -> str:
     if not isinstance(field_list, (list, tuple)) or not all(isinstance(f, str) for f in field_list):
         raise _render_error("dbt_utils.generate_surrogate_key() needs a list of SQL strings")
     default_null = "" if treat_nulls_as_empty_strings else "dbt_utils_surrogate_key_null"
@@ -176,7 +180,7 @@ def dbt_utils_generate_surrogate_key(field_list: list[str] | tuple[str, ...],
         fields.append(f"coalesce(cast({field} as {dbt_type_string()}), '{default_null}')")
         if i < len(field_list) - 1:
             fields.append("'-'")
-    return dbt_hash(dbt_concat(fields))
+    return hash_(dbt_concat(fields))
 
 
 # ---- Tier 2 shims (sources present in bundle part 1) ----

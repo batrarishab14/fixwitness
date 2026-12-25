@@ -1845,6 +1845,7 @@ def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
 
 
 import contextvars
+import functools
 import os
 
 _COLUMNS_BY_NAME: contextvars.ContextVar[bool] = contextvars.ContextVar("_columns_by_name", default=False)
@@ -1863,6 +1864,56 @@ def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | Non
         return None  # both fail: not a difference in results
     diffs = compare_tables(old[1], new[1], ordered, columns_by_name=columns_by_name or _COLUMNS_BY_NAME.get())
     return diffs[0].detail if diffs else None
+
+
+_NEVER_RUNS = ("BinderException", "ParserException", "SyntaxException", "CatalogException")
+_BAD_VALUE = re.compile(r"""could not convert string (?:'(?P<a>.*?)'|"(?P<b>.*?)") to """
+                        r"""|(?:field format|out of range): "(?P<c>.*?)"|extract specifier "(?P<d>.*?)" not recognized""", re.I | re.S)
+
+
+def _fails_whatever_the_data(error: str, sql: str, dialect: str | None, schema, tables) -> bool | None:
+    """True when this DuckDB error comes from the text of the query, not from a value in the rows: the query cannot be
+    bound, or it converts a constant that has no such conversion (`CAST('day' AS DATE)`, a date compared with 'xyz', an
+    unknown date part). DuckDB raises the second kind only when a row reaches the expression, so the same query "runs"
+    on an empty table. A conversion that fails on a value of the rows is an ordinary runtime error: False.
+    None: the rows of this input hold the same text as the query, so it cannot be told from this input."""
+    if error.startswith(_NEVER_RUNS):
+        return True
+    m = _BAD_VALUE.search(error)
+    if not m or "when casting from source column" in error:
+        return False
+    value = next(g for g in m.groups() if g is not None)
+    try:
+        from fixwitness.equiv.sql_adapter import _prepared
+        cannot_convert, only_direct = _uses_of_constant(_prepared(sql, dialect, schema, None), value)
+    except Exception:
+        return False
+    if cannot_convert:
+        return True
+    # an implicit conversion (or a date part): from the query only if no row of this input holds the same text, and if
+    # every use of the constant is in a comparison or a date function (in COALESCE(s, 'n/a') a row decides)
+    cells = [v.strip().lower() for rows in tables.values() for row in rows for v in row.values() if isinstance(v, str)]
+    text = value.strip().lower()
+    if any(text in c if text else not c for c in cells):   # contained: the query may have trimmed or split it
+        return None
+    return only_direct or m.group("d") is not None
+
+
+@functools.lru_cache(maxsize=256)
+def _uses_of_constant(query: str, value: str) -> tuple[bool, bool]:
+    """For the string constant `value` in a DuckDB query: (an explicit CAST of it always fails, it is used only in
+    comparisons and date functions)."""
+    import duckdb
+    import sqlglot
+    from sqlglot import exp
+    uses = [n.parent for n in sqlglot.parse_one(query, read="duckdb").find_all(exp.Literal) if n.is_string and n.name == value]
+    for cast in {u.sql(dialect="duckdb") for u in uses if type(u) is exp.Cast}:
+        try:
+            duckdb.sql(f"SELECT {cast}", connection=duckdb.connect(":memory:")).fetchall()
+        except duckdb.Error:
+            return True, False
+    direct = (exp.Predicate, exp.Between, exp.In, exp.DateTrunc, exp.TimestampTrunc, exp.DateDiff, exp.Extract)
+    return False, bool(uses) and all(isinstance(u, direct) for u in uses)
 
 
 def _shrink(schema, tables, old_sql, new_sql, od, nd, ordered, budget: int = 60) -> dict[str, list[dict]]:
@@ -2043,6 +2094,7 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
         _COLUMNS_BY_NAME.reset(token)
     if columns_by_name:
         record["columns_by_name"] = True
+    _apply_never_runs_gate(record)
     _apply_statement_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     if literal_gate:
         record["gated"] = True   # replay_proof re-runs with the same gates
@@ -2051,6 +2103,21 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
         _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     return record
+
+
+def _apply_never_runs_gate(record: dict) -> None:
+    """No `equivalent` when both queries failed on some input because of the query text itself (see
+    _fails_whatever_the_data). Every row that reaches that expression fails on both sides, so the inputs that did run are
+    the ones that never reached it: empty tables, rows filtered out before it. Usual cause: a construct translated to
+    DuckDB in a way that cannot run. Both sides failing on a value of the rows stays what it was, no difference."""
+    if record.get("verdict") != "equivalent" or not record.get("never_runs"):
+        return
+    f = record["never_runs"]
+    record["verdict"] = "unverified"
+    record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but both queries failed on "
+                        f"{record.get('inputs_both_failed')} of them and the {f['query']} query's error comes from its own "
+                        f"text, not from the data ({f['error'].splitlines()[0][:200]}): the part that fails never ran, so a "
+                        "difference there could not show; this is NOT evidence of equivalence")
 
 
 def _apply_statement_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> None:
@@ -2314,6 +2381,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             )
     record["inputs_digest"] = _sha(json.dumps([[i.label, i.tables] for i in inputs], sort_keys=True, default=str))
     first_error = ""
+    data_errors: set = set()   # errors already judged to come from the rows (see _fails_whatever_the_data)
     order_candidate: dict | None = None
     unobserved_order_diff = False
     timed_out = False
@@ -2346,6 +2414,16 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         if o[0] == "error" and n[0] == "error":
             both_failed += 1
             first_error = first_error or o[1]
+            if "never_runs" not in record:
+                for side, r, q, d in (("old", o, old_sql, old_dialect), ("new", n, new_sql, new_dialect)):
+                    if (side, r[1]) in data_errors:
+                        continue
+                    judged = _fails_whatever_the_data(r[1], q, d, schema, inp.tables)
+                    if judged:
+                        record["never_runs"] = {"query": side, "error": r[1]}
+                        break
+                    if judged is False:   # the same message on a later input has the same answer
+                        data_errors.add((side, r[1]))
         why = compare(o, n, ordered)
         if why:
             with time_budget(None):   # a divergence is found: shrinking it is bounded by its own step budget
