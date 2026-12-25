@@ -32,6 +32,9 @@ inputs:
   dbt-state:
     description: "mode 'dbt': a folder with the base's manifest.json (and catalog.json), e.g. production's target/. Empty (default): the base commit is compiled in a temporary git worktree"
     default: ""
+  postgres-url:
+    description: "mode 'dbt', Postgres projects: run old and new on this server as written, e.g. a service container: postgres://postgres@localhost:5432/postgres (password from PGPASSWORD). Generated rows go into temporary tables; use a throwaway database"
+    default: ""
   compile-command:
     description: "mode 'dbt': how to compile the project (--target-path is added). Needs your dbt adapter in 'install' and your profile (DBT_PROFILES_DIR or a profiles.yml in the project)"
     default: "dbt compile"
@@ -80,6 +83,7 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         FP_INSTALL: ${{ inputs.install }}
+        FP_POSTGRES: ${{ inputs.postgres-url }}
       run: |
         pkgs=("$ACTION_PATH")
         IFS=',' read -ra want <<< "$FP_INSTALL"
@@ -93,6 +97,7 @@ runs:
             *) echo "::warning::fixwitness: unknown install option '$w'" ;;
           esac
         done
+        if [ -n "$FP_POSTGRES" ]; then pkgs+=("psycopg[binary]>=3.1,<4"); fi
         python -m pip install --quiet --disable-pip-version-check "${pkgs[@]}"
     - name: Run fixwitness
       id: run
@@ -114,6 +119,7 @@ runs:
         FP_DBT_PROJECT: ${{ inputs.dbt-project }}
         FP_DBT_STATE: ${{ inputs.dbt-state }}
         FP_COMPILE: ${{ inputs.compile-command }}
+        FIXWITNESS_POSTGRES_URL: ${{ inputs.postgres-url }}
         ACTION_PATH: ${{ github.action_path }}
         FIXWITNESS_ENTRY: action
       run: |

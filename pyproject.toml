@@ -31,6 +31,7 @@ duckdb = ["duckdb>=1.5,<1.6"]     # benchmark numbers are checked against this r
 dbt-render = ["jinja2>=3.1,<4", "pyyaml>=6,<7"]  # dbt render step (--project) without dbt itself
 dbt = ["dbt-core", "dbt-duckdb", "jinja2>=3.1,<4", "pyyaml>=6,<7"]     # dbt projects compiled by dbt itself
 dialects = ["sqlglot"]               # Snowflake, BigQuery, Postgres, T-SQL ... translated for the check
+postgres = ["psycopg[binary]>=3.1,<4"]  # --postgres-url: run a Postgres project's SQL on a throwaway server
 pandas = ["pandas"]
 polars = ["polars"]
 pyspark = ["pyspark"]

@@ -813,7 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("dbt-check", add_help=False,
                    help="a dbt pull request in one command: same, different or unverified per model, and a dbt unit test "
-                        "for each different one (fixwitness dbt-check --help)")
+                        "for each different one (also: fixwitness dbt; see dbt-check --help)")
     sub.add_parser("dbt-impact", add_help=False,
                    help="two dbt projects or manifests: which models give different output on generated inputs "
                         "(--planner and --warehouse-rules can be used together; `fixwitness dbt-impact --help`)")
@@ -882,7 +882,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv[:1] == ["dbt-impact"]:   # its own argument parser (fixwitness.dbtimpact.main); every flag passed through as is
         from fixwitness import dbtimpact
         return dbtimpact.main(argv[1:])
-    if argv[:1] == ["dbt-check"]:    # its own argument parser (fixwitness.dbtcheck.main)
+    if argv[:1] in (["dbt-check"], ["dbt"]):    # its own argument parser (fixwitness.dbtcheck.main); `dbt` is short for it
         from fixwitness import dbtcheck
         return dbtcheck.main(argv[1:])
     args = build_parser().parse_args(argv)

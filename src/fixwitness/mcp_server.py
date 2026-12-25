@@ -6,12 +6,15 @@ transport specifies. Diagnostics go to stderr only.
 Tools:
   prove_fix     compare the original with the fix and return a verdict, a confidence score and
                 the path of a replayable proof record. Simplest call: {"path": "etl/clean.py"}.
+  check_edit    after an edit: same behaviour as the committed version? (a dbt model goes through dbt-check)
   replay_proof  re-run a saved proof and report whether it reproduces
 """
 
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sys
 import traceback
 from pathlib import Path
@@ -52,7 +55,8 @@ TOOLS = [
             "in NULLs, empty strings, duplicates and empty tables. Returns SAME (no difference found; evidence, "
             "not a formal proof), DIFFERS (the smallest input and both outputs: fix your edit, or tell the user "
             "the behaviour changes) or UNVERIFIED (nothing was compared; read 'fix'; never report it as a pass). "
-            "Jinja dbt models: pass the compiled SQL."
+            "A dbt model (.sql with Jinja inside a dbt project) is compiled with your own dbt and every changed "
+            "model is checked, with a dbt unit test for each different one; without dbt installed, pass the compiled SQL."
         ),
         "inputSchema": {
             "type": "object",
@@ -353,11 +357,43 @@ def _check_edit(args: dict) -> dict:
     from fixwitness import checkedit
     intent = args.get("intent") or "preserve"
     expect = args.get("expect")
+    project = _dbt_project_of(args)
+    if project is not None:
+        return _check_dbt(project, args)
     res = checkedit.check_edit(args["path"], args.get("base") or "HEAD", args.get("before_path"), args.get("schema"),
                                args.get("dialect"), bool(args.get("ordered")), args.get("max_cases") or 200, 1337,
                                args.get("proof_dir") or str(Path.cwd() / ".fixwitness"),
                                intent=intent, expect=expect)
     return _text_result(checkedit.render(res), res)
+
+
+def _dbt_project_of(args: dict) -> Path | None:
+    """The dbt project of an edited Jinja model, when `fixwitness dbt-check` can check it: the file is a .sql with Jinja
+    below a dbt_project.yml, dbt is installed and the call gives no schema or old file of its own."""
+    path = Path(args["path"])
+    if path.suffix.lower() != ".sql" or args.get("before_path") or args.get("schema") or not shutil.which("dbt"):
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if "{{" not in text and "{%" not in text:
+        return None
+    return next((d for d in path.resolve().parents if (d / "dbt_project.yml").is_file()), None)
+
+
+def _check_dbt(project: Path, args: dict) -> dict:
+    """check_edit on a dbt model: the same check as `fixwitness dbt-check`, so agents and pull requests agree."""
+    from fixwitness import dbtcheck
+    out = Path(args.get("proof_dir") or Path.cwd() / ".fixwitness") / "unit_tests"
+    try:
+        res = dbtcheck.check(project, base=args.get("base") or "HEAD", unit_tests=out, dialect=args.get("dialect"),
+                             max_cases=args.get("max_cases") or 200,
+                             postgres_url=os.environ.get("FIXWITNESS_POSTGRES_URL") or None)
+    except dbtcheck.CheckError as exc:
+        return _text_result(f"UNVERIFIED: nothing was compared. {exc}",
+                            {"status": "UNVERIFIED", "answer": "unverified", "reason": str(exc), "models": []})
+    return _text_result(dbtcheck.render_text(res), res)
 
 
 def _check_edits(args: dict) -> dict:

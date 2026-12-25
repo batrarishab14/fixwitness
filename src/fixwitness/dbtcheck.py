@@ -5,9 +5,14 @@
     fixwitness dbt-check --state prod-target   # against a saved target/ folder (manifest.json, catalog.json optional)
 
 Compiles the project with your own dbt (`dbt compile`, your profiles), compiles the base the same way in a temporary
-git worktree (or reads --state), runs dbt-impact on the two manifests and, for every model that gives different
+git worktree (or reads --state), asks `dbt docs generate` for the real column types of your sources and seeds (names
+and types only, no rows; --no-column-types skips it), runs dbt-impact on the two manifests and, for every model that gives different
 results, writes a dbt unit test that fails on the edit (fixwitness.dbtunit). Never runs a model against your warehouse
 data: the inputs are generated.
+
+A model that gets no answer with its upstream models inlined (too deep, a type that cannot be inferred) is checked a
+second time on its own, as dbt compiled it, against the tables it reads directly (`dbt-impact --local`). The answer says
+so; --no-direct turns this off. A Postgres project needs --postgres-url (a throwaway database) to run as written.
 
 Exit code: 0 all same, 1 something is different, 2 something is unverified and nothing is different.
 """
@@ -16,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import inspect
 import json
 import os
 import shlex
@@ -35,6 +39,14 @@ MEANING = ("**different**: on the rows shown, the edited project gives other res
            "to keep the old behaviour, or delete it if the change is intended.",
            "**unverified**: no answer for this model; the reason says what is missing. Not a pass.",
            "**same**: no difference on the generated inputs (proved where it says so). Evidence, not a proof.")
+
+
+# reasons for no answer that checking the model on its own can settle: the others (dialect, render, a difference that
+# needs an undeclared key or breaks the project's tests) would be the same, or would hide what the first pass found
+RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE")
+DIRECT_NOTE = "checked on the rows of the tables it reads directly (upstream models not applied)"
+POSTGRES_HINT = (" To run it on Postgres itself: --postgres-url postgres://USER@HOST:PORT/DB (use a throwaway database; "
+                 "generated rows go into temporary tables).")
 
 
 class CheckError(Exception):
@@ -71,6 +83,29 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
     return m
 
 
+def column_types(project: Path, target: Path, compile_cmd: str, env: dict, timeout: int = 600) -> Path | None:
+    """A catalog.json holding only sources and seeds, from `dbt docs generate` (reads the warehouse's column names and
+    types, no rows), or None when it cannot be made. Without real types a generated row can hold 2.5 in an integer
+    column, and the dbt unit test written from it then fails on the old model too. Models are left out: what is built in
+    the warehouse may be older than the code."""
+    cmd = shlex.split(compile_cmd)
+    if not cmd or Path(cmd[0]).name != "dbt":
+        return None
+    try:
+        _run([cmd[0], "docs", "generate", "--no-compile", "--target-path", str(target)], project, env,
+             f"dbt docs generate in {project}", timeout)
+        full = json.loads((target / "catalog.json").read_text(encoding="utf-8"))
+    except (CheckError, OSError, ValueError):
+        return None
+    kept = {"nodes": {k: v for k, v in (full.get("nodes") or {}).items() if k.startswith("seed.")},
+            "sources": full.get("sources") or {}}
+    if not kept["nodes"] and not kept["sources"]:
+        return None
+    out = target / "catalog_sources.json"
+    out.write_text(json.dumps(kept), encoding="utf-8")
+    return out
+
+
 @contextlib.contextmanager
 def _base_worktree(project: Path, rev: str):
     """The project folder as it is at git revision REV, in a temporary worktree (removed afterwards)."""
@@ -100,7 +135,8 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
           compile_cmd: str = "dbt compile", unit_tests: str | Path | None = ".fixwitness/unit_tests",
           schema_text: str | None = None, dialect: str | None = None, max_cases: int = 200, seed: int = 1337,
           planner: bool = False, warehouse_rules: bool = False, local: bool = False,
-          catalog: str | Path | None = None) -> dict:
+          catalog: str | Path | None = None, postgres_url: str | None = None, direct: bool = True,
+          real_types: bool = True) -> dict:
     """The dbt-impact result for the project against its base, with "answer" on the result and on each model row,
     and `unit_test` / `unit_test_skipped` on each different model. Raises CheckError on a setup problem."""
     project = Path(project_dir)
@@ -127,14 +163,19 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                 if not (old_project / "dbt_project.yml").is_file():
                     raise CheckError(f"the base revision {base or 'HEAD'} has no dbt project at {project}")
                 old_m = compile_project(old_project, tdp / "old", compile_cmd, env)
-        kw = {}
-        if local:
-            if "local" not in inspect.signature(dbtimpact.dbt_impact).parameters:
-                raise CheckError("--local needs the compiled-SQL mode of dbt-impact, which this version does not have yet")
-            kw["local"] = True
-        res = dbtimpact.dbt_impact(str(old_m), str(new_m), schema_text=schema_text, dialect=dialect, max_cases=max_cases,
-                                   seed=seed, out_dir=str(tdp / "records"), old_catalog=old_catalog,
-                                   new_catalog=new_catalog, planner=planner, warehouse_rules=warehouse_rules, **kw)
+        if real_types and manifest is None and new_catalog is None:
+            found = column_types(project, tdp / "new", compile_cmd, env)
+            old_catalog = new_catalog = found
+        def impact(records: str, only_local: bool) -> dict:
+            return dbtimpact.dbt_impact(str(old_m), str(new_m), schema_text=schema_text, dialect=dialect,
+                                        max_cases=max_cases, seed=seed, out_dir=str(tdp / records),
+                                        old_catalog=old_catalog, new_catalog=new_catalog, planner=planner,
+                                        warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local)
+
+        res = impact("records", local)
+        if direct and not local and any(_retry(r) for r in res.get("models") or []):
+            _merge_direct(res, impact("records_direct", True))
+        _hint_postgres(res, postgres_url)
         if unit_tests:
             dbtunit.from_impact(res, json.loads(new_m.read_text(encoding="utf-8")), unit_tests,
                                 old_manifest=json.loads(old_m.read_text(encoding="utf-8")))
@@ -145,6 +186,39 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
     for r in res.get("models") or []:
         r["answer"] = ANSWER.get(r.get("status"), "unverified")
     return res
+
+
+def _retry(row: dict) -> bool:
+    return row.get("status") == "UNVERIFIED" and row.get("role") == "edited" and row.get("reason_code") in RETRY_DIRECT
+
+
+def _merge_direct(res: dict, direct: dict) -> None:
+    """Give each model that got no answer the answer of the direct check, when that one is definite, and say so."""
+    definite = {r["model"]: r for r in direct.get("models") or []
+                if r.get("role") == "edited" and r.get("status") in ("SAME", "DIFFERS")}
+    rows = res.get("models") or []
+    for i, r in enumerate(rows):
+        if not (_retry(r) and r["model"] in definite):
+            continue
+        d = dict(definite[r["model"]])
+        why = d.get("reason") or d.get("evidence") or ""
+        d["reason"] = f"{DIRECT_NOTE}: {why}" if why else DIRECT_NOTE
+        d["checked"] = "direct"
+        d["first_pass_reason"] = r.get("reason", "")
+        rows[i] = d
+    order = {"DIFFERS": 0, "UNVERIFIED": 1, "SAME": 2}
+    rows.sort(key=lambda r: (order.get(r["status"], 3), r["role"] != "edited", r["model"]))
+    statuses = {r["status"] for r in rows}
+    res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
+
+
+def _hint_postgres(res: dict, postgres_url: str | None) -> None:
+    if postgres_url:
+        return
+    for r in res.get("models") or []:
+        why = r.get("reason") or ""
+        if r.get("status") == "UNVERIFIED" and r.get("reason_code") == "DIALECT" and "postgres" in why.lower():
+            r["reason"] = why.rstrip(". ") + "." + POSTGRES_HINT
 
 
 def _counts(res: dict) -> dict:
@@ -251,6 +325,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="where to write dbt unit tests for different models (default .fixwitness/unit_tests; '' for none)")
     p.add_argument("--catalog", default=None, metavar="FILE", help="a catalog.json (dbt docs generate) with your real "
                    "column types, for both sides; --state DIR uses DIR/catalog.json when present")
+    p.add_argument("--no-column-types", action="store_true", help="do not run `dbt docs generate` to read the column "
+                   "types of your sources and seeds")
     p.add_argument("--schema", default=None, help="optional CREATE TABLE file for the source tables")
     p.add_argument("--dialect", default=None, help="override the dialect (default: the manifest's adapter)")
     p.add_argument("--max-cases", type=int, default=200)
@@ -258,8 +334,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--planner", action="store_true", help="the input planner (off by default; experimental)")
     p.add_argument("--warehouse-rules", action="store_true", help="Snowflake/BigQuery: emulate the warehouse's NULL "
                    "ordering, zero divisor and SUM overflow rules instead of declining (off by default)")
-    p.add_argument("--local", action="store_true", help="check each changed model as compiled, without inlining "
-                   "upstream models (needs a dbt-impact that has this mode)")
+    p.add_argument("--local", action="store_true", help="check every changed model as compiled, without inlining "
+                   "upstream models")
+    p.add_argument("--no-direct", action="store_true", help="do not check a model on its own when it gets no answer "
+                   "with its upstream models inlined")
+    p.add_argument("--postgres-url", default=None, metavar="URL", help="a Postgres project: run old and new on this "
+                   "server as written (postgres://USER@HOST:PORT/DB, password from PGPASSWORD). Use a throwaway database")
     p.add_argument("--comment", default=None, metavar="FILE", help="also write the pull-request comment (Markdown) here")
     p.add_argument("--json", action="store_true", dest="as_json", help="print the full result as JSON")
     p.add_argument("--fail-on", choices=("different", "unverified", "never"), default=None,
@@ -270,7 +350,9 @@ def main(argv: list[str] | None = None) -> int:
         res = check(a.project_dir, base=a.base, state=a.state, base_manifest=a.base_manifest, manifest=a.manifest,
                     compile_cmd=a.compile_command, unit_tests=a.unit_tests or None, schema_text=schema_text,
                     dialect=a.dialect, max_cases=a.max_cases, seed=a.seed, planner=a.planner,
-                    warehouse_rules=a.warehouse_rules, local=a.local, catalog=a.catalog)
+                    warehouse_rules=a.warehouse_rules, local=a.local, catalog=a.catalog,
+                    postgres_url=a.postgres_url or os.environ.get("FIXWITNESS_POSTGRES_URL") or None,
+                    direct=not a.no_direct, real_types=not a.no_column_types)
     except CheckError as exc:
         print(f"fixwitness dbt-check: {exc}", file=sys.stderr)
         return 2
