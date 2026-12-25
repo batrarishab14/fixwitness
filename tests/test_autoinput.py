@@ -93,6 +93,25 @@ class WorkerTest(unittest.TestCase):
                        check=True, env=env, cwd=d, capture_output=True)
         return json.load(open(of))
 
+    def test_callable_keyword_only_and_object_parameters(self):
+        r = self.run_worker("""
+            import random
+            def f(df, transform, settings, *, scale):
+                return transform(df["v"] * scale * settings.weight + settings.shift) + random.random() * 0
+        """, "f")
+        ok = [v for v in r["variants"] if v["status"] == "ok"]
+        self.assertTrue(ok, r["variants"][:1])
+        self.assertFalse(any(v.get("unstable") for v in ok))
+
+    def test_unseeded_randomness_is_unstable(self):
+        r = self.run_worker("""
+            import numpy as np
+            def f(df):
+                return df["v"] + np.random.default_rng().random()
+        """, "f")
+        ok = [v for v in r["variants"] if v["status"] == "ok"]
+        self.assertTrue(ok and all(v.get("unstable") for v in ok))
+
     def test_columns_and_learned_columns(self):
         r = self.run_worker("""
             KEY = "amount"
@@ -195,3 +214,14 @@ class DtypeObjectTest(unittest.TestCase):
         spec = __import__("importlib.util").util.spec_from_file_location("fw_vs", f.name)
         mod = __import__("importlib.util").util.module_from_spec(spec); spec.loader.exec_module(mod)
         self.assertEqual(A.value_sets([mod.g]), [["true", "yes"]])
+
+
+class TestUnstableOutput(unittest.TestCase):
+    def test_unstable_variant_is_not_compared(self):
+        from fixwitness.autoinput import compare_sides
+        o = {"status": "ran", "variants": [{"status": "ok", "out": [1], "unstable": True}, {"status": "ok", "out": [2]}]}
+        n = {"status": "ran", "variants": [{"status": "ok", "out": [9]}, {"status": "ok", "out": [2]}]}
+        c = compare_sides(o, n)
+        self.assertEqual(c["differ"], [])
+        self.assertEqual(c["unstable"], [0])
+        self.assertEqual(c["ran_both"], 1)

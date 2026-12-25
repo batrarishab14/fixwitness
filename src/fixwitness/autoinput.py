@@ -28,6 +28,32 @@ EPOCH_RE = re.compile(r"astype\(\s*['\"]?(?:np\.|numpy\.)?int64['\"]?\s*\)|//\s*
 
 
 # ------------------------------------------------------------------ find the function
+class _Missing(type):
+    """Stands in for a module the code imports but that cannot load here (GUI, Windows-only, optional): any attribute
+    is another stand-in, a class can inherit from it, and it works as a decorator. Calling it to get a value fails
+    loudly when the function under test really uses it, so nothing is made up."""
+    def __getattr__(cls, n):
+        if n.startswith("__"):
+            raise AttributeError(n)
+        return _missing(f"{cls.__name__}.{n}")
+
+    def __call__(cls, *a, **k):
+        if cls.__dict__.get("_fw_root"):
+            if len(a) == 1 and not k and callable(a[0]):
+                return a[0]                                   # used as a decorator: keep the function
+            if not a and not k:
+                return cls                                    # @decorator() with no arguments
+            return lambda f=None, *x, **y: f if callable(f) else cls
+        return type.__call__(cls, *a, **k)                    # a real class that inherits from a stand-in
+
+    def __getitem__(cls, k):
+        return cls
+
+
+def _missing(name):
+    return _Missing(name.split(".")[-1], (), {"_fw_root": True, "__module__": "fixwitness.missing"})
+
+
 def _import_fallback(modname):
     """Execute the module's own source with import lines that fail dropped (GUI / Windows-only imports)."""
     rel = modname.replace(".", "/")
@@ -52,10 +78,11 @@ def _import_fallback(modname):
                 dropped.append(ast.unparse(node)[:80])
                 for a in node.names:   # the name exists but is None, so a call through it fails loudly
                     nm = (a.asname or a.name).split('.')[0]
-                    keep.append(ast.parse(f"class {nm}:\n    pass").body[0])
+                    keep.append(ast.parse(f"{nm} = __fw_missing({nm!r})").body[0])
         else:
             keep.append(node)
     mod = types.ModuleType(modname)
+    mod.__dict__["__fw_missing"] = _missing
     mod.__file__ = spec.origin
     mod.__package__ = modname.rpartition(".")[0]
     sys.modules[modname] = mod
@@ -298,6 +325,7 @@ def value_sets(fns) -> list:
 
 def analyse(fn):
     global GLOBALS
+    SELF_NESTED.clear(); PARAM_USES.clear()
     GLOBALS = getattr(fn, '__globals__', {})
     src = textwrap.dedent(inspect.getsource(fn))
     HELPERS[:] = helpers_of(fn)
@@ -328,6 +356,23 @@ def analyse(fn):
             if n.value.id == "self":
                 self_attrs.add(n.attr)
             param_attrs.setdefault(n.value.id, set()).add(n.attr)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute) and isinstance(n.value.value, ast.Name) \
+                and n.value.value.id == "self":
+            SELF_NESTED.setdefault(n.value.attr, set()).add(n.attr)   # self.settings.x: settings is an object
+        if isinstance(n, ast.For) and isinstance(n.iter, ast.Name):
+            PARAM_USES.setdefault(n.iter.id, set()).add("iter")
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("len", "list", "sorted", "enumerate", "zip", "set") \
+                and n.args and isinstance(n.args[0], ast.Name):
+            PARAM_USES.setdefault(n.args[0].id, set()).add("iter")
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name):
+            PARAM_USES.setdefault(n.value.id, set()).add("sub")
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and isinstance(n.slice, ast.Constant) \
+                and isinstance(n.slice.value, int):
+            PARAM_USES.setdefault(n.value.id, set()).add("intsub")
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
+            PARAM_USES.setdefault(n.func.id, set()).add("called")
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name):
+            PARAM_USES.setdefault(n.func.value.id, set()).add("method:" + n.func.attr)
         if isinstance(n, ast.Compare) and isinstance(n.left, ast.Attribute) and isinstance(n.left.value, ast.Name) \
                 and n.left.value.id == "self":
             for c in n.comparators:
@@ -439,6 +484,17 @@ def frame(cols, n, variant, lits, rng, epoch, date_index=False):
 
 
 SELF_PICK = [0]
+SELF_NESTED = {}
+PARAM_USES = {}
+DEPTH = [0]
+FRAME_WORDS = ("df", "data", "frame", "dataframe", "table", "annotations", "waves", "sumstats", "obs")
+ARRAY_ATTRS = {"dtype", "astype", "loc", "iloc", "to_numpy", "fillna", "isna", "notna", "dropna"}
+TEXT_ATTRS = {"lower", "upper", "strip", "startswith", "endswith", "split", "replace", "format", "encode"}
+
+
+def _neutral_call(*a, **k):
+    return a[0] if a else None
+ANNOT = {}
 KEYS_NAMED = set()
 VSETS = []
 VALUE_SET = [None]
@@ -463,6 +519,74 @@ def value_for(pname, default, info, variant, rng, epoch, cols):
         return lit[0] if (variant >= 2 and lit) else default
     if default is not inspect.Parameter.empty and not (isinstance(default, float) and math.isnan(default)):
         return default
+    ann = ANNOT.get(pname, "")
+    akind = annot_kind(ann)
+    uses = PARAM_USES.get(pname, set())
+    if "called" in uses and akind is None and not keys:
+        return _neutral_call   # the code calls it: a function that hands back its first argument, same on both versions
+    named = (_has(pname, PATH_WORDS) or "index" in l or _has(pname, ("series", "timestamp", "time", "date", "col",
+             "column", "field", "key", "open", "high", "low", "close", "price", "volume", "peaks", "values", "x", "y")))
+    if akind is None and not named:
+        if set(attrs) & DF_ATTRS and not keys:
+            akind = "frame"
+        elif set(attrs) & (SERIES_ATTRS | ARRAY_ATTRS):
+            akind = "series"
+        elif set(attrs) and set(attrs) <= TEXT_ATTRS and not keys:
+            akind = "str"
+        elif ("iter" in uses or "intsub" in uses) and not attrs and not keys:
+            akind = "list"
+        elif attrs and not keys and "sub" not in uses and "df" not in l and not _has(pname, FRAME_WORDS) \
+                and not (set(attrs) & {"items", "keys", "values"}) and DEPTH[0] < 2:
+            # an object the code reads fields of (settings, args, a project): plain object, each field generated
+            obj = types.SimpleNamespace()
+            DEPTH[0] += 1
+            try:
+                for a in attrs:
+                    setattr(obj, a, _neutral_call if f"method:{a}" in uses
+                            else value_for(a, inspect.Parameter.empty, info, variant, rng, epoch, cols))
+            finally:
+                DEPTH[0] -= 1
+            return obj
+    if akind == "anndata" or (akind is None and l.startswith("adata") and {"obs", "X", "obsm", "var", "uns"} & set(attrs)):
+        try:
+            import anndata
+        except Exception:
+            akind = "frame"
+        else:   # single-cell data object: a numeric matrix with a generated cell table (obs) holding the code's keys
+            use = sorted((set(cols) - STORE_ONLY) | set(LEARNED)) or ["value"]
+            obs = frame(use, N_ROWS, variant, info, rng, epoch)
+            obs.index = [f"cell{i}" for i in range(len(obs))]
+            return anndata.AnnData(X=rng.random((len(obs), 6)), obs=obs)
+    if akind in ("frame",) and not ({"items", "keys", "values"} & set(attrs)):
+        use = sorted((set(keys) - STORE_ONLY) | set(cols if not keys else []) | set(LEARNED))
+        return frame(use or ["value"], N_ROWS, variant, info, rng, epoch,
+                     date_index=epoch and ("index" in attrs or variant % 2 == 1))
+    if akind == "series":
+        kind = "date" if (epoch or _has(pname, DATE_WORDS)) else ("str" if _has(pname, STR_WORDS) else "float")
+        return column(pname, kind, N_ROWS, variant, info, rng, POS[0])
+    if akind == "ndarray":
+        return column(pname, "float", N_ROWS, variant, info, rng, POS[0]).to_numpy()
+    if akind == "index":
+        return pd.DatetimeIndex(datetimes(N_ROWS, variant)) if (epoch or _has(pname, DATE_WORDS)) else pd.Index(range(N_ROWS))
+    if akind == "list":
+        cl = sorted(set(cols) | set(LEARNED))
+        if cl and (_has(pname, ("col", "column", "columns", "cols", "field", "fields", "key", "keys", "features", "names"))):
+            return cl[:3]
+        pool = [x for x in info["strs"] if x.replace(" ", "").isalnum()][:3]
+        return pool or [1.0, 2.0, 3.0]
+    if akind == "dict":
+        attrs = list(attrs) + ["items"]
+    if akind == "str":
+        if _has(pname, ("col", "column", "field", "key", "target", "label")):
+            akind = None   # handled by the column-name rule below
+        else:
+            return (info["strs"] or ["a"])[0]
+    if akind == "int":
+        return 6 if "decimal" in pname.lower() else 3
+    if akind == "float":
+        return 1.0 if variant < 2 else 0.5
+    if akind == "bool":
+        return variant % 2 == 1
     if {"items", "keys", "values"} & set(attrs):
         # a mapping the code walks: one entry per column of the generated frame (same default columns), values by kind
         use = sorted(set(cols) | set(LEARNED)) or ["value"]
@@ -509,6 +633,26 @@ def value_for(pname, default, info, variant, rng, epoch, cols):
     return 1.0
 
 
+DF_ATTRS = {"query", "merge", "columns", "pivot", "pivot_table", "set_index", "iterrows", "itertuples", "melt",
+            "select_dtypes", "dtypes", "assign", "applymap"}   # only a DataFrame has these
+SERIES_ATTRS = {"dt", "str", "value_counts", "cat"}   # a Series (or Index), not a DataFrame
+
+
+def annot_kind(ann) -> str | None:
+    """What a type annotation asks for: frame, series, ndarray, index, list, dict, str, int, float, bool or None."""
+    t = ann if isinstance(ann, str) else getattr(ann, "__name__", None) or repr(ann)
+    if not t or t in ("inspect._empty", "_empty"):
+        return None
+    t = str(t).replace("typing.", "").replace("Optional[", "").replace("| None", "").replace("None |", "").strip()
+    for key, kind in (("AnnData", "anndata"), ("DataFrame", "frame"), ("Series", "series"), ("ndarray", "ndarray"), ("ArrayLike", "ndarray"),
+                      ("DatetimeIndex", "index"), ("Index", "index")):
+        if key in t:
+            return kind
+    head = t.split("[")[0].strip().lower()
+    return {"str": "str", "int": "int", "float": "float", "bool": "bool", "list": "list", "sequence": "list",
+            "iterable": "list", "tuple": "list", "dict": "dict", "mapping": "dict"}.get(head)
+
+
 def make_self(info, variant, rng, epoch):
     obj = types.SimpleNamespace()
     cols = info["keys"]
@@ -516,6 +660,11 @@ def make_self(info, variant, rng, epoch):
         if a in info["self_cmp"]:
             opts = info["self_cmp"][a]
             setattr(obj, a, opts[(SELF_PICK[0]) % len(opts)])
+        elif a in SELF_NESTED and not (SELF_NESTED[a] & (DF_ATTRS | SERIES_ATTRS)):
+            sub = types.SimpleNamespace()   # self.settings.x: an object holding generated values
+            for b in sorted(SELF_NESTED[a]):
+                setattr(sub, b, value_for(b, inspect.Parameter.empty, info, variant, rng, epoch, cols))
+            setattr(obj, a, sub)
         else:
             setattr(obj, a, value_for(a, inspect.Parameter.empty, info, variant, rng, epoch, cols))
     return obj
@@ -524,18 +673,26 @@ def make_self(info, variant, rng, epoch):
 def call_variant(fn, bound_self, info, variant, epoch, extra_cols):
     rng = np.random.default_rng(1000 + variant)
     sig = inspect.signature(fn)
+    ANNOT.clear()
+    ANNOT.update({p.name: p.annotation for p in sig.parameters.values() if p.annotation is not inspect.Parameter.empty})
     cols = sorted(set(info["keys"]) | set(extra_cols))
-    args = []
+    args, kwargs = [], {}
     for p in sig.parameters.values():
         if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+            continue
+        if p.kind == p.KEYWORD_ONLY:
+            kwargs[p.name] = value_for(p.name, p.default, info, variant, rng, epoch, cols)
             continue
         if p.name in ("self", "cls") and not args:
             args.append(bound_self if bound_self is not None else make_self(info, variant, rng, epoch))
             continue
         POS[0] = len(args) + 1
         args.append(value_for(p.name, p.default, info, variant, rng, epoch, cols))
+    import random as _random
+    np.random.seed(variant)          # same random draws on both versions: code that samples is compared fairly
+    _random.seed(variant)
     with contextlib.redirect_stdout(io.StringIO()):
-        return fn(*args)
+        return fn(*args, **kwargs)
 
 
 # ------------------------------------------------------------------ canonical output (values only)
@@ -664,6 +821,18 @@ def main(argv=None):
                 else:
                     res = call_variant(fn, None, info, variant, epoch, extra)
                 rec.update(status="ok", out=canon(res), dtypes=dtypes(res))
+                if True:   # same input again on the same version: output that changes run to run is not compared
+                    try:
+                        if is_init:
+                            obj2 = owner.__new__(owner); call_variant(fn, obj2, info, variant, epoch, extra); res2 = obj2
+                        elif isinstance(raw, classmethod) and owner is not None:
+                            res2 = call_variant(fn, owner, info, variant, epoch, extra)
+                        else:
+                            res2 = call_variant(fn, None, info, variant, epoch, extra)
+                        if canon(res2) != rec["out"]:
+                            rec["unstable"] = True
+                    except Exception:
+                        rec["unstable"] = True
                 break
             except Exception as exc:
                 new = learn_columns(exc, extra)
@@ -814,18 +983,20 @@ def compare_sides(o: dict, n: dict) -> dict:
     """Variant-by-variant comparison of two worker results (same inputs on both versions)."""
     if o.get("status") != "ran" or n.get("status") != "ran":
         return {"verdict": "error", "detail": "could not run: " + str(o.get("reason") or n.get("reason"))[:300]}
-    differ, one_side, both_err = [], [], []
+    differ, one_side, both_err, unstable = [], [], [], []
     for i, (vo, vn) in enumerate(zip(o["variants"], n["variants"])):
         if vo["status"] == vn["status"] == "ok":
-            if vo["out"] != vn["out"]:
+            if vo.get("unstable") or vn.get("unstable"):
+                unstable.append(i)
+            elif vo["out"] != vn["out"]:
                 differ.append(i)
         elif (vo["status"] == "ok") != (vn["status"] == "ok"):
             one_side.append((i, vo.get("error") or vn.get("error")))
         else:
             both_err.append(vo.get("error"))
-    ran = len(o["variants"]) - len(both_err) - len(one_side)
+    ran = len(o["variants"]) - len(both_err) - len(one_side) - len(unstable)
     return {"differ": differ, "one_side": one_side, "both_err": both_err, "ran_both": ran,
-            "total": len(o["variants"])}
+            "unstable": unstable, "total": len(o["variants"])}
 
 
 def run_auto(stack: str, target: str, before: str, after: str, package: str, python: str | None = None,
@@ -909,6 +1080,12 @@ def run_auto(stack: str, target: str, before: str, after: str, package: str, pyt
     if c["one_side"]:
         rec.update(verdict="unverified", detail=f"{len(c['one_side'])} input(s) crash on one version only (loud, not "
                    f"silent): {str(c['one_side'][0][1])[:200]}")
+        return rec
+    if c["unstable"]:
+        rec["inputs_unstable"] = len(c["unstable"])
+    if c["ran_both"] == 0 and c["unstable"]:
+        rec.update(verdict="unverified", detail="the output changes from one run to the next on the same version "
+                   "(randomness, clock or ids the code does not let us seed), so versions cannot be compared")
         return rec
     if c["ran_both"] == 0:
         rec.update(verdict="error", detail="every generated input fails on both versions: " + str(c["both_err"][0])[:300])
