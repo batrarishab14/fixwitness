@@ -392,12 +392,49 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
     from . import callargs, declared
     callargs.set_planner(planner)
     try:
-        return _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
-                                        planner=planner)
+        res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
+                                       planner=planner)
+        res = _integer_variant(res, path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner)
+        if res.get("verdict") == "PASS" and res.get("gaps"):
+            # a SAME that never ran some input the code takes proves nothing about it: say UNSURE and why
+            return _inconclusive("no difference on the inputs that could be built, but some inputs cannot be: "
+                                 + "; ".join(res["gaps"]) + ". Add FIXWITNESS_ARGS = {...} to the module to cover them",
+                                 path=path, adapter=res.get("adapter"), limits=res.get("limits", []), gaps=res["gaps"],
+                                 inputs_checked=res.get("inputs_checked"))
+        return res
     finally:
         declared.set_filter(None, None)   # the legality filter never leaks into the next check
         callargs.set_arg_override(None)   # nor an argument variant
         callargs.set_planner(False)
+
+
+_DTYPE_BRANCH = re.compile(r"issubdtype|is_integer_dtype|np\.integer|\.dtype\.kind|is_float_dtype|np\.floating")
+
+
+def _integer_variant(res, path, base, before_path, schema, sample_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """A guessed schema calls the columns float, so code that branches on an integer dtype never takes that branch.
+    When the source looks at dtypes and the run was PASS on a guessed schema, run once more with the float columns as ints."""
+    try:
+        if res.get("verdict") != "PASS" or schema or sample_path or not Path(split_target(path)[0]).suffix == ".py":
+            return res
+        if not any("guessed from the code" in l for l in res.get("limits", [])):
+            return res
+        sch = (res.get("record") or {}).get("schema") or {}
+        if not isinstance(sch, dict) or "float" not in sch.values():
+            return res
+        before_src = Path(before_path.split(":")[0]).read_text(encoding="utf-8") if before_path else (_git_show(Path(split_target(path)[0]), base) or "")
+        if not _DTYPE_BRANCH.search(before_src + Path(split_target(path)[0]).read_text(encoding="utf-8")):
+            return res
+        alt = ",".join(f"{c}={'int' if k == 'float' else k}" for c, k in sch.items())
+        again = _verify_with_constraints(path, base, before_path, alt, sample_path, n, ordered, adapter_name, use_constraints, planner=planner)
+        if again.get("verdict") == "FAIL":
+            again["limits"] = list(again.get("limits", [])) + [
+                "the original guess (float columns) showed no difference; it appears when those columns hold integers"]
+            return again
+        res["limits"] = list(res.get("limits", [])) + ["also run with the float columns as integers (the code looks at dtypes): no difference there either"]
+    except Exception:   # an extra check must never turn a result into an error
+        pass
+    return res
 
 
 def _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
@@ -645,6 +682,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             for inp in inputs[:6]:
                 for var in arg_variants(art_b.fn, art_a.fn, sch, declared_frames(inp)[0]):
                     loop.append((inp, var))
+        shape_ran: list = []
+        if getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None and after_file.suffix.lower() == ".py":
+            from .callargs import shape_variants
+            for inp in [*inputs[:4], *[t for t in inputs[-3:] if all(t is not u for u in inputs[:4])]]:   # the first inputs and the late special tables (large ints, ties)
+                for var in shape_variants(art_a.fn, sch, declared_frames(inp)[0]):
+                    loop.append((inp, var))
         _tr = _chg = None
         if adapter_b is adapter and after_file.suffix.lower() == ".py" and getattr(art_a, "fn", None) is not None \
                 and getattr(art_b, "fn", None) is not None and art_a.fn is not art_b.fn:
@@ -690,6 +733,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             except Exception as exc:  # the NEW code crashes where the old one ran: that is a behaviour change
                 a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
             if var:
+                shape_ran += [k for k in var if k not in shape_ran]
                 arg_of[len(kept)] = var
                 arg_runs += 1
                 arg_params += [k for k in var if k not in arg_params]
@@ -758,6 +802,26 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                   "record": {"format": RECORD_FORMAT, "path": path, "base": base, "before_path": before_path,
                              "schema": decl.to_json() if decl is not None else sch, "sample_path": sample_path, "n": n, "ordered": ordered,
                              "adapter": pair_adapter_name, "status": status, "proof": proof}}
+        gaps = []
+        if after_file.suffix.lower() == ".py" and getattr(art_a, "fn", None) is not None:
+            import inspect as _inspect
+            from .callargs import OPTIONAL_AS_NONE as _OPT, uses_name
+            given_args = getattr(art_a.fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}
+            for prm in _inspect.signature(art_a.fn).parameters.values():
+                if prm.name in given_args or not uses_name(art_a.fn, prm.name):
+                    continue
+                if prm.kind is prm.VAR_POSITIONAL or (prm.kind is prm.VAR_KEYWORD and ("**" + prm.name) not in shape_ran):
+                    gaps.append(("*" if prm.kind is prm.VAR_POSITIONAL else "**") + prm.name + " could not be filled with values")
+            from .callargs import _FRAME_WORDS, _ann, frame_params as _fparams
+            _fp = _fparams(art_a.fn)
+            _params = _inspect.signature(art_a.fn).parameters
+            if len(_fp) == 1 and not any(any(w in _ann(q) for w in _FRAME_WORDS) for q in _params.values()):
+                _q = _params.get(_fp[0])
+                if _q is not None and _q.annotation is not _inspect.Parameter.empty and _fp[0] not in _FRAME_PARAM_NAMES:
+                    gaps.append(f"{_fp[0]} is annotated {_ann(_q)!r}, not as a table, but was given a DataFrame")
+            gaps += [f"{nm} is an optional parameter of a type the generator cannot build (only its None path ran)" for nm in _OPT]
+        if gaps:
+            result["gaps"] = gaps
         if cons:
             result["_constraints"] = cons
             result["_spec"] = spec_used

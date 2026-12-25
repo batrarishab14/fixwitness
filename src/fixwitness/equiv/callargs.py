@@ -320,6 +320,9 @@ def bind(fn, frames: list, schema: dict) -> dict:
         if p.name in given:
             kwargs[p.name] = copy.deepcopy(given[p.name])
             continue
+        if p.kind is p.VAR_KEYWORD and ("**" + p.name) in _ARG_OVERRIDE:   # a variant for **kwargs: its entries become keyword arguments
+            kwargs.update(copy.deepcopy(_ARG_OVERRIDE["**" + p.name]))
+            continue
         if p.name in _ARG_OVERRIDE:
             kwargs[p.name] = copy.deepcopy(_ARG_OVERRIDE[p.name])
             continue
@@ -364,7 +367,47 @@ def bind(fn, frames: list, schema: dict) -> dict:
         else:
             raise Unrepresentable(f"parameter {p.name!r} ({a or 'no annotation'}) needs a value the generator cannot invent: "
                                   f"add FIXWITNESS_ARGS = {{{p.name!r}: ...}} to the module")
+    series_col = _ARG_OVERRIDE.get("__series__")
+    if series_col is not None and fp and fp[0] in kwargs and series_col in getattr(kwargs[fp[0]], "columns", ()):
+        kwargs[fp[0]] = kwargs[fp[0]][series_col]   # real callers pass a Series (or array) where the parameter is unannotated
     return kwargs
+
+
+def uses_name(fn, name: str) -> bool:
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, SyntaxError):
+        return True
+    return any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(tree))
+
+
+def shape_variants(fn, schema: dict, table) -> list[dict]:
+    """Extra argument shapes that real callers use and the plain binding never builds (run in every check, not only the planner):
+    - **kwargs: column-name keys with {value: replacement} mappings, replacing by None and by a number (find_replace(**mappings));
+    - the one unannotated, non-frame-named parameter as a Series of the first numeric column (tsfresh calculators take x)."""
+    out: list[dict] = []
+    given = getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}
+    params = list(inspect.signature(fn).parameters.values())
+    cols = [c for c in schema if schema[c] in ("int", "float", "str")]
+    for p in params:
+        if p.kind is p.VAR_KEYWORD and p.name not in given and uses_name(fn, p.name) and table is not None:
+            for c in cols[:2]:
+                i = list(table.columns).index(c) if c in table.columns else None
+                vals = [r[i] for r in table.rows if i is not None and r[i] is not None and r[i] == r[i]]
+                vals = list(dict.fromkeys(vals))[:2]
+                if not vals:
+                    continue
+                repl = {"int": 20, "float": 20.5, "str": "Y"}[schema[c]]
+                out.append({"**" + p.name: {c: {vals[0]: None, **({vals[1]: repl} if len(vals) > 1 else {})}}})
+                out.append({"**" + p.name: {c: {vals[0]: repl}}})
+    fp = frame_params(fn)
+    if len(fp) == 1:
+        p0 = next((p for p in params if p.name == fp[0]), None)
+        num = next((c for c in schema if schema[c] in ("int", "float")), None)
+        if (p0 is not None and p0.annotation is inspect.Parameter.empty and num
+                and p0.name not in ("df", "data", "frame", "dataframe", "self", "cls")):
+            out.append({"__series__": num})
+    return out
 
 
 def limits(fn, schema: dict, cross: bool) -> list[str]:
@@ -377,6 +420,10 @@ def limits(fn, schema: dict, cross: bool) -> list[str]:
               and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)]
     if filled:
         out.append("arguments chosen by fixwitness (not from your code): " + ", ".join(filled))
+    variadic = [("**" if p.kind is p.VAR_KEYWORD else "*") + p.name for p in ps
+                if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) and p.name not in given and uses_name(fn, p.name)]
+    if variadic:   # never filled: the check ran the empty path only (pyjanitor find_replace(**mappings) hid a real change this way)
+        out.append("variadic parameters were left empty, so what they feed was not exercised: " + ", ".join(variadic))
     if len(fp) > 1:
         out.append(FRAMES_DERIVED_LIMIT)
     if cross:

@@ -28,6 +28,7 @@ from .generate import (
     _parse_iso_temporal,
     date_cutoff_tables,
     extract_date_cutoffs,
+    big_int_tables,
     float_skew_tables,
     tie_and_dense_tables,
     generate_inputs,
@@ -443,7 +444,7 @@ class PandasAdapter:
             + string_literal_tables(schema, getattr(self, "_str_literals", []), getattr(self, "_col_str_literals", {}))
             + date_cutoff_tables(schema, d_cuts, ts_cuts)
         )
-        return base + extra[:10] + tie_and_dense_tables(schema)
+        return base + extra[:10] + tie_and_dense_tables(schema) + big_int_tables(schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
         from .callargs import bind, combine, frame_variants, invoke, tables_for

@@ -689,6 +689,38 @@ def float_skew_tables(schema: dict) -> list[Table]:
     return out[:2]
 
 
+_BIG_INTS = (10**18 - 1, 2**53 + 1, 10**15 - 1, 7)   # just under a power of ten / past exact float range: float64 rounds across the boundary
+
+
+def big_int_tables(schema: dict) -> list[Table]:
+    """One small table whose int columns hold values that a float64 round trip changes (999999999999999999 becomes
+    1e18, so its leading digit flips). Found by reading a real tsfresh fix (benford_correlation) that every other input missed."""
+    if not any(k == "int" for k in schema.values()):
+        return []
+    cols = list(schema)
+    rows = []
+    for j in range(len(_BIG_INTS)):
+        row = []
+        for c in cols:
+            k = schema[c]
+            if k == "int":
+                row.append(_BIG_INTS[(j + cols.index(c)) % len(_BIG_INTS)])
+            elif k == "float":
+                row.append(j + 0.5)
+            elif k == "str":
+                row.append(f"v{j % 2}")
+            elif k == "bool":
+                row.append(j % 2 == 0)
+            elif k == "date":
+                row.append(date(2024, 1, 1) + timedelta(days=j))
+            elif k == "timestamp":
+                row.append(datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(hours=j))
+            else:
+                return []
+        rows.append(tuple(row))
+    return [Table(cols, rows)]
+
+
 _DENSE_FLOATS = (0.0005, 0.0015, 0.0025, 0.00049, -0.0005, 2.675, 1.005, 0.125, 7.5, -1.5, 0.4999, 1234.5678)
 
 

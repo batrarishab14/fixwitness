@@ -236,7 +236,8 @@ class OptionalArgTests(unittest.TestCase):
             self.assertEqual(res["verdict"], "FAIL", res)
             f.write_text(f.read_text().replace(">= 0", "> 0"))
             res = verify_change(str(f), schema="a=int")
-            self.assertEqual(res["verdict"], "PASS", res)
+            self.assertEqual(res["verdict"], "INCONCLUSIVE", res)   # only the None path ran: not a SAME
+            self.assertIn("None path", res["reason"])
             self.assertTrue(any("passed as None" in l for l in res["limits"]), res["limits"])
 
 
@@ -253,3 +254,53 @@ class SingleDispatchTests(unittest.TestCase):
             f.write_text(f.read_text().replace("len(df)", "len(df) + 1"))
             res = verify_change(str(f), schema="a=int")
             self.assertEqual(res["verdict"], "FAIL", res)
+
+
+@unittest.skipUnless(pandas, "pandas needed")
+class VariadicLimitTests(unittest.TestCase):
+    def _repo(self, old_body, new_body):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        _git(root, "init", "-q")
+        f = root / "v.py"
+        f.write_text(old_body)
+        _git(root, "add", "-A")
+        _git(root, "commit", "-qm", "b")
+        f.write_text(new_body)
+        return f
+
+    BODY = ("import pandas as pd\n\ndef rep(df, **maps):\n    for k, m in maps.items():\n"
+            "        df[k] = df[k].apply(lambda x: m.get(x, x))\n    return df\n")
+
+    def test_kwargs_mappings_are_built_and_a_difference_is_found(self):
+        f = self._repo(self.BODY, self.BODY.replace("m.get(x, x)", "m.get(x)"))
+        res = verify_change(str(f), schema="a=int")
+        self.assertEqual(res["verdict"], "FAIL", str(res)[:300])
+
+    def test_identical_behaviour_with_variadic_stays_pass(self):
+        f = self._repo(self.BODY, self.BODY.replace("m.get(x, x)", "m.get(x, x) if True else 0"))
+        res = verify_change(str(f), schema="a=int")
+        self.assertEqual(res["verdict"], "PASS", str(res)[:300])
+
+    def test_star_args_cannot_be_built_so_pass_becomes_unsure(self):
+        body = "import pandas as pd\n\ndef f(df, *cols):\n    return df[list(cols)] if cols else df\n"
+        f = self._repo(body, body.replace("if cols else df", "if len(cols) else df"))
+        res = verify_change(str(f), schema="a=int")
+        self.assertEqual(res["verdict"], "INCONCLUSIVE", str(res)[:300])
+        self.assertIn("*cols", res["reason"])
+
+
+@unittest.skipUnless(pandas, "pandas needed")
+class NonTableFirstParamTests(unittest.TestCase):
+    def test_first_parameter_annotated_as_something_else_is_unsure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "t.py"
+            body = "import pandas as pd\n\ndef conv(y: list | None, n: int = 1):\n    return len(y) + %d if y is not None else %d\n"
+            f.write_text(body % (0, 0))
+            _git(tmp, "init", "-q")
+            _git(tmp, "add", "-A")
+            _git(tmp, "commit", "-qm", "b")
+            f.write_text((body % (0, 0)).replace("len(y) + 0", "len(y)"))
+            res = verify_change(str(f), schema="a=int")
+            self.assertNotEqual(res["verdict"], "PASS", str(res)[:300])
