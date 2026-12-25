@@ -2101,7 +2101,12 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
         _apply_evidence_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
-        _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
+        from fixwitness import pgrun
+        a, b = old_sql, new_sql
+        if not pgrun.is_local():   # run its mutants on the names the inputs are loaded under, as the check itself does:
+            a = sanitize_refs(old_sql, schema, old_dialect)   # a db.schema.table name fails on every input, and a mutant
+            b = sanitize_refs(new_sql, schema, new_dialect)   # that never runs tests nothing, so the gate said nothing
+        _apply_sensitivity_gate(record, a, b, old_dialect, new_dialect)
     return record
 
 
