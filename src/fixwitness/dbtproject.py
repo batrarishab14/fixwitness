@@ -282,6 +282,7 @@ def dbt_impact_projects(
     schema_file: str | Path | None = None,
     planner: bool = False,
     require_coverage: bool = False,
+    model_timeout: float | None = None,
     target_info: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     if schema_file is not None and not (schema_text and schema_text.strip()):
@@ -335,6 +336,7 @@ def dbt_impact_projects(
         warehouse_rules=warehouse_rules,
         planner=planner,
         require_coverage=require_coverage,
+        model_timeout=model_timeout,
     )
     result["render"] = {
         "models": sorted(set(names0) | set(names1)),

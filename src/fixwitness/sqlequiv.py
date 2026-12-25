@@ -1716,6 +1716,7 @@ def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
 
 
 import contextvars
+import os
 
 _COLUMNS_BY_NAME: contextvars.ContextVar[bool] = contextvars.ContextVar("_columns_by_name", default=False)
 _LAST_INPUTS: contextvars.ContextVar = contextvars.ContextVar("_last_inputs", default=None)
@@ -1837,12 +1838,61 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
                       sample_rows: dict[str, list[dict]] | None = None, prove: bool = True,
                       constraints: dict[str, dict] | None = None,
                       planner: bool = False, columns_by_name: bool = False,
-                      require_coverage: bool = False, literal_gate: bool = False) -> dict:
+                      require_coverage: bool = False, literal_gate: bool = False,
+                      time_limit: float | None = None) -> dict:
     """Run both queries on generated inputs and return the proof record (see module docstring).
     `constraints` (see fixwitness.constraints.parse_constraints): inputs that break a declared constraint are run in a
     separate second track; a divergence found only there gives the verdict `illegal_input`, never `different`.
     `columns_by_name`: compare output columns by lower-cased name instead of position.
-    `require_coverage`: when True, never return `equivalent` if covgate.blockers() reports any blocker."""
+    `require_coverage`: when True, never return `equivalent` if covgate.blockers() reports any blocker.
+    `time_limit`: seconds this one check may take (default: the FIXWITNESS_MODEL_TIME_LIMIT environment variable,
+    else no limit). When it is reached the verdict is `unverified` with the reason, instead of waiting."""
+    limit = _time_limit(time_limit)
+    args = (old_sql, new_sql, schema, old_dialect, new_dialect, max_inputs, seed, ordered, sample_rows, prove,
+            constraints, planner, columns_by_name, require_coverage, literal_gate)
+    if limit is None:
+        return _check_equivalence_unlimited(*args)
+    import threading
+    ctx = contextvars.copy_context()   # carry --postgres-url / warehouse-rules settings into the worker
+    box: dict = {}
+
+    def work():
+        try:
+            box["record"] = ctx.run(_check_equivalence_unlimited, *args)
+        except BaseException as exc:   # re-raised in the caller, as if there were no limit
+            box["error"] = exc
+
+    t = threading.Thread(target=work, name="fixwitness-check", daemon=True)   # daemon: a stuck check never blocks exit
+    t.start()
+    t.join(limit)
+    if t.is_alive():
+        return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
+                "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
+                "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
+                "versions": _versions(), "verdict": "unverified", "time_limit_reached": True, "time_limit": limit,
+                "detail": f"stopped after the time limit of {limit:g} seconds for one model, before the check finished; "
+                          "this is NOT evidence of equivalence (raise --time-limit or FIXWITNESS_MODEL_TIME_LIMIT to wait longer)"}
+    if "error" in box:
+        raise box["error"]
+    return box["record"]
+
+
+def _time_limit(value: float | None) -> float | None:
+    """The per-check limit in seconds, or None for no limit (0 or a negative number also means no limit)."""
+    if value is None:
+        raw = os.environ.get("FIXWITNESS_MODEL_TIME_LIMIT", "").strip()
+        if not raw:
+            return None
+        try:
+            value = float(raw)
+        except ValueError:
+            return None
+    return value if value and value > 0 else None
+
+
+def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dialect, max_inputs, seed, ordered,
+                                 sample_rows, prove, constraints, planner, columns_by_name, require_coverage=False,
+                                 literal_gate=False) -> dict:
     if require_coverage:
         # The gate trusts the input planner's predicate search; without it, a boundary the plain generator never
         # plants passes the gate as covered. So the gate always runs with the planner.

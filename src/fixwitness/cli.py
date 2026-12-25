@@ -611,7 +611,7 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
                                         sqlequiv.load_sample_rows(args.rows, schema) if args.rows else None,
                                         not args.no_prove, constraints or None,
                                         planner=args.planner,
-                                        require_coverage=args.require_coverage, literal_gate=True)
+                                        require_coverage=args.require_coverage, time_limit=args.time_limit, literal_gate=True)
     if args.proof:
         from fixwitness.proofenvelope import add
         Path(args.proof).write_text(_json.dumps(add(record, proof_path=args.proof), indent=2), encoding="utf-8")
@@ -766,6 +766,8 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--ordered", action="store_true", help="row order is part of the result")
     eq.add_argument("--no-prove", action="store_true", help="skip the proof stage and always sample")
     eq.add_argument("--planner", action="store_true", help="use the input planner (off by default; experimental)")
+    eq.add_argument("--time-limit", type=float, help="seconds the check may take before it stops with verdict unverified "
+                    "(default: FIXWITNESS_MODEL_TIME_LIMIT, else no limit)")
     eq.add_argument("--require-coverage", action="store_true",
                     help="never answer EQUIVALENT unless every changed part was exercised and runs the same on this engine; otherwise UNVERIFIED (exit 2)")
     eq.add_argument("--proof", help="write the replayable record to this file")

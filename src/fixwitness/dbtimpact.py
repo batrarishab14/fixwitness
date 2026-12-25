@@ -389,9 +389,14 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
     return combined, source, notes
 
 
+# Per-model time limit: each model's check gets this many seconds by default (0 = no limit). Large dbt projects
+# (dbt_quickbooks, dbt_netsuite) had models that ran for over an hour and stalled the whole run.
+DEFAULT_MODEL_TIMEOUT = 300.0
+
+
 def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str, notes: list[str],
                    dialect: str, max_cases: int, seed: int, constraints: dict | None = None, planner: bool = False,
-                   require_coverage: bool = False) -> dict:
+                   require_coverage: bool = False, time_limit: float = 0) -> dict:
     from fixwitness.constraints import for_schema
     cons = for_schema(constraints, schema) if constraints else None
     try:
@@ -399,10 +404,13 @@ def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str,
         # expanded from the sorted schema) is not a difference, so output columns are matched by name
         rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False, None, True, cons or None,
                                          planner=planner, require_coverage=require_coverage, columns_by_name=True,
-                                         literal_gate=True)
+                                         time_limit=time_limit, literal_gate=True)
     except Exception as exc:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": f"the check failed: {type(exc).__name__}: {exc}", "inputs_source": inputs_source}
+    if rec.get("time_limit_reached"):   # stopped at the limit: nothing is claimed, and it is not a crash either
+        return {"status": "UNVERIFIED", "reason_code": "TIMEOUT", "reason": rec["detail"],
+                "inputs_source": inputs_source}
     v = rec["verdict"]
     inferred = inputs_source in ("inferred", "mixed")
     if v == "equivalent":
@@ -521,8 +529,11 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
                pin_known: bool | None = None, postgres_url: str | None = None,
                warehouse_rules: bool = False, planner: bool = False,
-               require_coverage: bool = False, local: bool = False) -> dict:
+               require_coverage: bool = False, local: bool = False, model_timeout: float | None = None) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
+
+    `model_timeout`: seconds each model's check may take (default DEFAULT_MODEL_TIMEOUT, 300; 0 = no limit). A model
+    that reaches it is UNVERIFIED with reason_code TIMEOUT, and the rest of the run goes on.
 
     `postgres_url` (off by default): for a Postgres project, run old and new on that Postgres server (see
     fixwitness.pgrun) instead of declining with "a DuckDB result has not been measured against it".
@@ -663,13 +674,14 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                         "models": [], "not_checked": _not_checked(g0, g1, False)}
         _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
-                       pin_known, planner=planner, require_coverage=require_coverage, local=local)
+                       pin_known, planner=planner, require_coverage=require_coverage, local=local,
+                       model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
     return _summarise(results, g0, g1, changed, local=local)
 
 
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
-                   pin_known=False, planner=False, require_coverage=False, local=False) -> None:
+                   pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0) -> None:
     from fixwitness import whrules
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
@@ -726,12 +738,12 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                     continue
             with whrules.emulating(rules) if rules else contextlib.nullcontext():
                 res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
-                                          planner=planner, require_coverage=require_coverage)
+                                          planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
                 if rules and whrules.tie_sensitive([o, n], adapter):
                     rec_f = res.get("record")
                     with whrules.reversed_rows():
                         back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
-                                          planner=planner, require_coverage=require_coverage)
+                                          planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
                     res = whrules.judge_two_orders(res, back)
                     if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
                         res["record"] = rec_f
@@ -838,6 +850,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="write a dbt unit test (fixwitness_<model>.yml) into DIR for every DIFFERS model: the "
                         "counterexample's rows as given, the old model's output as expected, so it fails on the edit. "
                         "Needs --manifest to name the model's dbt inputs")
+    p.add_argument("--model-timeout", type=float, default=None, metavar="SECONDS",
+                   help=f"seconds each model's check may take before it is reported as TIMEOUT (default "
+                        f"{DEFAULT_MODEL_TIMEOUT:g}; 0 = no limit)")
     p.add_argument("--local", action="store_true",
                    help="check each changed model as dbt compiled it without inlining upstream models; downstream models "
                         "are not re-checked (off by default)")
@@ -867,6 +882,7 @@ def main(argv: list[str] | None = None) -> int:
                 warehouse_rules=a.warehouse_rules,
                 planner=a.planner,
                 local=a.local,
+                model_timeout=a.model_timeout,
             )
         except FileNotFoundError as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -888,6 +904,7 @@ def main(argv: list[str] | None = None) -> int:
             postgres_url=a.postgres_url,
             warehouse_rules=a.warehouse_rules,
             planner=a.planner,
+            model_timeout=a.model_timeout,
             require_coverage=a.require_coverage,
         )
     else:
@@ -897,7 +914,8 @@ def main(argv: list[str] | None = None) -> int:
                          max_cases=a.max_cases, seed=a.seed, out_dir=a.out,
                          old_catalog=a.base_catalog or a.catalog, new_catalog=a.catalog or a.base_catalog,
                          postgres_url=a.postgres_url, warehouse_rules=a.warehouse_rules,
-                         planner=a.planner, require_coverage=a.require_coverage, local=a.local)
+                         planner=a.planner, require_coverage=a.require_coverage, local=a.local,
+                         model_timeout=a.model_timeout)
     if a.unit_tests:
         from fixwitness import dbtunit
         dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records)
