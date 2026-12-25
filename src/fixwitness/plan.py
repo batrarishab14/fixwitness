@@ -707,6 +707,9 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
     except (DbtError, OSError, ValueError, KeyError) as exc:
         raise PlanError(f"could not read the dbt manifest: {exc}") from exc
     changed = changed_models(g0, g1)
+    from fixwitness.dbtmode import unchecked_models
+    unchecked = [] if upgrade is not None else unchecked_models(
+        g0, g1, changed, lambda _, old, new: _model_source(projects[0], old) != _model_source(projects[1], new))
     if upgrade is not None:
         # The code is the same: what can differ is how each version builds and computes it, so every model
         # present in both is a candidate, whether or not the compiled SQL changed.
@@ -715,6 +718,8 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
         if not changed:
             raise PlanError("the two builds have no model in common")
     elif not changed:
+        if unchecked:
+            raise PlanError(f"the change reaches models that could not be run: {', '.join(unchecked)}. Not checked")
         raise NoCompiledChange("no dbt model's compiled SQL changed between the two versions", g0.adapter or g1.adapter)
     if upgrade is None:
         _refuse_command_dependent(g0, g1, projects, changed)
@@ -820,6 +825,7 @@ def _build_dbt(cfg: Config, work: Path, canary_dir: Path, mode: str, manifests: 
     plan = _build_tables(sub, work, canary_dir, mode, Side("original", None, d0), Side("fix", None, d1),
                          inputs | {"dbt": {"changed_models": changed, "compared": outputs, "adapter": g0.adapter,
                                            "changed_tables": sorted(t for t in spec if reads_changed(t)),
+                                           **({"unchecked": unchecked} if unchecked else {}),
                                            **({"pipeline": pipeline_info} if pipeline_info else {})}},
                          replay, notes, d0, search_roots, hint)
     plan.sql["contracts"] = g0.contracts  # the original project's tests, as rules on the inputs
