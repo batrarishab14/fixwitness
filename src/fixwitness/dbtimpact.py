@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from fixwitness import checkedits, dbtmode, sqlequiv, standalone
+from fixwitness.notcompiled import flag_uncompiled_changes
 
 _INFERRED = " [schema INFERRED from the SQL, not from your real tables; real column types might differ]"
 
@@ -510,6 +511,7 @@ def dbt_impact_dirs(state_dir: str | Path, target_dir: str | Path, **kw) -> dict
     )
 
 
+@flag_uncompiled_changes
 def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                schema_text: str | None = None, dialect: str | None = None,
                max_cases: int = 200, seed: int = 1337, out_dir: str | None = None,
