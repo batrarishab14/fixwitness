@@ -75,4 +75,4 @@ def check(adapter, before_path: str, after_path: str, schema: dict, sample: Tabl
         cx = {"columns": small.columns, "rows": [list(r) for r in small.rows],
               "before": _run(adapter, before, small).rows, "after": _run(adapter, after, small).rows}
     return {"proof": proof, "counterexample": cx, "all_error": all_error, "error": error_text,
-            "loud_inputs": loud, "both_error_inputs": both_error}
+            "loud_inputs": loud, "both_error_inputs": both_error, "inputs_run": len(inputs)}

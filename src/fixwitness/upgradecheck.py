@@ -68,15 +68,22 @@ class _DuckSide:
             python = ensure_env(f"{'python=' + py + ' ' if py else ''}duckdb=={version} sqlglot")
         except VersionDiffError as exc:
             raise UpgradeCheckError(str(exc)) from exc
-        src_root = str(Path(__file__).resolve().parents[1])
+        from fixwitness.equiv.versiondiff import worker_pythonpath
         env = dict(os.environ)
-        env["PYTHONPATH"] = src_root + os.pathsep + env.get("PYTHONPATH", "")
+        # only the fixwitness package: its parent folder is site-packages for an installed copy, whose duckdb would
+        # shadow the pinned one on BOTH sides
+        env["PYTHONPATH"] = worker_pythonpath() + os.pathsep + env.get("PYTHONPATH", "")
         self.proc = subprocess.Popen([python, "-c", _DUCK_WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, env=env)
         line = self.proc.stdout.readline()
         if not line:
             raise UpgradeCheckError(f"duckdb {version} could not start: {self.proc.stderr.read()[-300:]}")
-        self.version = "duckdb " + json.loads(line)["version"]
+        got = json.loads(line)["version"]
+        if got != version:
+            self.close()
+            raise UpgradeCheckError(f"duckdb {got} was imported, but the environment pins duckdb=={version}: the check "
+                                    "would not compare the two versions")
+        self.version = "duckdb " + got
 
     def run(self, sql, dialect, schema, tables):
         from fixwitness.equiv.versiondiff import table_from_json
@@ -237,19 +244,59 @@ def _sql_upgrade(kind: str, path: str, schema_path: str | None, before: str, aft
                     "before_result": sa[1] if isinstance(sa[1], str) else sqlequiv._table_csv(sa[1]),
                     "after_result": sb[1] if isinstance(sb[1], str) else sqlequiv._table_csv(sb[1])})
                 return record
+        record["inputs_both_failed"] = both_failed
+        crashed = (f"; {both_failed} of {ran} inputs failed on both versions and were not compared" if both_failed else "")
         if both_failed == ran:
             record.update(verdict="error", inputs_run=ran, detail="the query failed on every generated input on both "
                           "versions (a table or column missing from the schema?)")
+        elif _mostly_crashed(both_failed, ran):
+            record.update(verdict="unverified", inputs_run=ran, detail=f"no difference, but {both_failed} of {ran} generated "
+                          "inputs failed on both versions, so only " f"{ran - both_failed} were compared: NOT evidence the "
+                          "upgrade is safe (give --sample rows the query accepts, or fix the schema)")
         elif drops:
             record.update(verdict="unverified", inputs_run=ran, detail=f"no difference on {ran} generated inputs, but sqlglot "
                           "may have dropped part of the query when reading it, so this is NOT evidence the upgrade is safe: "
                           + "; ".join(drops))
         else:
-            record.update(verdict="pass", inputs_run=ran, detail=f"no difference on {ran} generated inputs")
+            record.update(verdict="pass", inputs_run=ran, detail=f"no difference on {ran - both_failed} generated inputs{crashed}")
         return record
     finally:
         for s in sides:
             s.close()
+
+
+def _mostly_crashed(both: int, total: int) -> bool:
+    """More than half the inputs crashed on BOTH versions: the few that were compared cannot carry a PASS."""
+    return total > 0 and both * 2 > total
+
+
+def _frame_schema(text: str | None) -> dict | None:
+    """--schema for the pandas/Polars/NumPy path: `col=kind,...` or JSON {col: kind}. Anything else is an error.
+
+    It used to go through engine.parse_schema alone, which turns text it cannot split on "=" (a JSON file, `col:int`, a
+    mistyped path) into {} with no word, and the check then ran on a GUESSED schema and could say PASS."""
+    from fixwitness.equiv.engine import EquivError, parse_schema
+    if text is None or not str(text).strip():
+        return None
+    t = str(text).strip()
+    hint = "give col=kind,col=kind or a JSON file {\"col\": \"kind\"}"
+    if t.startswith("{"):
+        try:
+            spec = json.loads(t)
+        except ValueError as exc:
+            raise UpgradeCheckError(f"could not read --schema as JSON ({exc}); {hint}") from exc
+    else:
+        bad = [p.strip() for p in t.split(",") if p.strip() and "=" not in p]
+        if bad:
+            raise UpgradeCheckError(f"could not read --schema: {bad[0]!r} is not col=kind (or the file does not exist); {hint}")
+        spec = t
+    try:
+        schema = parse_schema(spec)
+    except (EquivError, ValueError, TypeError, AttributeError) as exc:
+        raise UpgradeCheckError(f"could not read --schema: {exc}") from exc
+    if not schema:
+        raise UpgradeCheckError(f"--schema names no column; {hint}")
+    return schema
 
 
 def _has_top_level_order(sql: str, dialect: str | None) -> bool:
@@ -285,23 +332,40 @@ def _shrink(tables, schema, run, ordered, budget: int = 40):
 
 def _frame_upgrade(stack: str, path: str, schema_text: str | None, before: str, after: str, n: int, ordered: bool,
                    extra_before: str, extra_after: str, python: str | None) -> dict:
-    from fixwitness.equiv.engine import parse_schema
     from fixwitness.equiv.versiondiff import VersionDiffError, check_versions
     py = f"python={python} " if python else ""
     spec_b = f"{py}{stack}=={before} {extra_before}".strip()
     spec_a = f"{py}{stack}=={after} {extra_after}".strip()
+    schema = _frame_schema(schema_text)
     try:
-        res = check_versions(path, parse_schema(schema_text) if schema_text else None, spec_b, spec_a, stack=stack,
+        res = check_versions(path, schema, spec_b, spec_a, stack=stack,
                              packages=[stack], n=n, ordered=ordered)
     except (VersionDiffError, OSError) as exc:
         raise UpgradeCheckError(str(exc)) from exc
     cx = res["counterexample"]
     v = res["versions"]
+    total, both = res.get("inputs_run", 0), res.get("both_error_inputs", 0)
+    counts = {"inputs_run": total, "inputs_both_crashed": both}
+    if not cx and res.get("returns_none") and not res.get("all_error"):
+        return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
+                "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
+                "verdict": "unverified", "counterexample": None, **counts,
+                "detail": "the function returns None on every input, so there was no output to compare (changes it makes "
+                          "to its argument, prints or files it writes are not compared): NOT evidence the upgrade is safe. "
+                          "Return the result, or check a function that does"}
+    if not cx and not res.get("loud_inputs") and not res.get("all_error") and _mostly_crashed(both, total):
+        # Most inputs crash on BOTH versions (no difference is possible there), so "no difference" rests on the few left.
+        return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
+                "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
+                "verdict": "unverified", "counterexample": None, **counts,
+                "detail": f"no difference, but {both} of {total} generated inputs crash on both versions "
+                          f"({res.get('last_error') or 'error'}), so only {total - both} were compared: NOT evidence the "
+                          "upgrade is safe (give a schema or --sample rows the code accepts)"}
     if not cx and res.get("loud_inputs"):
         # The upgrade makes the code crash on one side only: loud, not a silent wrong result. Not a PASS.
         return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
                 "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
-                "verdict": "unverified", "counterexample": None,
+                "verdict": "unverified", "counterexample": None, **counts,
                 "detail": f"{res['loud_inputs']} generated input(s) crash on one side only: a loud change, not a silent one"}
     if cx and ordered and _same_rows_other_order(cx):
         # Noise guard: an order-only difference counts only if the SAME version, run twice, agrees with itself.
@@ -316,12 +380,13 @@ def _frame_upgrade(stack: str, path: str, schema_text: str | None, before: str, 
                     "verdict": "unverified", "counterexample": None,
                     "detail": "row order differs, but the same version disagrees with itself on the same inputs: "
                               "the engine's output order is unstable, not an upgrade change (noise guard)"}
+    crashed = f"; {both} of {total} inputs crash on both versions and were not compared" if both else ""
     return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
             "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
-            "verdict": "fail" if cx else ("error" if res.get("all_error") else "pass"), "counterexample": cx,
+            "verdict": "fail" if cx else ("error" if res.get("all_error") else "pass"), "counterexample": cx, **counts,
             "detail": "the same code returns different output" if cx else (
                 "the code fails on every generated input on both versions (" + (res.get("error") or "error")
-                + "), so nothing was compared" if res.get("all_error") else "no difference on the generated inputs")}
+                + "), so nothing was compared" if res.get("all_error") else f"no difference on the generated inputs{crashed}")}
 
 
 # ---------------------------------------------------------------- zero-argument mode: code that builds its own data
@@ -370,18 +435,39 @@ def cell(v):
         return repr(v)
     return v
 
+def _framelike(v):
+    m, n = type(v).__module__.split(".")[0], type(v).__name__
+    return (m in ("pandas", "polars") and (n in ("DataFrame", "Series") or n.endswith("Index"))) or (m == "numpy" and n == "ndarray")
+
+def parts(res):
+    # A tuple/list/dict holding frames: each part becomes its own table, kept whole (a repr would be truncated).
+    items = list(res.items()) if isinstance(res, dict) else list(enumerate(res))
+    cols, rows, dts = ["__part__", "__row__", "__cells__"], [], []
+    for key, v in items:
+        DTYPES[:] = []
+        pc, pr = table(v)
+        rows.append((str(key), -1, json.dumps({"columns": pc, "dtypes": list(DTYPES)})))
+        rows += [(str(key), i, json.dumps([enc(c) for c in r], default=repr)) for i, r in enumerate(pr)]
+    DTYPES[:] = []
+    return cols, rows
+
 def table(res):
     mod, name = type(res).__module__.split(".")[0], type(res).__name__
+    if isinstance(res, (dict, list, tuple)) and any(_framelike(v) for v in (res.values() if isinstance(res, dict) else res)):
+        return parts(res)
     if mod == "pandas" and name == "DataFrame":
         df = res
         cols = [str(c) for c in df.columns]
         rows = [tuple(cell(x) for x in r) for r in df.itertuples(index=False, name=None)]
+        DTYPES[:] = [str(d) for d in df.dtypes]
         if type(df.index).__name__ != "RangeIndex":
             cols = ["__index__"] + cols
             rows = [(cell(i),) + r for i, r in zip(df.index, rows)]
+            DTYPES[:] = [str(df.index.dtype)] + DTYPES
         return cols, rows
     if mod == "pandas" and name == "Series":
         cols = ["__index__", str(res.name) if res.name is not None else "value"]
+        DTYPES[:] = [str(res.index.dtype), str(res.dtype)]
         return cols, [(cell(i), cell(v)) for i, v in zip(res.index, res.tolist())]
     if mod == "pandas" and name.endswith("Index"):
         return ["value"], [(cell(v),) for v in res.tolist()]
@@ -401,6 +487,7 @@ def table(res):
     return ["value"], [(cell(res),)]
 
 result = {}
+DTYPES = []   # pandas column dtypes of the returned value: int64 -> float64 with equal values is still a change
 try:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -411,6 +498,8 @@ try:
         value = getattr(mod, func)()
         cols, rows = table(value)
     result = {"ok": True, "table": {"columns": cols, "rows": [[enc(c) for c in r] for r in rows]}}
+    if DTYPES and len(DTYPES) == len(cols):
+        result["table"]["dtypes"] = ["pandas", DTYPES]
 except BaseException as e:
     caught = caught if "caught" in dir() else []
     result = {"ok": False, "kind": type(e).__name__, "error": str(e)[:300]}
@@ -450,6 +539,7 @@ def _run_zero_side(spec: str, file: str, func: str, packages: list[str], timeout
         exe = ensure_env(spec)
     except VersionDiffError as exc:
         raise UpgradeCheckError(str(exc)) from exc
+    file = os.path.abspath(file)   # the worker runs in a temporary folder: a relative path would not be found there
     with tempfile.TemporaryDirectory() as td:
         out = os.path.join(td, "out.json")
         try:
@@ -491,9 +581,14 @@ def _zero_arg_upgrade(stack: str, path: str, before: str, after: str, extra_befo
     py = f"python={python} " if python else ""
     spec_b = f"{py}{stack}=={before} {extra_before}".strip()
     spec_a = f"{py}{stack}=={after} {extra_after}".strip()
+    from fixwitness.equiv.versiondiff import pinned_versions, version_mismatch
     rb = _run_zero_side(spec_b, file, func, [stack])
     ra = _run_zero_side(spec_a, file, func, [stack])
     vb, va = rb.get("versions", {}), ra.get("versions", {})
+    for side, spec, got in (("before", spec_b, vb), ("after", spec_a, va)):
+        bad = version_mismatch(pinned_versions(spec), {k.lower(): x for k, x in got.items() if x})
+        if bad:
+            raise UpgradeCheckError(f"{side} environment: {bad}")
     rec = {"format": FORMAT, "kind": stack, "mode": "zero-arg", "path": path, "from": before, "to": after,
            "proof_stage": "off",
            "versions": {"before": f"{stack} {vb.get(stack)} (python {vb.get('python')})",
@@ -514,7 +609,11 @@ def _zero_arg_upgrade(stack: str, path: str, before: str, after: str, extra_befo
     else:
         tb, ta = table_from_json(rb["table"]), table_from_json(ra["table"])
         diffs = compare_tables(tb, ta, ordered=True)
-        if diffs:
+        none_b = tb.columns == ["value"] and tb.rows == [(None,)]
+        if not diffs and none_b and ta.columns == ["value"] and ta.rows == [(None,)]:
+            rec.update(verdict="unverified", detail="the function returns None on both versions, so there was no output to "
+                       "compare (what it prints or writes to files is not compared): NOT evidence the upgrade is safe")
+        elif diffs:
             rec.update(verdict="fail", detail="the same code returns different output: " + "; ".join(
                 f"{d.kind}: {d.detail}" + (f" (row {d.row}, {d.column}: {d.before!r} -> {d.after!r})" if d.kind == "cell" else "")
                 for d in diffs[:3]),
@@ -550,12 +649,11 @@ def _same_rows_other_order(cx: dict) -> bool:
 
 
 def _run_frame_pair(stack, path, schema_text, before, after, n, ordered, extra_before, extra_after, python):
-    from fixwitness.equiv.engine import parse_schema
     from fixwitness.equiv.versiondiff import check_versions
     py = f"python={python} " if python else ""
     spec_b = f"{py}{stack}=={before} {extra_before}".strip()
     spec_a = f"{py}{stack}=={after} {extra_after}".strip()
-    return check_versions(path, parse_schema(schema_text) if schema_text else None, spec_b, spec_a, stack=stack,
+    return check_versions(path, _frame_schema(schema_text), spec_b, spec_a, stack=stack,
                           packages=[stack], n=n, ordered=ordered)
 
 

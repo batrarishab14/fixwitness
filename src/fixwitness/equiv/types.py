@@ -161,6 +161,10 @@ def _dtype_class(name: str) -> str:
     return {"object": "text", "str": "text", "string": "text", "string[python]": "text", "string[pyarrow]": "text"}.get(n, n)
 
 
+def _is_null(v) -> bool:
+    return v is None or (isinstance(v, float) and v != v)
+
+
 def _dtype_differences(before: Table, after: Table, rows_b, rows_a, order) -> list[Difference]:
     """Same values, but a column's dtype changed (int64 -> uint32, int -> float): a downstream join key, a parquet schema or an
     integer division can break on it. Only for two tables of the same stack that report dtypes; empty and all-NULL columns are
@@ -176,8 +180,8 @@ def _dtype_differences(before: Table, after: Table, rows_b, rows_a, order) -> li
     for j, (x, y) in enumerate(zip(tb, ta)):
         if _dtype_class(x) == _dtype_class(y):
             continue
-        if all(r[j] is None for r in rows_b) and all(r[j] is None for r in rows_a):
-            continue
+        if all(_is_null(r[j]) for r in rows_b) and all(_is_null(r[j]) for r in rows_a):
+            continue   # all-NULL on both sides (None or NaN): the dtype is the library's default for "nothing"
         xs, ys = str(x).split("|"), str(y).split("|")
         k = next((i for i, (p, q) in enumerate(zip(xs, ys)) if _dtype_class(p) != _dtype_class(q)), 0)
         x, y = xs[k], ys[min(k, len(ys) - 1)]

@@ -45,6 +45,8 @@ def _rows_of(arr):
     import numpy as np
     arr = np.asarray(arr)
     dt = str(arr.dtype)
+    if arr.ndim > 1:   # flattened, (4,) and (2, 2) would hold the same rows: the shape is part of what the code returns
+        dt += f" shape={tuple(arr.shape)}"
     flat = arr.reshape(-1) if arr.ndim else arr.reshape(1)
     return [(_py(v), dt) for v in flat]
 

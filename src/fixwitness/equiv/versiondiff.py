@@ -29,6 +29,46 @@ from pathlib import Path
 from .adapter import Table, Unrepresentable
 
 _SRC_ROOT = str(Path(__file__).resolve().parents[2])  # the directory holding the fixwitness package
+_WORKER_PATH: str | None = None
+
+
+def worker_pythonpath() -> str:
+    """A folder that holds the fixwitness package and NOTHING else, for a worker's PYTHONPATH.
+
+    The folder holding the package (_SRC_ROOT) is a source checkout's `src` only for editable installs. For a normal
+    `pip install` it is the host's site-packages: put first on a worker's path, the host's pandas/duckdb/numpy shadow the
+    pinned environment's, both sides run the same library and the check says PASS."""
+    global _WORKER_PATH
+    if _WORKER_PATH and Path(_WORKER_PATH, "fixwitness").exists():
+        return _WORKER_PATH
+    import tempfile
+    only = Path(tempfile.mkdtemp(prefix="fixwitness-pkg-"))
+    pkg = Path(__file__).resolve().parents[1]
+    try:
+        (only / "fixwitness").symlink_to(pkg, target_is_directory=True)
+    except OSError:
+        shutil.copytree(pkg, only / "fixwitness", ignore=shutil.ignore_patterns("__pycache__"))
+    _WORKER_PATH = str(only)
+    return _WORKER_PATH
+
+
+def pinned_versions(spec: str) -> dict:
+    """{package: version} for the exact pins (`name==X`) in an environment spec; `current` pins nothing."""
+    out = {}
+    for tok in parse_env_spec(spec)[1] if spec.strip() not in ("", "current") else []:
+        if "==" in tok:
+            name, ver = tok.split("==", 1)
+            out[name.split("[")[0].strip().lower()] = ver.strip()
+    return out
+
+
+def version_mismatch(pins: dict, got: dict) -> str | None:
+    """A sentence when a worker imported another version than its environment pins, else None."""
+    for name, want in pins.items():
+        have = got.get(name)
+        if have is not None and have != want and not have.startswith(want + "+"):
+            return f"{name} {have} was imported, but the environment pins {name}=={want}"
+    return None
 
 
 class VersionDiffError(Exception):
@@ -68,11 +108,16 @@ def dec(v):
 
 
 def table_to_json(t: Table) -> dict:
-    return {"columns": list(t.columns), "rows": [[enc(c) for c in r] for r in t.rows]}
+    out = {"columns": list(t.columns), "rows": [[enc(c) for c in r] for r in t.rows]}
+    if t.dtypes:   # without them an int64 -> float64 change with equal values is invisible across the worker boundary
+        out["dtypes"] = [t.dtypes[0], [str(x) for x in t.dtypes[1]]]
+    return out
 
 
 def table_from_json(d: dict) -> Table:
-    return Table(list(d["columns"]), [tuple(dec(c) for c in r) for r in d["rows"]])
+    dt = d.get("dtypes")
+    return Table(list(d["columns"]), [tuple(dec(c) for c in r) for r in d["rows"]],
+                 dtypes=(dt[0], list(dt[1])) if dt else None)
 
 
 # ---- environments -----------------------------------------------------------------------------
@@ -175,7 +220,7 @@ for line in sys.stdin:
 class _Worker:
     def __init__(self, python: str):
         env = dict(os.environ)
-        env["PYTHONPATH"] = _SRC_ROOT + os.pathsep + env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = worker_pythonpath() + os.pathsep + env.get("PYTHONPATH", "")
         self.proc = subprocess.Popen([python, "-c", WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, env=env)
 
@@ -205,6 +250,8 @@ class RemoteAdapter:
         self.name = f"{stack}-version-diff"
         self.stack = stack
         self.pythons = {"before": ensure_env(env_before), "after": ensure_env(env_after)}
+        self.pins = {"before": pinned_versions(env_before), "after": pinned_versions(env_after)}
+        self.ok_results = self.none_results = 0
         self.pkgs = list(packages) or [stack, "numpy"]
         self.workers: dict[str, _Worker] = {}
         self.versions: dict[str, dict] = {}
@@ -222,13 +269,21 @@ class RemoteAdapter:
         if not res["ok"]:
             raise VersionDiffError(f"{side} environment could not load {path}: {res['kind']}: {res['error']}")
         self.versions[side] = res["versions"]
+        bad = version_mismatch(self.pins[side], {k.lower(): v for k, v in res["versions"].items() if v})
+        if bad:   # the worker did not run the pinned library: comparing it would compare the host's library with itself
+            raise VersionDiffError(f"{side} environment: {bad}")
         return side
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         from .generate import generate_inputs
         self.schema = dict(schema)
-        tables = generate_inputs(schema, sample, n, literals=self._literals)
-        tables = tables + _shaped_string_tables(tables, schema)
+        from .generate import date_cutoff_tables, string_literal_tables
+        tables = generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ())))
+        d_cuts, ts_cuts = getattr(self, "_date_cutoffs", ([], []))
+        # values written in the user's code (strings it filters on, dates it cuts at) are where an upgrade's change shows
+        extra = (string_literal_tables(schema, getattr(self, "_str_literals", []), getattr(self, "_col_str_literals", {}))
+                 + date_cutoff_tables(schema, d_cuts, ts_cuts))
+        tables = tables + extra[:10] + _shaped_string_tables(tables, schema)
         # Old library versions often cannot even build or process an empty frame; that is noise, not
         # the behaviour change we look for, so zero-row inputs are left out (documented in the README).
         return [t for t in tables if t.rows] if self.skip_empty else tables
@@ -236,7 +291,10 @@ class RemoteAdapter:
     def run(self, artifact, inputs: list[Table]) -> Table:
         res = self.workers[artifact].call({"op": "run", "table": table_to_json(inputs[0])})
         if res["ok"]:
-            return table_from_json(res["table"])
+            t = table_from_json(res["table"])
+            self.ok_results += 1
+            self.none_results += _is_none_result(t)
+            return t
         if res["kind"] == "unrepresentable":
             raise Unrepresentable(res["error"])
         self.last_error = f'{res["kind"]}: {res.get("error", "")}'
@@ -247,6 +305,12 @@ class RemoteAdapter:
             w = self.workers.pop(s, None)
             if w:
                 w.close()
+
+
+def _is_none_result(t: Table) -> bool:
+    """The function returned None (it changed its argument, printed or wrote a file instead): nothing to compare."""
+    data = [i for i, c in enumerate(t.columns) if c != "__variant"]
+    return bool(t.rows) and [t.columns[i] for i in data] == ["value"] and all(r[data[0]] is None for r in t.rows)
 
 
 _SHAPED_FAMILIES = [
@@ -297,7 +361,7 @@ def check_versions(path: str, schema: dict | None, env_before: str, env_after: s
     """Run ``path`` (``file.py:function``) under both environments. Returns the harness result
     ({"proof", "counterexample"}) plus "versions" and "stack"."""
     from . import driver
-    from .generate import source_literals
+    from .generate import extract_date_cutoffs, harvest_py_strings, source_literals
     from .pandas_adapter import _split, guess_schema
 
     file, func = _split(path)
@@ -307,12 +371,19 @@ def check_versions(path: str, schema: dict | None, env_before: str, env_after: s
     if not schema:
         raise VersionDiffError("no schema: pass one or define SCHEMA = {...} in the file")
     schema = dict(schema)
+    num_lits = tuple(source_literals(file))
+    str_lits, col_str_lits = harvest_py_strings(src)
+    try:
+        cutoffs = extract_date_cutoffs(src)
+    except Exception:   # the cutoff reader is a helper: a file it cannot read still gets the other inputs
+        cutoffs = ([], [])
     added: list[str] = []
     kind_of_added = "str"
     for _round in range(MAX_LEARNED_COLUMNS * 2 + 2):
         ad = RemoteAdapter(stack, env_before, env_after, packages)
         ad.last_error = ""
-        ad._literals = path, tuple(source_literals(file))
+        ad._literals = num_lits
+        ad._str_literals, ad._col_str_literals, ad._date_cutoffs = list(str_lits), dict(col_str_lits), cutoffs
         ad.schema = dict(schema)
         try:
             res = driver.check(ad, path, path, schema, sample=sample, n=n, ordered=ordered)
@@ -333,6 +404,7 @@ def check_versions(path: str, schema: dict | None, env_before: str, env_after: s
             continue
         break
     res["schema_learned"] = {c: schema[c] for c in added}
+    res["returns_none"] = ad.ok_results > 0 and ad.none_results == ad.ok_results
     res["last_error"] = ad.last_error
     res["versions"], res["stack"] = ad.versions, stack
     return res
