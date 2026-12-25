@@ -9,6 +9,10 @@ import textwrap
 import unittest
 
 from fixwitness import autoinput as A
+import importlib.util as _ilu
+
+HAVE_NP_PD = bool(_ilu.find_spec("numpy") and _ilu.find_spec("pandas"))
+needs_np_pd = unittest.skipUnless(HAVE_NP_PD, "needs numpy and pandas")
 
 
 def rewrite(src):
@@ -225,3 +229,157 @@ class TestUnstableOutput(unittest.TestCase):
         self.assertEqual(c["differ"], [])
         self.assertEqual(c["unstable"], [0])
         self.assertEqual(c["ran_both"], 1)
+
+
+class PolarsNumpyStackTest(unittest.TestCase):
+    """Polars 2 and NumPy 2 support: pure checks that need neither library version installed."""
+
+    def setUp(self):
+        self._stack = A.STACK
+
+    def tearDown(self):
+        A.STACK = self._stack
+
+    def fix(self, code):
+        tree = ast.parse(textwrap.dedent(code))
+        fx = A.Fixer()
+        fx.visit(tree)
+        return fx.count, ast.unparse(tree)
+
+    def test_polars_rewrites_explode_and_collect(self):
+        A.STACK = "polars"
+        n, out = self.fix("""
+            def f(df, lf):
+                return df.explode("tags"), lf.join(df.lazy(), on="id", how="left").collect()
+        """)
+        self.assertEqual(n, 2)
+        self.assertIn("explode('tags', empty_as_null=True)", out)
+        self.assertIn("collect(engine='in-memory')", out)
+
+    def test_polars_leaves_explicit_choices_and_pandas_patterns(self):
+        A.STACK = "polars"
+        n, out = self.fix("""
+            def f(df, lf):
+                df["v"].fillna(0, inplace=True)
+                return df.explode("t", empty_as_null=False), lf.collect(engine="streaming")
+        """)
+        self.assertEqual(n, 0)
+
+    def test_numpy_has_no_rewrite_but_flags_small_types(self):
+        A.STACK = "numpy"
+        n, _ = self.fix("def f(img):\n    return img.astype('int64')\n")
+        self.assertEqual(n, 0)
+        lines = A.risky_lines("def f(img):\n    img = img.astype(np.uint8)\n    return img + 10\n")
+        self.assertEqual(lines, [3])
+
+    def test_polars_risky_lines(self):
+        A.STACK = "polars"
+        src = "def f(a, b):\n    x = a.join(b, on='k').collect()\n    return x.explode('t')\n"
+        self.assertEqual(A.risky_lines(src), [2, 3])
+
+    def test_order_only(self):
+        a = {"cols": ["k"], "index": [0, 1], "rows": [[1], [2]]}
+        b = {"cols": ["k"], "index": [0, 1], "rows": [[2], [1]]}
+        self.assertTrue(A._order_only(a, b))
+        self.assertFalse(A._order_only(a, {"cols": ["k"], "index": [0, 1], "rows": [[2], [3]]}))
+        big = {"cols": ["k"], "n": 9, "ordered": "x", "sorted": "s"}
+        self.assertTrue(A._order_only(big, dict(big, ordered="y")))
+
+    def test_compare_polars_order_only_and_new_side_unstable(self):
+        r = lambda rows, **k: dict({"status": "ok", "out": {"cols": ["k"], "index": [0, 1], "rows": rows}}, **k)
+        o = {"status": "ran", "variants": [r([[1], [2]]), r([[1], [2]])]}
+        n = {"status": "ran", "variants": [r([[2], [1]]), r([[2], [1]], unstable=True)]}
+        c = A.compare_sides(o, n, "polars")
+        self.assertEqual(c["differ"], [0, 1])
+        self.assertEqual(c["order_only"], [0, 1])
+        self.assertEqual(A.compare_sides(o, n, "pandas")["order_only"], [])
+
+    def test_compare_dtype_only_for_numpy(self):
+        v = lambda dt: {"status": "ok", "out": [1.0], "dtypes": dt}
+        o = {"status": "ran", "variants": [v("float64")]}
+        n = {"status": "ran", "variants": [v("float32")]}
+        self.assertEqual(A.compare_sides(o, n, "numpy")["dtype_only"], [0])
+        self.assertEqual(A.compare_sides(o, n, "pandas")["dtype_only"], [])
+
+    @needs_np_pd
+    def test_numpy_arrays_reach_the_type_maximum(self):
+        import numpy as np
+        import pandas as pd
+        A.np, A.pd = np, pd   # the worker sets these when it starts
+        a = A._np_array(list(range(40)), 1)
+        self.assertEqual(str(a.dtype), "uint8")
+        self.assertEqual(int(a.max()), 255)
+        self.assertEqual(str(A._np_array([1.5, 2.5], 3).dtype), "float32")
+
+
+class ToolMistakesTest(unittest.TestCase):
+    """Two false FAILs from the round-2 hunt (holoviews, transbigdata)."""
+
+    def test_type_name_in_error_is_not_a_column(self):
+        self.assertEqual(A.learn_columns(KeyError("str"), []), [])
+
+    def test_versions_that_learned_different_columns_are_not_compared(self):
+        o = {"status": "ran", "variants": [{"status": "ok", "out": [1], "learned_columns": []}]}
+        n = {"status": "ran", "variants": [{"status": "ok", "out": [2], "learned_columns": ["str"]}]}
+        c = A.compare_sides(o, n)
+        self.assertEqual(c["differ"], [])
+        self.assertEqual(c["input_mismatch"], [0])
+
+    @needs_np_pd
+    def test_memory_addresses_and_object_ids_are_ignored(self):
+        import pandas as pd
+        A.pd = pd
+        class E: pass
+        e = E(); e.id = 140234567890123; e.label = "x <obj at 0x7f3a2b1c9d40>"
+        self.assertEqual(A.canon(e), {"label": "x <obj at 0x?>"})
+
+
+class TwoDimensionalArrayTest(unittest.TestCase):
+    @needs_np_pd
+    def test_tuple_subscript_makes_a_2d_array(self):
+        import numpy as np
+        import pandas as pd
+        A.np, A.pd = np, pd
+        old = A.STACK
+        try:
+            A.STACK = "numpy"
+            A.analyse_src = None
+            A.PARAM_USES.clear(); A.PARAM_USES["x"] = {"sub", "sub2d"}
+            A.NUMS_SEEN[:] = [60, 64]
+            a = A.stack_convert("x", pd.Series([1.0, 2.0]), 1)
+            self.assertEqual(a.shape, (4, 65))
+            self.assertEqual(str(a.dtype), "uint8")
+        finally:
+            A.STACK = old
+            A.PARAM_USES.clear()
+
+
+class OpaqueObjectTest(unittest.TestCase):
+    @needs_np_pd
+    def test_array_like_compared_by_values_and_empty_objects_by_type(self):
+        import numpy as np
+        import pandas as pd
+        A.np, A.pd = np, pd
+        class Arr:
+            def to_numpy(self):
+                return np.array([1, 2])
+        class Empty:
+            pass
+        self.assertEqual(A.canon(Arr()), {"type": "Arr", "values": [1, 2]})
+        self.assertEqual(A.canon(Empty()), "'Empty'")
+
+
+class PathNoiseTest(unittest.TestCase):
+    @needs_np_pd
+    def test_install_and_temp_folders_are_not_results(self):
+        import tempfile as _t
+        import numpy as np
+        import pandas as pd
+        A.np, A.pd = np, pd
+        old = list(A.ENV_ROOTS)
+        A.ENV_ROOTS[:] = ["/opt/envs/abc123"]
+        try:
+            self.assertEqual(A.canon("/opt/envs/abc123/lib/x/data.json"), "<env>/lib/x/data.json")
+        finally:
+            A.ENV_ROOTS[:] = old
+        self.assertEqual(A.canon(_t.gettempdir() + "/tmpab12cd/out.csv"), "<tmp>/out.csv")

@@ -18,6 +18,7 @@ TARGET_JSON: {"mod": "package.module", "fn": "func" or "Class.method"}.
 import ast, contextlib, copy, importlib, inspect, io, json, logging, math, os, re, sys, tempfile, textwrap, types, warnings
 
 target = {}
+STACK = "pandas"   # library being upgraded: pandas, polars or numpy (set from the target file)
 OUT = None
 FIX = False
 N_ROWS = 40
@@ -137,6 +138,8 @@ class Fixer(ast.NodeTransformer):
     count = 0
 
     def visit_Expr(self, node):
+        if STACK != "pandas":
+            return self.generic_visit(node)
         c = node.value
         if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and \
                 any(k.arg == "inplace" and isinstance(k.value, ast.Constant) and k.value.value is True for k in c.keywords):
@@ -151,6 +154,8 @@ class Fixer(ast.NodeTransformer):
         return node
 
     def visit_Assign(self, node):
+        if STACK != "pandas":
+            return self.generic_visit(node)
         t = node.targets[0] if len(node.targets) == 1 else None
         if isinstance(t, ast.Subscript) and isinstance(t.value, ast.Subscript):
             inner = t.value   # A[k][i]
@@ -167,6 +172,8 @@ class Fixer(ast.NodeTransformer):
     def visit_Compare(self, node):
         """`<dtype> == "object"` -> `<dtype> in ("object", "str")`: pandas 3 reads text as `str`."""
         self.generic_visit(node)
+        if STACK != "pandas":
+            return node
         if len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq)) and "dtype" in ast.unparse(node.left) \
                 and isinstance(node.comparators[0], ast.Constant) and node.comparators[0].value in ("object", "O"):
             self.count += 1
@@ -177,6 +184,19 @@ class Fixer(ast.NodeTransformer):
     def visit_Call(self, node):
         self.generic_visit(node)
         f = node.func
+        if STACK == "polars":
+            # Polars 2: explode() drops empty lists (was one null row); collect() picks the streaming engine, which
+            # does not keep row order in joins and unpivot. The rewrites ask for the old behaviour explicitly.
+            if isinstance(f, ast.Attribute) and f.attr == "explode" and not any(k.arg == "empty_as_null" for k in node.keywords):
+                self.count += 1
+                node.keywords = node.keywords + [ast.keyword(arg="empty_as_null", value=ast.Constant(True))]
+            elif isinstance(f, ast.Attribute) and f.attr == "collect" and not node.args \
+                    and not any(k.arg in ("engine", "streaming") for k in node.keywords):
+                self.count += 1
+                node.keywords = node.keywords + [ast.keyword(arg="engine", value=ast.Constant("in-memory"))]
+            return node
+        if STACK == "numpy":
+            return node
         if isinstance(f, ast.Attribute) and f.attr == "astype" and node.args:
             a = node.args[0]
             s = ast.unparse(a)
@@ -325,7 +345,7 @@ def value_sets(fns) -> list:
 
 def analyse(fn):
     global GLOBALS
-    SELF_NESTED.clear(); PARAM_USES.clear()
+    SELF_NESTED.clear(); PARAM_USES.clear(); LIST_COLS.clear()
     GLOBALS = getattr(fn, '__globals__', {})
     src = textwrap.dedent(inspect.getsource(fn))
     HELPERS[:] = helpers_of(fn)
@@ -347,6 +367,12 @@ def analyse(fn):
                     keys.add(k.value)
                     if isinstance(n.value, ast.Name):
                         param_keys.setdefault(n.value.id, set()).add(k.value)
+        if isinstance(n, ast.Call) and STACK == "polars" and isinstance(n.func, ast.Attribute):
+            if (n.func.attr == "col" and ast.unparse(n.func.value) in ("pl", "polars")) or n.func.attr in POLARS_COL_ARGS:
+                for a in list(n.args) + [k.value for k in n.keywords if k.arg in ("on", "left_on", "right_on", "by", "index", "subset")]:
+                    for e in (a.elts if isinstance(a, (ast.List, ast.Tuple)) else [a]):
+                        if isinstance(e, ast.Constant) and isinstance(e.value, str) and 0 < len(e.value) < 60:
+                            keys.add(e.value)
         if isinstance(n, ast.Constant):
             if isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
                 nums.append(n.value)
@@ -366,9 +392,19 @@ def analyse(fn):
             PARAM_USES.setdefault(n.args[0].id, set()).add("iter")
         if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name):
             PARAM_USES.setdefault(n.value.id, set()).add("sub")
+            if isinstance(n.slice, ast.Tuple) and len(n.slice.elts) == 2:
+                PARAM_USES[n.value.id].add("sub2d")   # x[i, a:b]: a two-dimensional array
         if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and isinstance(n.slice, ast.Constant) \
                 and isinstance(n.slice.value, int):
             PARAM_USES.setdefault(n.value.id, set()).add("intsub")
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "explode":
+            for a in n.args:
+                for e in (a.elts if isinstance(a, (ast.List, ast.Tuple)) else [a]):
+                    if isinstance(e, ast.Constant) and isinstance(e.value, str):
+                        LIST_COLS.add(e.value)   # a column the code explodes holds lists (empty and null ones too)
+                    elif isinstance(e, ast.Call) and ast.unparse(e.func) in ("pl.col", "polars.col") and e.args \
+                            and isinstance(e.args[0], ast.Constant) and isinstance(e.args[0].value, str):
+                        LIST_COLS.add(e.args[0].value)
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
             PARAM_USES.setdefault(n.func.id, set()).add("called")
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name):
@@ -399,6 +435,8 @@ def analyse(fn):
                 and isinstance(n.func.value, ast.Subscript) and isinstance(n.func.value.slice, ast.Constant) \
                 and any(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in n.args):
             TEXT_KEYS.add(n.func.value.slice.value)
+    PARAM_ATTRS.clear(); PARAM_ATTRS.update({k: sorted(v) for k, v in param_attrs.items()})
+    NUMS_SEEN[:] = nums
     VSETS[:] = value_sets([fn] + HELPERS)
     KEYS_NAMED.clear(); KEYS_NAMED.update(keys)
     for x in module_strings([fn] + HELPERS):
@@ -486,6 +524,7 @@ def frame(cols, n, variant, lits, rng, epoch, date_index=False):
 SELF_PICK = [0]
 SELF_NESTED = {}
 PARAM_USES = {}
+PARAM_ATTRS = {}
 DEPTH = [0]
 FRAME_WORDS = ("df", "data", "frame", "dataframe", "table", "annotations", "waves", "sumstats", "obs")
 ARRAY_ATTRS = {"dtype", "astype", "loc", "iloc", "to_numpy", "fillna", "isna", "notna", "dropna"}
@@ -494,7 +533,91 @@ TEXT_ATTRS = {"lower", "upper", "strip", "startswith", "endswith", "split", "rep
 
 def _neutral_call(*a, **k):
     return a[0] if a else None
+
+
+LIST_COLS = set()
+NUMS_SEEN = []
+POLARS_COL_ARGS = {"select", "group_by", "sort", "explode", "drop", "unique", "join", "unpivot", "pivot", "drop_nulls",
+                   "fill_null", "with_columns_seq", "partition_by", "rolling", "group_by_dynamic", "get_column"}
+LARGE = [False]
+LARGE_ROWS = 200_000   # Polars 2 streaming reorders join output only on large inputs
+POLARS_ATTRS = {"with_columns", "select", "filter", "group_by", "lazy", "collect", "height", "schema", "join", "unpivot",
+                "explode", "to_pandas", "hstack", "vstack", "rows", "iter_rows", "with_row_index", "collect_schema",
+                "sort", "unique", "rename", "drop", "head", "columns", "to_dicts", "pipe", "sql"}
+PANDAS_ONLY_ATTRS = {"loc", "iloc", "iterrows", "itertuples", "apply", "applymap", "set_index", "reset_index", "values",
+                     "fillna", "groupby", "merge", "pivot_table", "melt", "index", "at", "iat"}
+NP_ATTRS = {"shape", "reshape", "ravel", "flatten", "ndim", "T", "size", "itemsize", "nbytes", "tobytes", "view",
+            "cumsum", "argmax", "argmin", "nonzero"}
+ARRAY_WORDS = ("img", "image", "images", "arr", "array", "mask", "pixels", "signal", "matrix", "mat", "vec", "vector",
+               "buf", "buffer", "raw", "data", "x", "y", "values", "samples", "audio", "wave", "counts", "weights", "grid")
+NP_DTYPES = ["float64", "uint8", "int16", "float32", "int8", "int32", "float64"]
+
+
+def _np_array(values, variant):
+    """NumPy stack: the same numbers in a different dtype per variant, near the top of small integer types, where
+    NumPy 2's promotion rules (NEP 50) change results."""
+    dt = NP_DTYPES[variant % len(NP_DTYPES)]
+    v = np.asarray(pd.to_numeric(pd.Series(values), errors="coerce").fillna(0).to_numpy(), dtype="float64")
+    n = len(v)
+    i = np.arange(n)
+    if dt.startswith("uint"):
+        top = np.iinfo(dt).max
+        k = min(n, 56)
+        return (top - k + 1 + (i % k)).astype(dt)   # up to the type's maximum
+    if dt.startswith("int"):
+        info = np.iinfo(dt)
+        sign = np.where(i % 2 == 0, 1, -1) if variant in (4, 5) else 1
+        return ((info.max - 27 + (i % 28)) * sign).astype(dt)
+    return v.astype(dt)
+
+
+def stack_convert(pname, value, variant):
+    """Turn a generated pandas value into what the upgraded library's code takes: a Polars frame or a NumPy array."""
+    if STACK == "polars" and isinstance(value, (pd.DataFrame, pd.Series)):
+        import polars as pl
+        attrs = set(PARAM_ATTRS.get(pname, ()))
+        ann = str(ANNOT.get(pname, ""))
+        if attrs & PANDAS_ONLY_ATTRS and not (attrs & {"with_columns", "lazy", "collect", "group_by", "height"}) \
+                and "pl." not in ann and "polars" not in ann:
+            return value
+        if isinstance(value, pd.Series):
+            return pl.from_pandas(value)
+        df = value
+        if LARGE[0]:
+            reps = -(-LARGE_ROWS // max(len(df), 1))
+            df = pd.concat([df] * reps, ignore_index=True).iloc[:LARGE_ROWS]
+            idx = np.arange(len(df))
+            for c in df.columns:   # every value distinct, so joins on any column stay one-to-one, as in the 40-row input
+                if pd.api.types.is_bool_dtype(df[c]):
+                    continue
+                if pd.api.types.is_numeric_dtype(df[c]):
+                    df[c] = df[c].to_numpy(dtype="float64") + idx * 1e-3 if df[c].dtype.kind == "f" else df[c].to_numpy() + idx
+                elif df[c].dtype == object or pd.api.types.is_string_dtype(df[c]):
+                    df[c] = df[c].astype(str) + "_" + pd.Series(idx, index=df.index).astype(str)
+        out = pl.from_pandas(df)
+        for c in LIST_COLS & set(out.columns):
+            n = out.height
+            vals = [[1, 2], [], None, [3]] * (n // 4 + 1)
+            out = out.with_columns(pl.Series(c, vals[:n], dtype=pl.List(pl.Int64)))
+        if "collect" in attrs or "LazyFrame" in ann:
+            return out.lazy()
+        return out
+    if STACK == "numpy":
+        if "sub2d" in PARAM_USES.get(pname, set()) and isinstance(value, (pd.Series, np.ndarray)):
+            nums = [int(x) for x in NUMS_SEEN if isinstance(x, (int, float)) and 0 <= x <= 4096]
+            cols = max([64] + [x + 1 for x in nums])
+            return _np_array(np.arange(4 * cols), variant).reshape(4, cols)   # rows of `cols` values
+        if isinstance(value, pd.Series):
+            return _np_array(value.to_numpy(), variant)
+        if isinstance(value, np.ndarray) and value.dtype.kind in "fiu":
+            return _np_array(value, variant)
+    return value
+MEM_ADDR = re.compile(r"0x[0-9a-fA-F]{6,}")
+ENV_ROOTS = sorted({p for p in (sys.prefix, sys.exec_prefix, getattr(sys, "base_prefix", "")) if len(p) > 4}, key=len, reverse=True)
+TMP_PATH = re.compile(re.escape(tempfile.gettempdir()) + r"/[\w.-]+")
+ID_ATTR = re.compile(r"(^|_)u?id$", re.I)
 ANNOT = {}
+ORIG_ANNOT = {}   # annotations of the function as shipped (the fix run strips them from its rewritten copy)
 KEYS_NAMED = set()
 VSETS = []
 VALUE_SET = [None]
@@ -526,10 +649,13 @@ def value_for(pname, default, info, variant, rng, epoch, cols):
         return _neutral_call   # the code calls it: a function that hands back its first argument, same on both versions
     named = (_has(pname, PATH_WORDS) or "index" in l or _has(pname, ("series", "timestamp", "time", "date", "col",
              "column", "field", "key", "open", "high", "low", "close", "price", "volume", "peaks", "values", "x", "y")))
+    if STACK == "numpy" and akind is None and not keys and not _has(pname, PATH_WORDS) and not (set(attrs) & DF_ATTRS) \
+            and (set(attrs) & NP_ATTRS or _has(pname, ARRAY_WORDS)):
+        akind = "ndarray"   # NumPy upgrade: an array the code does arithmetic on
     if akind is None and not named:
-        if set(attrs) & DF_ATTRS and not keys:
+        if (set(attrs) & DF_ATTRS or (STACK == "polars" and set(attrs) & POLARS_ATTRS)) and not keys:
             akind = "frame"
-        elif set(attrs) & (SERIES_ATTRS | ARRAY_ATTRS):
+        elif set(attrs) & (SERIES_ATTRS | ARRAY_ATTRS) or (STACK == "numpy" and set(attrs) & NP_ATTRS):
             akind = "series"
         elif set(attrs) and set(attrs) <= TEXT_ATTRS and not keys:
             akind = "str"
@@ -644,7 +770,7 @@ def annot_kind(ann) -> str | None:
     if not t or t in ("inspect._empty", "_empty"):
         return None
     t = str(t).replace("typing.", "").replace("Optional[", "").replace("| None", "").replace("None |", "").strip()
-    for key, kind in (("AnnData", "anndata"), ("DataFrame", "frame"), ("Series", "series"), ("ndarray", "ndarray"), ("ArrayLike", "ndarray"),
+    for key, kind in (("AnnData", "anndata"), ("DataFrame", "frame"), ("LazyFrame", "frame"), ("IntoFrame", "frame"), ("Series", "series"), ("ndarray", "ndarray"), ("ArrayLike", "ndarray"),
                       ("DatetimeIndex", "index"), ("Index", "index")):
         if key in t:
             return kind
@@ -653,10 +779,38 @@ def annot_kind(ann) -> str | None:
             "iterable": "list", "tuple": "list", "dict": "dict", "mapping": "dict"}.get(head)
 
 
+def _blank_instance():
+    """An instance of the method's own class made without __init__, so the code's calls to its other methods work;
+    None when the class cannot be made that way."""
+    cls = OWNER[0]
+    if not isinstance(cls, type):
+        return None
+    try:
+        obj = cls.__new__(cls)
+        obj.__dict__   # plain attribute storage needed
+        return obj
+    except Exception:
+        return None
+
+
 def make_self(info, variant, rng, epoch):
-    obj = types.SimpleNamespace()
+    try:
+        return _make_self(info, variant, rng, epoch, _blank_instance())
+    except (AttributeError, TypeError):
+        return _make_self(info, variant, rng, epoch, None)
+
+
+def _make_self(info, variant, rng, epoch, inst):
+    obj = inst if inst is not None else types.SimpleNamespace()
     cols = info["keys"]
     for a in info["self_attrs"]:
+        if inst is not None:
+            try:
+                static = inspect.getattr_static(type(inst), a)
+                if callable(static) or isinstance(static, (property, classmethod, staticmethod)) or hasattr(static, "__get__"):
+                    continue   # a method or property of the class: keep the real one
+            except AttributeError:
+                pass
         if a in info["self_cmp"]:
             opts = info["self_cmp"][a]
             setattr(obj, a, opts[(SELF_PICK[0]) % len(opts)])
@@ -670,24 +824,27 @@ def make_self(info, variant, rng, epoch):
     return obj
 
 
+OWNER = [None]
+
+
 def call_variant(fn, bound_self, info, variant, epoch, extra_cols):
     rng = np.random.default_rng(1000 + variant)
     sig = inspect.signature(fn)
     ANNOT.clear()
-    ANNOT.update({p.name: p.annotation for p in sig.parameters.values() if p.annotation is not inspect.Parameter.empty})
+    ANNOT.update(ORIG_ANNOT or {p.name: p.annotation for p in sig.parameters.values() if p.annotation is not inspect.Parameter.empty})
     cols = sorted(set(info["keys"]) | set(extra_cols))
     args, kwargs = [], {}
     for p in sig.parameters.values():
         if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
             continue
         if p.kind == p.KEYWORD_ONLY:
-            kwargs[p.name] = value_for(p.name, p.default, info, variant, rng, epoch, cols)
+            kwargs[p.name] = stack_convert(p.name, value_for(p.name, p.default, info, variant, rng, epoch, cols), variant)
             continue
         if p.name in ("self", "cls") and not args:
             args.append(bound_self if bound_self is not None else make_self(info, variant, rng, epoch))
             continue
         POS[0] = len(args) + 1
-        args.append(value_for(p.name, p.default, info, variant, rng, epoch, cols))
+        args.append(stack_convert(p.name, value_for(p.name, p.default, info, variant, rng, epoch, cols), variant))
     import random as _random
     np.random.seed(variant)          # same random draws on both versions: code that samples is compared fairly
     _random.seed(variant)
@@ -696,11 +853,33 @@ def call_variant(fn, bound_self, info, variant, epoch, extra_cols):
 
 
 # ------------------------------------------------------------------ canonical output (values only)
+def _canon_polars(v, depth):
+    import polars as pl
+    if isinstance(v, pl.LazyFrame):
+        v = v.collect()   # default engine, as the caller's code would get it
+    if isinstance(v, pl.DataFrame):
+        rows = [[canon(x, depth + 1) for x in r] for r in v.iter_rows()]
+        if len(rows) > 5000:   # large inputs: digests of the rows in order and sorted, so row order can be told apart
+            import hashlib
+            enc = [json.dumps(r, default=str) for r in rows]
+            return {"cols": list(v.columns), "n": len(rows),
+                    "ordered": hashlib.sha256("\n".join(enc).encode()).hexdigest(),
+                    "sorted": hashlib.sha256("\n".join(sorted(enc)).encode()).hexdigest()}
+        return {"cols": list(v.columns), "index": list(range(len(rows))), "rows": rows}
+    if isinstance(v, pl.Series):
+        return [canon(x, depth + 1) for x in v.to_list()]
+    return None
+
+
 def canon(v, depth=0):
     if depth > 4:
         return repr(type(v).__name__)
     if v is None or v is pd.NaT:
         return None
+    if STACK == "polars" and type(v).__module__.startswith("polars"):
+        c = _canon_polars(v, depth)
+        if c is not None:
+            return c
     if isinstance(v, pd.DataFrame):
         return {"cols": [str(c) for c in v.columns], "index": [canon(i, depth + 1) for i in v.index],
                 "rows": [[canon(x, depth + 1) for x in r] for r in v.itertuples(index=False)]}
@@ -722,20 +901,47 @@ def canon(v, depth=0):
         v = v.item()
     if isinstance(v, float):
         return None if math.isnan(v) else round(v, 9)
-    if isinstance(v, (int, str, bool)):
+    if isinstance(v, str):
+        # a memory address, the install folder and a temporary folder differ between the two runs: not results
+        v = MEM_ADDR.sub("0x?", v)
+        for root in ENV_ROOTS:
+            v = v.replace(root, "<env>")
+        return TMP_PATH.sub("<tmp>", v)
+    if isinstance(v, (int, bool)):
         return v
     try:
         if pd.isna(v):
             return None
     except Exception:
         pass
+    to_np = getattr(type(v), "to_numpy", None)
+    if callable(to_np):   # array-like containers (xarray, others): compare their values
+        try:
+            arr = v.to_numpy()
+            if isinstance(arr, np.ndarray):
+                return {"type": type(v).__name__, "values": canon(arr, depth + 1)}
+        except Exception:
+            pass
     d = getattr(v, "__dict__", None)
-    if isinstance(d, dict):    # an object built by a constructor: its plain attributes
-        return {k: canon(x, depth + 1) for k, x in d.items() if isinstance(x, (int, float, str, bool, pd.Timestamp))}
-    return repr(type(v).__name__)
+    if isinstance(d, dict):    # an object built by a constructor: its plain attributes (not ids made from memory addresses)
+        plain = {k: canon(x, depth + 1) for k, x in d.items() if isinstance(x, (int, float, str, bool, pd.Timestamp))
+                 and not (ID_ATTR.search(str(k)) and isinstance(x, int) and not isinstance(x, bool))}
+        if plain:
+            return plain
+    return repr(type(v).__name__)   # nothing plain to compare: only its type (an object without plain attributes)
 
 
 def dtypes(v):
+    if STACK == "polars" and type(v).__module__.startswith("polars"):
+        import polars as pl
+        if isinstance(v, pl.LazyFrame):
+            v = v.collect()
+        if isinstance(v, pl.DataFrame):
+            return {str(c): str(t) for c, t in v.schema.items()}
+        if isinstance(v, pl.Series):
+            return str(v.dtype)
+    if isinstance(v, np.generic):
+        return str(v.dtype)
     if isinstance(v, pd.DataFrame):
         return {str(c): str(t) for c, t in v.dtypes.items()}
     if isinstance(v, (pd.Series, pd.Index, np.ndarray)):
@@ -745,6 +951,9 @@ def dtypes(v):
 
 def learn_columns(exc, have):
     msg = str(exc)
+    if type(exc).__name__ == "ColumnNotFoundError":   # Polars: '"x" not found' / 'unable to find column "x"; valid ...'
+        m = re.search(r'column "([^"\n]{1,60})"', msg) or re.match(r'"([^"\n]{1,60})" not found', msg)
+        return [m.group(1)] if m and m.group(1) not in have else []
     m = re.match(r"'DataFrame' object has no attribute '([^']+)'", msg) if isinstance(exc, AttributeError) else None
     if m:
         return [m.group(1)] if m.group(1) not in have else []
@@ -756,7 +965,8 @@ def learn_columns(exc, have):
             names = [x.strip() for x in msg.rsplit(":", 1)[1].split(",") if x.strip()]
     else:
         return []
-    bad = {"object", "int64", "float64", "columns", "index", "DataFrame"}
+    bad = {"object", "int64", "float64", "columns", "index", "DataFrame", "str", "string", "int32", "float32", "bool",
+           "category", "datetime64[ns]", "Series", "dtype"}   # type names in an error message are not columns
     return [n for n in dict.fromkeys(names) if n not in have and n not in bad and not n.startswith("dtype")][:30]
 
 
@@ -765,6 +975,8 @@ def main(argv=None):
     global target, OUT, FIX, np, pd
     argv = sys.argv[1:] if argv is None else argv
     target = json.load(open(argv[0])); OUT = argv[1]; FIX = "--fix" in argv
+    global STACK
+    STACK = target.get("stack", "pandas")
     warnings.simplefilter("ignore")
     logging.disable(50)
     import numpy as np
@@ -772,6 +984,7 @@ def main(argv=None):
     out = {"id": target["id"], "pandas": pd.__version__, "numpy": np.__version__, "fix": FIX, "variants": []}
     try:
         mod, owner, name, raw, notes = resolve()
+        OWNER[0] = owner
     except Exception as exc:
         out.update(status="not_run", reason=f"cannot load: {type(exc).__name__}: {exc}"[:300])
         json.dump(out, open(OUT, "w")); return
@@ -786,6 +999,11 @@ def main(argv=None):
         except Exception:
             pass
     out["read_from_code"] = {"columns": info["keys"][:30], "numbers": info["nums"][:12], "self_attrs": info["self_attrs"]}
+    try:
+        ORIG_ANNOT.update({p.name: p.annotation for p in inspect.signature(fn).parameters.values()
+                           if p.annotation is not inspect.Parameter.empty})
+    except (TypeError, ValueError):
+        pass
     if FIX:
         try:
             raw2, cnt = apply_fix(mod, owner, name, raw)
@@ -801,12 +1019,19 @@ def main(argv=None):
     is_init = name == "__init__"
     nlit = max([len(v) for v in info["self_cmp"].values()] or [1])
     plan = [(v, k, None) for k in range(min(nlit, 4)) for v in range(6)] + [(0, 0, i) for i in range(len(VSETS))]
+    if STACK == "polars":
+        plan.append((6, 0, None))   # large input: where Polars 2's streaming engine changes row order
     for variant, k, vs in plan:
+        LARGE[0] = variant == 6
+        if variant == 6:
+            variant = 0
         SELF_PICK[0] = k
         VALUE_SET[0] = VSETS[vs] if vs is not None else None
         extra = LEARNED
         extra.clear()
-        rec = {"variant": variant, "self_pick": k, "described": PATTERNS[variant] + (f", self literal #{k}" if nlit > 1 else "")
+        rec = {"variant": variant, "self_pick": k, "described": (f"{LARGE_ROWS:,} rows (40-row pattern repeated)" if LARGE[0]
+               else PATTERNS[variant] + (f", NumPy dtype {NP_DTYPES[variant]}" if STACK == "numpy" else ""))
+               + (f", self literal #{k}" if nlit > 1 else "")
                + (f", text from the code's value set {VSETS[vs][:4]}" if vs is not None else "")}
         for attempt in range(9):
             try:
@@ -848,8 +1073,44 @@ def main(argv=None):
 
 
 
+SMALL_TYPES = re.compile(r"\b(u?int8|u?int16|uint32|float16|float32)\b")
+POLARS_RISKY = {"explode", "unpivot", "to_struct", "is_in", "hash", "sql", "read_csv", "scan_csv"}
+
+
+def risky_lines_other(src: str) -> list:
+    """Polars 2 / NumPy 2: lines that use an API whose result the upgrade changes silently (from the upgrade guides)."""
+    tree = ast.parse(textwrap.dedent(src))
+    hits = []
+    if STACK == "polars":
+        has_join = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("join", "unpivot")
+                       for n in ast.walk(tree))
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
+                a = n.func.attr
+                kw = {k.arg for k in n.keywords}
+                if a == "explode" and "empty_as_null" in kw:
+                    continue
+                if a in POLARS_RISKY or (a == "collect" and has_join and "engine" not in kw) \
+                        or (a in ("datetime", "repeat") and ast.unparse(n.func.value) in ("pl", "polars")):
+                    hits.append(n.lineno)
+            if isinstance(n, ast.Attribute) and n.attr == "UInt64":
+                hits.append(n.lineno)
+    elif STACK == "numpy":
+        lines = textwrap.dedent(src).splitlines()
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.BinOp, ast.AugAssign)) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.LShift, ast.RShift,
+                                                                             ast.Pow, ast.BitOr, ast.BitAnd, ast.BitXor)):
+                if any(SMALL_TYPES.search(lines[i - 1]) for i in range(max(1, n.lineno - 3), n.lineno + 1)):
+                    hits.append(n.lineno)   # NEP 50: small integer and float32 types no longer widen next to a Python number
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "repr":
+                hits.append(n.lineno)       # NumPy 2 scalars print as np.float64(1.0)
+    return sorted(set(hits))
+
+
 def risky_lines(src: str) -> list:
     """Lines the generic fix would rewrite: places where a pandas upgrade is known to change results."""
+    if STACK != "pandas":
+        return risky_lines_other(src)
     tree = ast.parse(textwrap.dedent(src))
     fx = Fixer()
     hits = []
@@ -928,9 +1189,10 @@ def record(*a, **k):
 def tests_main(argv):
     """Run the installed package's own tests that name the target; record what the target returns on each call, and
     on the same arguments after a text round trip (datetimes re-parsed by the installed pandas)."""
-    global target, OUT, FIX, np, pd, fn, owner, name, out
+    global target, OUT, FIX, np, pd, fn, owner, name, out, STACK
     import glob
     target = json.load(open(argv[0])); OUT = argv[1]; FIX = "--fix" in argv
+    STACK = target.get("stack", "pandas")
     warnings.simplefilter("ignore")
     logging.disable(50)
     import numpy as np
@@ -951,7 +1213,13 @@ def tests_main(argv):
     fn = unwrap(raw)
     setattr(owner if owner is not None else mod, name, record)
     import pytest
-    out["pytest_exit"] = int(pytest.main(["-q", "-p", "no:cacheprovider", "-W", "ignore"] + tests))
+    class _Seed:   # each test starts from the same random state on both versions (tests that draw random data)
+        @pytest.hookimpl(tryfirst=True)
+        def pytest_runtest_setup(self, item):
+            import random as _random
+            np.random.seed(0)
+            _random.seed(0)
+    out["pytest_exit"] = int(pytest.main(["-q", "-p", "no:cacheprovider", "-W", "ignore"] + tests, plugins=[_Seed()]))
     out["status"] = "ran"
     json.dump(out, open(OUT, "w"), default=str)
 
@@ -979,24 +1247,46 @@ def _side(python_exe: str, tgt: dict, fix: bool, workdir: str, tag: str, tests: 
     return json.load(open(of))
 
 
-def compare_sides(o: dict, n: dict) -> dict:
+def _order_only(a, b) -> bool:
+    """Same rows, different order (small frames: compare sorted rows; large ones: their digests)."""
+    if not (isinstance(a, dict) and isinstance(b, dict)) or a.get("cols") != b.get("cols"):
+        return False
+    if "sorted" in a and "sorted" in b:
+        return a["sorted"] == b["sorted"] and a.get("n") == b.get("n")
+    if "rows" in a and "rows" in b:
+        enc = lambda rows: sorted(json.dumps(r, default=str) for r in rows)
+        return enc(a["rows"]) == enc(b["rows"])
+    return False
+
+
+def compare_sides(o: dict, n: dict, stack: str = "pandas") -> dict:
     """Variant-by-variant comparison of two worker results (same inputs on both versions)."""
     if o.get("status") != "ran" or n.get("status") != "ran":
         return {"verdict": "error", "detail": "could not run: " + str(o.get("reason") or n.get("reason"))[:300]}
-    differ, one_side, both_err, unstable = [], [], [], []
+    differ, one_side, both_err, unstable, order_only, dtype_only, mismatch = [], [], [], [], [], [], []
     for i, (vo, vn) in enumerate(zip(o["variants"], n["variants"])):
+        if sorted(vo.get("learned_columns") or []) != sorted(vn.get("learned_columns") or []):
+            mismatch.append(i)   # each version learned other columns from its own errors: not the same input
+            continue
         if vo["status"] == vn["status"] == "ok":
-            if vo.get("unstable") or vn.get("unstable"):
+            if vn.get("unstable") and not vo.get("unstable") and stack == "polars" and _order_only(vo["out"], vn["out"]):
+                differ.append(i); order_only.append(i)   # stable order before, order that varies run to run after
+            elif vo.get("unstable") or vn.get("unstable"):
                 unstable.append(i)
             elif vo["out"] != vn["out"]:
                 differ.append(i)
+                if stack == "polars" and _order_only(vo["out"], vn["out"]):
+                    order_only.append(i)
+            elif stack != "pandas" and vo.get("dtypes") != vn.get("dtypes"):
+                dtype_only.append(i)   # same values, different result type (NumPy 2 promotion, Polars 2 supertypes)
         elif (vo["status"] == "ok") != (vn["status"] == "ok"):
             one_side.append((i, vo.get("error") or vn.get("error")))
         else:
             both_err.append(vo.get("error"))
-    ran = len(o["variants"]) - len(both_err) - len(one_side) - len(unstable)
+    ran = len(o["variants"]) - len(both_err) - len(one_side) - len(unstable) - len(mismatch)
     return {"differ": differ, "one_side": one_side, "both_err": both_err, "ran_both": ran,
-            "unstable": unstable, "total": len(o["variants"])}
+            "unstable": unstable, "order_only": order_only, "dtype_only": dtype_only, "input_mismatch": mismatch,
+            "total": len(o["variants"])}
 
 
 def run_auto(stack: str, target: str, before: str, after: str, package: str, python: str | None = None,
@@ -1006,10 +1296,11 @@ def run_auto(stack: str, target: str, before: str, after: str, package: str, pyt
     if ":" not in target:
         return {"verdict": "error", "detail": "give MODULE:FUNCTION, e.g. pecos.utils:datetime_to_epochtime"}
     mod, fn = target.split(":", 1)
-    tgt = {"id": fn, "mod": mod, "fn": fn}
+    tgt = {"id": fn, "mod": mod, "fn": fn, "stack": stack}
     extra = with_both.split() if with_both else []
-    for need in ("openpyxl", "pytest"):   # generated .xlsx inputs; running the package's own tests
-        if not any(x.startswith(need) for x in extra):
+    needs = ("openpyxl", "pytest") + (("pandas==2.3.3", "pyarrow") if stack == "polars" else ("pandas==2.3.3",) if stack == "numpy" else ())
+    for need in needs:   # generated inputs are built with pandas (and handed over through pyarrow for Polars)   # generated .xlsx inputs; running the package's own tests
+        if not any(re.split(r"[=<>!~ ]", x)[0] == re.split(r"[=<>!~ ]", need)[0] for x in extra):
             extra.append(need)
     py = f"python={python} " if python else ""
     sides, skipped_all = {}, {}
@@ -1051,7 +1342,7 @@ def run_auto(stack: str, target: str, before: str, after: str, package: str, pyt
     n = _side(sides["after"], tgt, False, work, "after")
     rec = {"format": "fixwitness.upgrade/1", "kind": stack, "mode": "auto", "path": target, "package": package,
            "from": before, "to": after, "inputs": "generated from the function's own code (no hand-written input)"}
-    c = compare_sides(o, n)
+    c = compare_sides(o, n, stack)
     rec["read_from_code"] = n.get("read_from_code") or o.get("read_from_code")
     rec["notes"] = (n.get("notes") or o.get("notes") or []) + (
         [f"dependencies left out (could not install here): {sorted(set(sum(skipped_all.values(), [])))}"] if skipped_all else [])
@@ -1063,7 +1354,8 @@ def run_auto(stack: str, target: str, before: str, after: str, package: str, pyt
     risky = n.get("risky_lines") or o.get("risky_lines") or []
     rec["risky_lines"] = risky
     if c["differ"]:
-        i = c["differ"][0]
+        real = [d for d in c["differ"] if d not in c["order_only"]]
+        i = (real or c["differ"])[0]
         nf = _side(sides["after"], tgt, True, work, "after_fixed")
         of_ = _side(sides["before"], tgt, True, work, "before_fixed")
         ok_new = nf.get("status") == "ran" and nf["variants"][i]["status"] == "ok" and nf["variants"][i]["out"] == o["variants"][i]["out"]
@@ -1075,7 +1367,12 @@ def run_auto(stack: str, target: str, before: str, after: str, package: str, pyt
                         "fixed_before_unchanged": ok_old, "diff": nf.get("fix_diff")},
                    proven=bool(ok_new),
                    detail=("the upgrade changes the output; the generic rewrite gives back the old output on the new "
-                           "version" if ok_new else "the upgrade changes the output; the generic rewrite does not explain it"))
+                           "version" if ok_new else "the upgrade changes the output; the generic rewrite does not explain it"
+                           if stack != "numpy" else "the upgrade changes the output (no generic rewrite for NumPy yet)"))
+        if not real:
+            rec["order_only"] = True
+            rec["detail"] = ("the same rows come back in a different order (" + rec["detail"] + "); this matters only "
+                             "if callers rely on row order")
         return rec
     if c["one_side"]:
         rec.update(verdict="unverified", detail=f"{len(c['one_side'])} input(s) crash on one version only (loud, not "
@@ -1083,6 +1380,15 @@ def run_auto(stack: str, target: str, before: str, after: str, package: str, pyt
         return rec
     if c["unstable"]:
         rec["inputs_unstable"] = len(c["unstable"])
+    if c.get("dtype_only"):
+        i = c["dtype_only"][0]
+        rec.update(verdict="unverified", detail=f"same values, but the result type changes on {len(c['dtype_only'])} "
+                   f"input(s): {o['variants'][i].get('dtypes')} -> {n['variants'][i].get('dtypes')}")
+        return rec
+    if c["ran_both"] == 0 and c.get("input_mismatch") and not c["differ"]:
+        rec.update(verdict="unverified", detail="the two versions failed on different column names and so got different "
+                   f"inputs on {len(c['input_mismatch'])} input(s); no like-for-like comparison, not vouched for")
+        return rec
     if c["ran_both"] == 0 and c["unstable"]:
         rec.update(verdict="unverified", detail="the output changes from one run to the next on the same version "
                    "(randomness, clock or ids the code does not let us seed), so versions cannot be compared")
@@ -1092,9 +1398,13 @@ def run_auto(stack: str, target: str, before: str, after: str, package: str, pyt
         return rec
     if risky:
         # never PASS over code that holds a pattern a pandas upgrade is known to change
+        what = {"pandas": "pandas upgrades change (in-place edit through a column, chained assignment, datetime to "
+                          "int64, a branch on dtype == object)",
+                "polars": "the Polars 2 upgrade changes (explode, row order after joins or unpivot, pl.datetime names, "
+                          "is_in, CSV reading, UInt64, hashes, SQL)",
+                "numpy": "the NumPy 2 upgrade changes (arithmetic on small integer or float32 types, repr of numbers)"}
         rec.update(verdict="unverified", detail=f"no generated input showed a difference, but line(s) {risky} hold a "
-                   "pattern pandas upgrades change (in-place edit through a column, chained assignment, datetime to "
-                   "int64, a branch on dtype == object); not vouched for")
+                   f"pattern {what.get(stack, what['pandas'])}; not vouched for")
         return rec
     rec.update(verdict="pass", detail=f"no difference on {c['ran_both']} generated inputs")
     return rec
