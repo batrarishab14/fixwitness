@@ -862,6 +862,173 @@ def literal_targets(atoms: list[Atom], limit: int = 12) -> list:
     return out
 
 
+def precision_targets(old_sql: str, new_sql: str, schema: dict, dialect: str | None = None) -> list:
+    """A CAST to a numeric type or a ROUND that only one query has (or has with other digits): plant values with more
+    decimals than either scale keeps. Generated numbers usually have 0-2 decimals, so `numeric(18,3)` -> `numeric(28,6)`
+    or dropping `round(x, 3)` showed no difference on any input (dbt_klaviyo cf75982e was PASS)."""
+    from fixwitness.planner import Target
+    import sqlglot
+
+    def nodes(sql):
+        try:
+            tree = sqlglot.parse_one(sql, read=dialect)
+        except Exception:
+            return {}
+        out: dict[str, list] = {}
+        for n in tree.find_all(exp.Cast, exp.TryCast, exp.Round):
+            if isinstance(n, exp.Round):
+                key = "round:" + n.sql()
+            else:
+                to = n.args.get("to")
+                if to is None or not to.is_type(*exp.DataType.NUMERIC_TYPES):
+                    continue
+                key = "cast:" + n.sql()
+            out.setdefault(key, []).append(n)
+        return out
+
+    def eq_ctx(sql):
+        """{column: literal}: the text equalities a CASE/WHERE needs so the changed expression is actually summed/kept."""
+        try:
+            tree = sqlglot.parse_one(sql, read=dialect)
+        except Exception:
+            return {}
+        got: dict[str, str] = {}
+        for e in tree.find_all(exp.EQ, exp.In):
+            if isinstance(e, exp.EQ):
+                col, lit = (e.left, e.right) if isinstance(e.right, exp.Literal) else (e.right, e.left)
+            else:
+                col, lit = e.this, (e.expressions[0] if e.expressions else None)
+            while isinstance(col, (exp.Lower, exp.Upper, exp.Trim)):
+                col = col.this
+            if isinstance(col, exp.Column) and isinstance(lit, exp.Literal) and lit.this:
+                if lit.is_string:
+                    got.setdefault(col.name.lower(), str(lit.this))
+                else:
+                    try:
+                        got.setdefault(col.name.lower(), int(lit.this))
+                    except ValueError:
+                        pass
+        return got
+
+    ctx_map = {**eq_ctx(old_sql), **eq_ctx(new_sql)}
+    a, b = nodes(old_sql), nodes(new_sql)
+    out, done = [], set()
+    for key in sorted(set(a) ^ set(b)):
+        for n in (a.get(key) or b.get(key)):
+            for col in n.this.find_all(exp.Column) if n.this is not None else []:
+                tbl_alias = col.table
+                tables = [t for t, cols in schema.items() if any(c.lower() == col.name.lower() for c in cols)]
+                if tbl_alias:
+                    tables = [t for t in tables if t.lower() == tbl_alias.lower()] or tables
+                for t in tables:
+                    cname = next(c for c in schema[t] if c.lower() == col.name.lower())
+                    kind = schema[t][cname]
+                    if kind == "integer" and any(True for _ in n.this.find_all(exp.Avg, exp.Div)):
+                        # an average or quotient of whole numbers: 1, 1, 2 gives 1.3333..., which a scale-3 and a scale-9
+                        # decimal keep differently (vitalsign TRY_CAST(AVG(..) AS DECIMAL) -> CAST(.. AS DECIMAL(38,9)))
+                        gk = (t, cname, "avg-123")
+                        if gk not in done:
+                            done.add(gk)
+                            out.append(Target(t, cname, 1, "pdiff", agg={"fn": "avg", "op": ">=", "threshold": 1},
+                                              values=(1, 1, 2)))
+                        continue
+                    if kind not in ("number", "float", "decimal", "numeric", "double", "text"):
+                        continue
+                    ctx = tuple(sorted((c, ctx_map[c.lower()]) for c in schema[t]
+                                       if c.lower() in ctx_map and c.lower() != cname.lower()
+                                       and (schema[t][c] == "text" and isinstance(ctx_map[c.lower()], str)
+                                            or schema[t][c] == "integer" and isinstance(ctx_map[c.lower()], int)))) or None
+                    for v in (1234.5678915, 0.1234567, 7.0004999):
+                        val = str(v) if kind == "text" else v
+                        for cx in ((ctx, None) if ctx else (None,)):
+                            if (t, cname, val, cx) in done:
+                                continue
+                            done.add((t, cname, val, cx))
+                            out.append(Target(t, cname, val, "pdiff", context=cx))
+    return out[:18]
+
+
+def discriminator_targets(old_sql: str, new_sql: str, schema: dict, dialect: str | None = None, limit: int = 24) -> list:
+    """One-sided rows for a query that reads one table through several filters (`itemid = 226730` feeding h1, `itemid = 226707`
+    feeding h2, FULL OUTER JOIN): each equality literal on an integer or text column is planted alone, with a few values for the
+    numeric columns the WHERE compares. Needed when the changed part is a projection after an outer join: a row that exists
+    on one side only is where COALESCE(h1.x, h1.x) and COALESCE(h1.x, h2.x) differ (mimic-code a817804)."""
+    from fixwitness.planner import Target
+    import sqlglot
+    pairs: list[tuple[str, object]] = []
+    cmp_cols: list[str] = []
+    for sql in (old_sql, new_sql):
+        try:
+            tree = sqlglot.parse_one(sql, read=dialect)
+        except Exception:
+            return []
+        for e in tree.find_all(exp.EQ):
+            col, lit = (e.left, e.right) if isinstance(e.right, exp.Literal) else (e.right, e.left)
+            if isinstance(col, exp.Column) and isinstance(lit, exp.Literal) and lit.this:
+                v = str(lit.this) if lit.is_string else None
+                if v is None:
+                    try:
+                        v = int(lit.this)
+                    except ValueError:
+                        continue
+                if (col.name.lower(), v) not in pairs:
+                    pairs.append((col.name.lower(), v))
+        for e in tree.find_all(exp.GT, exp.GTE, exp.LT, exp.LTE):
+            for c in e.find_all(exp.Column):
+                if c.name.lower() not in cmp_cols:
+                    cmp_cols.append(c.name.lower())
+    out = []
+    for t, cols in schema.items():
+        low = {c.lower(): c for c in cols}
+        eq_cols = {c for c, _ in pairs}
+        num = [low[c] for c in cmp_cols if c in low and cols[low[c]] in ("integer", "number")]
+        if not num:   # the WHERE compares an alias (`height > 120`): feed every measure-like numeric column instead
+            num = [c for c in cols if cols[c] in ("integer", "number") and c.lower() not in eq_cols
+                   and not c.lower().endswith("id") and not c.lower().endswith("_id")]
+        for cname, v in pairs:
+            if cname not in low:
+                continue
+            kind = cols[low[cname]]
+            if (kind == "text") != isinstance(v, str) or kind not in ("integer", "text"):
+                continue
+            for nv in ((None,) if not num else (60, 150, 500)):
+                ctx = tuple((c, nv) for c in num if c != low[cname]) if nv is not None else None
+                out.append(Target(t, low[cname], v, "pdiff", context=ctx or None))
+    return out[:limit]
+
+
+def pattern_targets(old_sql: str, new_sql: str, schema: dict, dialect: str | None = None, limit: int = 12) -> list:
+    """Text for a changed LIKE pattern: `'%foo%bar%'` -> two LIKEs differs only on a value holding bar before foo, which a
+    generator that draws short strings never makes. Plants each segment alone, in order, reversed and doubled."""
+    from fixwitness.planner import Target
+    import sqlglot
+    pats: list[tuple[str, str]] = []
+    for sql in (old_sql, new_sql):
+        try:
+            tree = sqlglot.parse_one(sql, read=dialect)
+        except Exception:
+            return []
+        for lk in tree.find_all(exp.Like, exp.ILike):
+            col, lit = lk.this, lk.expression
+            if isinstance(col, exp.Column) and isinstance(lit, exp.Literal) and lit.is_string:
+                pats.append((col.name.lower(), str(lit.this)))
+    out, done = [], set()
+    for cname, pat in pats:
+        segs = [x for x in pat.replace("_", "%").split("%") if x]
+        if not segs:
+            continue
+        vals = [" ".join(segs), " ".join(reversed(segs)), "".join(segs), segs[0], segs[-1], segs[0] + "x"]
+        for t, cols in schema.items():
+            for c, kind in cols.items():
+                if c.lower() != cname or kind != "text":
+                    continue
+                for v in vals:
+                    if (t, c, v) not in done:
+                        done.add((t, c, v))
+                        out.append(Target(t, c, v, "pdiff"))
+    return out[:limit]
+
+
 def pdiff_targets(
     old_sql: str,
     new_sql: str,

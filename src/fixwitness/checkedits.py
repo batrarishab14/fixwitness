@@ -128,7 +128,7 @@ def _compare(name: str, old_sql: str, new_sql: str, schemas: dict, dialect: str 
                 "fix": "add CREATE TABLE statements for them to a schema.sql in the project (or next to the model)"}
     schema = {have[t]: schemas[have[t]] for t in sorted(need)}
     try:
-        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, ordered)
+        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, ordered, literal_gate=True)
     except Exception as exc:
         return {"status": "UNVERIFIED", "reason": f"the check failed: {type(exc).__name__}: {exc}", "fix": "run `fixwitness sql-equiv` on the pair"}
     v = rec["verdict"]

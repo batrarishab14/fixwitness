@@ -611,7 +611,7 @@ def cmd_sql_equiv(args: argparse.Namespace) -> int:
                                         sqlequiv.load_sample_rows(args.rows, schema) if args.rows else None,
                                         not args.no_prove, constraints or None,
                                         planner=args.planner,
-                                        require_coverage=args.require_coverage)
+                                        require_coverage=args.require_coverage, literal_gate=True)
     if args.proof:
         from fixwitness.proofenvelope import add
         Path(args.proof).write_text(_json.dumps(add(record, proof_path=args.proof), indent=2), encoding="utf-8")

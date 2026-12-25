@@ -398,7 +398,8 @@ def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str,
         # dbt consumers read columns by name: a model that lists the same columns in another order (a `select *`
         # expanded from the sorted schema) is not a difference, so output columns are matched by name
         rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, False, None, True, cons or None,
-                                         planner=planner, require_coverage=require_coverage, columns_by_name=True)
+                                         planner=planner, require_coverage=require_coverage, columns_by_name=True,
+                                         literal_gate=True)
     except Exception as exc:
         return {"status": "UNVERIFIED", "reason_code": "UNSURE",
                 "reason": f"the check failed: {type(exc).__name__}: {exc}", "inputs_source": inputs_source}

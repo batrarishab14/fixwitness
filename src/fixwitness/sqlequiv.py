@@ -1509,7 +1509,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if key not in existing:
                 existing.add(key)
                 extra.append(Input(label, tables))
-    if witness_sqls and not planner:
+    if witness_sqls:   # with the planner too: it may only add inputs to the legacy ones, never drop them
         # even without the planner: a string literal only one query has is planted with the other columns of its own
         # condition (a new `raw IN (...)` value needs `source = 'GA4'` on the same row to change a CASE result)
         try:
@@ -1517,6 +1517,12 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             from fixwitness.planner import plant
             atoms, _ = extract_atoms(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
             ltg = literal_targets(atoms)
+            from fixwitness.pdiff import precision_targets
+            ltg = ltg + precision_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
+            from fixwitness.pdiff import discriminator_targets
+            ltg = ltg + discriminator_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
+            from fixwitness.pdiff import pattern_targets
+            ltg = ltg + pattern_targets(witness_sqls[0], witness_sqls[1], schema, witness_dialect)
             lplanted = plant(schema, specs, pools, classes, witness_sqls[0], witness_sqls[1], witness_dialect, base, ltg) if ltg else []
         except Exception:
             lplanted = []
@@ -1703,6 +1709,7 @@ def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
 import contextvars
 
 _COLUMNS_BY_NAME: contextvars.ContextVar[bool] = contextvars.ContextVar("_columns_by_name", default=False)
+_LAST_INPUTS: contextvars.ContextVar = contextvars.ContextVar("_last_inputs", default=None)
 
 
 def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | None:
@@ -1848,9 +1855,89 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         _COLUMNS_BY_NAME.reset(token)
     if columns_by_name:
         record["columns_by_name"] = True
+    _apply_statement_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     if literal_gate:
+        record["gated"] = True   # replay_proof re-runs with the same gates
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
+        _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
+        _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
     return record
+
+
+def _apply_statement_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> None:
+    """No `equivalent` when a file holds more than one statement and the statements before the last one differ: only the
+    last statement's result is compared, so an added DELETE, UPDATE or CREATE before it was never checked."""
+    if record.get("verdict") != "equivalent":
+        return
+
+    def lead(sql, d):
+        import sqlglot
+        try:
+            trees = [t for t in sqlglot.parse(sql, read=d) if t is not None]
+        except Exception:
+            return None
+        return [t.sql() for t in trees[:-1]]
+
+    a, b = lead(old_sql, old_dialect or new_dialect), lead(new_sql, new_dialect or old_dialect)
+    if a is None or b is None or a == b:
+        return
+    record["verdict"] = "unverified"
+    record["detail"] = (f"no difference in the last statement on {record.get('inputs_run')} generated inputs, but the "
+                        f"statements before it differ ({len(a)} in the old file, {len(b)} in the new one) and only the last "
+                        "statement's result is compared; this is NOT evidence of equivalence")
+    record["statement_gate"] = {"version": 1, "old": a[:5], "new": b[:5]}
+
+
+def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None,
+                          new_dialect: str | None = None) -> None:
+    """No `equivalent` while a numeric CAST changed its precision, scale or strictness: the generated numbers rarely carry
+    enough digits (or a non-terminating average) to show it (mimic-code 332f0aa1 TRY_CAST(AVG(..) AS DECIMAL) ->
+    CAST(.. AS DECIMAL(38,9)) was PASS on 279 inputs)."""
+    if record.get("verdict") != "equivalent" or record.get("static"):
+        return
+    try:
+        import sqlglot
+        from sqlglot import exp
+
+        def casts(sql, d):   # each query read in its own dialect: BigQuery div(a, b) read as Postgres is a CAST
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=d)
+            out = []
+            for n in tree.find_all(exp.Cast, exp.TryCast):
+                to = n.args.get("to")
+                if to is not None and to.is_type(*exp.DataType.NUMERIC_TYPES):
+                    out.append((type(n).__name__, to.sql()))
+            return sorted(out)
+
+        a, b = casts(old_sql, dialect), casts(new_sql, new_dialect or dialect)
+    except Exception:
+        return
+    if a != b:
+        record["verdict"] = "unverified"
+        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but a numeric CAST changed its "
+                            f"type or strictness ({a} -> {b}) and a difference shows only on values with enough digits; "
+                            "this is NOT evidence of equivalence")
+        record["precision_gate"] = {"version": 1, "old": a, "new": b}
+
+
+
+def _apply_sensitivity_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> None:
+    """No `equivalent` while a changed literal or condition is one no generated input could tell apart (see sensitivity.py)."""
+    if record.get("verdict") != "equivalent" or record.get("static"):
+        return
+    last = _LAST_INPUTS.get()
+    if not last or old_dialect != new_dialect and old_dialect and new_dialect:
+        return
+    inputs, schema, ordered = last
+    from fixwitness import sensitivity
+    dialect = old_dialect or new_dialect
+    blind = sensitivity.blind_parts(old_sql, new_sql, schema, dialect, inputs, _run,
+                                    lambda a, b: compare(a, b, ordered))
+    if blind:
+        record["verdict"] = "unverified"
+        record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but no input could tell apart the "
+                            f"changed part ({'; '.join(blind[:3])}): changing it there changes no output, so a difference "
+                            "could not show; this is NOT evidence of equivalence")
+        record["sensitivity_gate"] = {"version": 1, "blind": blind}
 
 
 def _tautology_gap(gap: dict, dialect: str | None) -> bool:
@@ -1867,13 +1954,35 @@ def _tautology_gap(gap: dict, dialect: str | None) -> bool:
         return False
 
 
+def _dead_case_gap(gap: dict, old_sql: str, new_sql: str, dialect: str | None) -> bool:
+    """A gap on the condition of a CASE whose every branch and ELSE give the same expression
+    (`case when extract(hour from ts) >= 0 then d else d end`): no row can make it change the output."""
+    where = str(gap.get("where", ""))
+    m = re.search(r"^(old|new) query, CASE\w* (.*)$", where)
+    if not m:
+        return False
+    try:
+        import sqlglot
+        from sqlglot import exp
+        tree = sqlglot.parse_one((old_sql if m.group(1) == "old" else new_sql).strip().rstrip(";"), read=dialect)
+        for case in tree.find_all(exp.Case):
+            outs = [i.args.get("true") for i in case.args.get("ifs") or []] + [case.args.get("default")]
+            if all(o is not None for o in outs) and len({o.sql() for o in outs}) == 1 \
+                    and any(i.this.sql() == m.group(2) for i in case.args.get("ifs") or []):
+                return True
+    except Exception:
+        return False
+    return False
+
+
 def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str | None) -> None:
     """No `equivalent` while a changed condition was not exercised: it was never true, never false (or filtered nothing among the
     rows past the other WHERE terms), saw no row, or a new QUALIFY removed no row. A difference in such a part could not have shown.
     Narrower than require_coverage, which also blocks changes the coverage report does not measure."""
     if record.get("verdict") != "equivalent" or record.get("static"):
         return
-    hit = [g for g in ((record.get("coverage") or {}).get("gaps") or []) if g.get("reason") and not _tautology_gap(g, dialect)]
+    hit = [g for g in ((record.get("coverage") or {}).get("gaps") or []) if g.get("reason") and not _tautology_gap(g, dialect)
+           and not _dead_case_gap(g, old_sql, new_sql, dialect)]
     if not hit:
         return
     record["verdict"] = "unverified"
@@ -2103,6 +2212,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                 notes.append(note)
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=detail)
+        _LAST_INPUTS.set((inputs[:ran], schema, ordered))
         try:
             from fixwitness.coverage import coverage_gaps
             record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, inputs)
@@ -2178,7 +2288,8 @@ def replay_proof(record: dict) -> tuple[bool, str]:
                               record["new"]["dialect"], record["max_inputs"], record["seed"], record["ordered"],
                               record.get("sample_rows"), record.get("prove", True), record.get("constraints"),
                               planner=bool(record.get("planner")),
-                              columns_by_name=bool(record.get("columns_by_name", False)))
+                              columns_by_name=bool(record.get("columns_by_name", False)),
+                              literal_gate=bool(record.get("gated")))
     if again["verdict"] != record["verdict"]:
         return False, f"verdict changed: was {record['verdict']}, now {again['verdict']}"
     if again.get("inputs_digest") != record.get("inputs_digest"):

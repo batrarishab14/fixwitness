@@ -241,7 +241,7 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
         with pgrun.local(state):
             def check(o, n):
                 return sqlequiv.check_equivalence(o, n, schema, "postgres", "postgres", max_inputs, seed, ordered,
-                                                  prove=False, require_coverage=True)
+                                                  prove=False, require_coverage=True, literal_gate=True)
             rec = check(old_q, new_q)
             if rec["verdict"] in ("equivalent", "different"):
                 from fixwitness import whrules
