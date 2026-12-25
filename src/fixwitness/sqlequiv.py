@@ -2033,25 +2033,28 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     if limit is None:
         return _check_equivalence_unlimited(*args)
     import threading
-    ctx = contextvars.copy_context()   # carry --postgres-url / warehouse-rules settings into the worker
+
+    from fixwitness import pgrun
     box: dict = {}
+    with pgrun.own_connection() as (ctx, give_up):   # ctx carries --postgres-url / warehouse-rules settings
 
-    def work():
-        try:
-            box["record"] = ctx.run(_check_equivalence_unlimited, *args)
-        except BaseException as exc:   # re-raised in the caller, as if there were no limit
-            box["error"] = exc
+        def work():
+            try:
+                box["record"] = ctx.run(_check_equivalence_unlimited, *args)
+            except BaseException as exc:   # re-raised in the caller, as if there were no limit
+                box["error"] = exc
 
-    t = threading.Thread(target=work, name="fixwitness-check", daemon=True)   # daemon: a stuck check never blocks exit
-    t.start()
-    t.join(limit)
-    if t.is_alive():
-        return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
-                "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
-                "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
-                "versions": _versions(), "verdict": "unverified", "time_limit_reached": True, "time_limit": limit,
-                "detail": f"stopped after the time limit of {limit:g} seconds for one model, before the check finished; "
-                          "this is NOT evidence of equivalence (raise --time-limit or FIXWITNESS_MODEL_TIME_LIMIT to wait longer)"}
+        t = threading.Thread(target=work, name="fixwitness-check", daemon=True)   # daemon: a stuck check never blocks exit
+        t.start()
+        t.join(limit)
+        if t.is_alive():
+            give_up()
+            return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
+                    "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
+                    "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
+                    "versions": _versions(), "verdict": "unverified", "time_limit_reached": True, "time_limit": limit,
+                    "detail": f"stopped after the time limit of {limit:g} seconds for one model, before the check finished; "
+                              "this is NOT evidence of equivalence (raise --time-limit or FIXWITNESS_MODEL_TIME_LIMIT to wait longer)"}
     if "error" in box:
         raise box["error"]
     return box["record"]
