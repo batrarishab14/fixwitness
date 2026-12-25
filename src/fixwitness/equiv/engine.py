@@ -182,7 +182,7 @@ def _loosen(t: Table) -> Table:
         if isinstance(v, (int, float)) and not isinstance(v, bool):
             return float(v)
         return v
-    return Table(t.columns, [tuple(f(v) for v in r) for r in t.rows])
+    return Table(t.columns, [tuple(f(v) for v in r) for r in t.rows], parts=t.parts)
 
 
 def _error_count(t: Table) -> int:
@@ -466,11 +466,31 @@ def _verify_with_constraints(path, base, before_path, schema, sample_path, n, or
 
 
 _SORT_CALL = re.compile(r"\.(sort_values|sort_index|sort|nlargest|nsmallest|top_k|bottom_k|arg_sort|argsort)\s*\(|\bsorted\s*\(")
+_SORT_BY = re.compile(r"\.(sort_by|top_k_by|bottom_k_by)\s*\(")
 
 
 def _sorts_output(src: str) -> bool:
     """True when the old code calls a sort / top-n function: its output row order is then deliberate."""
-    return bool(_SORT_CALL.search(src))
+    if _SORT_CALL.search(src):
+        return True
+    # sort_by inside a group_by orders values within a group, and the groups themselves come back in any order
+    return bool(_SORT_BY.search(src)) and "group_by" not in src
+
+
+def _vacuous(crashed_before: int, first_crash, kept: list, before_out: list, after_out: list) -> str | None:
+    """Why "no difference" would say nothing, or None when the comparison had something to compare."""
+    from .declared import frames_of
+    from .observe import has_real_row
+    if crashed_before and not any(has_real_row(frames_of(inp)) for inp in kept):
+        return (f"the old code crashed on {crashed_before} generated inputs and ran only on empty or NULL ones ({first_crash}), "
+                "so a PASS would say nothing. Fix: pass --schema or --sample with values it can run on")
+    def nothing(t):   # only None came back: one run, or one row per variant
+        return t.columns in (["value"], ["__variant", "value"]) and not t.parts and all(r[-1] is None for r in t.rows)
+
+    if all(nothing(t) for t in before_out + after_out):
+        return ("the function returned nothing and changed none of its inputs on any generated input, so there is nothing "
+                "to compare")
+    return None
 
 
 def _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, use_constraints,
@@ -757,6 +777,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                                  + (f" ({first_unrep[:160]})" if first_unrep else ""),
                                  path=path, adapter=pair_adapter_name)
         inputs = kept
+        vacuous = _vacuous(crashed_before, first_crash, kept, before_out, after_out)
         proof = build_proof(pair_adapter_name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
         verdict = proof["verdict"].upper()
         if verdict == "PASS" and not before_out:
@@ -837,6 +858,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 result["limits"] = [FRAMES_INFERRED if x == FRAMES_DERIVED else x for x in result["limits"]]
             if arg_runs:
                 result["limits"].append("arguments varied from literals in your code: " + ", ".join(arg_params))
+        if vacuous and result["verdict"] == "PASS":
+            return _inconclusive(vacuous, path=path, adapter=pair_adapter_name)
         if result["verdict"] == "FAIL":
             _k = next((i for i, d in enumerate(diffs) if d), None)
             set_arg_override(arg_of.get(_k))   # shrink and re-run under the argument variant that differed

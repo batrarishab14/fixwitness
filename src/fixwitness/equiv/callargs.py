@@ -583,6 +583,8 @@ def combine(outs: list) -> Table:
     A run that raised is represented by its exception type and message, so old/new compare like for like."""
     if len(outs) == 1:
         return outs[0]
+    parts = tuple((label if i == 0 else f"{label} (variant {i})", t)
+                  for i, o in enumerate(outs) if isinstance(o, Table) for label, t in o.parts or ())
     cols0 = outs[0].columns
     if all(isinstance(o, Table) and o.columns == cols0 for o in outs):
         dts = None
@@ -590,7 +592,8 @@ def combine(outs: list) -> Table:
                 and all(o.dtypes for o in outs):
             # one dtype signature per column: the dtype in every run, joined (a run with a NaN may legitimately be float)
             dts = (outs[0].dtypes[0], ["int64"] + ["|".join(str(o.dtypes[1][j]) for o in outs) for j in range(len(cols0))])
-        return Table(["__variant"] + list(cols0), [(i,) + tuple(r) for i, o in enumerate(outs) for r in o.rows], dtypes=dts)
+        return Table(["__variant"] + list(cols0), [(i,) + tuple(r) for i, o in enumerate(outs) for r in o.rows], dtypes=dts,
+                     parts=parts or None)
     # mixed shapes (a variant raised, or returned other columns): keep every run's rows so the data is still compared,
     # not just the column lists (an erroring variant must not hide a wrong value in the default run)
     rows = []
@@ -601,7 +604,7 @@ def combine(outs: list) -> Table:
             rows.append((i, repr(o.columns), ""))
         else:
             rows.extend((i, repr(o.columns), _canon_row(r)) for r in o.rows)
-    return Table(["__variant", "__columns", "__row"], rows)
+    return Table(["__variant", "__columns", "__row"], rows, parts=parts or None)
 
 
 _KEYED_METHODS = {"isin", "intersection", "difference", "union", "get_indexer", "get_loc", "intersection", "equals"}

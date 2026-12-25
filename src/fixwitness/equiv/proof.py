@@ -30,7 +30,10 @@ def table_digest(table: Table, ordered: bool = False) -> str:
     rows = [list(r) for r in norm.rows]
     if not ordered:
         rows.sort(key=lambda r: json.dumps(r, default=repr))
-    return _digest({"columns": norm.columns, "rows": rows})
+    body = {"columns": norm.columns, "rows": rows}
+    if table.parts:
+        body["parts"] = [[label, table_digest(t, True)] for label, t in table.parts]
+    return _digest(body)
 
 
 def build_proof(adapter_name: str, api_version: int, inputs: list[Table], before: list[Table],

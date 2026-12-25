@@ -13,6 +13,7 @@ Rules (kept deliberately small and documented):
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -151,16 +152,41 @@ def compare_tables(before: Table, after: Table, ordered: bool = False, limit: in
                 if len(out) >= limit:
                     return out
     if not out:
-        return _dtype_differences(before, after, rows_b, rows_a, order)
+        return _dtype_differences(before, after, rows_b, rows_a, order) or _part_differences(before, after)
     return out
+
+
+def _part_differences(before: Table, after: Table) -> list[Difference]:
+    """The rest of what the two calls did (values inside a returned container, changed argument frames), in order."""
+    pb, pa = dict(before.parts or ()), dict(after.parts or ())
+    for label in list(pb) + [x for x in pa if x not in pb]:
+        if label not in pa or label not in pb:
+            side = "old" if label in pb else "new"
+            what = f"only the {side} code changes {label.split(' after the call')[0]}" if "argument " in label \
+                else f"only the {side} code returns {label}"
+            return [Difference("part", what)]
+        found = compare_tables(pb[label], pa[label], ordered=True, limit=1)
+        if found:
+            d = found[0]
+            where = f", column {d.column}" if d.column else ""
+            values = f": {d.before!r} -> {d.after!r}" if d.kind in ("cell", "dtype") else ""
+            return [Difference("part", f"{label}{where}: {d.detail}{values}")]
+    return []
 
 
 def _dtype_class(name: str) -> str:
     if "|" in str(name):
         return "|".join(_dtype_class(x) for x in str(name).split("|"))
+    if str(name).startswith("category ordered"):
+        return str(name)   # the category values are case-sensitive
     n = str(name).lower()
     if n.startswith("datetime64"):
-        return "datetime64" + (",tz" if "," in n else "")   # the unit (ns, us) changes between pandas versions: not a type change
+        zone = n.split(",", 1)[1].strip(" ]") if "," in n else ""   # the zone decides the local date and hour
+        fixed = re.fullmatch(r"pytz\.fixedoffset\((-?\d+)\)", zone)   # pandas 2 and 3 spell a fixed offset differently
+        if fixed:
+            minutes = int(fixed.group(1))
+            zone = f"utc{'-' if minutes < 0 else '+'}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
+        return "datetime64" + (f",tz={zone}" if zone else "")   # the unit (ns, us) changes between pandas versions: not a type change
     return {"object": "text", "str": "text", "string": "text", "string[python]": "text", "string[pyarrow]": "text"}.get(n, n)
 
 

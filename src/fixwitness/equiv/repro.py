@@ -525,6 +525,12 @@ def repro_py(result: dict, before_source: str, after_source: str) -> str:
 
     if any(str(x).startswith(("arguments chosen", "frames after the first")) for x in result.get("limits") or []):
         raise ValueError("a standalone reproducer is not written for functions that take more than one DataFrame or extra arguments")
+    if (ce.get("difference") or {}).get("kind") == "part":
+        raise ValueError("a standalone reproducer compares return values only; this difference is inside a returned "
+                         "container or in an argument the function changes")
+    diff = ce.get("difference") or {}
+    if str(result.get("adapter") or "") == "polars" and "NaN" in (diff.get("before"), diff.get("after")):
+        raise ValueError("a standalone reproducer treats NaN and null as the same; this difference is between them")
     record = result.get("record") or {}
     schema = record.get("schema") or {}
     ordered = bool(record.get("ordered", False))

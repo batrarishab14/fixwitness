@@ -48,6 +48,8 @@ class Table:
     # (stack name, one dtype name per column): set by an adapter that knows its column types. Only two tables from the same
     # stack are compared by it (a pandas int64 and a Polars Int64 are not a difference).
     dtypes: tuple | None = None
+    # ((label, Table), ...): what else the call did (values inside a returned container, changed argument frames). See observe.py
+    parts: tuple | None = None
 
     def __post_init__(self) -> None:
         width = len(self.columns)

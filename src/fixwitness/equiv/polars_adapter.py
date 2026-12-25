@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .adapter import Unrepresentable, Table, register
+from .observe import reach_tables, snapshot, with_parts
 from .generate import (
     date_cutoff_tables,
     extract_date_cutoffs,
@@ -107,13 +108,25 @@ def to_table(result, cross_framework: bool = False) -> Table:
     if isinstance(result, pl.Series):
         result = result.to_frame("value" if cross_framework else (result.name or "value"))
     if isinstance(result, pl.DataFrame):
-        rows = [tuple(_py(v) for v in r) for r in result.rows()]
-        if cross_framework:  # a pandas NaN is a polars null
-            rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
-        return Table([str(c) for c in result.columns], rows)
+        rows = [tuple(_nan(_py(v), cross_framework) for v in r) for r in result.rows()]
+        dtypes = None if cross_framework else ("polars", [str(d).replace("|", "/") for d in result.dtypes])
+        return Table([str(c) for c in result.columns], rows, dtypes=dtypes)
+    if type(result).__module__.startswith("pandas"):
+        from .pandas_adapter import to_table as pandas_table
+        return pandas_table(result, cross_framework)
     if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
-    return Table(["value"], [(_py(result),)])
+    if isinstance(result, (tuple, list, dict)):
+        return Table(["value"], [(str(_py(result)),)])   # the printed form; the values inside are in parts (observe.py)
+    return Table(["value"], [(_nan(_py(result), cross_framework),)])
+
+
+def _nan(v, cross_framework: bool):
+    """In Polars NaN is a number and null is missing (NaN spreads through a sum, null is skipped), so the shared "every
+    NULL is the same" rule does not fit two Polars runs: NaN keeps its own value. Against pandas, its NaN is a null."""
+    if isinstance(v, float) and v != v:
+        return None if cross_framework else "NaN"
+    return v
 
 
 def _py(v):
@@ -176,7 +189,8 @@ class PolarsAdapter:
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
         from .pandas_adapter import with_unique_tables
-        base = with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
+        literals = tuple(getattr(self, "_literals", ()))
+        base = with_unique_tables(generate_inputs(schema, sample, n, literals=literals), schema) + reach_tables(schema, literals)
         d_cuts, ts_cuts = getattr(self, "_date_cutoffs", ([], []))
         extra = (
             float_skew_tables(schema)
@@ -197,7 +211,11 @@ class PolarsAdapter:
 
         def once(tabs):
             frames = [None if t is None else to_frame(t, self.schema, self.cross_framework) for t in tabs]
-            return to_table(invoke(artifact.fn, bind(artifact.fn, frames, self.schema)), self.cross_framework)
+            kwargs = bind(artifact.fn, frames, self.schema)
+            snaps = snapshot(kwargs)
+            result = invoke(artifact.fn, kwargs)
+            out = to_table(result, self.cross_framework)
+            return with_parts(out, result, kwargs, snaps, lambda v: to_table(v, self.cross_framework))
 
         outs = [once(tables)]
         # the input each entry of outs ran on (entry 0 = the given inputs), so a counterexample can name the variant's input

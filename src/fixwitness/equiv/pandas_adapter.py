@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .adapter import Table, Unrepresentable, register
+from .observe import reach_tables, snapshot, with_parts
 from .generate import (
     _parse_iso_temporal,
     date_cutoff_tables,
@@ -133,11 +134,25 @@ def _ndarray_to_table(arr) -> Table | None:
 _ADDRESS_REPR = __import__("re").compile(r" at 0x[0-9a-f]{6,}>")
 
 
+def _dtype_name(dtype) -> str:
+    """The dtype as text. An ordered categorical names its order, which decides sorting and comparisons."""
+    if str(dtype) == "category" and getattr(dtype, "ordered", False):
+        return "category ordered " + repr(list(dtype.categories)).replace("|", "/")
+    return str(dtype)
+
+
 def to_table(result, cross_framework: bool = False) -> Table:
     arr_table = _ndarray_to_table(result)
     if arr_table is not None:
         return arr_table
     import pandas as pd
+    if isinstance(result, pd.Index):
+        result = result.to_series(index=range(len(result)))
+    elif isinstance(result, pd.api.extensions.ExtensionArray):
+        result = pd.Series(result)
+    if type(result).__module__.startswith("polars"):
+        from .polars_adapter import to_table as polars_table
+        return polars_table(result, cross_framework)
     if isinstance(result, pd.Series):
         result = result.to_frame("value" if cross_framework or result.name is None else result.name)
     if isinstance(result, pd.DataFrame):
@@ -158,10 +173,12 @@ def to_table(result, cross_framework: bool = False) -> Table:
         rows = [tuple(_py(v) for v in r) for r in df.itertuples(index=False, name=None)]
         if cross_framework:  # a pandas NaN is a polars null
             rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
-        dtypes = None if cross_framework else ("pandas", [str(d) for d in df.dtypes])
+        dtypes = None if cross_framework else ("pandas", [_dtype_name(d) for d in df.dtypes])
         return Table(cols, rows, dtypes=dtypes)
     if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
+    if isinstance(result, (tuple, list, dict)):
+        return Table(["value"], [(str(_py(result)),)])   # the printed form; the values inside are in parts (observe.py)
     return Table(["value"], [(_py(result),)])
 
 
@@ -437,7 +454,8 @@ class PandasAdapter:
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:
         self.schema = dict(schema)
-        base = with_unique_tables(generate_inputs(schema, sample, n, literals=tuple(getattr(self, "_literals", ()))), schema)
+        literals = tuple(getattr(self, "_literals", ()))
+        base = with_unique_tables(generate_inputs(schema, sample, n, literals=literals), schema) + reach_tables(schema, literals)
         d_cuts, ts_cuts = getattr(self, "_date_cutoffs", ([], []))
         extra = (
             float_skew_tables(schema)
@@ -465,7 +483,11 @@ class PandasAdapter:
                 if fr is not None and col in getattr(fr, "columns", ()):
                     kwargs[pname] = fr.set_index(col, drop=False)
                     kwargs[pname].index.name = None
-            return to_table(invoke(artifact.fn, kwargs), self.cross_framework)
+            # a side run with other index labels on purpose (perturb_after) would "change" its argument differently by design
+            snaps = {} if self.perturb_after else snapshot(kwargs)
+            result = invoke(artifact.fn, kwargs)
+            out = to_table(result, self.cross_framework)
+            return with_parts(out, result, kwargs, snaps, lambda v: to_table(v, self.cross_framework))
 
         outs = [once(tables, artifact.index_mode)]
         # the input each entry of outs ran on (entry 0 = the given inputs), so a counterexample can name the variant's input
