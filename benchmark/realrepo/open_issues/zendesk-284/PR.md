@@ -1,4 +1,4 @@
-# Pull request text for fivetran/dbt_zendesk (draft, not submitted)
+# Pull request text for fivetran/dbt_zendesk (submitted 1 December 2026 as #306; closed without merging)
 
 **Title:** Fix `unreplied_ticket_count` and `unreplied_unsolved_ticket_count` always 0 in `zendesk__ticket_summary`
 

@@ -9,7 +9,7 @@ try:
 except ImportError:
     HAVE = False
 
-BENCH = Path(__file__).resolve().parent.parent / "benchmark" / "transfer"
+BENCH = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "transfer"
 
 KNOWN = [
     ("bigquery", "select a / b from t", "division"),

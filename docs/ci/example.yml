@@ -1,0 +1,27 @@
+# Copy to .github/workflows/fixwitness.yml
+# On every pull request: checks the SQL, dbt models and DataFrame code the PR changed against the base commit,
+# comments the answer first (verdict, one sentence, smallest input, how to reproduce), and uploads proof.json.
+#   PASS    exit 0   same output on every compared input
+#   REVIEW  exit 0   a warning annotation: differs only on edge cases your data does not contain today
+#   FAIL    exit 1   the change alters output on your sample or on a kind of input your data has
+name: fixwitness
+on:
+  pull_request:
+    paths: ["**.sql", "**.py", "models/**", "macros/**"]   # narrow to where your data code lives
+
+permissions:
+  contents: read
+  pull-requests: write      # for the comment; without it the check still runs and the job summary has the report
+
+jobs:
+  fixwitness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # the base commit is needed; the Action also fetches it when missing
+      - uses: batrarishab14/fixwitness@main     # pin a tag or commit once you rely on it
+        with:
+          install: duckdb,sqlglot,pandas        # add dbt, polars, pyspark as needed
+          # args: "--dialect snowflake"         # SQL written for a warehouse
+          # sample: data/sample.csv             # when the sample is not found next to the code

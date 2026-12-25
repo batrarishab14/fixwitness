@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = ROOT / "benchmark" / "standalone_spec"
+SPEC = ROOT / "tests" / "fixtures" / "standalone_spec"
 sys.path.insert(0, str(ROOT / "src"))
 
 HAVE = all(importlib.util.find_spec(m) for m in ("duckdb", "sqlglot"))

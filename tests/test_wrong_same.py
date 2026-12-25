@@ -202,28 +202,5 @@ class WrongSameTests(unittest.TestCase):
                     )
                     self.assertEqual(r["verdict"], "different", r.get("detail"))
 
-    def test_set4_r01_r10_no_false_alarm(self):
-        # Slow regression test: takes minutes.
-        bench_dir = Path(__file__).resolve().parents[1] / "benchmark" / "outside" / "gemini_sets34_22dec"
-        frozen_path = bench_dir / "SET4" / "SET4_frozen.json"
-        if not frozen_path.is_file():
-            self.skipTest(f"missing {frozen_path}")
-        if str(bench_dir) not in sys.path:
-            sys.path.insert(0, str(bench_dir))
-        import run_sets34
-        data = json.loads(frozen_path.read_text(encoding="utf-8"))
-        cases = data["cases"] if isinstance(data, dict) and "cases" in data else data
-        target_ids = {f"R{i:02d}" for i in range(1, 11)}
-        r_cases = [c for c in cases if c.get("id") in target_ids]
-        self.assertTrue(r_cases, "expected R01-R10 cases in SET4_frozen.json")
-        for raw in r_cases:
-            c = run_sets34.norm(raw)
-            old_sql = run_sets34.inline(c["old"], c["edited"])
-            new_sql = run_sets34.inline(c["new"], c["edited"])
-            d = c["dialect"]
-            r = sqlequiv.check_equivalence(old_sql, new_sql, c["tables"], d, d, max_inputs=200, seed=1337)
-            self.assertNotEqual(r["verdict"], "different", f"{c['id']}: {r.get('detail')}")
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,158 @@
+name: tests
+on:
+  push:
+    branches: [main]   # other branches run through their pull request (pull_request below): one run per change, not two
+  pull_request:
+permissions:
+  contents: read
+concurrency:   # a newer push to a pull request replaces its run in progress; runs on main are never cancelled (one group per commit)
+  group: tests-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install test-only dbt render dependencies (pinned, not runtime deps)
+        run: python -m pip install --quiet "pytest==9.1.1" "pytest-xdist==3.8.0" "jinja2==3.1.6" "pyyaml==6.0.3" "duckdb==1.5.6" "sqlglot==30.8.0" "psycopg[binary]==3.3.11"
+      - name: Install the package (editable) so tests that start a clean subprocess (python -I) can import it
+        run: python -m pip install --quiet -e .
+      - name: Unit and end-to-end tests (pytest runs unittest classes and pytest-style functions)
+        run: |
+          # -n 4: the same tests, spread over the runner's 4 cores (pytest-xdist) instead of one after another.
+          python -m pytest tests -n 4 --dist worksteal -v -rs -p no:cacheprovider 2>&1 | tee pytest.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # The dbtrender tests must run, never silently skip: fail if any of them skipped.
+          # Under -n a result line reads "[gw0] [ 5%] PASSED tests/x.py::name" (result first), so match both orders.
+          if grep -E "test_dbtrender.* SKIPPED|SKIPPED.*test_dbtrender" pytest.log; then
+            echo "dbtrender tests were skipped: jinja2/pyyaml missing"; exit 1
+          fi
+          passed=$(grep -c -E "PASSED.*test_dbtrender" pytest.log || true)
+          echo "dbtrender tests passed (not skipped): $passed"
+          test "$passed" -gt 0
+      - name: Install and run the demo
+        run: |
+          python -m pip install .
+          fixwitness demo
+  install-from-github:
+    # The install line the README gives users before fixwitness is on PyPI,
+    # run in a clean virtualenv on a fresh runner.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pip install git+https://github.com/<repo>@<this commit>, then run the demo
+        run: |
+          python -m venv /tmp/clean && . /tmp/clean/bin/activate
+          pip install --quiet "git+https://github.com/${{ github.repository }}@${{ github.sha }}"
+          fixwitness --version
+          cd "$(mktemp -d)" && fixwitness demo
+  action:
+    # The GitHub Action itself, on a change made in this checkout: with no path it checks every
+    # changed file. A wrong change to the JSON Lines job must come back FAIL.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a wrong change (e.get('status') -> e['status'])
+        run: sed -i 's/e.get("status")/e["status"]/' examples/jsonl_events/original.py
+      - id: fw
+        uses: ./
+        with:
+          base: HEAD   # only the wrong change above, not everything this pull request changes
+          args: --no-attacks --max-cases 60
+          install: ""
+        continue-on-error: true
+      - name: The verdict is FAIL
+        env:
+          VERDICT: ${{ steps.fw.outputs.verdict }}
+        run: |
+          cat .fixwitness/report.md
+          test "$VERDICT" = "FAIL"
+  action-dbt:
+    # mode 'dbt' on the sample dbt project: a wrong edit to a mart model (orders now drops cancelled orders) must come
+    # back "different", with a dbt unit test that real dbt passes on the old model and fails on the edit.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a wrong edit to a mart model
+        run: cp examples/tiny_shop_edits/orders__f2.sql examples/tiny_shop/models/marts/orders.sql
+      - id: fw
+        uses: ./
+        with:
+          mode: dbt
+          dbt-project: examples/tiny_shop
+          base: HEAD
+          install: "duckdb,sqlglot,dbt-core==1.12.8,dbt-duckdb==1.12.0"
+          comment: "false"
+        continue-on-error: true
+      - name: The answer is different, and the unit test fails on the edit and passes on the old model
+        env:
+          VERDICT: ${{ steps.fw.outputs.verdict }}
+          DO_NOT_TRACK: "1"
+        run: |
+          cat .fixwitness/report.md
+          test "$VERDICT" = "different"
+          test -f .fixwitness/unit_tests/fixwitness_orders.yml
+          cp .fixwitness/unit_tests/fixwitness_orders.yml examples/tiny_shop/models/
+          cd examples/tiny_shop
+          dbt seed -q && dbt run -q --empty
+          if dbt test --select test_type:unit; then echo "the unit test passed on the wrong edit"; exit 1; fi
+          git checkout models/marts/orders.sql
+          dbt run -q --empty && dbt test --select test_type:unit
+  action-offline:
+    # The same wrong change through the Action with offline: "true" (no fetch, no comment, scripts without
+    # network). The verdict must still be FAIL, proof.json must carry the envelope, and the step stays under 300 s.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Make a wrong change (e.get('status') -> e['status'])
+        run: sed -i 's/e.get("status")/e["status"]/' examples/jsonl_events/original.py
+      - id: t0
+        run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - id: fw
+        uses: ./
+        with:
+          base: HEAD
+          args: --no-attacks --max-cases 60
+          install: ""
+          offline: "true"
+        continue-on-error: true
+      - name: FAIL, envelope present, under 300 s
+        env:
+          VERDICT: ${{ steps.fw.outputs.verdict }}
+          START: ${{ steps.t0.outputs.start }}
+        run: |
+          elapsed=$(( $(date +%s) - START ))
+          echo "Action step wall-clock (including install of the action): ${elapsed}s"
+          test "$elapsed" -lt 300
+          test "$VERDICT" = "FAIL"
+          python3 - <<'PYEOF'
+          import json, glob
+          files = glob.glob(".fixwitness/**/proof.json", recursive=True) or [".fixwitness/summary.json"]
+          for f in files:
+              env = json.load(open(f))["envelope"]
+              assert env["tool"] == "action", env
+              assert env["verdict"] == "FAIL", env
+          print("envelope ok in", files)
+          PYEOF
+  clean-room:
+    # The built wheel in a fresh venv outside the repository: demo, check, sql-equiv, equiv, replay of each, MCP.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: bash scripts/release_smoke.sh

@@ -13,7 +13,7 @@ try:
 except ImportError:
     pandas = None
 
-CASES = Path(__file__).resolve().parent.parent / "benchmark" / "pandas_polars_outside" / "cases"
+CASES = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "pandas_polars"
 
 
 def _run(prefix, schema=None):

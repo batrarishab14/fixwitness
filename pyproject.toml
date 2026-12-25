@@ -27,7 +27,7 @@ dependencies = []
 
 [project.optional-dependencies]
 # Each is optional: fixwitness runs SQL on SQLite and checks CSV and JSON without any of them.
-duckdb = ["duckdb>=1.5,<1.6"]     # benchmark numbers are checked against this range (scripts/check_benchmark_numbers.py)
+duckdb = ["duckdb>=1.5,<1.6"]
 dbt-render = ["jinja2>=3.1,<4", "pyyaml>=6,<7"]  # dbt render step (--project) without dbt itself
 dbt = ["dbt-core", "dbt-duckdb", "jinja2>=3.1,<4", "pyyaml>=6,<7"]     # dbt projects compiled by dbt itself
 dialects = ["sqlglot"]               # Snowflake, BigQuery, Postgres, T-SQL ... translated for the check

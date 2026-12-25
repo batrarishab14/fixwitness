@@ -1,0 +1,25 @@
+{
+  "id": "nulls_asc_dbx",
+  "pitfall": "NULLS FIRST/LAST default (ascending)",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": true,
+  "before_sql": "select id, amount from t order by amount, id",
+  "correct_sql": "select id, amount from t order by amount nulls last, id",
+  "wrong_sql": "select id, amount from t order by amount, id",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/constructs/order-by",
+      "documented_behaviour": "default is ascending with NULLs last (DEFAULT_NULL_ORDERING = LAST)",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-orderby",
+      "documented_behaviour": "if null_sort_order is not specified, NULLs sort first for ASC and last for DESC",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-PACK = Path(__file__).resolve().parent.parent / "benchmark" / "dialects"
+PACK = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "dialects"
 CASES = sorted((PACK / "cases").glob("*.json"))
 
 

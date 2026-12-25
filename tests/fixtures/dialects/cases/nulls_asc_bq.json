@@ -1,0 +1,25 @@
+{
+  "id": "nulls_asc_bq",
+  "pitfall": "NULLS FIRST/LAST default (ascending)",
+  "after_dialect": "bigquery",
+  "status": "cited",
+  "ordered": true,
+  "before_sql": "select id, amount from t order by amount, id",
+  "correct_sql": "select id, amount from t order by amount nulls last, id",
+  "wrong_sql": "select id, amount from t order by amount, id",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/constructs/order-by",
+      "documented_behaviour": "default is ascending with NULLs last",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "bigquery",
+      "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+      "documented_behaviour": "NULLS FIRST is applied by default when the sort order is ascending",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

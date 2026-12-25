@@ -22,7 +22,7 @@ try:
 except ImportError:
     HAVE_PSYCOPG = False
 
-BENCH = Path(__file__).resolve().parents[1] / "benchmark" / "upgrade_release_notes"
+BENCH = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "upgrade_release_notes"
 NETWORK = bool(os.environ.get("FIXWITNESS_NETWORK_TESTS"))
 
 

@@ -16,7 +16,7 @@ except ImportError:
     duckdb = None
 
 ROOT = Path(__file__).resolve().parent.parent
-GOLDEN_PATH = ROOT / "tests" / "golden" / "inputs_main_5e4becf2.json"
+GOLDEN_PATH = ROOT / "tests" / "golden" / "inputs.json"
 
 def _load_golden_script():
     spec = importlib.util.spec_from_file_location("golden_inputs", ROOT / "scripts" / "golden_inputs.py")
@@ -39,7 +39,7 @@ class GoldenInputsTest(unittest.TestCase):
     def _read_golden(self) -> dict:
         if not GOLDEN_PATH.is_file():
             self.fail(f"missing {GOLDEN_PATH}; write it on unmodified main with: "
-                      "python scripts/golden_inputs.py --write tests/golden/inputs_main_5e4becf2.json")
+                      "python scripts/golden_inputs.py --write tests/golden/inputs.json")
         return json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
 
     def test_golden_file_exists(self):
@@ -47,9 +47,7 @@ class GoldenInputsTest(unittest.TestCase):
 
     def test_constraint_and_subset_digests(self):
         golden = self._read_golden()
-        bench = sorted(gi.load_benchmark_cases()[0], key=lambda c: c["id"])
-        step = max(1, len(bench) // 12)
-        selected = list(gi.CONSTRAINT_CASES) + bench[::step][:12]
+        selected = list(gi.CONSTRAINT_CASES)
         for case in selected:
             with self.subTest(case=case["id"]):
                 self.assertIn(case["id"], golden)

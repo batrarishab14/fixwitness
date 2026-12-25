@@ -64,7 +64,7 @@ class PandasAdapterTests(unittest.TestCase):
 
     def test_gh59350_repro_does_not_crash_the_checker(self):
         # the verdict depends on the installed pandas; a fixed pandas passes
-        p = str(Path(__file__).resolve().parent.parent / "benchmark/pandas_adapter/gh59350.py") + ":resample_sum"
+        p = str(Path(__file__).resolve().parent.parent / "tests/fixtures/pandas_adapter/gh59350.py") + ":resample_sum"
         r = driver.check(pa.PandasAdapter(perturb_after="reversed"), p, p, S)
         self.assertIn(r["proof"]["verdict"], ("pass", "fail"))
 

@@ -1,0 +1,25 @@
+{
+  "id": "concat_ws_null_dbx",
+  "pitfall": "string concatenation with NULL (concat_ws)",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, concat_ws(' ', first_name, last_name) as full_name from t",
+  "correct_sql": "select id, case when first_name is null or last_name is null then null else concat_ws(' ', first_name, last_name) end as full_name from t",
+  "wrong_sql": "select id, concat_ws(' ', first_name, last_name) as full_name from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/concat_ws",
+      "documented_behaviour": "CONCAT_WS does not skip NULL values; if any argument is NULL the result is NULL",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/concat_ws",
+      "documented_behaviour": "NULL exprN arguments are ignored; NULL only if the separator is NULL",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

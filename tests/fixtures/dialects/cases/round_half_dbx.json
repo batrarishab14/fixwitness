@@ -1,0 +1,25 @@
+{
+  "id": "round_half_dbx",
+  "pitfall": "rounding (half away from zero vs half-even)",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, round(cast(amount as decimal(10,1)), 0) as r from t",
+  "correct_sql": "select id, round(cast(amount as decimal(10,1)), 0) as r from t",
+  "wrong_sql": "select id, bround(cast(amount as decimal(10,1)), 0) as r from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/round",
+      "documented_behaviour": "ROUND rounds half away from zero by default (-0.5 becomes -1.0)",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/bround",
+      "documented_behaviour": "bround uses HALF_EVEN; round uses HALF_UP (bround(2.5,0)=2, round(2.5,0)=3)",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": "Casts to DECIMAL because one Snowflake migration page says FLOAT ROUND may differ from the ROUND reference. bround is not a DuckDB function."
+}

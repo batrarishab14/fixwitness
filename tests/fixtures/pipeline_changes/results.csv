@@ -1,0 +1,17 @@
+id,expected,got,finding_kinds,result,source
+P01,different,different,column_added;column_removed;column_renamed;reads_removed_column,ok,"pattern: upstream column rename not followed by the mart (dbt docs, 'refactoring' guide)"
+P02,different,different,column_removed,ok,dbt_google_ads_source v0.9.3 style: connector column dropped; mart already adjusted
+P03,different,different,column_type_changed,ok,"dbt docs: model contracts, data_type of a declared column"
+P04,different,different,materialization_changed,ok,"pattern: view -> table on a staging model (dbt best-practices, materializations)"
+P05,different,different,unique_key_changed,ok,"dbt docs: incremental models, unique_key change leaves old rows duplicated"
+P06,different,different,column_added;incremental_ignores_schema_change,ok,dev.to dbt gotchas / dbt docs: on_schema_change defaults to ignore
+P07,different,different,model_removed;removed_model_has_readers,ok,pattern: staging model deleted while a mart still selects from it
+P08,different,different,schema_changed,ok,dbt v1.0 migration guide: generate_schema_name / custom schema naming changed relation names project-wide
+P09,different,different,seed_changed,ok,pattern: seed CSV edited; downstream models read different data
+P10,different,different,contract_changed,ok,"dbt docs: model contracts (v1.5+), enforced: true makes builds fail on mismatch"
+P11,equivalent,equivalent,,ok,control: whitespace and comment edits in two models
+P12,equivalent,equivalent,,ok,control: tags and meta only
+P13,equivalent,equivalent,model_added,ok,control: a new model nobody reads
+P14,equivalent,equivalent,,ok,"control: same columns, different order"
+P15,equivalent,equivalent,,ok,"control: select * everywhere; must say columns are unknown, not guess"
+P16,equivalent,equivalent,,ok,control: Python model edited; schema/config diff cannot read it and must say so

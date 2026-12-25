@@ -1,0 +1,25 @@
+{
+  "id": "ilike_bq",
+  "pitfall": "case sensitivity of string comparison (ILIKE)",
+  "after_dialect": "bigquery",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id from t where name ilike 'a%'",
+  "correct_sql": "select id from t where lower(name) like 'a%'",
+  "wrong_sql": "select id from t where name like 'a%'",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/ilike_any",
+      "documented_behaviour": "ILIKE is a case-insensitive pattern match",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "bigquery",
+      "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/operators",
+      "documented_behaviour": "LIKE comparisons are case-sensitive",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}

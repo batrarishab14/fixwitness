@@ -1,12 +1,11 @@
 cff-version: 1.2.0
-message: "If you use fixwitness or its benchmark, please cite it as below."
+message: "If you use fixwitness, please cite it as below."
 title: "fixwitness: an open-source equivalence check for data code (SQL, dbt, pandas) with replayable proof or a minimal counterexample"
 abstract: >-
   fixwitness checks whether a changed query or data-transformation function behaves like the original. It generates
   edge-case inputs from a table schema (no production data, no warehouse), runs the old and new code on them, and returns
   either a replayable record that no difference was found on N inputs or the smallest input on which they differ.
   It supports old and new SQL in different dialects (migrations). It also checks automated fixes to dbt models and scripts.
-  A public benchmark of equivalence cases is included.
 authors:
   - family-names: Batra
     given-names: Rishab

@@ -1,0 +1,25 @@
+{
+  "id": "div0_bq",
+  "pitfall": "division by zero behaviour (DIV0)",
+  "after_dialect": "bigquery",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id, div0(amount, divisor) as ratio from t",
+  "correct_sql": "select id, if(divisor = 0, 0, safe_divide(amount, divisor)) as ratio from t",
+  "wrong_sql": "select id, safe_divide(amount, divisor) as ratio from t",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/div0",
+      "documented_behaviour": "DIV0 returns 0 when the divisor is 0 instead of an error",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "bigquery",
+      "url": "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions",
+      "documented_behaviour": "SAFE_DIVIDE returns NULL when an error such as division by zero occurs",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": "Snowflake DIV0 with a NULL numerator and a zero divisor: sqlglot emits NULL, this rewrite returns 0. Behaviour on a real Snowflake not documented in the cited page (not verified)."
+}

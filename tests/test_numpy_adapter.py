@@ -15,7 +15,7 @@ try:
 except ImportError:
     HAVE_NUMPY = False
 
-DEV = Path(__file__).resolve().parents[1] / "benchmark" / "upgrade_dev"
+DEV = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "upgrade_dev"
 NETWORK = bool(os.environ.get("FIXWITNESS_NETWORK_TESTS"))
 
 

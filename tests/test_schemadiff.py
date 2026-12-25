@@ -1,6 +1,6 @@
 import importlib.util, sys, unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmark" / "schema_config"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "schema_config"))
 from fixwitness import schemadiff
 from cases import CASES, M
 

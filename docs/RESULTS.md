@@ -1,0 +1,17 @@
+# Measured results
+
+All case files behind these numbers were written by the tool's author or with AI models, not by outside parties, and
+they are not part of this repository. Treat them as development results and expect lower numbers on your own code.
+"Tuned" means the tool was changed after seeing the cases. "Untuned" means the set was run once, before any change.
+
+| What was measured | Result | Tuned or untuned | Who wrote the cases |
+|---|---|---|---|
+| dbt model edits checked by `fixwitness dbt` (40 that change results and 40 equivalent ones, one 24-model DuckDB project) | 25 of 40 changes caught, **5 reported as same**, 10 no answer; 4 of 40 equivalent edits flagged, 14 no answer | Untuned (run once, 25 December 2026) | Claude |
+| SQL rewrites that change behaviour, and equivalent ones (32 cases) | 16 of 16 changes found, 0 of 16 false alarms | Tuned (first run: 13 of 15, 1 of 14) | Claude |
+| Documented SQL bug patterns (68 cases) | 67 of 68 caught, 3 of 59 correct rewrites flagged | Mixed (the untuned part: 38 of 39) | Claude, some from public write-ups |
+| Real before/after SQL from merged dbt-utils, dbt-expectations and audit-helper commits | 22 of 23 fixes caught, 1 of 9 controls flagged | Untuned | Those projects' maintainers; labels by Claude |
+| pandas and Polars changes, fresh mutations | 7 of 14 caught, 0 of 10 false alarms | Untuned (a later re-run, after changes, gave 11 of 14) | Claude |
+| Library upgrades (pandas, Polars, DuckDB; 14 cases) | 6 of 8 changes caught, 0 of 6 false alarms; the other 2 reported `unverified` | Tuned (first run: 6 of 8, 0 of 6) | Claude, from upstream release notes |
+| Fixes to failing data jobs (56 fixes, 35 wrong) | 29 of 35 wrong fixes caught, 0 of 21 correct ones rejected. A sample test caught 6 | Tuned | The tool's author |
+
+A PASS or a `same` is evidence on generated inputs, not a proof. See [Limits](../README.md#limits).

@@ -13,7 +13,7 @@ try:
 except ImportError:
     pandas = None
 
-CASES = Path(__file__).resolve().parents[1] / "benchmark" / "version_diff" / "cases"
+CASES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "version_diff" / "cases"
 
 
 class CodecTests(unittest.TestCase):

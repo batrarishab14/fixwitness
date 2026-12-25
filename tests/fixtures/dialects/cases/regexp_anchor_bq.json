@@ -1,0 +1,19 @@
+{
+  "id": "regexp_anchor_bq",
+  "pitfall": "regexp matching: implicit anchoring",
+  "after_dialect": "bigquery",
+  "status": "citation_pending",
+  "ordered": false,
+  "before_sql": "select id from t where regexp_like(code, 'AB12')",
+  "correct_sql": "select id from t where regexp_contains(code, r'^(AB12)$')",
+  "wrong_sql": "select id from t where regexp_contains(code, r'AB12')",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/regexp_like",
+      "documented_behaviour": "REGEXP_LIKE implicitly anchors the pattern at both ends",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": "BigQuery side (REGEXP_CONTAINS matches a substring) has no search-result citation yet."
+}

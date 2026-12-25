@@ -55,35 +55,9 @@ def _load_module(mod_name: str, path: Path, extra_dir: Path | None = None):
         if extra_dir is not None and str(extra_dir) in sys.path:
             sys.path.remove(str(extra_dir))
 
-def load_benchmark_cases() -> tuple[list[dict], list[str]]:
-    cbn = _load_module("golden_cbn", ROOT / "scripts" / "check_benchmark_numbers.py")
-    cases: list[dict] = []
-    skipped: list[str] = []
-    for name, (runner_rel, _csv, _col) in cbn.BENCH.items():
-        set_dir = ROOT / os.path.dirname(runner_rel)
-        cases_py, rendered = set_dir / "cases_sql.py", set_dir / "cases_rendered.json"
-        if cases_py.is_file():
-            sys.modules.pop("cases_sql", None)
-            raw = getattr(_load_module(f"golden_cases_{name}", cases_py, set_dir), "CASES", None)
-            if raw is None:
-                skipped.append(name)
-                continue
-            for c in raw:
-                cases.append({"id": f"{name}/{c['id']}", "old": c["old"], "new": c["new"], "schema": c["schema"],
-                              "old_dialect": c.get("old_dialect"), "new_dialect": c.get("new_dialect"),
-                              "ordered": bool(c.get("ordered", False))})
-        elif rendered.is_file():
-            for c in json.loads(rendered.read_text(encoding="utf-8")):
-                if c.get("status") == "ok":
-                    cases.append({"id": f"{name}/{c['id']}", "old": c["old"], "new": c["new"], "schema": c["tables"],
-                                  "old_dialect": None, "new_dialect": None, "ordered": False})
-        else:
-            skipped.append(name)
-    return cases, skipped
-
 def all_cases() -> tuple[list[dict], list[str]]:
-    bench, skipped = load_benchmark_cases()
-    return bench + list(CONSTRAINT_CASES), skipped
+    return list(CONSTRAINT_CASES), []
+
 
 def digest_inputs(inputs) -> str:
     from fixwitness.sqlequiv import _sha

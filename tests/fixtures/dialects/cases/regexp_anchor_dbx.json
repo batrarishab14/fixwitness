@@ -1,0 +1,25 @@
+{
+  "id": "regexp_anchor_dbx",
+  "pitfall": "regexp matching: implicit anchoring",
+  "after_dialect": "databricks",
+  "status": "cited",
+  "ordered": false,
+  "before_sql": "select id from t where regexp_like(code, 'AB12')",
+  "correct_sql": "select id from t where code rlike '^(AB12)$'",
+  "wrong_sql": "select id from t where code rlike 'AB12'",
+  "citations": [
+    {
+      "vendor": "snowflake",
+      "url": "https://docs.snowflake.com/en/sql-reference/functions/regexp_like",
+      "documented_behaviour": "REGEXP_LIKE implicitly anchors the pattern at both ends ('ABC' becomes '^ABC$')",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    },
+    {
+      "vendor": "databricks",
+      "url": "https://docs.databricks.com/aws/en/sql/language-manual/functions/rlike",
+      "documented_behaviour": "rlike returns true when the pattern matches anywhere in the string; ^ is needed to anchor",
+      "evidence": "search-result summary of the vendor page (page not fetched: docs hosts blocked in the build container)"
+    }
+  ],
+  "note": ""
+}
