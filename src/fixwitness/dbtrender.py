@@ -539,7 +539,8 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
         target=_Locked("target", type=project.adapter, **project.target_info),
         dbt_version=_dbt_version(project),
         flags=_Locked("flags", WHICH="compile"),  # dbt macros inspect flags.WHICH during compilation
-        modules=_Locked("modules", re=re),  # dbt exposes Python's re module via modules.re
+        modules=_Locked("modules", re=re, datetime=_datetime, pytz=_PytzShim),  # dbt exposes re, datetime, pytz via modules
+        run_started_at=_RUN_STARTED_AT,  # fixed instant: old and new render with the same run time, so it cannot cause a difference
         tojson=tojson,  # global JSON serializer helper called by dbt macros
         fromjson=fromjson,  # global JSON parser helper called by dbt macros
         exceptions=_Locked("exceptions", raise_compiler_error=raise_error, warn=lambda *a, **k: ""),
@@ -826,6 +827,61 @@ def _make_env(project: Project, model_name: str | None = None, force_shims: bool
     return env
 
 
+import datetime as _datetime
+
+_RUN_STARTED_AT = _datetime.datetime(2000, 1, 1, 0, 0, 0, tzinfo=_datetime.timezone.utc)
+
+
+class _PytzShim:
+    """modules.pytz for offline render: timezone(name) via zoneinfo (UTC without it)."""
+    @staticmethod
+    def timezone(name):
+        if name in ("UTC", "utc"):
+            return _datetime.timezone.utc
+        try:
+            from zoneinfo import ZoneInfo
+            return ZoneInfo(name)
+        except Exception as exc:
+            raise RenderError(f"modules.pytz.timezone({name!r}) is not known without a real dbt run") from exc
+
+    utc = _datetime.timezone.utc
+
+
+_CONFIG_OPEN = re.compile(r"\{\{-?\s*config\s*\(")
+
+
+def _strip_config_calls(text: str) -> str:
+    """Remove `{{ config(...) }}` blocks before rendering. config() renders to an empty string and its arguments
+    (macro calls, vars without defaults) cannot change the SELECT, but Jinja would evaluate them first and fail.
+    Parentheses are matched outside quoted strings; a block that does not end as `) }}` is left alone."""
+    out, pos = [], 0
+    for m in _CONFIG_OPEN.finditer(text):
+        if m.start() < pos:
+            continue
+        i, depth, quote = m.end(), 1, None
+        while i < len(text) and depth:
+            ch = text[i]
+            if quote:
+                if ch == "\\":
+                    i += 1
+                elif ch == quote:
+                    quote = None
+            elif ch in "'\"":
+                quote = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            i += 1
+        tail = re.match(r"\s*-?\}\}", text[i:]) if depth == 0 else None
+        if not tail:
+            continue
+        out.append(text[pos:m.start()])
+        pos = i + tail.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def render_model(text: str, project: Project | None = None, model_name: str | None = None,
                  force_shims: bool = False, notes: list[str] | None = None) -> str:
     """Plain SQL for one model, or RenderError. A text with no Jinja is returned unchanged."""
@@ -833,7 +889,7 @@ def render_model(text: str, project: Project | None = None, model_name: str | No
         return text
     project = project or Project(None)
     env = _make_env(project, model_name, force_shims=force_shims)
-    body = _MACRO_BLOCK.sub("", text)         # macros defined in the model file are dropped; the project copy is used
+    body = _strip_config_calls(_MACRO_BLOCK.sub("", text))   # macros defined in the model file are dropped; the project copy is used
     TemplateError = _need("jinja2.exceptions", "dbt-render").TemplateError
     try:
         out = env.from_string(body).render()

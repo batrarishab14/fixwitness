@@ -153,6 +153,40 @@ def _eval_safe_jinja_cond(cond: str, ctx: _JinjaContext | None = None) -> bool:
     return bool(eval_node(tree))
 
 
+_CONFIG_RISKY = ("sql_header", "pre_hook", "post_hook", "unique_key", "incremental_strategy", "partitions",
+                 "partition_by", "cluster_by", "materialized", "enabled", "schema", "alias", "on_schema_change")
+
+
+def _config_kwargs(text: str) -> dict:
+    """{kwarg: ast.dump or source text} for each `{{ config(...) }}` call in text (arguments never evaluated)."""
+    import ast, re
+    out: dict = {}
+    for m in re.finditer(r"\{\{-?\s*config\s*\((.*?)\)\s*-?\}\}", text, re.S):
+        body = m.group(1)
+        try:
+            call = ast.parse("config(" + body + ")", mode="eval").body
+            for kw in call.keywords:
+                if kw.arg:
+                    out[kw.arg] = ast.dump(kw.value)
+            if call.args:
+                out["(positional)"] = ast.dump(ast.Tuple(call.args, ast.Load()))
+        except SyntaxError:
+            out["(unparsed config)"] = re.sub(r"\s+", " ", body).strip()
+    return out
+
+
+def _config_change_note(old_text: str, new_text: str) -> str | None:
+    o, n = _config_kwargs(old_text), _config_kwargs(new_text)
+    changed = sorted(k for k in set(o) | set(n) if o.get(k) != n.get(k))
+    if not changed:
+        return None
+    risky = [k for k in changed if k in _CONFIG_RISKY]
+    msg = "config changed, not checked: " + ", ".join(changed) + "; the verdict covers the SELECT only"
+    if risky:
+        msg += " (" + ", ".join(risky) + " can change the built table)"
+    return msg
+
+
 def _eval_safe_jinja_expr(inner: str, ctx: _JinjaContext | None = None) -> str:
     """Render only trivially safe dbt expressions: ref('t'), source('s', 't'), var('k', literal). Never evaluates code."""
     import ast
@@ -169,10 +203,9 @@ def _eval_safe_jinja_expr(inner: str, ctx: _JinjaContext | None = None) -> str:
 
     fn = tree.func.id
     if fn == "config":
-        if any(kw.arg is None or not _is_safe_literal_node(kw.value) for kw in tree.keywords):
-            raise InferenceError(nope)
-        if not all(_is_safe_literal_node(a) for a in tree.args):
-            raise InferenceError(nope)
+        # config() renders to an empty string in dbt: its arguments (macro calls, lowercase true/false,
+        # nested dicts) never reach the SELECT body, so they are not evaluated. Changes between old and new
+        # are reported as a note by _config_change_note.
         return ""
     if fn in ("ref", "source"):
         if tree.keywords or not (strs(1) or strs(2) if fn == "ref" else strs(2)):
@@ -2307,6 +2340,9 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
             blockers.append({"stage": "gate", "reason": r})
 
     render_notes: list = [dialect_note] if dialect_note else []
+    _cfg_note = _config_change_note(raw_old, raw_new)
+    if _cfg_note:
+        render_notes.append(_cfg_note)
     render_fail = None
     lineage_projects = None
     from fixwitness import scriptunwrap
@@ -2825,7 +2861,7 @@ def verify_command(args) -> int:
             if (args.dialect or "").lower() in ("postgres", "postgresql") and rec.get("status") == "UNSURE":
                 print("note: with a local Postgres installed, --postgres-local runs both queries on a throwaway server instead")
             print("\n".join("note: " + n for n in rec.get("notes", [])
-                            if n.startswith("schema INFERRED") or n.startswith("SELECT *") or n == "order not defined by the query"))
+                            if n.startswith(("schema INFERRED", "SELECT *", "config changed")) or n == "order not defined by the query"))
         if rec.get("status") == "ORDER_DIVERGENCE":
             return 1
         return {"equivalent": 0, "different": 1, "illegal_input": 3}.get(rec["verdict"], 2)

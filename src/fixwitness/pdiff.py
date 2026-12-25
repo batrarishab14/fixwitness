@@ -809,7 +809,7 @@ def diff_groups(con, agg_atoms_on_column: list[dict], groups: list[tuple]) -> li
 
 
 
-def literal_targets(atoms: list[Atom], limit: int = 12) -> list:
+def literal_targets(atoms: list[Atom], limit: int = 40) -> list:
     """A string literal that only one query has, planted on its column together with the other columns its own condition needs.
 
     `CASE WHEN source = 'GA4' AND raw IN (..., '/new/')`: the value '/new/' only shows a difference on a row whose source is
@@ -831,12 +831,69 @@ def literal_targets(atoms: list[Atom], limit: int = 12) -> list:
             return str(e.expressions[0].this)
         return None
 
+    def like_pattern(b: Atom):
+        e = b.expr
+        if isinstance(e, (exp.Like, exp.ILike)) and isinstance(e.expression, exp.Literal) and e.expression.is_string:
+            return str(e.expression.this)
+        return None
+
+    def like_value(a: Atom, pat: str) -> str:
+        """One string matching every LIKE pattern on the same column of the same condition (prefix first, suffix last)."""
+        pats = []
+        for b in atoms:
+            if b.side == a.side and b.clause == a.clause and b.table == a.table and b.column == a.column:
+                q = like_pattern(b)
+                if q is not None and q not in pats:
+                    pats.append(q)
+        if len(pats) < 2 or pat not in pats:
+            return pat
+        prefix = [q for q in pats if not q.startswith("%")]
+        suffix = [q for q in pats if q.startswith("%") and not q.endswith("%")]
+        middle = [q for q in pats if q.startswith("%") and q.endswith("%")]
+        if len(prefix) > 1 or len(suffix) > 1:
+            return pat                       # two anchored prefixes (or suffixes) cannot both hold on one string
+        parts = [q.strip("%") for q in prefix + middle + suffix]
+        return " ".join(x.replace("%", "x").replace("_", "x") for x in parts)
+
+    def bound_value(column_atoms: list[Atom]):
+        """A date/timestamp text inside the literal bounds of one column's comparisons in one condition."""
+        lo = hi = None
+        for b in column_atoms:
+            e = b.expr
+            if not isinstance(e, (exp.GT, exp.GTE, exp.LT, exp.LTE)):
+                continue
+            col_left = isinstance(e.this, exp.Column)
+            lit = e.expression if col_left else e.this
+            if not (isinstance(lit, exp.Literal) and lit.is_string):
+                continue
+            greater = isinstance(e, (exp.GT, exp.GTE)) == col_left
+            if greater:
+                lo = str(lit.this) if isinstance(e, (exp.GTE, exp.LTE)) or lo is None else lo
+            else:
+                hi = str(lit.this)
+        if lo is not None:
+            return lo
+        if hi is not None:
+            d = _parse_date_str(hi)
+            return (d - timedelta(days=1)).isoformat() if d else None
+        return None
+
     def ctx_of(a: Atom) -> tuple:
         out_ctx = []
         for b in atoms:
             if b.side != a.side or b.clause != a.clause or b.table != a.table or b.column == a.column or b.kind != "text":
                 continue
             v = eq_lit(b)
+            if v is not None:
+                out_ctx.append((b.column, v))
+        seen_cols = set()
+        for b in atoms:
+            if b.side != a.side or b.clause != a.clause or b.table != a.table or b.column == a.column or b.kind not in ("timestamp", "date"):
+                continue
+            if b.column in seen_cols:
+                continue
+            seen_cols.add(b.column)
+            v = bound_value([c for c in atoms if c.side == b.side and c.clause == b.clause and c.table == b.table and c.column == b.column])
             if v is not None:
                 out_ctx.append((b.column, v))
         return tuple(sorted(dict(out_ctx).items()))
@@ -848,6 +905,9 @@ def literal_targets(atoms: list[Atom], limit: int = 12) -> list:
             continue
         c = ctx_of(a)
         for lit in lits(a):
+            pat = like_pattern(a)
+            if pat is not None and lit == pat:
+                lit = like_value(a, pat)
             rows.append((a, lit, c))
             seen.setdefault((a.table, a.column, lit, c), set()).add(a.side)
     out, done = [], set()
