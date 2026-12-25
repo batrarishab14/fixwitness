@@ -148,6 +148,35 @@ def plan_items(cfg: Config) -> tuple[list[Item], list[tuple[str, str]]]:
     return items, skipped
 
 
+
+def _no_data_fallback(item: Item, cfg: Config, exc: Exception) -> dict | None:
+    """A changed SQL file with no sample data used to stop the check as NOT CHECKED, so a first run gave no answer.
+    Here old and new are compared on generated inputs, with the column types taken from the SQL. A difference is a
+    FAIL. No difference stays INCONCLUSIVE, never PASS: the types were guessed, not read from your data.
+    None when the fallback does not apply (dbt, a function, a directory, or the equivalence check itself fails)."""
+    from fixwitness.equiv.engine import EquivError, summary_text, verify_change
+    if item.kind != "sql" or cfg.function or cfg.lenient_dbt or not str(exc).startswith("no data file found"):
+        return None
+    rel = item.overrides.get("path") or item.target
+    full = Path(rel) if Path(rel).is_absolute() else repo_root(cfg.base_dir) / rel
+    try:
+        res = verify_change(str(full), cfg.base or "HEAD", None, None, None, 3, False, None)
+    except EquivError:
+        return None
+    base = {"target": item.target, "kind": item.kind, "score": None, "coverage": None, "reason_code": None,
+            "proof": None, "proof_id": None}
+    if res["verdict"] == "FAIL":
+        first = summary_text(res).splitlines()
+        reason = " ".join(first[:2])[:300]
+        return {**base, "verdict": "FAIL", "reason": reason + " (types inferred from the SQL; add --schema or a sample for your real types)"}
+    if res["verdict"] == "PASS":
+        n = res.get("inputs_checked")
+        return {**base, "verdict": "INCONCLUSIVE", "reason": (f"no difference on {n} generated inputs, but no sample data was "
+                "found and the column types were inferred from the SQL, so this is not a PASS. Add a sample "
+                "(data/<table>.csv) or --schema for a verdict on your data.")}
+    return {**base, "verdict": "INCONCLUSIVE", "reason": str(res.get("reason") or res["verdict"])[:300]}
+
+
 def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> dict:
     from fixwitness.core import run_check
     from fixwitness.report import write_outputs
@@ -169,6 +198,10 @@ def run_items(cfg: Config, items: list[Item], out_dir: Path | None = None) -> di
             sub.validate()
             proof = run_check(sub)
         except (PlanError, ConfigError) as exc:
+            fallback = _no_data_fallback(item, cfg, exc) if isinstance(exc, PlanError) else None
+            if fallback is not None:
+                results.append(fallback)
+                continue
             results.append({"target": item.target, "kind": item.kind, "verdict": "NOT CHECKED", "reason_code": None, "coverage": None,
                             "reason": str(exc).splitlines()[0][:300], "proof": None,
                             "detail": "\n".join(str(exc).splitlines()[1:])[-4000:] or None})
