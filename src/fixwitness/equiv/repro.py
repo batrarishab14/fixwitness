@@ -507,8 +507,8 @@ def _fw_same(before_res, after_res, ordered: bool = False) -> bool:
     if cols_b != cols_a or len(rows_b) != len(rows_a):
         return False
     if not ordered:
-        rows_b = sorted(rows_b, key=lambda r: tuple("" if c is None else repr(c) for c in r))
-        rows_a = sorted(rows_a, key=lambda r: tuple("" if c is None else repr(c) for c in r))
+        rows_b = sorted(rows_b, key=lambda r: tuple("" if _fw_norm(c) is None else repr(c) for c in r))
+        rows_a = sorted(rows_a, key=lambda r: tuple("" if _fw_norm(c) is None else repr(c) for c in r))
     for rb, ra in zip(rows_b, rows_a):
         for cb, ca in zip(rb, ra):
             if not _fw_cells_equal(cb, ca):

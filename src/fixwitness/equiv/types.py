@@ -105,7 +105,10 @@ def _zero_key(c):
 
 
 def _sort_key(row):
-    return tuple(("" if c is None else repr(_zero_key(c))) for c in row)
+    # Every NULL spelling (None, NaN, NaT, Decimal NaN) gets the same key: cells_equal treats them as equal, so an unordered
+    # compare must pair them too. Keyed apart (None -> "" but NaN -> "nan"), a pandas upgrade that turns None into NaN
+    # sorted the two sides differently and compared the wrong rows.
+    return tuple(("" if normalize_cell(c) is None else repr(_zero_key(c))) for c in row)
 
 
 def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20, columns_by_name: bool = False) -> list[Difference]:

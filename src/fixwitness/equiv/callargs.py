@@ -509,6 +509,18 @@ def _frame_variants(fn, tables: list[Table], schema: dict | None = None, force_c
 def _canon_cell(v):
     """A cell in a form whose repr compares by value: NaN/NaT -> None, signed zero -> 0.0 (0.0 == -0.0 in every engine)."""
     from .types import normalize_cell
+    if not (v is None or isinstance(v, (bool, int, float, str, bytes))):
+        # a container or library object (awkward Array, a tuple holding a StringArray): its data, not its printed text,
+        # with every NULL spelling as one null
+        from .versiondiff import _struct_text
+        if isinstance(v, (list, tuple)):
+            try:
+                return tuple(_canon_cell(x) for x in v)
+            except RecursionError:
+                pass
+        s = _struct_text(v)
+        if s is not None:
+            return s
     n = normalize_cell(v)
     if isinstance(n, float) and n == 0:
         return 0.0

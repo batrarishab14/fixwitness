@@ -91,10 +91,176 @@ def enc(v):
     if isinstance(v, Decimal):
         return {"$": "dec", "v": str(v)}
     if isinstance(v, bytes):
+        a = _arrow_text(v)
+        if a is not None:
+            return {"$": "repr", "v": a}
         return {"$": "bytes", "v": v.hex()}
     if isinstance(v, (list, tuple)):
         return {"$": "list", "v": [enc(x) for x in v]}
+    s = _struct_text(v)
+    if s is not None:
+        return {"$": "repr", "v": s}
     return {"$": "repr", "v": repr(v)}
+
+
+# ---- containers compared by value, not by printed text ------------------------------------------
+# A dict of numpy arrays, or a dict holding a DataFrame, used to be compared as repr() text. pandas 3 prints a missing
+# string as NaN where pandas 2 printed None, so the same values read as a difference. Here such a value is written out as data, with every NULL spelling (None, NaN, NaT, pd.NA) as one null,
+# exactly as cells_equal already treats top-level cells. Text the code itself builds (a str) is never rewritten: a
+# changed "None" -> "NaN" inside a returned string is a visible change and stays one.
+
+_STRUCT_LIMIT = 20_000   # values written out; past this the printed text is compared as before
+
+
+def _is_null(v) -> bool:
+    if v is None:
+        return True
+    if isinstance(v, float):
+        return math.isnan(v)
+    name = type(v).__name__
+    if name in ("NAType", "NaTType"):
+        return True
+    if isinstance(v, Decimal):
+        return v.is_nan()
+    return False
+
+
+def _dtype_word(dt) -> str:
+    n = str(dt).lower()
+    if n in ("object", "str", "string", "string[python]", "string[pyarrow]") or n.startswith("<stringdtype") \
+            or n.startswith("string"):
+        return "text"   # same rule as types._dtype_class: object -> str is the pandas 3 default, not a type change
+    return n
+
+
+class _TooBig(Exception):
+    pass
+
+
+def _struct(v, budget: list):
+    budget[0] -= 1
+    if budget[0] < 0:
+        raise _TooBig
+    mod = type(v).__module__.split(".")[0]
+    name = type(v).__name__
+    if hasattr(v, "item") and mod == "numpy" and getattr(v, "ndim", 1) == 0:
+        v = v.item()
+        mod, name = type(v).__module__.split(".")[0], type(v).__name__
+    if _is_null(v):
+        return None
+    if isinstance(v, bool) or isinstance(v, (int, str)):
+        return v
+    if isinstance(v, float):
+        return {"float": repr(0.0 if v == 0 else v)}
+    if isinstance(v, (datetime, date, time)):
+        return {name: v.isoformat()}
+    if isinstance(v, Decimal):
+        return {"dec": str(v.normalize())}
+    if isinstance(v, bytes):
+        return {"bytes": v.hex()}
+    if isinstance(v, dict):
+        return {"dict": [[_struct(k, budget), _struct(x, budget)] for k, x in v.items()]}
+    if isinstance(v, (list, tuple)):
+        return {name if name in ("list", "tuple") else "list": [_struct(x, budget) for x in v]}
+    if mod == "numpy" and name == "ndarray":
+        return {"ndarray": _dtype_word(v.dtype), "shape": list(v.shape), "v": _struct(v.tolist(), budget)}
+    if mod == "pandas" and name == "DataFrame":
+        return {"DataFrame": [str(c) for c in v.columns], "dtypes": [_dtype_word(d) for d in v.dtypes],
+                "index": _struct(list(v.index), budget), "index_name": [str(x) for x in v.index.names],
+                "rows": [_struct(list(r), budget) for r in v.itertuples(index=False, name=None)]}
+    if mod == "pandas" and name == "Series":
+        return {"Series": str(v.name), "dtype": _dtype_word(v.dtype), "index": _struct(list(v.index), budget),
+                "v": _struct(v.tolist(), budget)}
+    if mod == "pandas" and name == "Timestamp":
+        return {"Timestamp": v.isoformat()}
+    if _is_dtype(v):
+        return {"dtype": _dtype_word(v)}
+    if mod == "pandas" and (name.endswith("Array") or name.endswith("Index")) and hasattr(v, "dtype") and hasattr(v, "tolist"):
+        # StringArray / Index of text: the same values as an object ndarray
+        return {"ndarray": _dtype_word(v.dtype), "shape": [len(v)], "v": _struct(list(v.tolist()), budget)}
+    for conv in ("to_pandas", "to_list"):
+        # a library container (awkward Array, chdb DataStore, polars, pyarrow) whose only other form is its printed text
+        f = getattr(v, conv, None) if mod not in ("builtins", "fixwitness") else None
+        if callable(f):
+            try:
+                inner = f()
+            except Exception:
+                continue
+            if type(inner) is not type(v):
+                return {"via " + conv: _struct(inner, budget)}
+    raise _TooBig
+
+
+def _is_dtype(v) -> bool:
+    mod = type(v).__module__.split(".")[0]
+    name = type(v).__name__
+    return (mod == "numpy" and (name == "dtype" or name.startswith("dtype[") or name.endswith("DType"))) or \
+        (mod == "pandas" and name.endswith("Dtype"))   # any other object: its own text is all there is to compare
+
+
+def _text_types(c: dict) -> dict:
+    c = dict(c)
+    if "numpy_type" in c:
+        c["numpy_type"] = _dtype_word(c["numpy_type"])
+    if c.get("pandas_type") in ("unicode", "object", "string", "str"):
+        c["pandas_type"] = "text"
+    return c
+
+
+def _arrow_type_word(t) -> str:
+    # string and large_string (utf8 / large_utf8) hold the same text; pandas 3 writes large_string
+    n = str(t)
+    return {"string": "text", "large_string": "text", "utf8": "text", "large_utf8": "text", "string_view": "text"}.get(n, n)
+
+
+def _arrow_text(b: bytes):
+    """Arrow IPC or Parquet bytes, decoded to their schema and rows. The bytes embed the writer's library versions
+    (pandas_version, pyarrow version), so two equal tables written by two pandas versions never match byte for byte. The writer's version stamps are dropped; every other schema field, the column types,
+    the pandas metadata and the values are compared. None when the bytes are not such a file or pyarrow is missing."""
+    if not (b[:4] == b"\xff\xff\xff\xff" or b[:6] == b"ARROW1" or (b[:4] == b"PAR1" and b[-4:] == b"PAR1")):
+        return None
+    try:
+        import pyarrow as pa
+        if b[:4] == b"PAR1":
+            import pyarrow.parquet as pq
+            t = pq.read_table(pa.BufferReader(b))
+        elif b[:6] == b"ARROW1":
+            t = pa.ipc.open_file(pa.BufferReader(b)).read_all()
+        else:
+            t = pa.ipc.open_stream(pa.BufferReader(b)).read_all()
+        meta = {}
+        for k, x in (t.schema.metadata or {}).items():
+            k = k.decode("utf-8", "replace")
+            try:
+                m = json.loads(x)
+            except ValueError:
+                meta[k] = x.decode("utf-8", "replace")
+                continue
+            if isinstance(m, dict):
+                m = {mk: mv for mk, mv in m.items() if mk not in ("pandas_version", "creator")}
+                for part in ("columns", "column_indexes"):   # object -> str is pandas 3's default text type, as in _dtype_word
+                    if isinstance(m.get(part), list):
+                        m[part] = [_text_types(c) if isinstance(c, dict) else c for c in m[part]]
+            meta[k] = m
+        body = {"arrow": [[f.name, _arrow_type_word(f.type)] for f in t.schema], "metadata": meta,
+                "rows": _struct(t.to_pylist(), [_STRUCT_LIMIT])}
+        return "arrow file " + json.dumps(body, ensure_ascii=False, sort_keys=True, default=str)
+    except Exception:
+        return None
+
+
+def _struct_text(v):
+    """A canonical text for a container of plain data, or None when the value is not one (then its repr is compared)."""
+    mod = type(v).__module__.split(".")[0]
+    name = type(v).__name__
+    if not (isinstance(v, dict) or (mod == "numpy" and name == "ndarray") or (mod == "pandas" and name in ("DataFrame", "Series"))
+            or _is_dtype(v) or (mod == "pandas" and (name.endswith("Array") or name.endswith("Index")))
+            or (mod not in ("builtins", "fixwitness") and (callable(getattr(v, "to_pandas", None)) or callable(getattr(v, "to_list", None))))):
+        return None
+    try:
+        return "value " + json.dumps(_struct(v, [_STRUCT_LIMIT]), ensure_ascii=False)
+    except (_TooBig, RecursionError, TypeError, ValueError):
+        return None
 
 
 def dec(v):
@@ -230,6 +396,7 @@ for line in sys.stdin:
             adapter.schema = msg["schema"]
             res = {"ok": True, "versions": versions(msg["pkgs"])}
         elif msg["op"] == "run":
+            vd.seed_randomness()
             t = vd.table_from_json(msg["table"])
             res = {"ok": True, "table": vd.table_to_json(adapter.run(art, [t]))}
         else:
@@ -242,9 +409,24 @@ for line in sys.stdin:
 '''
 
 
+def seed_randomness() -> None:
+    """Called in the worker before each run: code that draws from random or numpy.random gives the same numbers on every
+    run of the same version, so the run-twice guard does not mistake a seeded draw for noise."""
+    import random
+    random.seed(0)
+    np = sys.modules.get("numpy")
+    if np is not None:
+        try:
+            np.random.seed(0)
+        except Exception:
+            pass
+
+
 class _Worker:
     def __init__(self, python: str):
         env = dict(os.environ)
+        # dict and set order of str keys must not change between two runs
+        env.setdefault("PYTHONHASHSEED", "0")
         env["PYTHONPATH"] = worker_pythonpath() + os.pathsep + env.get("PYTHONPATH", "")
         self.proc = subprocess.Popen([python, "-c", WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, env=env)

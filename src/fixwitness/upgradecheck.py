@@ -414,19 +414,24 @@ def _frame_upgrade(stack: str, path: str, schema_text: str | None, before: str, 
                 "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
                 "verdict": "unverified", "counterexample": None, **counts,
                 "detail": f"{res['loud_inputs']} generated input(s) crash on one side only: a loud change, not a silent one"}
-    if cx and ordered and _same_rows_other_order(cx):
-        # Noise guard: an order-only difference counts only if the SAME version, run twice, agrees with itself.
-        # Otherwise the engine's own output order is unstable and the difference is not an upgrade change.
+    if cx:
+        # Noise guard: a difference counts only if the SAME version, run twice in fresh processes, agrees with itself.
+        # Otherwise the output holds random ids, timings, hash-seeded numbering or an unstable row order, and the
+        # difference cannot be put on the upgrade: report "can't tell" (unverified), never PASS.
         try:
-            self_res = _run_frame_pair(stack, path, schema_text, before, before, n, ordered, extra_before, extra_after, python)
+            self_res = _run_frame_pair(stack, path, schema_text, before, before, n, ordered, extra_before, extra_before, python)
         except (VersionDiffError, OSError) as exc:
             raise UpgradeCheckError(str(exc)) from exc
         if self_res["counterexample"]:
+            order_only = ordered and _same_rows_other_order(cx)
             return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
                     "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
-                    "verdict": "unverified", "counterexample": None,
-                    "detail": "row order differs, but the same version disagrees with itself on the same inputs: "
-                              "the engine's output order is unstable, not an upgrade change (noise guard)"}
+                    "verdict": "unverified", "counterexample": None, **counts,
+                    "detail": ("row order differs, but the same version disagrees with itself on the same inputs: "
+                               "the engine's output order is unstable, not an upgrade change (noise guard)") if order_only
+                    else ("the output differs, but the same version run twice also gives different output on the same "
+                          "inputs (random ids, timings or unstable numbering): can't tell whether the upgrade changed "
+                          "anything (noise guard)")}
     crashed = f"; {both} of {total} inputs crash on both versions and were not compared" if both else ""
     return {"format": FORMAT, "kind": stack, "path": path, "from": before, "to": after, "proof_stage": "off",
             "versions": {s: f"{stack} {v[s].get(stack)} (python {v[s]['python']})" for s in ("before", "after")},
