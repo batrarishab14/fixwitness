@@ -520,6 +520,19 @@ def dbt_impact_dirs(state_dir: str | Path, target_dir: str | Path, **kw) -> dict
     )
 
 
+def postgres_engine(postgres_url: str | None, old_manifest, new_manifest, old_catalog=None, new_catalog=None,
+                    local: bool = False):
+    """A function that opens the same Postgres engine (server and declared column types) dbt_impact runs on, or None
+    without a server."""
+    if not postgres_url:
+        return None
+    from fixwitness import pgrun
+    g0, raw0 = _load_graph(old_manifest, None)
+    g1, raw1 = _load_graph(new_manifest, None)
+    types = _declared_types(merge_catalog(raw0, old_catalog), merge_catalog(raw1, new_catalog), g0, g1, include_models=local)
+    return lambda: pgrun.engine(postgres_url, types)
+
+
 @flag_uncompiled_changes
 def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                schema_text: str | None = None, dialect: str | None = None,
@@ -529,7 +542,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
                pin_known: bool | None = None, postgres_url: str | None = None,
                warehouse_rules: bool = False, planner: bool = False,
-               require_coverage: bool = False, local: bool = False, model_timeout: float | None = None) -> dict:
+               require_coverage: bool = False, local: bool = False, model_timeout: float | None = None,
+               only: set[str] | None = None) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     `model_timeout`: seconds each model's check may take (default DEFAULT_MODEL_TIMEOUT, 300; 0 = no limit). A model
@@ -545,6 +559,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     UNVERIFIED with reason_code COVERAGE.
     `local` (off by default): check each changed model directly as dbt compiled it without inlining upstream models;
     read relations become base tables (with wide tables pruned above 40 columns) and downstream models are not re-checked.
+    `only`: check just these models (names) of the ones that would be checked.
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
     empty = dbtmode.Graph(adapter="duckdb")
     try:
@@ -623,6 +638,9 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                     if r in g0.models and r in g1.models:
                         targets.setdefault(r, "downstream")
 
+    if only is not None:
+        targets = {m: role for m, role in targets.items() if m in only}
+
     # Transitively propagate render failures in both old and new dependency graphs.
     failed_closure: set[str] = set(failed_map.keys())
     q = list(failed_closure)
@@ -676,6 +694,11 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
                        pin_known, planner=planner, require_coverage=require_coverage, local=local,
                        model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
+    typed = _declared_types(raw0, raw1, g0, g1, include_models=local)
+    for r in results:   # every column of the counterexample has a type the project or its catalog states
+        if r.get("input_tables"):
+            r["typed_inputs"] = all(c.strip('"').lower() in typed.get(t.lower(), {})
+                                    for t, text in r["input_tables"].items() for c in text.split("\n", 1)[0].split(","))
     return _summarise(results, g0, g1, changed, local=local)
 
 
@@ -918,7 +941,9 @@ def main(argv: list[str] | None = None) -> int:
                          model_timeout=a.model_timeout)
     if a.unit_tests:
         from fixwitness import dbtunit
-        dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records)
+        engine = (postgres_engine(a.postgres_url, a.base_manifest, a.manifest, a.base_catalog or a.catalog,
+                                  a.catalog or a.base_catalog, a.local) if a.base_manifest and a.manifest else None)
+        dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records, engine)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:
