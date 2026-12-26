@@ -33,6 +33,18 @@ def _row(**fields):
 _POOL["Row"] = [lambda: _row(a=1.0), lambda: _row(a=_NAN()), lambda: _row(a=2.0), lambda: _row(a=[_NAN()]),
                 lambda: _row(a={"k": _NAN()}), lambda: _row(a=_row(b=_NAN())), lambda: _row(a=[1.0]),
                 lambda: _row(a="x", b=1), lambda: _row(a=None)]
+def _spark_types():
+    """Spark data types that differ in one place at a time: element type, field name, nullability, metadata."""
+    from pyspark.sql import types as t
+    def struct(name="a", kind=None, nullable=True, metadata=None):
+        return t.StructType([t.StructField(name, kind or t.IntegerType(), nullable, metadata or {})])
+    plain = [t.IntegerType, t.StringType, t.DoubleType, lambda: t.DecimalType(10, 2), lambda: t.DecimalType(12, 2)]
+    nested = [struct, lambda: struct(metadata={"m": 1}), lambda: struct(metadata={"m": 2}), lambda: struct(name="b"),
+              lambda: struct(nullable=False), lambda: struct(kind=t.StringType())]
+    wrapped = [lambda f=f: t.ArrayType(f()) for f in [t.IntegerType, t.StringType, *nested]]
+    return plain + nested + wrapped + [lambda f=f: struct(kind=t.ArrayType(f())) for f in nested]
+
+
 _ANY = ("NoneType", "bool", "int", "float", "str", "list", "tuple", "dict")
 _PLAIN = {"object": _ANY, "Any": _ANY, "int": ("int",), "float": ("float", "int"), "str": ("str",), "bool": ("bool",),
           "dict": ("dict",), "Dict": ("dict",), "list": ("list",), "List": ("list",), "tuple": ("tuple",),
@@ -66,6 +78,12 @@ def _kinds(node) -> tuple | None:
     return None
 
 
+def _is_data_type(fn, param: str) -> bool:
+    """The body asks the parameter for its Spark type name, so it is a data type."""
+    return any(isinstance(n, ast.Attribute) and n.attr == "typeName" and isinstance(n.value, ast.Name)
+               and n.value.id == param for n in ast.walk(fn))
+
+
 def target_of(source: str, name: str) -> list | None:
     """[kinds per parameter] when `name` is a plain-value target of this file, else None."""
     try:
@@ -85,13 +103,14 @@ def target_of(source: str, name: str) -> list | None:
         only_self = len(a.posonlyargs + a.args) == 1 and not (a.vararg or a.kwarg or a.kwonlyargs)
         return [] if only_self and not _fits(fn) else None
     fn = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name), None)
-    if fn is None or fn.decorator_list:
+    if fn is None or any(getattr(d, "attr", getattr(d, "id", "")) != "no_type_check" for d in fn.decorator_list):
         return None
     a = fn.args
     params = a.posonlyargs + a.args
     if not params or a.vararg or a.kwarg or any(d is None for d in a.kw_defaults):
         return None
-    kinds = [_kinds(p.annotation) for p in params]
+    kinds = [("DataType",) if p.annotation is None and _is_data_type(fn, p.arg) else _kinds(p.annotation)
+             for p in params]
     return None if any(k is None for k in kinds) else kinds
 
 
@@ -145,6 +164,8 @@ def _show(outcome) -> str:
 
 def calls(kinds: list, n: int, seed: int = 1337) -> list:
     """Argument factories. First every value against an equal copy of itself, then a seeded mix."""
+    if any("DataType" in ks for ks in kinds) and "DataType" not in _POOL:
+        _POOL["DataType"] = _spark_types()
     pools = [[f for k in ks for f in _POOL[k]] for ks in kinds]
     if not pools:
         return [()]
@@ -201,7 +222,7 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0) -> dict:
     base = {"inputs_checked": ran, "adapter": "plain values", "record": None, "limits": []}
     if found:
         args, old, new = found
-        rows = [[repr(a) for a in args]]
+        rows = [[repr(a.jsonValue() if hasattr(a, "jsonValue") else a) for a in args]]   # a type's repr hides metadata
         return {**base, "verdict": "FAIL", "status": "FAIL_DIVERGENCE", "counterexample": {
             "input": {"columns": [f"argument {i + 1}" for i in range(len(args))], "rows": rows},
             "difference": {"kind": "value", "column": None, "before": None, "after": None,
