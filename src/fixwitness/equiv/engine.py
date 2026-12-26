@@ -496,6 +496,16 @@ def _sorts_output(src: str) -> bool:
     return bool(_SORT_BY.search(src)) and "group_by" not in src
 
 
+def _raised_on(exc: BaseException, changed: dict) -> bool:
+    """Was the error raised while one of these lines ({file: line numbers}) was executing?"""
+    tb = exc.__traceback__
+    while tb is not None:
+        if tb.tb_lineno in changed.get(tb.tb_frame.f_code.co_filename, ()):
+            return True
+        tb = tb.tb_next
+    return False
+
+
 def _vacuous(crashed_before: int, first_crash, kept: list, before_out: list, after_out: list) -> str | None:
     """Why "no difference" would say nothing, or None when the comparison had something to compare."""
     from .declared import frames_of
@@ -723,6 +733,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         arg_of: dict = {}     # kept index -> the argument variant that input ran under (planner only)
         arg_runs = 0
         arg_params: list = []
+        fixed_crashes: list = []   # (input, old error, new result): the old code raised on a line the edit changed
         loop = [(inp, None) for inp in inputs]
         if planner and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None:
             from .callargs import arg_variants
@@ -767,6 +778,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 if var is None:
                     crashed_before += 1
                     first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                    if _chg is not None and len(fixed_crashes) < 40 and _raised_on(exc, _chg[0]):
+                        _tr.side = "new"
+                        try:
+                            fixed_crashes.append((inp, f"{type(exc).__name__}: {str(exc)[:120]}", adapter.run(art_a, run_args)))
+                        except Exception:
+                            pass
                     if crash_probed < 5:   # does the NEW code return where the old one raised? (not a verdict: said in the limits)
                         crash_probed += 1
                         try:
@@ -804,6 +821,17 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             _tr.__exit__()
             line_report = linecov.report(_tr, _chg)
 
+        if not kept and len(fixed_crashes) >= 3 and len(fixed_crashes) == min(crashed_before, 40):
+            # every run of the old code raised on a changed line and the new code returns: that is what the edit does
+            from .declared import frames_of
+            from .observe import has_real_row
+            if any(has_real_row(frames_of(inp)) for inp, _, _ in fixed_crashes):
+                for inp, error, result in fixed_crashes:
+                    before = Table(["__error__"], [(error,)])
+                    kept.append(inp)
+                    before_out.append(before)
+                    after_out.append(result)
+                    diffs.append(compare_tables(before, result, ordered))
         if not kept and crashed_before:
             return _inconclusive(f"the old code crashed on all {crashed_before} generated inputs ({first_crash})",
                                  path=path, adapter=pair_adapter_name)
@@ -916,7 +944,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         elif result["verdict"] == "FAIL":
             k = next(i for i, d in enumerate(diffs) if d)
             small = _shrink(art_b, art_a, adapter_b, adapter, inputs[k], ordered)
-            b = adapter_b.run(art_b, [small])
+            b = _safe_run(adapter_b, art_b, small)   # the old code's error is itself the old behaviour
             try:
                 a = adapter.run(art_a, [small])
             except Exception as exc:
@@ -931,6 +959,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 "difference": {"kind": d0.kind, "detail": d0.detail, "column": d0.column,
                                "before": _jsonable(d0.before), "after": _jsonable(d0.after)},
             }
+            if list(b.columns) == ["__error__"] and list(a.columns) != ["__error__"]:
+                result["counterexample"]["difference"]["detail"] = (
+                    f"the old code raises ({b.rows[0][0]}); the new code returns a result")
             if after_file.suffix.lower() == ".py":
                 needs = _null_columns(art_b, art_a, adapter_b, adapter, small, sch, ordered, (d0.kind, d0.detail, d0.column))
                 if needs:
