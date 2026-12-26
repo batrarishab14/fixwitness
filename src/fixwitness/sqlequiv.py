@@ -2671,7 +2671,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     return box["record"]
 
 
-def _stop_thread(t, wait: float = 10.0) -> None:
+def _stop_thread(t, wait: float = 0.5) -> None:
     """Ask an abandoned check to stop. It ends at its next Python instruction (a query already running finishes first);
     left alone it kept computing beside every later model, and large projects ran out of memory."""
     import ctypes

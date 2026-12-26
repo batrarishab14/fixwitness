@@ -245,7 +245,21 @@ def _take_round_robin(streams: list[list[tuple[str, dict]]], limit: int, seen: s
 _AGG_OK = ("Max", "Min", "Avg", "Sum")
 
 
+_SIDES: dict[tuple, "_Side | None"] = {}
+
+
 def _read_side(sql: str, schema, dialect) -> _Side | None:
+    """What the query demands of each column, remembered: the planner asks for the same two queries for every row
+    skeleton, and on a large inlined model each walk takes seconds. Callers only read the result."""
+    key = (sql, dialect, repr(schema))
+    if key not in _SIDES:
+        if len(_SIDES) >= 8:
+            _SIDES.clear()
+        _SIDES[key] = _read_side_uncached(sql, schema, dialect)
+    return _SIDES[key]
+
+
+def _read_side_uncached(sql: str, schema, dialect) -> _Side | None:
     try:
         import sqlglot
         from sqlglot import exp
