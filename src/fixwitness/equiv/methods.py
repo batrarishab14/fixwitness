@@ -30,7 +30,11 @@ def method_target(mod, name: str):
         y = inspect.signature(fit or getattr(cls, method)).parameters.get("y")
         takes_y = y is not None and y.default is y.empty
 
+    one_column = any("SingleColumn" in base.__name__ for base in cls.__mro__[1:])
+
     def call(df):
+        if one_column:
+            return {kind: _attempt(column) for kind, column in _columns(df).items()}
         obj = cls(**kwargs)
         args = []
         if takes_y:
@@ -41,10 +45,27 @@ def method_target(mod, name: str):
             return getattr(obj, method)(df)
         return getattr(obj, method)(df, *args)
 
+    def _attempt(column):
+        try:
+            return getattr(cls(**kwargs), method)(column)
+        except Exception as exc:
+            return f"raises {type(exc).__name__}"
+
     built = f"{cls_name}({', '.join(f'{k}={v!r}' for k, v in kwargs.items())})"
     call.__name__ = method
     call.__module__ = mod.__name__
     call.__fw_schema__ = dict(DEFAULT_SCHEMA)
-    call.__fw_note__ = (f"built {built}" + (", fitted it on each input" if fit is not None else "") +
+    call.__fw_note__ = (f"built {built}" + (", gave it text, date objects and numbers one column at a time" if one_column else "")+ (", fitted it on each input" if fit is not None else "") +
                         (" with a generated target (0, 1, 2)" if takes_y else "") + f", then called {method}")
     return call
+
+
+def _columns(df) -> dict:
+    """The single columns a one-column transformer is given: text, `datetime.date` objects (which pandas keeps as
+    `object`), and numbers. The dates are made from the int column, so they follow the generated values."""
+    import datetime
+
+    import pandas as pd
+    days = [None if pd.isna(v) else datetime.date(2020, 1, 1) + datetime.timedelta(days=int(v) % 800) for v in df["b"]]
+    return {"text": df["d"].rename("col"), "dates": pd.Series(days, index=df.index, dtype=object, name="col"),
+            "numbers": df["a"].rename("col")}
