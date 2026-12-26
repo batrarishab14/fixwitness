@@ -26,6 +26,8 @@ KIND_TYPES = {"integer": "BIGINT", "number": "NUMERIC", "text": "TEXT", "boolean
               "timestamp": "TIMESTAMP"}
 _SAFE_TYPE = re.compile(r"^[A-Za-z][A-Za-z0-9_ ]*(\(\s*\d+\s*(,\s*\d+\s*)?\))?( without time zone| with time zone)?$", re.I)
 
+_TEXTUAL = re.compile(r"^(text|varchar|char|character|bpchar)", re.I)
+
 _ACTIVE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("fixwitness_pgrun", default=None)
 
 
@@ -86,7 +88,9 @@ def _execute_local(st: dict, sql: str, schema, tables) -> Table:
         with con.cursor() as cur:
             try:
                 for t, cols in schema.items():
-                    defs = ", ".join(f"{_qi(c)} {KIND_TYPES.get(k, 'TEXT')}" for c, k in cols.items())
+                    collate = f' COLLATE "{st["collation"]}"' if st.get("collation") else ""
+                    defs = ", ".join(f"{_qi(c)} {ty}{collate if _TEXTUAL.match(ty) else ''}"
+                                     for c, ty in ((c, column_type(t, c, k)) for c, k in cols.items()))
                     where = st["schemas"].get(t, "")
                     if where:
                         cur.execute(f"CREATE SCHEMA IF NOT EXISTS {_qi(where)}")
@@ -100,6 +104,8 @@ def _execute_local(st: dict, sql: str, schema, tables) -> Table:
                         cur.executemany(f"INSERT INTO {name} VALUES ({', '.join(['%s'] * len(cols))})", rows)
             except Exception as exc:
                 raise LoadError(f"input does not fit the column types: {type(exc).__name__}: {exc}"[:300]) from exc
+            if st.get("timezone"):
+                cur.execute("SELECT set_config('TimeZone', %s, true)", (st["timezone"],))
             cur.execute("SET TRANSACTION READ ONLY")
             try:
                 cur.execute(sql, prepare=True)   # extended protocol: the server refuses a second statement
@@ -142,6 +148,47 @@ def column_type(table: str, column: str, kind: str) -> str:
     if given and _SAFE_TYPE.match(given.strip()):
         return given.strip()
     return KIND_TYPES.get(kind, "TEXT")
+
+
+_INT_LIMITS = {"smallint": 2 ** 15, "int2": 2 ** 15, "integer": 2 ** 31, "int": 2 ** 31, "int4": 2 ** 31}
+
+
+def fit_declared(inputs: list, schema) -> None:
+    """Change generated values, in place, to ones the declared column types can hold. Without this every row with one
+    value out of range (32768 in a smallint) makes the whole input unloadable, and it is then never compared."""
+    declared = (_ACTIVE.get() or {}).get("declared") or {}
+    fits: dict = {}
+    for t, cols in schema.items():
+        for c in cols:
+            fit = _fitter((declared.get(t.lower(), {}).get(c.lower()) or "").strip().lower())
+            if fit:
+                fits[(t, c)] = fit
+    if not fits:
+        return
+    for inp in inputs:
+        for (t, c), fit in fits.items():
+            for row in inp.tables.get(t, []):
+                if row.get(c) is not None:
+                    row[c] = fit(row[c])
+
+
+def _fitter(declared: str):
+    import re
+    from decimal import Decimal
+    if declared in _INT_LIMITS:
+        top = _INT_LIMITS[declared]
+        return lambda v: max(-top, min(top - 1, v)) if type(v) is int else v
+    m = re.match(r"(?:numeric|decimal)\s*\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)$", declared)
+    if m:
+        scale = int(m.group(2) or 0)
+        top = Decimal(10) ** (int(m.group(1)) - scale) - Decimal(1).scaleb(-scale)
+        return lambda v: (type(v)(max(-top, min(top, Decimal(str(v))))) if abs(Decimal(str(v))) > top else v) \
+            if isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) else v
+    m = re.match(r"(?:var)?(?:char|character)(?: varying)?\s*(?:\(\s*(\d+)\s*\))?$", declared)
+    if m and (m.group(1) or declared in ("char", "character")):
+        width = int(m.group(1) or 1)
+        return lambda v: v[:width] if isinstance(v, str) else v
+    return None
 
 
 def execute(sql: str, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]]) -> Table:

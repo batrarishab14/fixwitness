@@ -51,3 +51,11 @@ def test_docstrings_and_prose_are_not_sql():
     assert pysql.extract(src) == []
     src2 = 'x = "please select a name from the list of long enough prose strings, ok?"\n'
     assert pysql.extract(src2) == []
+
+
+def test_driver_markers_and_jinja_in_comments_are_refused():
+    base = 'def t():\n    return """SELECT a, b FROM t WHERE c > 1 AND d > 1 MORE"""\n'
+    for more, why in (("AND e = %s", "marker"), ("AND e = :x", "marker"), ("-- {{ ds }}", "comment"), ("/* {% if x %} */", "comment")):
+        old = base.replace("MORE", more)
+        pairs, ref = pysql.pair(old, old.replace("c > 1", "c > 2"))
+        assert not pairs and why in ref[0]["reason"]

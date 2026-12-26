@@ -34,11 +34,32 @@ create table orders (id integer, customer text, amount double);
 create table blocked (customer text);
 ```
 
-Without a schema, a one-table query gets a guessed schema (the answer says so); a multi-table query comes back
-`UNVERIFIED`. dbt models with Jinja come back `UNVERIFIED` too: run `dbt compile` and pass the compiled file
-(old compiled file as `--before`).
+Without a schema, column types are guessed from how the SQL uses them (the answer says so); when they cannot be
+guessed the answer is `UNVERIFIED`.
+
+Which engine runs the SQL: `--dialect postgres` runs both queries as written on a throwaway local Postgres (needs
+`initdb`/`pg_ctl` and `psycopg`), `--dialect databricks` or `spark` on a local Spark (needs `pyspark` and Java). If that
+engine is not installed the answer is `UNVERIFIED`; DuckDB is never used in its place. Any other dialect goes through the
+same checks as `fixwitness verify`, so where `verify` gives no verdict, `check_edit` does not say `SAME`. SQL inside a
+Python file (Airflow operators, database hooks) is checked too; pass `--dialect` when the class does not say which
+database runs it. dbt models with Jinja come back `UNVERIFIED` too: run `dbt compile` and pass the compiled file
+(old compiled file as `--before`). What each engine cannot show: [SQL_ENGINES.md](SQL_ENGINES.md).
 
 No agent? Same check by hand: `fixwitness check-edit models/orders.sql` (exit code 0 SAME, 1 DIFFERS, 3 UNVERIFIED).
+
+## Python functions the generator cannot call
+
+Some functions take objects that cannot be generated: a fitted estimator, a table builder, your own class. Your tests
+already build them:
+
+```bash
+fixwitness check-edit pkg/module.py:function --from-tests            # the test files that name the function
+fixwitness check-edit pkg/module.py:function --from-tests tests/x.py # or the ones you name
+```
+
+This runs your tests with pytest, records the arguments every call passes, and replays them on the old and the new
+code, each in its own copy of the tree. `SAME` needs every changed line to have run. It runs your test code, so use it
+only on a repository whose tests you would run yourself.
 
 ## Example: the agent's own wrong edit, caught
 

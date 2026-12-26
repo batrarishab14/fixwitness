@@ -12,13 +12,38 @@ on both sides and are plain table names / strings. Not handled: .format template
 from __future__ import annotations
 
 import ast
+import hashlib
 import re
 from dataclasses import dataclass, field
 
 _SQLISH = re.compile(r"\bselect\b[\s\S]{3,}?\bfrom\b|\bmerge\s+into\b|\binsert\s+into\b[\s\S]+\bselect\b|\bwith\b\s+\w+\s+as\s*\(", re.I)
 _STARTS = re.compile(r"^\s*(?:\(\s*)*(?:select|with|insert|merge|create|update|delete|replace|copy|call|explain)\b", re.I)
-_TABLE_CTX = re.compile(r"\b(?:from|join|into|update|table)\s+`?[\w.`-]*$", re.I)
+_TABLE_CTX = re.compile(r"\b(?:from|join|into|update|table|overwrite)\s+(?:if\s+(?:not\s+)?exists\s+)?`?[\w.`-]*$", re.I)
 _LITERAL_CTX = re.compile(r"(?:=|<>|!=)\s*'$")
+
+# Text a database driver (not the SQL engine) fills in at run time: %s, %(x)s, %%, :name, ${x}.
+_DRIVER_MARKER = re.compile(r"%s\b|%\(|%%|(?<![:\w\\]):[A-Za-z_]\w*|\$\{")
+_COMMENT_OR_STRING = re.compile(r"'(?:[^'\\]|''|\\.)*'|\"[^\"]*\"|`[^`]*`|(--[^\n]*|/\*[\s\S]*?(?:\*/|\Z)|#[^\n]*)")
+
+
+def marker_problem(text: str) -> str | None:
+    """Why the text is not the SQL the engine will see: a driver parameter marker, or Jinja inside a SQL comment."""
+    m = _DRIVER_MARKER.search(text)
+    if m:
+        return f"driver parameter marker {m.group(0)!r}: the value put there at run time is unknown"
+    for m in _COMMENT_OR_STRING.finditer(text):
+        if m.group(1) and re.search(r"\{\{|\{%|\{#", m.group(1)):
+            return "Jinja inside a SQL comment: it still runs, and what it renders can end the comment"
+    return None
+
+
+def _tag(src: str) -> str:
+    """An identifier part that is different for every expression text, also after SQL folds the case and Postgres cuts names
+    at 63 characters: `a.b` -> a_2e_b, `a_b` -> a__b, `A` -> _41_. Long ones become a digest."""
+    enc = "".join(c if c.isascii() and (c.islower() or c.isdigit()) else "__" if c == "_" else f"_{ord(c):x}_" for c in src)
+    if len(enc) > 24:
+        return "h_" + hashlib.sha256(src.encode()).hexdigest()[:20]
+    return "_" + enc
 
 
 @dataclass
@@ -47,6 +72,8 @@ def _fstring(node: ast.JoinedStr):
     """(text, exprs, placeholders, refusal)."""
     out, exprs, ph = "", [], {}
     parts = node.values
+    if any(isinstance(p, ast.Constant) and re.search(r"fw_[tv]", str(p.value), re.I) for p in parts):
+        return None, (), {}, "the SQL already holds a name that looks like a placeholder of this tool"
     for i, part in enumerate(parts):
         if isinstance(part, ast.Constant):
             out += str(part.value)
@@ -54,15 +81,14 @@ def _fstring(node: ast.JoinedStr):
         if part.conversion != -1 or part.format_spec is not None:
             return None, (), {}, "f-string uses a conversion or format spec"
         e = part.value
-        if any(isinstance(x, (ast.Call, ast.JoinedStr, ast.Await, ast.Lambda, ast.IfExp)) for x in ast.walk(e)):
-            return None, (), {}, "an f-string expression is a call or conditional (value unknown)"
+        if not all(isinstance(x, (ast.Name, ast.Attribute, ast.Subscript, ast.Constant, ast.expr_context)) for x in ast.walk(e)):
+            return None, (), {}, "an f-string expression is a call, a conditional or a computation (value unknown)"
         src = ast.unparse(e)
         nxt = str(parts[i + 1].value) if i + 1 < len(parts) and isinstance(parts[i + 1], ast.Constant) else ""
-        name = re.sub(r"\W+", "_", src).strip("_") or "x"
         if _TABLE_CTX.search(out) and not nxt.lstrip().startswith("("):
-            tag, kind = "fw_t_" + name, "table"
+            tag, kind = "fw_t" + _tag(src), "table"
         elif _LITERAL_CTX.search(out) and nxt.startswith("'"):
-            tag, kind = "fw_v_" + name, "literal"
+            tag, kind = "fw_v" + _tag(src), "literal"
         else:
             return None, (), {}, f"placeholder position not supported for {{{src}}}"
         ph[tag] = kind
@@ -100,6 +126,7 @@ def extract(source: str) -> list[Template]:
             text, exprs, ph, bad = _fstring(n)
         else:
             continue
+        bad = bad or marker_problem(text)
         owner = _owner_name(n, parents)
         ords[owner] = ords.get(owner, 0) + 1
         out.append(Template(owner, ords[owner], text or "", exprs, ph, bad))

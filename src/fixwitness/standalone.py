@@ -2800,9 +2800,15 @@ def verify_command(args) -> int:
     if new.suffix.lower() == ".sql":
         from fixwitness import sqlequiv
         schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema else None
-        if getattr(args, "postgres_local", False):
-            from fixwitness.pgverify import verify_postgres
-            rec = verify_postgres(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
+        if getattr(args, "spark_local", False) and (args.dialect or "databricks").lower() not in ("databricks", "spark"):
+            print("fixwitness verify: --spark-local needs --dialect databricks or spark", file=sys.stderr)
+            return 2
+        if getattr(args, "postgres_local", False) or getattr(args, "spark_local", False):
+            if getattr(args, "spark_local", False):
+                from fixwitness.sparkverify import verify_spark as verify_native
+            else:
+                from fixwitness.pgverify import verify_postgres as verify_native
+            rec = verify_native(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
                                   args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered)
             if args.json:
                 print(json.dumps(rec, indent=2, default=str))
