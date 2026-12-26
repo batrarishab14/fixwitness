@@ -30,6 +30,8 @@
   more inputs (keys, repeated patterns and delimiters, half values). Projects with source tests can take longer.
 - `sql-equiv` and the checks built on it: text columns that both queries cast to a date, time or number now get values
   that cast, and rows that only empty tables produce no longer count as evidence for "same".
+- `dbt-check` and `dbt-impact` no longer call a model different when only one version's compile found its table in the
+  database (a macro such as `union_data` then writes `select ... limit 0`): it and its readers are unverified.
 - The PyPI distribution name is `fixwitness-data`. `pip install fixwitness` installs a different, unrelated project.
 - Postgres SQL runs on a real local Postgres and Databricks/Spark SQL on a local Spark (`--postgres-local`,
   `--spark-local`), and SQL written inside Python files (Airflow operators, database hooks) is checked:

@@ -45,7 +45,7 @@ MEANING = ("**different**: on the rows shown, the edited project gives other res
 
 # reasons for no answer that checking the model on its own can settle: the others (dialect, render, a difference that
 # needs an undeclared key or breaks the project's tests) would be the same, or would hide what the first pass found
-RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE")
+RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE", "UPSTREAM_MISSING_RELATION")
 DIRECT_NOTE = "checked on the rows of the tables it reads directly (upstream models not applied)"
 POSTGRES_HINT = (" To run it on Postgres itself: --postgres-url postgres://USER@HOST:PORT/DB (use a throwaway database; "
                  "generated rows go into temporary tables).")

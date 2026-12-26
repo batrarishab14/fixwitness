@@ -592,6 +592,29 @@ def _freeze_clock(sql: str) -> str:
     return sql
 
 
+def _empty_placeholders(sql: str, dialect: str) -> int:
+    """How many `SELECT ... LIMIT 0` with no FROM the compiled SQL holds. Macros that look a table up in the database
+    while dbt compiles (fivetran_utils.union_data and the like) write one when the table is not there, so it says the
+    compile did not see the table, not that the model reads nothing."""
+    if not re.search(r"\blimit\s+0\b", sql, re.IGNORECASE):
+        return 0
+    import sqlglot
+    from sqlglot import exp
+    try:
+        trees = sqlglot.parse(sql, read=dialect)
+    except sqlglot.errors.SqlglotError:
+        return 0
+    found = 0
+    for tree in filter(None, trees):
+        for select in tree.find_all(exp.Select):
+            limit = select.args.get("limit")
+            value = limit.args.get("expression") if isinstance(limit, exp.Limit) else None
+            if (isinstance(value, exp.Literal) and value.this == "0"
+                    and not (select.args.get("from") or select.args.get("from_"))):
+                found += 1
+    return found
+
+
 def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> list[str]:
     items: list[str] = []
     py = sorted(set(g0.skipped) | set(g1.skipped))
@@ -758,6 +781,17 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
 
     if only is not None:
         targets = {m: role for m, role in targets.items() if m in only}
+    # A model that one compile saw its table for and the other did not: comparing them would report a change that is
+    # only in the database the two sides were compiled against. Everything reading it inherits that.
+    unseen = {m: m for m in changed if m in g0.models and m in g1.models
+              and _empty_placeholders(g0.models[m], adapter) != _empty_placeholders(g1.models[m], adapter)}
+    q = list(unseen)
+    while q and not local:
+        cur = q.pop()
+        for r in sorted(rd0.get(cur, set()) | rd1.get(cur, set())):
+            if r not in unseen:
+                unseen[r] = unseen[cur]
+                q.append(r)
 
     # Transitively propagate render failures in both old and new dependency graphs.
     failed_closure: set[str] = set(failed_map.keys())
@@ -811,7 +845,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
                        pin_known, planner=planner, require_coverage=require_coverage, local=local,
-                       model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
+                       model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout), unseen=unseen)
     _refuse_command_dependent(results, raw0, raw1, g0, g1, rd0, rd1)
     typed = _declared_types(raw0, raw1, g0, g1, include_models=local)
     # a 32-bit column stores 0.1 as 0.10000000149, so a value cast to it is not the value the check ran on
@@ -853,7 +887,8 @@ def _refuse_command_dependent(results: list, raw0: dict, raw1: dict, g0, g1, rd0
 
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
-                   pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0) -> None:
+                   pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
+                   unseen: dict[str, str] | None = None) -> None:
     from fixwitness import whrules
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
@@ -864,6 +899,14 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
         if m in failed_closure:
             reason = failed_map.get(m) or "upstream model failed to render"
             row.update(status="UNVERIFIED", reason_code="RENDER_FAILED", reason=reason)
+            continue
+        if unseen and m in unseen:
+            src_model = unseen[m]
+            row.update(status="UNVERIFIED", reason_code="MISSING_RELATION" if src_model == m else "UPSTREAM_MISSING_RELATION",
+                       reason=(f"one version of {src_model} compiled to an empty `select ... limit 0` and the other did "
+                               "not: a macro did not find its table in the database dbt compiled against (for example a "
+                               "schema or source setting that differs between the two versions). Build both versions' "
+                               "sources there, or pass --state with a saved target/ folder of the base."))
             continue
         try:
             if local:
