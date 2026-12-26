@@ -3,6 +3,10 @@
 ## 0.6.0 (not yet published to PyPI)
 
 - `dbt-check` / `dbt-impact --unit-tests`: the dbt unit tests now work for models whose macros read the warehouse's columns (`overrides: macros:`), incremental and ephemeral models, new or changed parents, and edits that only add or remove columns; given rows carry their types. When dbt cannot run such a test, none is written and the reason is given. On 60 real commits not used for the fixes, the test passes on the old model and goes red on the new one for 34 of 45 different models on DuckDB and 38 of 52 on Postgres.
+- `dbt-check`: a model that branches on the dbt command (`flags.WHICH`) is now read as `dbt run` builds it, not as
+  `dbt compile` shows it, so it is no longer reported different for code a run never executes, and a change inside the
+  run branch is no longer missed. Where that SQL cannot be rendered the model is unverified, and no unit test is written
+  for such a model. Unit tests also fit 32-bit float columns, and Postgres column types of parent models computed by the check.
 - A check stopped at its time limit now stops using CPU and memory, and checks of very wide models no longer run out of memory.
 - `fixwitness check`: every changed file, checked the way that fits it (dbt, SQL, pandas, Polars, PySpark, scripts).
 - `fixwitness verify`, `sql-equiv` and `equiv`: old against new, with the smallest input where they differ.

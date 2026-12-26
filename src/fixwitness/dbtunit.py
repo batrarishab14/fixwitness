@@ -551,6 +551,9 @@ def _one_test(m: str, row: dict, manifest: dict, old_manifest: dict | None, rech
                                                    "gives the test rows is longer than the 63 characters Postgres allows"}
     n0, n1 = _node(old_manifest, m), _node(manifest, m)
     overrides: dict = {}
+    if any("flags.WHICH" in (n.get("raw_code") or "") for n in (n0, n1) if n):
+        return {"status": "skipped", "reason": f"{m} branches on the dbt command (flags.WHICH): under `dbt test` it renders "
+                                               "differently from `dbt run`, so a unit test would not test what runs"}
     if n0 and n1:
         incremental = _incremental(n0, n1, m, inputs)
         if isinstance(incremental, str):
@@ -789,6 +792,7 @@ def _test_on(m: str, row: dict, record: dict, manifest: dict, old_manifest: dict
     types = _table_types(record) if record else {}
     # values are easier to read, but dbt casts them to the warehouse's types: only when those are known to be the check's
     as_values = bool(row.get("typed_inputs")) and not on_its_own and _same_parents(m, manifest, old_manifest)
+    extra: dict[str, str] = {}
     if old_manifest is not None and record:
         extra, extra_types, why_not = _parent_rows(m, row, record, old_manifest, manifest, inputs, on_its_own)
         if why_not:
@@ -799,7 +803,8 @@ def _test_on(m: str, row: dict, record: dict, manifest: dict, old_manifest: dict
         tables.update(extra)
         types.update(extra_types)
     if as_values and not any("[" in ty for t in tables for ty in types.get(t, {}).values()):   # dbt-postgres cannot cast to an array column
-        types = {}
+        # Postgres refuses a value that does not fit, and a computed parent's columns need not have the check's types
+        types = {t: v for t, v in types.items() if t in extra and row.get("engine") == "postgres"}
     if row.get("engine") == "postgres" and record:
         own = set(row["input_tables"])
         tables = {t: _as_loaded(record, t, v) if t in own and t in record["schema"] else v for t, v in tables.items()}

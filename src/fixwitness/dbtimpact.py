@@ -744,9 +744,11 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                        model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
     _refuse_command_dependent(results, raw0, raw1, g0, g1, rd0, rd1)
     typed = _declared_types(raw0, raw1, g0, g1, include_models=local)
-    for r in results:   # every column of the counterexample has a type the project or its catalog states
+    # a 32-bit column stores 0.1 as 0.10000000149, so a value cast to it is not the value the check ran on
+    narrow = {"real", "float4"} | ({"float"} if adapter == "duckdb" else set())
+    for r in results:   # every column of the counterexample has a type the project or its catalog states, and can hold its values
         if r.get("input_tables"):
-            r["typed_inputs"] = all(c.strip('"').lower() in typed.get(t.lower(), {})
+            r["typed_inputs"] = all(typed.get(t.lower(), {}).get(c.strip('"').lower(), "real").lower() not in narrow
                                     for t, text in r["input_tables"].items() for c in text.split("\n", 1)[0].split(","))
     return _summarise(results, g0, g1, changed, local=local)
 

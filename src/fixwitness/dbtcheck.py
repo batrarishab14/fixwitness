@@ -31,7 +31,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from fixwitness import dbtimpact, dbtunit
+from fixwitness import dbtimpact, dbtmode, dbtunit
 
 MARKER = "<!-- fixwitness -->"
 ANSWER = {"SAME": "same", "DIFFERS": "different", "UNVERIFIED": "unverified"}
@@ -107,6 +107,102 @@ def column_types(project: Path, target: Path, compile_cmd: str, env: dict, timeo
     return out
 
 
+# `dbt run` for a model that asks which command is running: the same compile, with flags.WHICH read as "run"
+_COMPILE_AS_RUN = """import copy, dbt.flags as f
+real = f.get_flag_obj
+def as_run():
+    flags = copy.copy(real())
+    flags.WHICH = "run"
+    return flags
+f.get_flag_obj = as_run
+from dbt.cli.main import cli
+cli()
+"""
+WHICH_REASON = ("this model branches on the dbt command (flags.WHICH), so `dbt compile` does not show what `dbt run` "
+                "builds, and its run SQL could not be rendered here ({}). Not checked")
+
+
+def _branches_on_command(node: dict | None) -> bool:
+    return bool(node) and "flags.WHICH" in (node.get("raw_code") or node.get("raw_sql") or "")
+
+
+def _dbt_python(command: str) -> str | None:
+    """The interpreter the `dbt` script runs on, or None when the compile command is not a plain dbt."""
+    found = shutil.which(command)
+    if not found or Path(found).stem != "dbt":
+        return None
+    if os.name == "nt":
+        py = Path(found).with_name("python.exe")
+        return str(py) if py.is_file() else None
+    with open(found, "rb") as f:
+        first = f.readline(500).decode("utf-8", "replace").strip()
+    return first[2:].strip() if first.startswith("#!") and "python" in first else None
+
+
+def render_as_run(project: Path, manifest: Path, target: Path, compile_cmd: str, env: dict,
+                  timeout: int = 900) -> str:
+    """Give the models of a manifest we just compiled that branch on flags.WHICH the SQL `dbt run` builds, in place.
+    Returns "" or why that could not be done; the models then stay unmarked and are reported as not checked."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    names = sorted(n["name"] for n in (data.get("nodes") or {}).values() if n.get("resource_type") == "model"
+                   and _branches_on_command(n) and (n.get("compiled_code") or n.get("compiled_sql")))
+    if not names:
+        return ""
+    cmd = shlex.split(compile_cmd)
+    python = _dbt_python(cmd[0]) if cmd else None
+    if python is None:
+        return "the compile command is not a plain `dbt`"
+    try:
+        _run([python, "-c", _COMPILE_AS_RUN, *cmd[1:], "--select", *names, "--target-path", str(target)], project, env,
+             f"dbt compile (as run) in {project}", timeout)
+    except CheckError as exc:
+        return str(exc).splitlines()[-1][:300]
+    dbtmode._use_run_sql(manifest, dbtmode._command_dependent_sql(target / "manifest.json"), project.name, None)
+    return ""
+
+
+def _compile_only(manifest: dict) -> dict[str, dict]:
+    """{name: node} of the models that branch on flags.WHICH and still hold `dbt compile` SQL."""
+    return {n["name"]: n for n in (manifest.get("nodes") or {}).values()
+            if n.get("resource_type") == "model" and _branches_on_command(n)
+            and n.get(dbtmode.RUN_RENDERED_KEY) != "run"}
+
+
+def _refuse_compile_sql(res: dict, m0: dict, m1: dict, why: str) -> None:
+    """A verdict on `dbt compile` SQL says nothing about a model that renders differently under `dbt run`, nor about the
+    models that read it when it changed: those rows become unverified, and a changed one that was not listed is added."""
+    old, new = _compile_only(m0), _compile_only(m1)
+    bad = set(old) | set(new)
+    if not bad or "models" not in res:
+        return
+    nodes = m1.get("nodes") or {}
+    before = {n["name"]: n for n in (m0.get("nodes") or {}).values() if n.get("resource_type") == "model"}
+    edited = {n["name"] for n in nodes.values() if n.get("resource_type") == "model" and n["name"] in bad
+              and before.get(n["name"], {}).get("checksum") != n.get("checksum")}
+    readers = {u for u, n in nodes.items() if n.get("resource_type") == "model" and n.get("name") in edited}
+    grew = True
+    while grew:
+        more = {u for u, n in nodes.items() if u not in readers
+                and readers & set((n.get("depends_on") or {}).get("nodes") or [])}
+        readers |= more
+        grew = bool(more)
+    hit = bad | {nodes[u]["name"] for u in readers if nodes[u].get("resource_type") == "model"}
+    reason = WHICH_REASON.format(why or "the manifest was compiled outside this run")
+    listed = set()
+    for r in res["models"]:
+        listed.add(r["model"])
+        if r["model"] in hit:
+            for k in ("input_tables", "old_result", "new_result", "record_path", "replay", "evidence"):
+                r.pop(k, None)
+            r.update(status="UNVERIFIED", reason_code="UNSURE", reason=reason)
+    for name in sorted(edited - listed):
+        res["models"].append({"model": name, "path": new[name].get("original_file_path", "") if name in new else "",
+                              "role": "edited", "status": "UNVERIFIED", "reason_code": "UNSURE", "reason": reason})
+    statuses = {r["status"] for r in res["models"]}
+    if statuses:
+        res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
+
+
 @contextlib.contextmanager
 def _base_worktree(project: Path, rev: str):
     """The project folder as it is at git revision REV, in a temporary worktree (removed afterwards)."""
@@ -150,6 +246,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
     with tempfile.TemporaryDirectory(prefix="fixwitness_dbt_") as td:
         tdp = Path(td)
         new_m = Path(manifest) if manifest else compile_project(project, tdp / "new", compile_cmd, env)
+        unrendered = "" if manifest else render_as_run(project, new_m, tdp / "new_run", compile_cmd, env)
         if base_manifest:
             old_m = Path(base_manifest)
         elif state:
@@ -164,6 +261,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                 if not (old_project / "dbt_project.yml").is_file():
                     raise CheckError(f"the base revision {base or 'HEAD'} has no dbt project at {project}")
                 old_m = compile_project(old_project, tdp / "old", compile_cmd, env)
+                unrendered = render_as_run(old_project, old_m, tdp / "old_run", compile_cmd, env) or unrendered
         if real_types and manifest is None and new_catalog is None:
             found = column_types(project, tdp / "new", compile_cmd, env)
             old_catalog = new_catalog = found
@@ -171,10 +269,13 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                    manifests: tuple | None = None, catalogs: tuple | None = None) -> dict:
             a, b = manifests or (str(old_m), str(new_m))
             cat0, cat1 = catalogs or (old_catalog, new_catalog)
-            return dbtimpact.dbt_impact(a, b, schema_text=schema_text, dialect=dialect,
+            found = dbtimpact.dbt_impact(a, b, schema_text=schema_text, dialect=dialect,
                                         max_cases=max_cases, seed=seed, out_dir=str(tdp / records),
                                         old_catalog=cat0, new_catalog=cat1, planner=planner,
                                         warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local, only=only)
+            _refuse_compile_sql(found, *(json.loads(Path(p).read_text(encoding="utf-8")) for p in (old_m, new_m)),
+                                unrendered)
+            return found
 
         res = impact("records", local)
         if direct and not local and any(_retry(r) for r in res.get("models") or []):
