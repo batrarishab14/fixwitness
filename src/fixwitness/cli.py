@@ -799,6 +799,7 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--dialect", help="sqlglot dialect of both SQL files")
     vf.add_argument("--postgres-local", action="store_true", help="SQL: run both queries as written on a throwaway Postgres that fixwitness creates and deletes (needs initdb/pg_ctl and psycopg); reads only, one query per file")
     vf.add_argument("--postgres-setup", action="append", metavar="PATH", help="with --postgres-local: a .sql file or folder whose CREATE FUNCTION/TYPE/DOMAIN statements are run on the throwaway server first (repeatable)")
+    vf.add_argument("--var", action="append", metavar="NAME=VALUE", help="with --postgres-local: the value of {{ NAME }} in both queries, for example ds=2026-01-31 (repeatable); the verdict is for that value only")
     vf.add_argument("--search-path", metavar="SCHEMAS", help="with --postgres-local: comma-separated schemas a bare table name can mean, as your database's search_path has them")
     vf.add_argument("--spark-local", action="store_true", help="SQL: run both Databricks/Spark queries as written on a local Spark session (needs pyspark and Java; never contacts a workspace); reads only, one query per file")
     vf.add_argument("--max-cases", type=int, help="generated inputs (default 200)")

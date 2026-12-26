@@ -3062,7 +3062,8 @@ def verify_command(args) -> int:
         return 2
     if new.suffix.lower() == ".sql":
         from fixwitness import sqlequiv
-        schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema else None
+        folder = args.schema if args.schema and getattr(args, "postgres_local", False) and Path(args.schema).is_dir() else None
+        schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema and not folder else None
         if getattr(args, "spark_local", False) and (args.dialect or "databricks").lower() not in ("databricks", "spark"):
             print("fixwitness verify: --spark-local needs --dialect databricks or spark", file=sys.stderr)
             return 2
@@ -3074,7 +3075,9 @@ def verify_command(args) -> int:
             options = {}
             if getattr(args, "postgres_local", False):
                 options = {"setup": getattr(args, "postgres_setup", None), "search_path": [
-                    n.strip() for n in (getattr(args, "search_path", None) or "").split(",") if n.strip()]}
+                    n.strip() for n in (getattr(args, "search_path", None) or "").split(",") if n.strip()],
+                    "tables_from": folder,
+                    "variables": dict(v.split("=", 1) for v in (getattr(args, "var", None) or []) if "=" in v)}
             rec = verify_native(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
                                   args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered,
                                   **options)

@@ -49,6 +49,47 @@ def read_setup(paths: list[str]) -> list[str]:
     return found
 
 
+_TABLE = re.compile(r"create\s+(?:or\s+replace\s+)?(?:unlogged\s+|foreign\s+)?table\b", re.I)
+
+
+def tables_for(folder: str, refs: list, search_path: list) -> str | None:
+    """CREATE TABLE statements, column names and types only, for the (schema, table) names in `refs`, taken from the
+    .sql files under `folder`. A table that is not there, or is defined more than once with different columns, is left
+    out, so the check reports it instead of choosing. Raises OSError."""
+    import sqlglot
+    from sqlglot import exp
+    if not Path(folder).is_dir():
+        raise FileNotFoundError(f"--schema: {folder} is not a folder")
+    wanted = {table for _, table in refs}
+    found: dict = {}
+    for file in sorted(Path(folder).rglob("*.sql")):
+        text = file.read_text(encoding="utf-8", errors="replace")
+        for sql in statements(text):
+            if not _TABLE.match(sql) or not any(t in sql.lower() for t in wanted):
+                continue
+            try:
+                tree = sqlglot.parse_one(sql, read="postgres")
+            except Exception:
+                continue
+            if not isinstance(tree, exp.Create) or not isinstance(tree.this, exp.Schema):
+                continue
+            name = tree.this.this
+            if name.name.lower() not in wanted:
+                continue
+            cols = tuple(f"{c.this.sql(dialect='postgres')} {c.args['kind'].sql(dialect='postgres')}"
+                         for c in tree.this.expressions if isinstance(c, exp.ColumnDef) and c.args.get("kind"))
+            if cols:
+                found.setdefault(name.name.lower(), {}).setdefault(name.db.lower(), set()).add(cols)
+    out = []
+    for table in sorted(wanted):
+        homes = found.get(table, {})
+        asked = {db for db, t in refs if t == table and db} or {s for s in search_path if s in homes} or set(homes)
+        columns = {c for db in asked for c in homes.get(db, ())}
+        if len(columns) == 1:
+            out.append(f'CREATE TABLE "{table}" ({", ".join(columns.pop())});')
+    return "\n".join(out) or None
+
+
 def install(con, definitions: list[str]) -> str:
     """Create them on `con`, retrying while that helps (one may need another). Returns a note of what happened."""
     pending, skipped = [], []

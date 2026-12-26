@@ -23,7 +23,7 @@ _COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
 # declared column types that generated values can be stored in; any other type cannot be tested
 _LOADABLE = re.compile(r"^(smallint|integer|int|int2|int4|int8|bigint|(numeric|decimal)(\s*\(\s*\d+\s*(,\s*\d+\s*)?\))?|real|float4|float8|float|"
                        r"double precision|double|text|(var)?char(acter)?( varying)?(\s*\(\s*\d+\s*\))?|bpchar|boolean|bool|date|"
-                       r"timestamp(tz)?( with time zone| without time zone)?)$", re.I)
+                       r"timestamp(tz)?(\s*\(\s*[0-6]\s*\))?( with time zone| without time zone)?)$", re.I)
 _SECOND_ZONE, _SECOND_COLLATION = "America/New_York", "und-x-icu"
 _UNORDERED_AGG = {"array_agg", "string_agg", "json_agg", "jsonb_agg", "xmlagg", "json_object_agg", "jsonb_object_agg"}
 
@@ -77,12 +77,23 @@ def _unqualified(wrapper: tuple) -> tuple:
     return tuple(out)
 
 
+def _cannot_change_rows(tokens) -> bool:
+    """A statement repositories put beside a view that no query result depends on. It is never run."""
+    words = [t.text.lower() for t in tokens]
+    if words[0] in ("grant", "revoke", "analyze") or words[:2] == ["comment", "on"]:
+        return True
+    return words[0] == "alter" and words[-3:-1] == ["owner", "to"]
+
+
 def split_file(text: str) -> tuple[str, tuple]:
     """(the query exactly as written, the wrapper around it). Raises Refused."""
     try:
         stmts = _statements(text)
     except Exception as exc:
         raise Refused(f"could not read the SQL: {exc}"[:200]) from exc
+    stmts = [s for s in stmts if not _cannot_change_rows(s)]
+    if not stmts:
+        raise Refused("the file holds no query")
     wrapper = []
     while stmts and stmts[0][0].text.lower() == "drop":
         words = [t.text.lower() for t in stmts[0]]
@@ -222,22 +233,50 @@ def _needs_second_setting(schema: dict, declared: dict, queries: tuple) -> bool:
                                          r"|\b(upper|lower|initcap)\s*\(|\bilike\b|~\*", text, re.I))
 
 
+_PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][\w.]*)\s*\}\}")
+
+
+def fill(text: str, variables: dict[str, str], used: set) -> str:
+    """`text` with each `{{ name }}` the caller gave a value for replaced by it. Anything else is left, and refused
+    further on: no template code is ever run."""
+    def put(m):
+        if m.group(1) not in variables:
+            return m.group(0)
+        used.add(m.group(1))
+        return str(variables[m.group(1)])
+    return _PLACEHOLDER.sub(put, text) if variables else text
+
+
 def _result(verdict: str, status: str, detail: str, **more) -> dict:
     return dict(verdict=verdict, status=status, detail=detail, **more)
 
 
 def verify_postgres(old_text: str, new_text: str, schema_text: str | None = None, max_inputs: int = 200,
                     seed: int = 1337, ordered: bool = False, budget_s: int = 600,
-                    setup: list[str] | None = None, search_path: list[str] | None = None) -> dict:
+                    setup: list[str] | None = None, search_path: list[str] | None = None,
+                    tables_from: str | None = None, variables: dict[str, str] | None = None) -> dict:
     """`setup`: .sql files or folders whose functions and types are created first. `search_path`: the schemas a bare
-    table name can mean in the database these queries run on."""
+    table name can mean in the database these queries run on. `tables_from`: a folder whose CREATE TABLE statements
+    give the column types, instead of `schema_text`. `variables`: values for `{{ name }}` in both queries."""
+    used: set = set()
     try:
+        old_text, new_text = (fill(t, variables or {}, used) for t in (old_text, new_text))
         try:
             definitions = pgsetup.read_setup(setup) if setup else []
         except OSError as exc:
             raise Refused(str(exc)[:200]) from exc
         world = {"definitions": definitions, "search_path": [s.lower() for s in search_path or []]}
-        return _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world)
+        if tables_from and not schema_text:
+            refs = [r for t in (old_text, new_text) for r in check_query(split_file(t)[0])]
+            try:
+                schema_text = pgsetup.tables_for(tables_from, refs, world["search_path"])
+            except OSError as exc:
+                raise Refused(str(exc)[:200]) from exc
+        rec = _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world)
+        if used:
+            with_values = ", ".join(f"{n}={variables[n]}" for n in sorted(used))
+            rec["detail"] = f"{rec['detail']} (checked only with {with_values})"
+        return rec
     except Refused as exc:
         return _result("unverified", "UNSURE", f"nothing was run: {exc}")
     except pglocal.Unavailable as exc:

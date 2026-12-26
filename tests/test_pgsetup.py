@@ -66,3 +66,38 @@ def test_bare_and_qualified_name_need_the_search_path_for_a_pass():
 def test_names_that_may_be_two_tables_are_refused(old, new):
     rec = pgverify.verify_postgres(old, new, SCHEMA, search_path=["shop"])
     assert rec["status"] == "UNSURE" and "two different schema names" in rec["detail"]
+
+
+def test_grants_comments_and_owner_beside_a_view_are_left_out():
+    text = ("create or replace view v.x as select id from orders;\nalter view v.x owner to dbadmin;\n"
+            "comment on view v.x is 'ids; all';\ngrant select on v.x to bot;\nrevoke all on v.x from public;\nanalyze v.x;")
+    assert pgverify.split_file(text)[0] == "select id from orders"
+
+
+@pytest.mark.parametrize("text", ["select 1 from orders; alter table orders drop column amount",
+                                  "select 1 from orders; delete from orders", "grant select on orders to bot"])
+def test_other_statements_still_refuse_the_file(text):
+    with pytest.raises(pgverify.Refused):
+        pgverify.split_file(text)
+
+
+def test_placeholders_take_only_the_given_values():
+    used = set()
+    text = pgverify.fill("select '{{ ds }}', {{ params.col }}, {{ macros.f(ds) }}", {"ds": "2026-01-31"}, used)
+    assert text == "select '2026-01-31', {{ params.col }}, {{ macros.f(ds) }}" and used == {"ds"}
+
+
+def test_table_definitions_come_from_the_folder(tmp_path):
+    (tmp_path / "a.sql").write_text("CREATE TABLE shop.orders (id integer PRIMARY KEY, amount integer NOT NULL);")
+    (tmp_path / "b.sql").write_text("create table two (x int);\ncreate table two (x text);")
+    ddl = pgsetup.tables_for(str(tmp_path), [("shop", "orders"), ("", "two"), ("", "gone")], [])
+    assert ddl.startswith('CREATE TABLE "orders" (id INT') and "two" not in ddl and "gone" not in ddl
+
+
+def test_a_value_and_a_folder_give_a_verdict_that_says_so(tmp_path):
+    _need_postgres()
+    (tmp_path / "t.sql").write_text("create table orders (id integer, at timestamp(0) without time zone);")
+    old = "create view v as select id from orders where at >= '{{ ds }}';\ngrant select on v to bot;"
+    rec = pgverify.verify_postgres(old, old.replace(">=", ">"), max_inputs=60, tables_from=str(tmp_path),
+                                   variables={"ds": "2024-06-15 12:30:00"})
+    assert rec["status"] == "FAIL_DIVERGENCE" and "checked only with ds=" in rec["detail"], rec["detail"]
