@@ -610,6 +610,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
     before_adapter_name, after_adapter_name = None, adapter_name
     if adapter_name and "->" in adapter_name:
         before_adapter_name, _, after_adapter_name = adapter_name.partition("->")
+    if not adapter_name and before_path is None and after_file.suffix.lower() == ".py":
+        from .sameness import unchanged_code
+        same = unchanged_code(after_file, _git_show(after_file, base), base)
+        if same is not None:
+            return {**same, "path": path, "base": base}
     if not adapter_name and sample_path is None and not schema and after_file.suffix.lower() == ".py":
         plain = _plain_values(path, after_file, suffix.lstrip(":"), base, before_path, n)
         if plain is not None:
@@ -1145,9 +1150,11 @@ def summary_text(result: dict) -> str:
     if v == "INCONCLUSIVE":
         return f"INCONCLUSIVE: {result['reason']}"
     head = f"{v}: {result['path']} vs {result['base']} on {result['inputs_checked']} generated inputs ({result['adapter']})"
+    if result.get("adapter") == "source":
+        head = f"{v}: {result['path']} vs {result['base']}, both versions run the same code"
     lim = "".join(f"\nlimit: {x}" for x in result.get("limits") or [])
     if v == "PASS":
-        what = "no difference found on the generated inputs (this is not a proof of equivalence)" if result.get("adapter") not in ("sql",) else "equivalent on the generated inputs"
+        what = "nothing that runs was changed" if result.get("adapter") == "source" else "no difference found on the generated inputs (this is not a proof of equivalence)" if result.get("adapter") not in ("sql",) else "equivalent on the generated inputs"
         cav = ""
         if result.get("caveat"):
             cav = f"\nCAVEAT: {result['caveat']}. Smallest input that breaks it:" + _frames_text(result["illegal_counterexample"]) + \
