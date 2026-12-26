@@ -18,7 +18,7 @@ from pathlib import Path
 from fixwitness import checkedit
 
 _SKIP_DIRS = {".git", "target", "dbt_packages", "node_modules", ".fixwitness", ".venv", "venv", "__pycache__"}
-MAX_DEPTH = 6
+MAX_DEPTH = 30  # real dbt packages chain staging, intermediate and mart models well past 6; cycles are caught by name
 
 
 def _git(root: Path, *args: str) -> str | None:
