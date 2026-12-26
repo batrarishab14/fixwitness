@@ -13,16 +13,20 @@ This module is the driver (`check`), the pytest plugin that records (`pytest_con
 from __future__ import annotations
 
 import ast
+import functools
 import difflib
 import importlib
+import importlib.util
 import inspect
 import json
 import os
 import pickle
+import re
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 from pathlib import Path
 
@@ -91,6 +95,8 @@ def canon(v, path: tuple = ()):
         return (name, tuple(sorted((rec(x) for x in v), key=repr)))
     if isinstance(v, BaseException):
         return (name, str(v))
+    if isinstance(v, functools.partial):
+        return (name, rec(v.func), rec(v.args), rec(v.keywords))
     if isinstance(v, type):
         return ("class", v.__module__, v.__qualname__)
     if isinstance(v, types.ModuleType):
@@ -119,6 +125,16 @@ def canon(v, path: tuple = ()):
 def _has_program(c) -> bool:
     """True when a canon value holds a query expression or a function: two that differ may still compute the same."""
     return isinstance(c, tuple) and (c[:1] == ("program",) or any(_has_program(x) for x in c))
+
+
+def _rows_reordered(a, b) -> bool:
+    """Two Polars frames with the same columns and the same rows in another order. Polars does not promise an order after
+    a group-by or a join, and it can change with the load on the machine, so this alone is not a difference."""
+    frame = "polars.dataframe.frame.DataFrame"
+    if not (a[:1] == b[:1] == (frame,) and a[1] == b[1]):
+        return False
+    rows = [sorted(map(repr, zip(*(column[1] for column in side[2])))) for side in (a, b)]
+    return rows[0] == rows[1]
 
 
 def _code(code: types.CodeType):
@@ -205,11 +221,18 @@ def _register_test_modules() -> None:
                 pass
 
 
+_recorder: _Recorder | None = None
+
+
 def _install(cfg: dict) -> None:
     owner, target = _resolve(cfg["module"], cfg["function"], Path(cfg["tree"]))
     original = types.FunctionType(target.__code__, target.__globals__, target.__name__, target.__defaults__, target.__closure__)
     original.__kwdefaults__ = target.__kwdefaults__
-    target.__globals__["__fixwitness_record__"] = _Recorder(cfg["out"], original)
+    global _recorder
+    if _recorder is None:
+        _recorder = _Recorder(cfg["out"], original)
+    _recorder.original = original
+    target.__globals__["__fixwitness_record__"] = _recorder
     free = target.__code__.co_freevars
     code = _trampoline.__code__
     if free == ("__class__",):   # a method using super(): the replacement code needs the same free variable
@@ -225,6 +248,23 @@ def _install(cfg: dict) -> None:
     target.__kwdefaults__ = None
 
 
+def pytest_runtest_setup(item):
+    """Wrap again when a test has removed or reloaded the module, which leaves a new, unwrapped function."""
+    cfg = json.loads(os.environ.get(ENV) or "null")
+    module = sys.modules.get(cfg["module"]) if cfg else None
+    if module is None or _recorder is None:
+        return
+    target = module
+    for part in cfg["function"].split("."):
+        target = getattr(target, part, None)
+    target = inspect.unwrap(getattr(target, "__func__", target)) if callable(target) else None
+    if isinstance(target, types.FunctionType) and "__fixwitness_record__" not in target.__code__.co_names:
+        try:
+            _install(cfg)
+        except Exception:
+            pass   # the calls already recorded still count
+
+
 def pytest_configure(config):
     cfg = json.loads(os.environ[ENV])
     try:
@@ -236,6 +276,32 @@ def pytest_configure(config):
 
 
 # --- replaying (one process per side) --------------------------------------------------------------------------------
+
+def _identifiers(tree: str) -> set[str]:
+    out: set[str] = set()
+    for folder, dirs, files in os.walk(tree):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("venv", "node_modules", "site-packages")]
+        for f in files:
+            if f.endswith(".py"):
+                out.update(re.findall(r"[A-Za-z_]\w*", Path(folder, f).read_text(encoding="utf-8", errors="ignore")))
+    return out
+
+
+def _foreign_state(values: tuple, tree: str, added: set[str]) -> str | None:
+    """An attribute only the new code names, on an object of one of the repository's classes.
+
+    The tests run the new code, so an object they build carries what the new code sets; the old code could not have
+    made it, and what it does with it says nothing about the edit."""
+    root = str(Path(tree).resolve())
+    for v in values:
+        module = sys.modules.get(type(v).__module__)
+        if not str(getattr(module, "__file__", "") or "").startswith(root + os.sep):
+            continue
+        for name in getattr(v, "__dict__", {}):
+            if name in added:
+                return f"{type(v).__name__}.{name}"
+    return None
+
 
 def _replay(cfg: dict) -> None:
     _, fn = _resolve(cfg["module"], cfg["function"], Path(cfg["tree"]))
@@ -254,12 +320,16 @@ def _replay(cfg: dict) -> None:
             ran.add(frame.f_code.co_firstlineno)   # a changed def line runs when the function is called
         return local
 
+    added = _identifiers(cfg["newer"]) - _identifiers(cfg["tree"]) if cfg["newer"] != cfg["tree"] else set()
     results = []
     for blob in pickle.loads(Path(cfg["calls"]).read_bytes()):
         entry: dict = {}
         try:
             args, kwargs = pickle.loads(blob)
             canon((args, kwargs))
+            foreign = _foreign_state((*args, *kwargs.values()), cfg["tree"], added)
+            if foreign:
+                raise Incomparable(f"a recorded object has state this version of the code does not have: {foreign}")
             try:
                 inspect.signature(fn).bind(*args, **kwargs)
             except TypeError:
@@ -307,11 +377,15 @@ def _is_test_file(rel: str) -> bool:
 
 
 def _find_node(tree: ast.Module, parts: list[str]):
+    """The definition that runs under a name: the last one, not an `@overload` stub or a property's setter."""
     body, node = tree.body, None
     for part in parts:
-        node = next((n for n in body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == part), None)
-        if node is None:
+        found = [n for n in body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == part]
+        main = [n for n in found if not any(ast.unparse(d).split(".")[-1] in ("overload", "setter", "deleter")
+                                            for d in n.decorator_list)]
+        if not found:
             return None
+        node = (main or found)[-1]
         body = node.body
     return node if isinstance(node, ast.FunctionDef) else None
 
@@ -334,8 +408,13 @@ def changed_lines(old_source: str, new_source: str, function: str) -> tuple[list
         def find(c, parts):
             for k in c.co_consts:
                 if isinstance(k, types.CodeType) and k.co_name == parts[0]:
-                    return k if len(parts) == 1 else find(k, parts[1:])
-        return start, lines, executable(find(code, function.split(".")))
+                    if len(parts) > 1:
+                        yield from find(k, parts[1:])
+                    else:
+                        yield k
+        found = list(find(code, function.split(".")))
+        # the code object that starts where the chosen definition does; an earlier overload has the same name
+        return start, lines, executable(next((c for c in found if c.co_firstlineno == start), found[-1]))
 
     (so, lo, eo), (sn, ln, en) = span(old_source), span(new_source)
     old, new = set(), set()
@@ -351,8 +430,27 @@ def _unverified(reason: str, **extra) -> dict:
     return {"status": "UNVERIFIED", "reason": reason, **extra}
 
 
+def _all_test_files(root: Path) -> list[str]:
+    return [f for f in _git(root, "ls-files", "*.py").splitlines() if _is_test_file(f) and Path(f).name != "conftest.py"]
+
+
+def _test_dirs(files: list[str], target: str) -> list[str]:
+    """The test folders of the project the target file belongs to; test files outside any such folder as they are.
+    Folders, not the whole configured suite: `--doctest-modules` there would also import and run every source module."""
+    out = []
+    for f in files:
+        parts = Path(f).parts
+        i = next((i for i, part in enumerate(parts[:-1]) if part in ("test", "tests")), None)
+        out.append(f if i is None else Path(*parts[:i + 1]).as_posix())
+    out = list(dict.fromkeys(out))
+    # beside a top-level tests folder, another top-level directory is a separate project with its own conftest options
+    package = Path(target).parts[1 if Path(target).parts[0] == "src" else 0]
+    own = [d for d in out if d in ("test", "tests") or package in Path(d).parts]
+    return own if any(d in ("test", "tests") for d in own) else out
+
+
 def _test_files(root: Path, function: str, module: str) -> list[str]:
-    tracked = [f for f in _git(root, "ls-files", "*.py").splitlines() if _is_test_file(f) and Path(f).name != "conftest.py"]
+    tracked = _all_test_files(root)
     words = [function.split(".")[-1], module.split(".")[-1]]
     if len(function.split(".")) == 2:
         words = [function.split(".")[0], *words]
@@ -363,8 +461,29 @@ def _test_files(root: Path, function: str, module: str) -> list[str]:
     return tracked
 
 
-def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: float = 300.0) -> dict:
-    """status SAME, DIFFERS or UNVERIFIED for `file.py:function`, from the calls the repository's tests make."""
+def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: float = 300.0,
+          budget: float = 600.0) -> dict:
+    """status SAME, DIFFERS or UNVERIFIED for `file.py:function`, from the calls the repository's tests make.
+
+    With no `tests` given, the test files that name the function run first. When their calls do not reach a verdict,
+    the whole test suite runs: a helper is often called only through the public functions that other tests use.
+    Every run stops at `timeout` seconds and all of them together at `budget`."""
+    deadline = time.monotonic() + budget
+    got = _check(target, base, tests, timeout, deadline)
+    if tests is None and got.pop("narrow", False) and got["status"] == "UNVERIFIED" and time.monotonic() < deadline:
+        wide = _check(target, base, None, timeout, deadline, whole=True)
+        wide.pop("narrow", None)
+        # say why the run that got furthest fell short: the narrow one, unless it never got the function called
+        reached = got["reason"].startswith("no test called") and not wide["reason"].startswith("the tests did not start")
+        got = wide if wide["status"] != "UNVERIFIED" or reached else got
+    got.pop("narrow", None)
+    return got
+
+
+def _check(target: str, base: str, tests: str | None, timeout: float, deadline: float, whole: bool = False) -> dict:
+    def left() -> float:
+        return max(1.0, min(timeout, deadline - time.monotonic()))
+
     from .repoload import base_tree
     path, _, function = target.partition(":")
     file = Path(path).resolve()
@@ -389,8 +508,10 @@ def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: fl
         entry = root / "src" if (root / "src") in file.parents else root
         dotted = list(file.relative_to(entry).with_suffix("").parts)
         module = ".".join(dotted[:-1] if dotted[-1] == "__init__" else dotted)
-        files = [tests] if tests else _test_files(root, function, module)
-        if not files:
+        named = _test_files(root, function, module)
+        every = _all_test_files(root)
+        files = [tests] if tests else _test_dirs(every, rel) if whole else named
+        if not every and not tests:
             return _unverified("the repository has no Python test files")
         here = str(Path(__file__).resolve().parents[2])
 
@@ -400,11 +521,14 @@ def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: fl
 
         recorded = Path(tmp, "calls.pkl")
         cfg = {"module": module, "function": function, "tree": str(root), "out": str(recorded)}
-        cmd = [sys.executable, "-m", "pytest", "-p", "fixwitness.equiv.fromtests", "-p", "no:cacheprovider", "-q", *files]
+        cmd = [sys.executable, "-m", "pytest", "-p", "fixwitness.equiv.fromtests", "-p", "no:cacheprovider", "-q",
+               "--continue-on-collection-errors", *files]
+        if importlib.util.find_spec("xdist"):
+            cmd += ["-n", "0"]   # one process: workers would overwrite each other's record of the calls
         timed_out, log = False, ""
         try:
             run = subprocess.run(cmd, cwd=root, env={**env_for(root), ENV: json.dumps(cfg)}, capture_output=True,
-                                 text=True, timeout=timeout)
+                                 text=True, timeout=left())
             log = run.stdout + run.stderr
         except subprocess.TimeoutExpired:
             timed_out = True
@@ -412,21 +536,22 @@ def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: fl
             record = pickle.loads(recorded.read_bytes())
         except (OSError, pickle.PickleError, EOFError):
             return _unverified("the tests did not start: " + " | ".join(log.strip().splitlines()[-3:])[-300:])
+        narrow = not whole and not tests and set(named) != set(every)
         if "setup_error" in record:
             return _unverified(record["setup_error"])
         if not record["blobs"]:
             why = f" (arguments could not be saved: {record['why']})" if record["not_copyable"] else ""
             return _unverified("no test called the function" + (" before the time limit" if timed_out else "") + why
-                               if not record["calls"] else f"no call could be recorded{why}")
+                               if not record["calls"] else f"no call could be recorded{why}", narrow=narrow)
         calls = Path(tmp, "blobs.pkl")
         calls.write_bytes(pickle.dumps(record["blobs"]))
 
         def side(tree: Path, lines: list[int], tag: str):
             out = Path(tmp, f"{tag}.pkl")
-            job = {"module": module, "function": function, "tree": str(tree), "calls": str(calls), "lines": lines, "out": str(out)}
+            job = {"module": module, "function": function, "tree": str(tree), "newer": str(root), "calls": str(calls), "lines": lines, "out": str(out)}
             try:
                 run = subprocess.run([sys.executable, "-m", "fixwitness.equiv.fromtests", json.dumps(job)], cwd=tree,
-                                     env=env_for(tree), capture_output=True, text=True, timeout=timeout)
+                                     env=env_for(tree), capture_output=True, text=True, timeout=left())
                 err = run.stderr
             except subprocess.TimeoutExpired:
                 err = "time limit"
@@ -439,13 +564,20 @@ def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: fl
         new, new_err = side(root, new_lines, "new")
         if old is None or new is None:
             return _unverified("a replay did not run: " + (old_err if old is None else new_err).strip()[-300:])
+        cut = len(record["blobs"]) - min(len(old), len(new))
         stats = compare(old, new)
         if stats["differ"]:   # do the two sides each agree with themselves? Clocks, random ids and hash order do not
             again = [(side(old_root, old_lines, f"old{k}")[0] or [], side(root, new_lines, f"new{k}")[0] or [])
                      for k in range(_RERUNS)]
             stats = compare(old, new, again)
+        if cut:   # a call that was not replayed could be the one that differs
+            stats["not_comparable"] += cut
+            stats["why"] = f"the replay hit the time limit with {cut} calls left"
         stats.update(changed=len(old_lines) + len(new_lines), not_copyable=record["not_copyable"], why=record["why"] or stats["why"])
-    return verdict(stats, timed_out)
+    out = verdict(stats, timed_out)
+    if out["status"] == "UNVERIFIED":
+        out["narrow"] = narrow
+    return out
 
 
 def compare(old: list, new: list, again: list | None = None) -> dict:
@@ -458,6 +590,10 @@ def compare(old: list, new: list, again: list | None = None) -> dict:
             stats["why"] = a.get("why") or b.get("why") or stats["why"]
             continue
         if (a["result"], a["after"]) != (b["result"], b["after"]):
+            if a["after"] == b["after"] and _rows_reordered(a["result"], b["result"]):
+                stats["not_comparable"] += 1
+                stats["why"] = "the same rows in another order, which Polars does not promise either way"
+                continue
             if _has_program(a["result"]) or _has_program(b["result"]):
                 stats["not_comparable"] += 1
                 stats["why"] = "the calls return query expressions or functions that are written differently"
@@ -493,7 +629,9 @@ def verdict(stats: dict, timed_out: bool = False) -> dict:
     if n < MIN_CALLS:
         return _unverified(f"too few comparable calls: {detail}")
     if not stats["changed"] or missed:
-        return _unverified(f"{missed} changed lines never ran on any call your tests make: {detail}")
+        why = (f"{missed} changed lines never ran on any call your tests make" if stats["changed"] else
+               "the function's own code did not change, so no changed line shows what these calls exercised")
+        return _unverified(f"{why}: {detail}")
     if stats["not_copyable"] or stats["not_comparable"] or stats["unstable"]:
         return _unverified(f"some calls could not be compared: {detail}")
     return {"status": "SAME", "calls": n, "reason": f"no difference on {n} calls your tests make; every changed line ran"}

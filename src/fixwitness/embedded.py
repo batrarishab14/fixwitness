@@ -909,6 +909,48 @@ def _check_pair(a: Slot, b: Slot, dialect, schema_text, max_inputs, seed, deadli
         return _out("UNVERIFIED", f"the check failed: {type(exc).__name__}: {str(exc)[:200]}", "none")
 
 
+def _named_queries(f: _File) -> dict:
+    """Query strings assigned to a plain name (QUERY = "select ...") that are not the SQL of a recognised call, by
+    (enclosing function or class, name). Only names assigned one such string. f-strings, dict entries and call
+    arguments are left out: what reaches the database from those is not known."""
+    found: dict = {}
+
+    def visit(node, scope):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            scope = f"{scope}{node.name}."
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            value = node.value
+            if len(targets) == 1 and isinstance(targets[0], ast.Name) and isinstance(value, ast.Constant) \
+                    and isinstance(value.value, str) and id(value) not in f.slots and id(value) not in f.rejected \
+                    and re.match(r"(?:\s|--[^\n]*\n|\()*(select|with)\b", value.value, re.I):
+                found.setdefault((scope, targets[0].id), []).append(value.value)
+        for child in ast.iter_child_nodes(node):
+            visit(child, scope)
+
+    visit(f.tree, "")
+    return {k: v[0] for k, v in found.items() if len(v) == 1}
+
+
+def _different_query_text(fa: _File, fb: _File, dialect, schema_text, max_inputs, seed, deadline) -> tuple | None:
+    """In a file whose other Python changed: the first named query that now gives different results, or None.
+    Never a SAME: how, and whether, the program runs the text was not checked."""
+    from fixwitness.standalone import InferenceError
+    old, new = _named_queries(fa), _named_queries(fb)
+    for key in old:
+        if key not in new or old[key] == new[key] or time.monotonic() >= deadline - 1:
+            continue
+        try:
+            got = _check_sql(old[key], new[key], dialect, schema_text, max_inputs, seed, deadline)
+        except (Refused, InferenceError):
+            continue
+        except Exception:   # an engine or parser failure is never a verdict
+            continue
+        if got["status"] == "DIFFERS":
+            return f"{key[0]}{key[1]}", got
+    return None
+
+
 def _final(status: str, reason: str, pairs: list, **more) -> dict:
     engines = list(dict.fromkeys(p["engine"] for p in pairs if p["engine"] != "none"))
     return {"status": status, "reason": reason, "engine": ", ".join(engines) or "none", "pairs": pairs, **more}
@@ -956,6 +998,14 @@ def check_py(old_src: str, new_src: str, dialect: str | None, schema_text: str |
                           input_tables=ce.get("tables", {}), old_result=ce.get("old_result", ""),
                           new_result=ce.get("new_result", ""), owner=b.owner)
     if outside:
+        found = _different_query_text(fa, fb, dialect, schema_text, max_inputs, seed, deadline) if dialect else None
+        if found:
+            name, got = found
+            rec = got["record"]
+            ce = rec.get("counterexample") or rec.get("order_divergence") or {}
+            return _final("DIFFERS", f"the query bound to {name} gives different results: {got['reason']}. Only the query text was "
+                          f"compared, not how the program runs it. {outside}", results, input_tables=ce.get("tables", {}),
+                          old_result=ce.get("old_result", ""), new_result=ce.get("new_result", ""), owner=name)
         return _final("UNVERIFIED", outside, results)
     if not results:
         return _final("UNVERIFIED", "no SQL text changed and the Python code is the same: there was nothing to run", results)

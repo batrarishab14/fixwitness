@@ -205,7 +205,13 @@ def _split(path: str) -> tuple[str, str | None]:
 
 def _pick(mod, func: str | None, file: str):
     if func:
-        return getattr(mod, func)
+        owner, *rest = func.split(".")
+        got = getattr(mod, owner)
+        for name in rest:
+            if inspect.isfunction(inspect.getattr_static(got, name, None)) and inspect.isclass(got):
+                raise ValueError(f"{func} is a method: generated inputs cannot build the object it runs on (use --from-tests)")
+            got = getattr(got, name)
+        return got
     fns = [f for n, f in vars(mod).items()
            if inspect.isfunction(f) and f.__module__ == mod.__name__ and not n.startswith("_")]
     if len(fns) != 1:

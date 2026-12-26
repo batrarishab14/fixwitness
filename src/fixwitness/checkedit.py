@@ -349,6 +349,50 @@ def _check_equiv(path: Path, base: str, before: str | None, schema: str | None, 
 VALID_INTENTS = ("preserve", "change")
 
 
+_MAX_FUNCTIONS = 8
+
+
+def _each_changed_function(res: dict, p: Path, base: str, schema: str | None, dialect: str | None, ordered: bool,
+                           max_cases: int, seed: int, from_tests: str | None) -> dict:
+    """With no function named: check every function the edit changed. SAME only when all of them are and the edit
+    changes nothing else."""
+    from fixwitness.equiv import unaffected
+    old, new, problem = read_versions(p, base, None)
+    if problem:
+        return res
+    try:
+        names, only = unaffected.changed_definitions(old, new)
+    except (SyntaxError, ValueError, RecursionError):
+        return res
+    if not names or len(names) > _MAX_FUNCTIONS:
+        return res
+    got = {n: check_edit(f"{p}:{n}", base, None, schema, dialect, ordered, max_cases, seed, None,
+                         from_tests=from_tests) for n in names}
+    summary = {n: r["status"] for n, r in got.items()}
+    for name, r in got.items():
+        if r["status"] == "DIFFERS":
+            keep = {k: r[k] for k in ("input_tables", "old_result", "new_result") if k in r}
+            return _result("DIFFERS", reason=f"{name}: {r['reason']}", functions=summary, **keep)
+    if only and all(s == "SAME" for s in summary.values()):
+        return _result("SAME", reason=f"every changed function gives the same results: {', '.join(names)}",
+                       evidence="each changed function checked", functions=summary)
+    why = [f"{n}: {r['reason']}" for n, r in got.items() if r["status"] != "SAME"]
+    if not only:
+        why.append("the edit also changes code outside these functions")
+    return _result("UNVERIFIED", reason="; ".join(why), functions=summary)
+
+
+def _unaffected(res: dict, path: str, base: str) -> dict:
+    """SAME when the edit changes neither the named function nor anything it can reach."""
+    from fixwitness.equiv import unaffected
+    from fixwitness.equiv.engine import split_target
+    file, function = split_target(path)
+    why = unaffected.check(file + function, base) if function else None
+    if why is None:
+        return res
+    return _result("SAME", reason=why, evidence="static: nothing it uses changed", static=True)
+
+
 def _with_tests(res: dict, path: str, base: str, tests: str) -> dict:
     """The verdict from generated inputs, plus the one from the calls the repository's tests make (equiv/fromtests)."""
     from fixwitness.equiv import fromtests
@@ -434,7 +478,12 @@ def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema:
         res = _check_sql(p, base, before, schema, dialect, ordered, max_cases, seed)
     elif p.suffix.lower() == ".py":
         res = _check_python(path, p, base, before, schema, dialect, ordered, max_cases, seed)
-        if from_tests is not None and before is None and res["status"] != "DIFFERS":
+        if before is None and res["status"] == "UNVERIFIED" and not split_target(path)[1] and not res.get("pairs"):
+            res = _each_changed_function(res, p, base, schema, dialect, ordered, max_cases, seed, from_tests)
+        if before is None and res["status"] == "UNVERIFIED":
+            res = _unaffected(res, path, base)
+        if from_tests is not None and before is None and res["status"] != "DIFFERS" and not res.get("static") \
+                and "functions" not in res:
             res = _with_tests(res, path, base, from_tests)
     else:
         res = _result("UNVERIFIED", reason=f"no checker for {p.suffix or 'this file type'} files yet (SQL, SQL inside Python "
@@ -466,7 +515,8 @@ def render(res: dict) -> str:
         how = res.get("evidence", "")
         lines.append(f"SAME: {res['path']} behaves like {res['base']} ({how}"
                      + (f", {res['inputs']} inputs" if res.get("inputs") else "") + ").")
-        lines.append("This is " + ("a static proof that the two queries reduce to one statement." if res.get("proved")
+        lines.append(res["reason"] + "." if res.get("static") else
+                     "This is " + ("a static proof that the two queries reduce to one statement." if res.get("proved")
                                    else "evidence on generated inputs, not a formal proof."))
         if "left out" in res.get("reason", ""):
             lines.append("Note: " + res["reason"] + ". Only the inputs the old code can run were compared.")

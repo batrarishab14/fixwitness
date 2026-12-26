@@ -4,6 +4,7 @@ import subprocess
 import pytest
 
 from fixwitness.checkedit import check_edit
+from fixwitness.equiv import fromtests
 
 OLD = '''class Basket:
     def __init__(self, prices):
@@ -31,9 +32,9 @@ def _repo(tmp_path, new, old=OLD, tests=TESTS, extra=None):
     (tmp_path / "shop").mkdir()
     (tmp_path / "shop" / "__init__.py").write_text("")
     (tmp_path / "shop" / "money.py").write_text(old)
+    (tmp_path / "tests").mkdir()
     for rel, (before, _) in (extra or {}).items():
         (tmp_path / rel).write_text(before)
-    (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_money.py").write_text(tests)
     git("init", "-q")
     git("add", "-A")
@@ -105,3 +106,41 @@ def test_a_differently_written_expression_is_not_called_a_difference(tmp_path):
 def test_without_the_flag_no_test_is_run(tmp_path):
     target = _repo(tmp_path, OLD.replace("return out * rate", "return out * rate + 0"), tests="raise SystemExit('ran')\n")
     assert check_edit(target, out_dir=None)["status"] == "UNVERIFIED"
+
+
+def test_polars_rows_in_another_order_are_not_a_difference(tmp_path):
+    pytest.importorskip("polars")
+    old = "import polars as pl\n\n\ndef total(basket, rate):\n    return pl.DataFrame({'a': [basket, rate]})\n"
+    tests = "from shop.money import total\n\n\ndef test_total():\n    for n in range(4):\n        total(n, 9)\n"
+    res = _check(_repo(tmp_path, old.replace("[basket, rate]", "[rate, basket]"), old=old, tests=tests))
+    assert res["status"] == "UNVERIFIED" and "another order" in res["reason"], res
+
+
+def test_the_whole_suite_runs_when_the_files_naming_the_function_do_not_call_it(tmp_path):
+    old = OLD + "\n\ndef bill(basket):\n    return total(basket, 2)\n"
+    target = _repo(tmp_path, old.replace("    out = 0\n    for p in basket.prices:\n        out += p\n", "    out = sum(basket.prices)\n"),
+                   old=old, tests="# total is checked elsewhere\ndef test_nothing():\n    pass\n",
+                   extra={"tests/test_bill.py": ("from shop.money import Basket, bill\n\n\ndef test_bill():\n"
+                                                 "    for n in range(4):\n        bill(Basket([n, 1]))\n",) * 2})
+    res = _check(target)
+    assert res["status"] == "SAME", res
+
+
+def test_an_object_built_by_the_new_code_is_not_replayed_on_the_old(tmp_path):
+    old = ("class T:\n    def __init__(self):\n        self.base = 2\n\n    def total(self, x):\n"
+           "        return x * self.base\n")
+    new = ("class T:\n    def __init__(self):\n        self.base = 2\n        self.shift = 1\n\n"
+           "    def total(self, x):\n        return x * self.base + self.shift\n")
+    tests = "from shop.money import T\n\n\ndef test_total():\n    for x in (1, 2, 3):\n        T().total(x)\n"
+    target = _repo(tmp_path, new, old, tests).replace(":total", ":T.total")
+    res = _check(target)
+    assert res["status"] == "UNVERIFIED" and "state this version" in res["reason"], res
+
+
+def test_a_replay_cut_short_is_not_called_same(tmp_path):
+    body = ("def total(x):\n    if 'pytest' not in sys.modules and x > 3:\n        time.sleep(60)\n    return x + {}\n")
+    old, new = "import sys\nimport time\n\n\n" + body.format("0"), "import sys\nimport time\n\n\n" + body.format("0 + 0")
+    tests = "from shop.money import total\n\n\ndef test_total():\n    for x in range(8):\n        total(x)\n"
+    target = _repo(tmp_path, new, old, tests)
+    res = fromtests.check(target, "HEAD", timeout=8)
+    assert res["status"] == "UNVERIFIED" and "calls left" in res["reason"], res
