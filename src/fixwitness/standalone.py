@@ -705,6 +705,13 @@ def _unnest_array_keys(sel, n, scope, facts: _Facts, depth: int) -> list:
     return []
 
 
+def _lists_column(scope, source: str, name: str) -> bool:
+    """True when the CTE / derived table `source` of `scope` names column `name` in its select list."""
+    found = scope.selected_sources.get(source)
+    sel = getattr(found[1], "expression", None) if found else None
+    return any(p.alias_or_name.lower() == name.lower() for p in getattr(sel, "expressions", []) or [])
+
+
 def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
     from sqlglot import exp
     n, s = cand
@@ -783,10 +790,12 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
     if star_tables:
         if len(star_tables) == 1:
             return _resolve(exp.column(col.name, table=star_tables[0]), s, facts, depth + 1)
+        # `a.*, b.*`: the column belongs to whichever lists it; the others are not asked
+        owners = [st for st in star_tables if _lists_column(s, st, col.name)] or star_tables
         keys = []
-        for st in star_tables:
+        for st in owners:
             keys.extend(_resolve(exp.column(col.name, table=st), s, facts, depth + 1))
-        if keys:
+        if keys or owners != star_tables:
             return keys
     facts.problems.append(f"column {col.name} not found in derived table {n}")
     return []
@@ -846,7 +855,7 @@ def _alias_columns(scope):
 
 def _star_names(sel, scope, declared: dict, depth: int):
     """Lower-cased names a `*` / `t.*` projection of `sel` expands to, when every source it covers is a table whose
-    columns are all declared or a derived table with a known projection; else None. Only used with `declared`."""
+    columns are all declared or a derived table with a known projection; else None."""
     from sqlglot import exp
     if depth > 8 or scope is None:
         return None
@@ -907,8 +916,8 @@ def _known_projection(scope, declared: dict | None = None, depth: int = 0):
     names = set()
     for proj in sel.expressions:
         if any(not isinstance(x.parent, exp.Count) for x in proj.find_all(exp.Star)):
-            # *, t.*, x[0].*, * EXCEPT (...): the names are not known, unless every covered table is declared
-            return _star_names(sel, scope, declared, depth) if declared else None
+            # *, t.*: known when every covered source is a derived table with known names, or a declared table
+            return _star_names(sel, scope, declared or {}, depth)
         names.add(proj.alias_or_name.lower())
     return names
 
