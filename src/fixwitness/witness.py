@@ -264,8 +264,18 @@ def _read_side(sql: str, schema, dialect) -> _Side | None:
     visited_parse: set[int] = set()
     visited_not: set[int] = set()
 
+    provided: dict[tuple, list] = {}
+
     def provide(name, src, depth=0):
-        """Base (table, column) pairs that a source (table or CTE / subquery scope) hands out under `name` as a plain column."""
+        """Base (table, column) pairs that a source (table or CTE / subquery scope) hands out under `name` as a plain column.
+        Each source is walked once per name: with models inlined into each other the same CTEs are reached over and over,
+        and walking them again each time took minutes and gigabytes on a 12-model chain."""
+        key = (name.lower(), id(src), depth)
+        if key not in provided:
+            provided[key] = list(dict.fromkeys(_provide(name, src, depth)))
+        return provided[key]
+
+    def _provide(name, src, depth):
         if depth > 8:
             return []
         if isinstance(src, exp.Table):

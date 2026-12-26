@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import json
 import os
 import shlex
@@ -166,19 +167,51 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
         if real_types and manifest is None and new_catalog is None:
             found = column_types(project, tdp / "new", compile_cmd, env)
             old_catalog = new_catalog = found
-        def impact(records: str, only_local: bool) -> dict:
-            return dbtimpact.dbt_impact(str(old_m), str(new_m), schema_text=schema_text, dialect=dialect,
+        def impact(records: str, only_local: bool, only: set[str] | None = None,
+                   manifests: tuple | None = None, catalogs: tuple | None = None) -> dict:
+            a, b = manifests or (str(old_m), str(new_m))
+            cat0, cat1 = catalogs or (old_catalog, new_catalog)
+            return dbtimpact.dbt_impact(a, b, schema_text=schema_text, dialect=dialect,
                                         max_cases=max_cases, seed=seed, out_dir=str(tdp / records),
-                                        old_catalog=old_catalog, new_catalog=new_catalog, planner=planner,
-                                        warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local)
+                                        old_catalog=cat0, new_catalog=cat1, planner=planner,
+                                        warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local, only=only)
 
         res = impact("records", local)
         if direct and not local and any(_retry(r) for r in res.get("models") or []):
             _merge_direct(res, impact("records_direct", True))
         _hint_postgres(res, postgres_url)
         if unit_tests:
-            dbtunit.from_impact(res, json.loads(new_m.read_text(encoding="utf-8")), unit_tests,
-                                old_manifest=json.loads(old_m.read_text(encoding="utf-8")))
+            m0, m1 = (json.loads(p.read_text(encoding="utf-8")) for p in (old_m, new_m))
+
+            engine = dbtimpact.postgres_engine(postgres_url, old_m, new_m, old_catalog, new_catalog)
+            known = [json.loads(Path(c).read_text(encoding="utf-8")) if c else {} for c in (old_catalog, new_catalog)]
+
+            def with_parents(models: set[str]) -> tuple:
+                """The catalogs, with the column types of these models' parents as the first check saw them."""
+                cats = [dict(k, nodes=dict(k.get("nodes") or {}), sources=k.get("sources") or {}) for k in known]
+                for r in res.get("models") or []:
+                    if r["model"] in models and r.get("checked") != "direct" and r.get("mode") != "local" and r.get("input_tables"):
+                        with (engine() if engine and r.get("engine") == "postgres" else contextlib.nullcontext()):
+                            for cat, found in zip(cats, dbtunit.parent_catalogs(r, m0, m1)):
+                                cat["nodes"].update({u: c for u, c in found.items() if u not in cat["nodes"]})
+                return tuple(c if c["nodes"] or c["sources"] else None for c in cats)
+
+            def recheck(a: dict, b: dict, model: str) -> dict:
+                own = impact("records_plan", True, {model}, (copy.deepcopy(a), copy.deepcopy(b)), with_parents({model}))
+                return next((r for r in own.get("models") or [] if r["model"] == model), {})
+
+            def write(result: dict, only_local: bool) -> None:
+                dbtunit.from_impact(result, m1, unit_tests, old_manifest=m0, engine=dbtimpact.postgres_engine(
+                    postgres_url, old_m, new_m, old_catalog, new_catalog, only_local),
+                                    recheck=recheck)
+
+            write(res, any(r.get("checked") == "direct" for r in res.get("models") or []))
+            again = {r["model"] for r in res.get("models") or [] if r.get("role") == "edited"
+                     and dbtunit.UPSTREAM in r.get("unit_test_skipped", "")}
+            if direct and again:
+                own = impact("records_own", True, again, catalogs=with_parents(again))
+                write(own, True)
+                _merge_own_tests(res, own, again)
         for r in res.get("models") or []:   # the proof records lived in the temporary folder
             r.pop("record_path", None)
             r.pop("replay", None)
@@ -210,6 +243,29 @@ def _merge_direct(res: dict, direct: dict) -> None:
     rows.sort(key=lambda r: (order.get(r["status"], 3), r["role"] != "edited", r["model"]))
     statuses = {r["status"] for r in rows}
     res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
+
+
+def _merge_own_tests(res: dict, own: dict, names: set[str]) -> None:
+    """An edited model whose parent also changed: the rows that show the difference start upstream, and a dbt unit test
+    can only give rows to direct parents. So the model was checked once more on its own (its parents' rows generated):
+    take that check's unit test, or say that the model's own SQL makes no difference. The answer stays as it was."""
+    rows = {r["model"]: r for r in own.get("models") or []}
+    for r in res.get("models") or []:
+        if r["model"] not in names or "unit_test_skipped" not in r:
+            continue
+        o = rows.get(r["model"]) or {}
+        if o.get("unit_test"):
+            del r["unit_test_skipped"]
+            r["unit_test"] = o["unit_test"]
+            r["unit_test_rows"] = {k: o.get(k) for k in ("reason", "input_tables", "old_result", "new_result")}
+            if o.get("unit_test_types"):
+                r["unit_test_types"] = o["unit_test_types"]
+        elif dbtunit.no_own_difference(o) or o.get("difference_from") == "upstream":
+            r["unit_test_skipped"] = dbtunit.OWN_SAME
+            r["difference_from"] = "upstream"
+        else:
+            r["unit_test_skipped"] += (". Checked on its own, it got no unit test either: "
+                                       + str(o.get("unit_test_skipped") or o.get("reason") or "no answer"))
 
 
 def _hint_postgres(res: dict, postgres_url: str | None) -> None:

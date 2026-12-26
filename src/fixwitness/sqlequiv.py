@@ -15,6 +15,7 @@ The record (`proof`) holds the queries, schema, seed, versions and verdict, and 
 """
 from __future__ import annotations
 
+import contextvars
 import csv
 import hashlib
 import io
@@ -1505,10 +1506,14 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     if c != tc:
                         inputs.append(Input(f"{t}.{tc} = {v!r} in every row, {t}.{c} all NULL",
                                             {**base, t: [{**r, c: None} for r in matching]}))
-    seen = {json.dumps(i.tables, sort_keys=True, default=str) for i in inputs}
+    def digest(i: Input) -> bytes:   # a hash, not the text: a model over 500 columns has thousands of wide inputs (gigabytes)
+        _stop_if_abandoned()
+        return hashlib.sha256(json.dumps(i.tables, sort_keys=True, default=str).encode("utf-8")).digest()
+
+    seen = {digest(i) for i in inputs}
     unique = []
     for i in inputs:
-        key = json.dumps(i.tables, sort_keys=True, default=str)
+        key = digest(i)
         if key in seen:
             seen.discard(key)
             unique.append(i)
@@ -1677,9 +1682,24 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
 
 # ---------------------------------------------------------------- running and comparing
 
+class _Abandoned(BaseException):
+    """Raised inside a check whose time limit has passed, so its thread ends instead of taking CPU and memory from the
+    checks that follow. A BaseException: the engine's own `except Exception` must not turn it into a query error."""
+
+
+_STOP: contextvars.ContextVar = contextvars.ContextVar("fixwitness_check_stop", default=None)
+
+
+def _stop_if_abandoned() -> None:
+    stop = _STOP.get()
+    if stop is not None and stop.is_set():
+        raise _Abandoned()
+
+
 def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
     from fixwitness.equiv.sql_adapter import execute
     from fixwitness import pgrun, whrules
+    _stop_if_abandoned()
     rows = {t: [tuple(r[c] for c in schema[t]) for r in tables.get(t, [])] for t in schema}
     if whrules.rows_reversed():   # dbt-impact --warehouse-rules: the second run, ties broken the other way
         rows = {t: list(reversed(rs)) for t, rs in rows.items()}
@@ -1844,7 +1864,6 @@ def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
     return False
 
 
-import contextvars
 import functools
 import os
 
@@ -2033,8 +2052,11 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     if limit is None:
         return _check_equivalence_unlimited(*args)
     import threading
+    stop = threading.Event()
     ctx = contextvars.copy_context()   # carry --postgres-url / warehouse-rules settings into the worker
     box: dict = {}
+
+    ctx.run(_STOP.set, stop)
 
     def work():
         try:
@@ -2046,6 +2068,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     t.start()
     t.join(limit)
     if t.is_alive():
+        stop.set()
         return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
                 "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
                 "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
