@@ -11,6 +11,7 @@ def test_abandoned_check_stops(monkeypatch):
             time.sleep(0.01)
 
     monkeypatch.setattr(sqlequiv, "_check_equivalence_unlimited", spin)
+    before = set(threading.enumerate())   # other tests may have left sleeping checks behind
     rec = sqlequiv.check_equivalence("select 1", "select 2", {}, time_limit=0.2)
     assert rec["time_limit_reached"] is True
-    assert not [t for t in threading.enumerate() if t.name == "fixwitness-check" and t.is_alive()]
+    assert not [t for t in threading.enumerate() if t not in before and t.name == "fixwitness-check" and t.is_alive()]
