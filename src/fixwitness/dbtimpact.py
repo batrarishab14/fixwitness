@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -489,6 +490,44 @@ def _needs_undeclared_key(o: str, n: str, schema: dict, ce: dict, declared: dict
         return None
 
 
+def _changes_no_model_shows(raw0: dict, raw1: dict) -> list[dict]:
+    """What the edit changed that comparing models cannot see: tests whose compiled SQL differs, and changed macros
+    that no compiled node calls (a generic test nothing applies, a branch for another adapter, a run-only macro)."""
+    def squash(text) -> str:
+        return " ".join(re.sub(r"\{#.*?#\}|--[^\n]*", " ", text or "", flags=re.S).split())
+
+    def row(name: str, path: str, reason: str) -> dict:
+        return {"model": name, "path": path, "role": "edited", "status": "UNVERIFIED", "reason_code": "NOT_A_MODEL",
+                "reason": reason}
+
+    out = []
+    old_nodes = raw0.get("nodes") or {}
+    for uid, node in sorted((raw1.get("nodes") or {}).items()):
+        if node.get("resource_type") != "test" or uid not in old_nodes:
+            continue
+        if squash(node.get("compiled_code")) != squash(old_nodes[uid].get("compiled_code")):
+            out.append(row(node.get("name") or uid, node.get("original_file_path") or "",
+                           f"the compiled SQL of the test {node.get('name') or uid} changed (tests are not compared)"))
+    macros0, macros1 = raw0.get("macros") or {}, raw1.get("macros") or {}
+    changed = [uid for uid in sorted(set(macros0) & set(macros1))
+               if squash(macros0[uid].get("macro_sql")) != squash(macros1[uid].get("macro_sql"))]
+    if not changed:
+        return out
+    called: set = set()
+    queue = [m for node in (raw1.get("nodes") or {}).values() for m in (node.get("depends_on") or {}).get("macros", [])]
+    while queue:
+        uid = queue.pop()
+        if uid not in called:
+            called.add(uid)
+            queue.extend((macros1.get(uid, {}).get("depends_on") or {}).get("macros", []))
+    for uid in changed:
+        if uid not in called:
+            name = macros1[uid].get("name") or uid
+            out.append(row(name, macros1[uid].get("original_file_path") or "",
+                           f"the macro {name} changed and nothing compiled here calls it"))
+    return out
+
+
 def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> list[str]:
     items: list[str] = []
     py = sorted(set(g0.skipped) | set(g1.skipped))
@@ -587,6 +626,15 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         if local:
             out["mode"] = "local"
         return out
+    unseen = [] if changed else _changes_no_model_shows(raw0, raw1)
+    if unseen:
+        # "no model changed" says nothing about a test, or about a macro that nothing compiled here calls
+        reason = "no dbt model's compiled SQL changed, but " + "; ".join(u["reason"] for u in unseen[:3])
+        out = {"status": "UNVERIFIED", "reason_code": "NOT_A_MODEL", "reason": reason,
+               "models": unseen, "not_checked": _not_checked(g0, g1, False)}
+        if local:
+            out["mode"] = "local"
+        return out
     if not changed:
         out = {"status": "SAME", "reason": "no dbt model's compiled SQL changed between the two manifests",
                "models": [], "not_checked": _not_checked(g0, g1, False)}
@@ -676,7 +724,32 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
                        pin_known, planner=planner, require_coverage=require_coverage, local=local,
                        model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
+    _refuse_command_dependent(results, raw0, raw1, g0, g1, rd0, rd1)
     return _summarise(results, g0, g1, changed, local=local)
+
+
+def _refuse_command_dependent(results: list, raw0: dict, raw1: dict, g0, g1, rd0: dict, rd1: dict) -> None:
+    """A changed model that branches on `flags.WHICH` renders one way under `dbt compile`, which is what is compared,
+    and another under `dbt run`, which is what gets built. It and everything that reads it get no verdict."""
+    sig0, sig1 = _model_source_sig(raw0), _model_source_sig(raw1)
+    todo = [m for m in set(sig0) | set(sig1) if sig0.get(m) != sig1.get(m)
+            and any("flags.WHICH" in sig.get(m, ("", ""))[1] and m not in g.run_rendered
+                    for sig, g in ((sig0, g0), (sig1, g1)))]
+    reached = {m: m for m in todo}
+    while todo:
+        cur = todo.pop()
+        for reader in rd0.get(cur, set()) | rd1.get(cur, set()):
+            if reader not in reached:
+                reached[reader] = reached[cur]
+                todo.append(reader)
+    for row in results:
+        source = reached.get(row["model"])
+        if source and row.get("status") in ("SAME", "DIFFERS"):
+            for key in ("record_path", "replay", "proved", "evidence", "counterexample"):
+                row.pop(key, None)
+            row.update(status="UNVERIFIED", reason_code="COMMAND_DEPENDENT",
+                       reason=f"{source} branches on the dbt command (flags.WHICH) and the change touches it: the SQL "
+                              "`dbt compile` renders is not the SQL `dbt run` builds, so the two are not comparable")
 
 
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
