@@ -7,6 +7,7 @@ builds with its defaults. Values are made fresh for every call, so two NaNs are 
 from __future__ import annotations
 
 import ast
+import functools
 import itertools
 import math
 import random
@@ -78,6 +79,9 @@ def target_of(source: str, name: str) -> list | None:
         if fn is None:
             return None
         a = fn.args
+        if attr == "__init__":   # built with every default: what the object then holds can be compared
+            required = len(a.posonlyargs + a.args) - len(a.defaults) - 1
+            return [] if required == 0 and all(d is not None for d in a.kw_defaults) and a.defaults else None
         only_self = len(a.posonlyargs + a.args) == 1 and not (a.vararg or a.kwarg or a.kwonlyargs)
         return [] if only_self and not _fits(fn) else None
     fn = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name), None)
@@ -236,3 +240,45 @@ def _verb(outcome) -> str:
 def _digest(fn, kinds, ran) -> str:
     import hashlib
     return hashlib.sha256(f"{getattr(fn, '__qualname__', '')}|{kinds}|{ran}".encode()).hexdigest()
+
+
+def describe(value, depth: int = 0, seen: tuple = ()) -> str | None:
+    """Everything an object holds, as text with no address in it, or None when some part cannot be described.
+    Stricter than canon: a part that was cut short would let two different objects read the same."""
+    if value is None or isinstance(value, (bool, int, float, str, bytes, complex)):
+        return repr(value)
+    if depth > 25 or id(value) in seen:
+        return None
+    seen = (*seen, id(value))
+
+    def each(items):
+        out = [describe(v, depth + 1, seen) for v in items]
+        return None if any(v is None for v in out) else out
+
+    if isinstance(value, (list, tuple, set, frozenset)):
+        parts = each(value)
+        if parts is None:
+            return None
+        if isinstance(value, (set, frozenset)):
+            parts = sorted(parts)
+        return f"{type(value).__name__}[{', '.join(parts)}]"
+    if isinstance(value, dict):
+        keys, items = each(value.keys()), each(value.values())
+        if keys is None or items is None:
+            return None
+        return "{" + ", ".join(f"{k}: {v}" for k, v in zip(keys, items)) + "}"
+    if isinstance(value, functools.partial):
+        parts = each([value.func, value.args, value.keywords])
+        return None if parts is None else f"partial({', '.join(parts)})"
+    if isinstance(value, type) or callable(value) and hasattr(value, "__qualname__"):
+        cells = getattr(value, "__closure__", None) or ()
+        parts = each([c.cell_contents for c in cells])
+        bound = getattr(value, "__self__", None)
+        on = "" if bound is None or isinstance(bound, type(math)) else describe(bound, depth + 1, seen)
+        return None if parts is None or on is None else f"{value.__qualname__}({', '.join(parts)}){on}"
+    state = getattr(value, "__dict__", None)
+    if state:
+        inner = describe(dict(state), depth + 1, seen)
+        return None if inner is None else f"{type(value).__name__}{inner}"
+    text = repr(value)
+    return None if " at 0x" in text else text

@@ -505,9 +505,10 @@ def _changes_no_model_shows(raw0: dict, raw1: dict) -> list[dict]:
     for uid, node in sorted((raw1.get("nodes") or {}).items()):
         if node.get("resource_type") != "test" or uid not in old_nodes:
             continue
-        if squash(node.get("compiled_code")) != squash(old_nodes[uid].get("compiled_code")):
+        if squash(node.get("compiled_code")) != squash(old_nodes[uid].get("compiled_code")) \
+                or (node.get("config") or {}).get("fail_calc") != (old_nodes[uid].get("config") or {}).get("fail_calc"):
             out.append(row(node.get("name") or uid, node.get("original_file_path") or "",
-                           f"the compiled SQL of the test {node.get('name') or uid} changed (tests are not compared)"))
+                           f"the compiled SQL or fail_calc of the test {node.get('name') or uid} changed (tests are not compared)"))
     macros0, macros1 = raw0.get("macros") or {}, raw1.get("macros") or {}
     changed = [uid for uid in sorted(set(macros0) & set(macros1))
                if squash(macros0[uid].get("macro_sql")) != squash(macros1[uid].get("macro_sql"))]
@@ -704,7 +705,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         if local:
             out["mode"] = "local"
         return out
-    unseen = [] if changed else _changes_no_model_shows(raw0, raw1)
+    # new models have nothing to compare with, so they must not hide a change to an existing test
+    unseen = [] if any(m in g0.models and m in g1.models for m in changed) else _changes_no_model_shows(raw0, raw1)
     if unseen and not on_postgres_requested(postgres_url, adapter):
         compared = _compare_tests(unseen, raw0, raw1, g0, g1, adapter, user_schema, all_constraints, max_cases, seed,
                                   DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))

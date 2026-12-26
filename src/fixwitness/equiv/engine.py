@@ -13,6 +13,7 @@ Result verdicts:
 from __future__ import annotations
 
 import json
+import contextvars
 import os
 import re
 import subprocess
@@ -414,6 +415,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
                                        planner=planner)
         res = _integer_variant(res, path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner)
+        if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
+            res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if res.get("verdict") == "PASS" and res.get("gaps"):
             # a SAME that never ran some input the code takes proves nothing about it: say UNSURE and why
             return _inconclusive("no difference on the inputs that could be built, but some inputs cannot be: "
@@ -427,6 +430,23 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         callargs.set_planner(False)
 
 
+def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """The old code ran on nothing built from the columns read out of the source, so the guess was wrong (dictionary
+    keys taken for columns, say). Code that takes any frame still runs on a few generic ones."""
+    if os.environ.get("FIXWITNESS_GENERIC_COLUMNS") != "1":
+        return res
+    token = _FORCE_GENERIC.set(True)
+    try:
+        again = _verify_with_constraints(path, base, before_path, None, None, n, ordered, adapter_name, use_constraints,
+                                         planner=planner)
+    except Exception:   # an extra attempt must never turn a result into an error
+        return res
+    finally:
+        _FORCE_GENERIC.reset(token)
+    return again if again.get("verdict") in ("PASS", "FAIL") else res
+
+
+_FORCE_GENERIC: contextvars.ContextVar[bool] = contextvars.ContextVar("fixwitness_generic_columns", default=False)
 _DTYPE_BRANCH = re.compile(r"issubdtype|is_integer_dtype|np\.integer|\.dtype\.kind|is_float_dtype|np\.floating")
 
 
@@ -558,13 +578,20 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
             except Exception as exc:
                 return _inconclusive(f"could not load code: {exc}", **where)
         result = {**values.compare(fns[0], fns[1], kinds, n), **where}
+        if func.endswith(".__init__") and result.get("verdict") != "FAIL":
+            return None   # the same attributes under the defaults says nothing about other arguments
         if "." in func and result.get("limits") is not None:
             cls_name, attr = func.split(".", 1)
             result["limits"] = [f"built {cls_name}() with default arguments and read {attr} once"]
+        if func.endswith(".__init__"):
+            result["limits"] = [f"built {func.split('.')[0]}() with default arguments and compared its attributes"]
         return result
 
 
 def _read_member(cls, attr: str):
+    if attr == "__init__":
+        return lambda: dict(vars(cls()))
+
     def read():
         value = getattr(cls(), attr)
         return value() if callable(value) else value
@@ -733,7 +760,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                     sch = parse_schema(adapter_b.infer_schema(art_b))
         if not sch and sample is not None:
             sch = {c: "str" for c in sample.columns}
-        generic_schema = False
+        generic_schema, bare = False, None
+        if _FORCE_GENERIC.get():
+            sch = {}
         if (not sch and sample is None and os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1"
                 and adapter.name in ("pandas", "polars") and _takes_a_frame(art_a, art_b)):
             # the code never names a column, so it treats any frame alike: a few generic columns exercise it
@@ -801,6 +830,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             if sample is None and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None:
                 from . import parseable
                 inputs = inputs + parseable.tables(sch, art_b.fn, art_a.fn)
+            if sample is None and adapter.name == "pandas" and inputs and isinstance(inputs[0], Table):
+                bare = Table([], [(), ()])   # rows with an index and no columns: a shape code often forgets
+                inputs = inputs + [bare]
         if decl is None and cons and getattr(art_a, "fn", None) is not None:
             from .callargs import frame_params
             from .pyconstraints import repair_frames
@@ -864,8 +896,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 # the OLD code crashes on this input (typically NULLs): no behaviour to preserve here, so leave it out
                 # of the comparison, count it, and say so in the result
                 if var is None:
-                    crashed_before += 1
-                    first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                    if inp is not bare:   # code that needs columns raising here is expected, not worth reporting
+                        crashed_before += 1
+                        first_crash = first_crash or f"{type(exc).__name__}: {exc}"
                     # raised on a line the edit changed, or the edit only added lines, so nothing else differs
                     if _chg is not None and len(fixed_crashes) < 40 and (not any(_chg[0].values()) or _raised_on(exc, _chg[0])):
                         _tr.side = "new"
@@ -915,7 +948,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             # the edit changed that behaviour, so it is not "no difference"
             from .declared import frames_of
             shown = [(inp, error, result) for inp, error, result in fixed_crashes   # some value to show it on
-                     if any(v is not None and v == v for t in frames_of(inp) if t is not None for row in t.rows for v in row)]
+                     if inp is bare or any(v is not None and v == v for t in frames_of(inp) if t is not None
+                                           for row in t.rows for v in row)]
             if shown:
                 for inp, error, result in shown:
                     before = Table(["__error__"], [(error,)])
