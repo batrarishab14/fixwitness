@@ -123,13 +123,34 @@ def engine(url: str, declared: dict | None = None):
     """Within this block, Postgres SQL checked by sqlequiv runs on the server at `url`.
     `declared`: {table: {column: SQL type as the project declares it}} (lower-case names)."""
     con = _connect(url)
-    token = _ACTIVE.set({"con": con, "declared": {t.lower(): {c.lower(): ty for c, ty in cols.items()}
-                                                  for t, cols in (declared or {}).items()}})
+    token = _ACTIVE.set({"con": con, "url": url, "declared": {t.lower(): {c.lower(): ty for c, ty in cols.items()}
+                                                             for t, cols in (declared or {}).items()}})
     try:
         yield
     finally:
         _ACTIVE.reset(token)
         con.close()
+
+
+@contextlib.contextmanager
+def own_connection():
+    """A context to run one time-limited check in, with its own connection to the same server. A check given up at its
+    limit keeps running in its thread; on a shared connection it broke the transactions of the next model's check, which
+    then read as a failing query (a false DIFFERS). Yields (context, give_up): call give_up() when the limit passed, and
+    the abandoned check runs no further query."""
+    st = _ACTIVE.get()
+    if not st or st.get("local") or not st.get("url"):
+        yield contextvars.copy_context(), lambda: None
+        return
+    own = dict(st, con=_connect(st["url"]))
+    token = _ACTIVE.set(own)
+    ctx = contextvars.copy_context()
+    _ACTIVE.reset(token)
+    try:
+        yield ctx, lambda: own.__setitem__("given_up", True)
+    finally:
+        if not own.get("given_up"):   # an abandoned check still holds it; it is closed when that thread ends
+            own["con"].close()
 
 
 def _qi(name: str) -> str:
@@ -151,6 +172,8 @@ def execute(sql: str, schema: dict[str, dict[str, str]], tables: dict[str, list[
         raise RuntimeError("pgrun.execute called outside pgrun.engine")
     if st.get("local"):
         return _execute_local(st, sql, schema, tables)
+    if st.get("given_up"):
+        raise RuntimeError("the time limit of this check passed")
     con = st["con"]
     try:
         with con.cursor() as cur:

@@ -2137,28 +2137,29 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         return _check_equivalence_unlimited(*args)
     import threading
     stop = threading.Event()
-    ctx = contextvars.copy_context()   # carry --postgres-url / warehouse-rules settings into the worker
+    from fixwitness import pgrun
     box: dict = {}
+    with pgrun.own_connection() as (ctx, give_up):   # ctx carries --postgres-url / warehouse-rules settings
+        ctx.run(_STOP.set, stop)
 
-    ctx.run(_STOP.set, stop)
+        def work():
+            try:
+                box["record"] = ctx.run(_check_equivalence_unlimited, *args)
+            except BaseException as exc:   # re-raised in the caller, as if there were no limit
+                box["error"] = exc
 
-    def work():
-        try:
-            box["record"] = ctx.run(_check_equivalence_unlimited, *args)
-        except BaseException as exc:   # re-raised in the caller, as if there were no limit
-            box["error"] = exc
-
-    t = threading.Thread(target=work, name="fixwitness-check", daemon=True)   # daemon: a stuck check never blocks exit
-    t.start()
-    t.join(limit)
-    if t.is_alive():
-        stop.set()
-        return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
-                "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
-                "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
-                "versions": _versions(), "verdict": "unverified", "time_limit_reached": True, "time_limit": limit,
-                "detail": f"stopped after the time limit of {limit:g} seconds for one model, before the check finished; "
-                          "this is NOT evidence of equivalence (raise --time-limit or FIXWITNESS_MODEL_TIME_LIMIT to wait longer)"}
+        t = threading.Thread(target=work, name="fixwitness-check", daemon=True)   # daemon: a stuck check never blocks exit
+        t.start()
+        t.join(limit)
+        if t.is_alive():
+            stop.set()
+            give_up()
+            return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
+                    "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
+                    "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
+                    "versions": _versions(), "verdict": "unverified", "time_limit_reached": True, "time_limit": limit,
+                    "detail": f"stopped after the time limit of {limit:g} seconds for one model, before the check finished; "
+                              "this is NOT evidence of equivalence (raise --time-limit or FIXWITNESS_MODEL_TIME_LIMIT to wait longer)"}
     if "error" in box:
         raise box["error"]
     return box["record"]
@@ -2208,7 +2209,12 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
         _apply_evidence_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
-        _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
+        from fixwitness import pgrun
+        a, b = old_sql, new_sql
+        if not pgrun.is_local():   # run its mutants on the names the inputs are loaded under, as the check itself does:
+            a = sanitize_refs(old_sql, schema, old_dialect)   # a db.schema.table name fails on every input, and a mutant
+            b = sanitize_refs(new_sql, schema, new_dialect)   # that never runs tests nothing, so the gate said nothing
+        _apply_sensitivity_gate(record, a, b, old_dialect, new_dialect)
     return record
 
 
