@@ -461,9 +461,22 @@ def _needs_undeclared_key(o: str, n: str, schema: dict, ce: dict, declared: dict
         tables = sqlequiv.coerce_sample_rows(raw, schema)
         declared_unique = {(t, tuple(cols)) for t, info in (declared or {}).items() for cols in info.get("unique", [])}
         dup: list[tuple[str, str]] = []
+        # a column compared with a text value (status = 'paid') is a category, not a key that could be unique
+        categories = {w.lower() for w in re.findall(r"(\w+)\)*\s*(?:=|<>|!=|(?:not\s+)?in\s*\()\s*'", f"{o} {n}", re.I)}
+        equated: set = set()
+        import sqlglot
+        for q in (o, n):
+            for tl, cl, tr, cr in sqlequiv._equated_base_columns(sqlglot.parse_one(q, read=dialect),
+                                                                 {t.lower(): t for t in schema}, schema):
+                equated |= {(tl, cl), (tr, cr)}
         for group in classes:
+            # the column is unique in another table of the group: here it is a reference to it, and repeats are normal
+            owned = {t for t, c in group if (t, (c,)) in declared_unique}
             for t, c in group:
-                if t not in tables or (t, (c,)) in declared_unique:
+                if t not in tables or (t, (c,)) in declared_unique or c.lower() in categories or (owned - {t}):
+                    continue
+                # two tables each having an `amount` column does not make it a key
+                if (t, c) not in equated and not re.search(r"(id|key|code|number|_no)$", c, re.I):
                     continue
                 vals = [r.get(c) for r in tables[t] if r.get(c) is not None]
                 if len(vals) != len(set(map(repr, vals))):
@@ -885,6 +898,86 @@ def _refuse_command_dependent(results: list, raw0: dict, raw1: dict, g0, g1, rd0
                               "`dbt compile` renders is not the SQL `dbt run` builds, so the two are not comparable")
 
 
+def _never_null(sql: str, dialect: str | None) -> set[str]:
+    """Output columns a model cannot return NULL in, whatever its inputs: COALESCE with a constant, COUNT, a constant,
+    a CASE whose every branch is one, also passed through CTEs that do not join. Anything else is not claimed."""
+    import sqlglot
+    from sqlglot import exp
+
+    def sure(e, select, ctes, depth) -> bool:
+        while isinstance(e, (exp.Alias, exp.Paren, exp.Lower, exp.Upper, exp.Trim, exp.Cast)) \
+                and not isinstance(e, exp.TryCast):
+            e = e.this
+        if isinstance(e, (exp.Literal, exp.Boolean, exp.Count)):
+            return True
+        if isinstance(e, exp.Coalesce):
+            return any(sure(a, select, ctes, depth) for a in [e.this, *e.expressions])
+        if isinstance(e, exp.Case):
+            other = e.args.get("default")
+            return other is not None and all(sure(x, select, ctes, depth)
+                                            for x in [other, *(i.args.get("true") for i in e.args.get("ifs") or [])])
+        if isinstance(e, exp.Column) and not isinstance(e.this, exp.Star):
+            return e.name.lower() in columns(passed(select, ctes), ctes, depth + 1, {e.name.lower()})
+        return False
+
+    def passed(select, ctes):
+        """The CTE or derived table a join-free SELECT reads, else None (a physical table, a join)."""
+        frm = select.args.get("from_") or select.args.get("from")
+        if frm is None or select.args.get("joins"):
+            return None
+        src = frm.this
+        if isinstance(src, exp.Subquery):
+            return src.this
+        if isinstance(src, exp.Table) and not src.db:
+            return ctes.get(src.name.lower())
+        return None
+
+    def columns(select, ctes, depth, wanted=None) -> set[str]:
+        if not isinstance(select, exp.Select) or depth > 8:
+            return set()
+        if select.args.get("group") and any(select.args["group"].args.get(k) for k in ("rollup", "cube", "grouping_sets")):
+            return set()
+        with_ = select.args.get("with_") or select.args.get("with")
+        if with_ is not None:
+            ctes = {**ctes, **{c.alias_or_name.lower(): c.this for c in with_.expressions}}
+        out: set[str] = set()
+        star = False
+        for proj in select.expressions:
+            if isinstance(proj, exp.Star):
+                star = True
+                continue
+            name = proj.alias_or_name.lower()
+            if (wanted is None or name in wanted) and sure(proj, select, ctes, depth):
+                out.add(name)
+        if star and len(select.expressions) == 1:
+            out |= columns(passed(select, ctes), ctes, depth + 1, wanted)
+        return out
+
+    try:
+        return columns(sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect), {}, 0)
+    except Exception:
+        return set()
+
+
+def _with_upstream_not_null(constraints: dict | None, reads: set[str], bare0: dict, bare1: dict, schema: dict,
+                            dialect: str) -> dict | None:
+    """The direct check feeds a model made-up rows of the models it reads: leave out NULLs those models cannot produce."""
+    out = dict(constraints or {})
+    by_low = {m.lower(): m for m in bare1}
+    for t in reads:
+        m = by_low.get(t.lower())
+        if m is None or m not in bare0:
+            continue
+        sure = _never_null(bare0[m], dialect) & _never_null(bare1[m], dialect)
+        have = {c.lower(): c for c in schema.get(t, {})}
+        cols = [have[c] for c in sorted(sure) if c in have]
+        if cols:
+            info = dict(out.get(t) or {"not_null": [], "unique": [], "primary_key": None})
+            info["not_null"] = list(dict.fromkeys([*info.get("not_null", []), *cols]))
+            out[t] = info
+    return out or constraints
+
+
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
                    pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
@@ -941,6 +1034,8 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                     o, n = _freeze_clock(o), _freeze_clock(n)   # the same moment for both: only the edit differs
                     schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
                     notes = [*notes, f"the clock (now(), current_date) was fixed at {_FROZEN_NOW} for both versions"]
+                constraints = _with_upstream_not_null(all_constraints, set(schema), bare0, bare1, schema, adapter) \
+                    if local else all_constraints
             except standalone.InferenceError as exc:
                 row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
                 continue
@@ -959,12 +1054,12 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                     row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
                     continue
             with whrules.emulating(rules) if rules else contextlib.nullcontext():
-                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
+                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
                                           planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
                 if rules and whrules.tie_sensitive([o, n], adapter):
                     rec_f = res.get("record")
                     with whrules.reversed_rows():
-                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
+                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
                                           planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
                     res = whrules.judge_two_orders(res, back)
                     if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):

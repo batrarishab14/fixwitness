@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextvars
 import csv
+import datetime
 import hashlib
 import io
 import datetime as _dt
@@ -1420,6 +1421,146 @@ def _keyed_inputs(schema, classes, constraints, seed: int, literals: list[str] |
     return [Input(f"declared keys kept distinct, shared children ({n + 1})", tables) for n, tables in enumerate(made[:limit])]
 
 
+def _aligned_inputs(schema, sqls: tuple[str, str] | None, limit: int = 200) -> list[Input]:
+    """Three rows per table that agree with each other: ids line up across tables (or all point at one parent), text
+    columns hold the value the queries compare them with, and exactly one thing differs: a row missing from one table
+    (inner against left join), one NULL in a group (a dropped CASE), a tie followed by a lower value (rank against
+    dense_rank), a date or time exactly N after the others for a number N in the queries (<= against <)."""
+    if not sqls:
+        return []
+    text = " ".join(q or "" for q in sqls)
+    named = {w.lower() for w in re.findall(r"\w+", text)}
+    compared: dict[str, list[str]] = {}   # the texts each column is compared with
+    wanted: dict[str, str] = {}           # the one to fill it with: kept by `=` or `IN`, not thrown out by `<>`
+    pattern = r"(\w+)\)*\s*(\bin\s*\(|=|<>|!=|\bis\s+(?:not\s+)?distinct\s+from)\s*('[^']*'(?:\s*,\s*'[^']*')*)"
+    for col, op, literals in re.findall(pattern, text, re.I):
+        for v in re.findall(r"'([^']*)'", literals):
+            if not v:
+                continue
+            if v not in compared.setdefault(col.lower(), []):
+                compared[col.lower()].append(v)
+            if op == "=" or op.lower().startswith("in"):
+                wanted.setdefault(col.lower(), v)
+    numbers = [int(n) for n in dict.fromkeys(re.findall(r"(?<![\w.'-])\d{1,4}(?![\w.'])", text)) if int(n) > 1][:6]
+    plain = {"integer": 2, "number": 2.5, "boolean": True, "date": "2024-03-01", "timestamp": "2024-03-01 08:00:00",
+             "text": "a"}
+    lower = {"integer": 1, "number": 1.5, "boolean": False, "date": "2024-02-01", "timestamp": "2024-02-01 08:00:00",
+             "text": "b"}
+
+    def own_key(t: str, c: str) -> bool:
+        stem = c.lower()[:-3]
+        return c.lower() == "id" or (c.lower().endswith("_id") and stem in t.lower())
+
+    def build(shared: bool) -> dict:
+        tables = {}
+        for t, cols in schema.items():
+            rows = []
+            for i in range(3):
+                row = {}
+                for c, k in cols.items():
+                    if c.lower() == "id" or c.lower().endswith("_id"):
+                        n = i + 1 if own_key(t, c) or not shared else 1
+                        row[c] = n if k in ("integer", "number") else str(n)
+                    elif k == "text" and c.lower() in wanted:
+                        row[c] = wanted[c.lower()]
+                    else:
+                        row[c] = plain.get(k)
+                rows.append(row)
+            tables[t] = rows
+        return tables
+
+    def changed(tables, t, i, c, v) -> dict:
+        rows = [dict(r) for r in tables[t]]
+        rows[i][c] = v
+        return {**tables, t: rows}
+
+    aligned, one = build(False), build(True)
+    start = datetime.datetime(2024, 3, 1, 8)
+
+    def key(t: str, c: str, n: int):
+        return n if schema[t][c] in ("integer", "number") else str(n)
+
+    # a table of events (a text column the queries compare with several values): one row per parent per value
+    full, events = dict(aligned), []
+    for t, cols in schema.items():
+        several = [c for c, k in cols.items() if k == "text" and len(compared.get(c.lower(), [])) > 1
+                   and any(x.lower().endswith("_id") and not own_key(t, x) for x in cols)]
+        # a table others point at (shipments, by its shipment_id) is the parent, not a list of its events
+        parent = any(own_key(t, x) and x in others for x in cols for u, others in schema.items() if u != t)
+        if not several or parent:
+            continue
+        c = several[0]
+        rows = []
+        for i in range(3):
+            for j, v in enumerate(compared[c.lower()][:6]):
+                row = dict(aligned[t][i], **{c: v})
+                for name, kind in cols.items():
+                    if own_key(t, name):
+                        row[name] = key(t, name, i * 10 + j + 1)
+                    elif kind == "timestamp":
+                        row[name] = str(start + datetime.timedelta(minutes=j))
+                    elif kind == "date":
+                        row[name] = str(start.date() + datetime.timedelta(days=j))
+                rows.append(row)
+        full[t] = rows
+        events.append((t, c, len(rows) // 3))
+    free = [(t, c, k) for t, cols in schema.items() for c, k in cols.items()
+            if c.lower() in named and not (c.lower() == "id" or c.lower().endswith("_id")) and k in plain]
+    made = [("aligned rows", aligned), ("one parent", one)]
+    made += [(f"{t}: two rows missing", {**aligned, t: aligned[t][:1]}) for t in schema]
+    # the third row takes each other value the queries compare a column with (one cancelled among delivered)
+    for t, cols in schema.items():
+        for c, k in cols.items():
+            if k == "text":
+                made += [(f"{t}.{c} = {v!r} in one row", changed(aligned, t, 2, c, v))
+                         for v in [x for x in compared.get(c.lower(), []) if x != wanted.get(c.lower())][:4]]
+                # and with nothing pointing at it: a cancelled order with no invoice
+                made += [(f"{t}.{c} = {v!r} in one row with nothing attached",
+                          {**{u: rows[:2] for u, rows in aligned.items()}, t: changed(aligned, t, 2, c, v)[t]})
+                         for v in [x for x in compared.get(c.lower(), []) if x != wanted.get(c.lower())][:4]]
+    if events:
+        made.append(("every compared value for every parent", full))
+    for t, c, per in events:
+        cols = schema[t]
+        stamps = [name for name, kind in cols.items() if kind == "timestamp"]
+        if not stamps:
+            continue
+        for which, moved in (("again later", stamps), ("re-sent", stamps[1:])):
+            extra = []
+            for r, row in enumerate(full[t]):
+                again = dict(row, **{name: str(start + datetime.timedelta(hours=3)) for name in moved})
+                for name in cols:
+                    if own_key(t, name):
+                        again[name] = key(t, name, 100 + r)
+                extra.append(again)
+            made.append((f"{t}: every event {which}", {**full, t: full[t] + extra}))
+    for t, c, per in events:   # one parent's event comes late, or exactly N minutes or days after the others
+        for j in range(per):
+            for name, kind in schema[t].items():
+                if kind not in ("timestamp", "date"):
+                    continue
+                for delta in [datetime.timedelta(days=2)] + [datetime.timedelta(minutes=n) for n in numbers[:3]]:
+                    moved = start + delta
+                    made.append((f"{t}.{c} row {j + 1}: {delta} later for one parent",
+                                 changed(full, t, 2 * per + j, name,
+                                         str(moved if kind == "timestamp" else moved.date()))))
+                break
+    nulls = [(f"{t}.{c} NULL in one row", changed(aligned, t, 1, c, None)) for t, c, _ in free]
+    ties = [(f"{t}.{c}: a tie, then a lower value", changed(aligned, t, 2, c, lower[k])) for t, c, k in free]
+    for pair in zip(nulls, ties):
+        made += pair
+    for n in numbers:
+        for t, c, k in free:
+            if k == "timestamp":
+                for delta in (datetime.timedelta(minutes=n), datetime.timedelta(days=n)):
+                    made.append((f"{t}.{c}: {delta} later", changed(aligned, t, 0, c, str(start + delta))))
+            elif k == "date":
+                for days in (n, n + plain["integer"]):   # the second: after adding a term column to a date
+                    made.append((f"{t}.{c}: {days} days later",
+                                 changed(aligned, t, 0, c, str(start.date() + datetime.timedelta(days=days)))))
+    return [Input(f"aligned rows ({why})", tables) for why, tables in made[:limit]]
+
+
 def load_sample_rows(path: str, schema: dict[str, dict[str, str]]) -> dict[str, list[dict]]:
     """User sample rows: a JSON file {table: [{column: value}]} or a directory of <table>.csv files.
     Values are checked against the schema (unknown tables/columns are an error); CSV empty fields are NULL."""
@@ -2022,7 +2163,8 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             if key not in existing:
                 existing.add(key)
                 extra.append(inp)
-    for inp in _half_way_inputs(schema, witness_sqls, strings):   # last, so every earlier input is unchanged
+    # last, so every earlier input is unchanged
+    for inp in [*_half_way_inputs(schema, witness_sqls, strings), *_aligned_inputs(schema, witness_sqls)]:
         key = json.dumps(inp.tables, sort_keys=True, default=str)
         if key not in existing:
             existing.add(key)
@@ -2654,12 +2796,22 @@ def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str
         import sqlglot
         from sqlglot import exp
 
+        def whole(e) -> bool:
+            """A count, or a sum of whole-number constants: casting it to a whole-number type cannot change it."""
+            if isinstance(e, (exp.Count, exp.Sum)):
+                return isinstance(e, exp.Count) or whole(e.this)
+            if isinstance(e, exp.Case):
+                branches = [i.args.get("true") for i in e.args.get("ifs") or []] + [e.args.get("default")]
+                return all(b is None or isinstance(b, exp.Null) or whole(b) for b in branches)
+            return isinstance(e, exp.Literal) and not e.is_string and e.this.isdigit()
+
         def casts(sql, d):   # each query read in its own dialect: BigQuery div(a, b) read as Postgres is a CAST
             tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=d)
             out = []
             for n in tree.find_all(exp.Cast, exp.TryCast):
                 to = n.args.get("to")
-                if to is not None and to.is_type(*exp.DataType.NUMERIC_TYPES):
+                if to is not None and to.is_type(*exp.DataType.NUMERIC_TYPES) \
+                        and not (to.is_type(*exp.DataType.INTEGER_TYPES) and whole(n.this)):
                     out.append((type(n).__name__, to.sql()))
             return sorted(out)
 

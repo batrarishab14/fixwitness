@@ -38,6 +38,8 @@ import csv
 import datetime as _dt
 import decimal
 import io
+import sys
+import importlib.util
 import json
 import os
 import re
@@ -352,6 +354,8 @@ def _column_type(kind: str, engine: str) -> str:
         return "BOOLEAN" if engine == "duckdb" else "INTEGER"  # SQLite: true and false are 1 and 0
     if kind == "timestamp":
         return "TIMESTAMP" if engine == "duckdb" else "TEXT"
+    if kind == "int32":
+        return "INTEGER"
     if kind == "integer":
         return "BIGINT" if engine == "duckdb" else "INTEGER"
     if kind == "number":
@@ -503,7 +507,13 @@ def load_tables(con, engine: str, tables: dict[str, str], types: dict[str, dict[
                         v[i] = r[i].strip()
         if values:
             marks = ", ".join(["?"] * len(header))
-            con.executemany(f"INSERT INTO {_quote(name)} VALUES ({marks})", values)
+            if engine == "duckdb":   # one statement per table: DuckDB's executemany costs one per row
+                for start in range(0, len(values), 500):
+                    chunk = values[start:start + 500]
+                    con.execute(f"INSERT INTO {_quote(name)} VALUES " + ", ".join([f"({marks})"] * len(chunk)),
+                                [v for row in chunk for v in row])
+            else:
+                con.executemany(f"INSERT INTO {_quote(name)} VALUES ({marks})", values)
 
 
 def _cell(v) -> str:
@@ -527,6 +537,9 @@ def _cell(v) -> str:
 def _connect(engine: str):
     if engine == "duckdb":
         import duckdb
+        # DuckDB tries `import pandas` for every value it binds; without pandas each try searches the whole path again
+        if "pandas" not in sys.modules and importlib.util.find_spec("pandas") is None:
+            sys.modules["pandas"] = None   # the import now fails at once
         # Several cases run at once, each in its own DuckDB: each gets a share of memory, so one
         # runaway query (a date spine from 1970) fails its own case instead of the machine.
         limit = os.environ.get("FIXWITNESS_DUCKDB_MEMORY", "2GB")

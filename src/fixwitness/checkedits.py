@@ -105,6 +105,7 @@ def _inline(sql: str, models: dict[str, str], dialect: str | None, seen: tuple =
         raise ValueError("models nested deeper than %d (cycle?)" % MAX_DEPTH)
     dialect = dialect or "duckdb"  # the checks run on DuckDB; the generic writer breaks e.g. CURRENT_TIMESTAMP
     tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    _rename_capturing_ctes(tree, models, dialect)
     for t in list(tree.find_all(exp.Table)):
         n = t.name.lower()
         if n in models and n not in _visible_ctes(t):
@@ -114,6 +115,56 @@ def _inline(sql: str, models: dict[str, str], dialect: str | None, seen: tuple =
             alias = t.alias or t.name
             t.replace(exp.Subquery(this=inner, alias=exp.TableAlias(this=exp.to_identifier(alias))))
     return tree.sql(dialect=dialect)
+
+
+def _rename_capturing_ctes(tree, models: dict[str, str], dialect: str | None) -> None:
+    """Rename a CTE whose name is also a table that an inlined model reads. dbt projects often write
+    `with carriers as (select * from {{ ref('stg_carriers') }})` while stg_carriers reads a source called `carriers`:
+    inlined as written, the source read would bind to the CTE."""
+    from sqlglot import exp
+    below, todo, done = set(), [t.name.lower() for t in tree.find_all(exp.Table) if t.name.lower() not in _visible_ctes(t)], set()
+    while todo:
+        m = todo.pop()
+        if m in models and m not in done:
+            done.add(m)
+            read = {r.lower() for r in _reads(models[m], dialect)}
+            below |= read
+            todo += read
+    clashing = [c for c in tree.find_all(exp.CTE) if c.alias_or_name.lower() in below]
+    if not clashing:
+        return
+    taken = below | {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)} | {t.name.lower() for t in tree.find_all(exp.Table)}
+    for cte in clashing:
+        old = cte.alias_or_name
+        new, i = f"{old}_cte", 1
+        while new.lower() in taken:
+            new, i = f"{old}_cte{i}", i + 1
+        taken.add(new.lower())
+        # the references that read this CTE: named like it, unqualified, and seeing it rather than a closer one
+        refs = [t for t in tree.find_all(exp.Table) if t.name.lower() == old.lower() and not t.db and _bound_cte(t) is cte]
+        for t in refs:
+            if not t.alias:
+                t.set("alias", exp.TableAlias(this=exp.to_identifier(old, quoted=t.this.quoted)))
+            t.set("this", exp.to_identifier(new))
+        cte.args["alias"].set("this", exp.to_identifier(new))
+
+
+def _bound_cte(table):
+    """The CTE a table reference reads, or None when it reads a real table (same scoping as _visible_ctes)."""
+    from sqlglot import exp
+    name = table.name.lower()
+    above = list(_ancestors(table))
+    node, child = table.parent, table
+    while node is not None:
+        w = node.args.get("with_") or node.args.get("with")
+        if isinstance(w, exp.With):
+            ctes = list(w.expressions)
+            inside = next((i for i, c in enumerate(ctes) if c is child or any(a is c for a in above)), None)
+            for c in reversed(ctes if inside is None else ctes[:inside]):
+                if c.alias_or_name.lower() == name:
+                    return c
+        child, node = node, node.parent
+    return None
 
 
 def _one_statement(sql: str, dialect: str) -> str:

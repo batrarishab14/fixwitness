@@ -583,6 +583,16 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
     return _resolve_in(col, cands[0], scope, facts, depth) if cands else []
 
 
+def _own_scope(col, s, facts: _Facts):
+    """The scope of the SELECT the column is written in: a projection can hold a scalar subquery, whose columns read
+    its FROM and not the one around it."""
+    from sqlglot import exp
+    select = col.find_ancestor(exp.Select)
+    if select is None or select is s.expression:
+        return s
+    return next((x for x in facts.scopes if x.expression is select), s)
+
+
 def _legacy_projected(proj, s, facts: _Facts, depth: int):
     """Older behaviour: follow every column the projected expression reads (kind comes from other evidence)."""
     from sqlglot import exp
@@ -597,7 +607,7 @@ def _legacy_projected(proj, s, facts: _Facts, depth: int):
     conditions = {id(c) for t in tests if t is not None for c in t.find_all(exp.Column)}
     res = []
     for c in [c for c in proj.find_all(exp.Column) if c.parent is not None]:
-        keys = _resolve(c, s, facts, depth + 1)
+        keys = _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
         if id(c) not in conditions:
             res += keys
     return res
@@ -614,7 +624,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
     if isinstance(expr, exp.Cast):
         for c in expr.this.find_all(exp.Column):
             if c.parent is not None:
-                _resolve(c, s, facts, depth + 1)
+                _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
         k = _lit_kind(expr)
         if k is not None:
             dkey = ("_derived", id(proj))
@@ -624,7 +634,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
     if isinstance(expr, exp.Count):
         for c in expr.find_all(exp.Column):
             if c.parent is not None:
-                _resolve(c, s, facts, depth + 1)
+                _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
         dkey = ("_derived", id(proj))
         facts.vote(dkey, "integer", 3)
         return [dkey]
@@ -635,7 +645,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
         if _lit_kind(arg) in ("integer", "number", "numeric"):
             for c in arg.find_all(exp.Column):
                 if c.parent is not None:
-                    _resolve(c, s, facts, depth + 1)
+                    _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
             dkey = ("_derived", id(proj))
             facts.vote(dkey, "number", 3)
             return [dkey]
@@ -664,7 +674,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
         if arg_k is not None:
             for c in arg.find_all(exp.Column):
                 if c.parent is not None:
-                    _resolve(c, s, facts, depth + 1)
+                    _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
             dkey = ("_derived", id(proj))
             facts.vote(dkey, arg_k, 3)
             return [dkey]
@@ -1046,7 +1056,7 @@ def _collect(tree, facts: _Facts):
                 facts.star.add(t.name)
         _subquery_fields(scope, facts)
         for col in scope.columns:
-            if owner.get(id(col), scope) is not scope:
+            if owner.get(id(col), scope) is not scope or _names_output(col, scope, facts.declared):
                 continue
             if _names_select_alias(col, scope, facts):
                 continue   # GROUP BY k / HAVING k / ORDER BY k after `expr AS k`: not an input column
@@ -1065,6 +1075,33 @@ def _collect(tree, facts: _Facts):
 
 # dialects whose WHERE/ON/SELECT list cannot name a SELECT alias: a bare name there is always an input column
 _NO_LATERAL_ALIAS = ("bigquery", "postgres", "mysql", "tsql", "oracle", "trino", "presto", "hive")
+
+
+def _names_output(col, scope, declared: dict | None) -> bool:
+    """A bare name in GROUP BY, HAVING, QUALIFY, ORDER BY or a window that is the alias of a SELECT item, while no
+    source of the SELECT has a column of that name: `select date_trunc('week', d) as wk ... group by wk`. A table
+    whose columns are not known could have it, so only sources known in full count."""
+    from sqlglot import exp
+    select = scope.expression
+    if col.table or not isinstance(select, exp.Select) or col.find_ancestor(exp.Select) is not select:
+        return False
+    node = col
+    while node.parent is not None and node.parent is not select:
+        node = node.parent
+    if node.arg_key not in ("group", "having", "qualify", "order", "windows"):
+        return False
+    low = col.name.lower()
+    aliased = any(isinstance(p, exp.Alias) and p.alias.lower() == low for p in select.expressions)
+    if not aliased or not scope.selected_sources:
+        return False
+    for _, (_, src) in scope.selected_sources.items():
+        if isinstance(src, exp.Table):
+            known = {c.lower() for c in declared[src.name]} if declared and src.name in declared else None
+        else:
+            known = _known_projection(src, declared)
+        if known is None or low in known:
+            return False
+    return True
 
 
 def _may_be_select_alias(col, scope) -> bool:

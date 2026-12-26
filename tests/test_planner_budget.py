@@ -126,7 +126,7 @@ class PlannerRecordTest(unittest.TestCase):
         self.assertEqual(sqlequiv.render(rec), "fixwitness sql-equiv: DIFFERENT - 1 rows vs 0 rows\nsmallest input found (typical rows):\n"
                          "  table t:\n    v\n    2\n  old result:\n    v\n    2\n  new result:\n    v")
         rec = sqlequiv.check_equivalence("select v from t where v > 1", "select v from t where v >= 2", schema, prove=False)
-        self.assertEqual(sqlequiv.render(rec), "fixwitness sql-equiv: EQUIVALENT - no difference on 207 generated inputs\n"
+        self.assertEqual(sqlequiv.render(rec), "fixwitness sql-equiv: EQUIVALENT - no difference on 210 generated inputs\n"
                          "coverage: all 2 changed condition(s) were true and false on some generated input.\n"
                          "This is evidence on generated inputs, not a formal proof; replay it with `fixwitness sql-equiv --replay`.")
         self.assertTrue(all(i.mechanism == "legacy" for i in sqlequiv.generate_inputs(schema)))
