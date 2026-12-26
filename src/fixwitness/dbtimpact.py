@@ -528,6 +528,67 @@ def _changes_no_model_shows(raw0: dict, raw1: dict) -> list[dict]:
     return out
 
 
+def on_postgres_requested(postgres_url: str | None, adapter: str) -> bool:
+    from fixwitness import pgrun
+    return bool(postgres_url) and pgrun.is_postgres(adapter)
+
+
+def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: dbtmode.Graph, adapter: str,
+                   user_schema: dict, constraints: dict, max_cases: int, seed: int, time_limit: float) -> list:
+    """A dbt test is a query for the rows that fail it: compare the old and new query of each test whose SQL changed.
+    Rows that are not such a test (an uncalled macro) come back as they were."""
+    def queries(raw: dict, g: dbtmode.Graph) -> dict:
+        out = {}
+        for node in (raw.get("nodes") or {}).values():
+            if node.get("resource_type") == "test" and node.get("compiled_code"):
+                sql = node["compiled_code"]
+                for rel in sorted(g.relations, key=len, reverse=True):
+                    sql = sql.replace(rel, '"' + g.relations[rel].replace('"', '""') + '"')
+                out[node.get("name")] = sql
+        return out
+
+    old, new = queries(raw0, g0), queries(raw1, g1)
+    bare0 = {m: dbtmode.bare_sql(g0, m) for m in g0.models}
+    bare1 = {m: dbtmode.bare_sql(g1, m) for m in g1.models}
+    manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter, include_models=False)
+    out = []
+    for row in unseen:
+        name = row["model"]
+        if name not in old or name not in new:
+            out.append(row)
+            continue
+        result = {"model": name, "path": row["path"], "role": "edited test"}
+        try:
+            o = checkedits._inline(old[name], bare0, adapter, (name,))
+            n = checkedits._inline(new[name], bare1, adapter, (name,))
+            schema, src, notes = _build_model_schema(o, n, user_schema, manifest_schema, adapter, False)
+            reasons = standalone.dialect_gate([o, n], adapter, schema) if adapter != "duckdb" else []
+            if reasons:
+                result.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(map(str, reasons)))
+            else:
+                result.update(_compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
+                                             time_limit=time_limit))
+                result.pop("record", None)
+                if result.get("status") == "DIFFERS":
+                    result["reason"] = "the test flags different rows: " + result["reason"]
+        except (standalone.InferenceError, ValueError) as exc:
+            result.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
+        out.append(result)
+    return out
+
+
+_FROZEN_NOW = "2024-03-15 12:34:56"
+_CLOCK = ((re.compile(r"\b(?:now|get_current_timestamp|current_localtimestamp)\s*\(\s*\)|\bcurrent_timestamp\b(?:\s*\(\s*\))?|"
+                      r"\b(?:localtimestamp)\b", re.I), f"CAST('{_FROZEN_NOW}' AS TIMESTAMP)"),
+          (re.compile(r"\b(?:current_date\b(?:\s*\(\s*\))?|today\s*\(\s*\))", re.I), f"CAST('{_FROZEN_NOW[:10]}' AS DATE)"))
+
+
+def _freeze_clock(sql: str) -> str:
+    for pattern, value in _CLOCK:
+        sql = pattern.sub(value, sql)
+    return sql
+
+
 def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> list[str]:
     items: list[str] = []
     py = sorted(set(g0.skipped) | set(g1.skipped))
@@ -642,6 +703,14 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
             out["mode"] = "local"
         return out
     unseen = [] if changed else _changes_no_model_shows(raw0, raw1)
+    if unseen and not on_postgres_requested(postgres_url, adapter):
+        compared = _compare_tests(unseen, raw0, raw1, g0, g1, adapter, user_schema, all_constraints, max_cases, seed,
+                                  DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
+        if compared and all(r["status"] != "UNVERIFIED" for r in compared):
+            return _summarise(compared, g0, g1, [], local=local)
+        unseen = compared or unseen
+        if any(r["status"] == "DIFFERS" for r in unseen):
+            return _summarise(unseen, g0, g1, [], local=local)
     if unseen:
         # "no model changed" says nothing about a test, or about a macro that nothing compiled here calls
         reason = "no dbt model's compiled SQL changed, but " + "; ".join(u["reason"] for u in unseen[:3])
@@ -816,7 +885,14 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                     u_schema, m_schema = _prune_for_queries([o, n], needed, user_schema, manifest_schema, adapter)
                 else:
                     u_schema, m_schema = user_schema, manifest_schema
-                schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                try:
+                    schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                except standalone.InferenceError as exc:
+                    if "is not deterministic" not in str(exc) or (_freeze_clock(o) == o and _freeze_clock(n) == n):
+                        raise
+                    o, n = _freeze_clock(o), _freeze_clock(n)   # the same moment for both: only the edit differs
+                    schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                    notes = [*notes, f"the clock (now(), current_date) was fixed at {_FROZEN_NOW} for both versions"]
             except standalone.InferenceError as exc:
                 row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
                 continue

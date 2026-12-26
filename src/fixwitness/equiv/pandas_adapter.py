@@ -280,7 +280,10 @@ def module_constant_columns(module_source: str) -> dict:
         return {}
     out: dict[str, str] = {}
     for node in tree.body:
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id.startswith("__") and t.id.endswith("__") for t in targets):
+                continue   # __all__ lists the module's own functions, not columns
             keys_skipped = {id(k) for sub in ast.walk(node.value) if isinstance(sub, ast.Dict) for k in sub.keys if k is not None}
             for sub in ast.walk(node.value):
                 if id(sub) in keys_skipped:  # a dict key such as {"EFF_FG": ("FGM", "FGA")} names an output, not an input

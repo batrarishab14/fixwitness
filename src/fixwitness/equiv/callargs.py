@@ -16,6 +16,7 @@ import textwrap
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
+from . import parseable
 from .adapter import Table, Unrepresentable
 
 FRAMES_DERIVED_LIMIT = "frames after the first are derived from the first (shifted and duplicated keys), not independent data"
@@ -69,6 +70,18 @@ def series_params(fn) -> list[str]:
             if used & _SERIES_ATTRS and not used & _FRAME_ATTRS:
                 out.append(p.name)
     return out
+
+
+def _categorical_param(fn, names: list[str]) -> str | None:
+    """The first column parameter whose dtype is tested for being categorical (`isinstance(p.dtype, CategoricalDtype)`)."""
+    try:
+        source = inspect.getsource(fn)
+    except (OSError, TypeError):
+        return None
+    for name in names:
+        if re.search(rf"isinstance\(\s*{re.escape(name)}\.dtype\s*,\s*(?:\w+\.)?CategoricalDtype", source):
+            return name
+    return None
 
 
 def series_schema(fn_old, fn_new) -> dict:
@@ -373,6 +386,9 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     if table is not None and series and all(name in getattr(table, "columns", ()) for name in series):
         fp = []   # every column parameter gets its own column of the one generated table
         kwargs = {name: table[name] for name in series}
+        chosen = _categorical_param(fn, series)
+        if chosen is not None and hasattr(kwargs[chosen], "astype"):
+            kwargs[chosen] = kwargs[chosen].astype("category")   # the code branches on it: a plain column never gets in
     numeric = [x for x in cols if schema[x] in ("int", "float") and not re.search(r"(^id$|_id$|key)", x, re.I)]
     given = getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}  # module-level {"param": value}: the user's own values
     for p in inspect.signature(fn).parameters.values():
@@ -413,6 +429,8 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
             kwargs[p.name] = next((c for c in pool if c not in taken), pool[0])
         elif "date" in a:
             kwargs[p.name] = date(2024, 1, 1)
+        elif not a and parseable.is_format_param(p.name):
+            kwargs[p.name] = parseable.format_of(list(frames) if frames else [])
         elif _is_dict_ann(a):
             ckey = (p.name, tuple(schema.items()))
             if ckey not in _DICT_ARGS:

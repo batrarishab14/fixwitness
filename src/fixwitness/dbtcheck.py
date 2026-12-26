@@ -65,7 +65,13 @@ def _run(cmd: list[str], cwd: Path, env: dict, what: str, timeout: int) -> None:
         raise CheckError(f"{what} took longer than {timeout}s") from exc
     if p.returncode != 0:
         tail = "\n".join((p.stdout + "\n" + p.stderr).strip().splitlines()[-12:])
-        raise CheckError(f"{what} failed ({' '.join(cmd)}):\n{tail}")
+        error = CheckError(f"{what} failed ({' '.join(cmd)}):\n{tail}")
+        error.output = p.stdout + "\n" + p.stderr
+        raise error
+
+
+_FAILED_NODE = re.compile(r"Error in (?:model|test|unit_test|snapshot|operation) (\S+) \(")
+_EXCLUDED = "fixwitness_excluded.json"
 
 
 def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile", env: dict | None = None,
@@ -78,11 +84,55 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
     if ((project / "packages.yml").is_file() or (project / "dependencies.yml").is_file()) \
             and not (project / "dbt_packages").is_dir():
         _run([dbt, "deps"], project, env, f"dbt deps in {project}", timeout)
-    _run([*cmd, "--target-path", str(target)], project, env, f"dbt compile in {project}", timeout)
+    excluded: list[str] = []
+    for attempt in range(8):
+        extra = ["--exclude", *excluded] if excluded else []
+        try:
+            _run([*cmd, *extra, "--target-path", str(target)], project, env, f"dbt compile in {project}", timeout)
+            break
+        except CheckError as exc:
+            # some models cannot compile on this warehouse (BigQuery-only SQL on DuckDB, say): leave those out and say so
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", getattr(exc, "output", ""))
+            new = [n for n in dict.fromkeys(_FAILED_NODE.findall(plain)) if n not in excluded]
+            if not new or "--exclude" in cmd or "--select" in cmd or attempt == 7:
+                raise
+            excluded += new
     m = target / "manifest.json"
     if not m.is_file():
         raise CheckError(f"the compile command wrote no {m}")
+    (target / _EXCLUDED).write_text(json.dumps(excluded), encoding="utf-8")
     return m
+
+
+def _left_out(old_manifest: Path, new_manifest: Path) -> tuple[dict, list]:
+    """Of the nodes left out of either compile: ({model: why} for those the edit may reach, all names)."""
+    names: set = set()
+    for m in (old_manifest, new_manifest):
+        with contextlib.suppress(OSError, ValueError):
+            names |= set(json.loads((m.parent / _EXCLUDED).read_text(encoding="utf-8")))
+    if not names:
+        return {}, []
+    raws = [json.loads(m.read_text(encoding="utf-8")) for m in (old_manifest, new_manifest)]
+
+    def signature(raw: dict, name: str):
+        """The source of the node, of every macro it calls and of every node it reads."""
+        nodes, macros = raw.get("nodes") or {}, raw.get("macros") or {}
+        todo = [uid for uid, n in nodes.items() if n.get("name") == name]
+        seen: dict = {}
+        while todo:
+            uid = todo.pop()
+            node = nodes.get(uid) or macros.get(uid)
+            if node is None or uid in seen:
+                continue
+            seen[uid] = node.get("raw_code") or node.get("macro_sql") or (node.get("checksum") or {}).get("checksum")
+            deps = node.get("depends_on") or {}
+            todo += [*deps.get("nodes", []), *deps.get("macros", [])]
+        return seen
+
+    reached = {n: "it does not compile on this warehouse and the edit may reach it" for n in sorted(names)
+               if signature(raws[0], n) != signature(raws[1], n)
+               and any(x.get("resource_type") == "model" and x.get("name") == n for x in (raws[1].get("nodes") or {}).values())}
+    return reached, sorted(names)
 
 
 def column_types(project: Path, target: Path, compile_cmd: str, env: dict, timeout: int = 600) -> Path | None:
@@ -363,6 +413,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
         if real_types and manifest is None and new_catalog is None:
             found = column_types(project, tdp / "new", compile_cmd, env)
             old_catalog = new_catalog = found
+        unreached, left_out = _left_out(old_m, new_m)
         def impact(records: str, only_local: bool, only: set[str] | None = None,
                    manifests: tuple | None = None, catalogs: tuple | None = None) -> dict:
             a, b = manifests or (str(old_m), str(new_m))
@@ -370,13 +421,17 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
             found = dbtimpact.dbt_impact(a, b, schema_text=schema_text, dialect=dialect,
                                         max_cases=max_cases, seed=seed, out_dir=str(tdp / records),
                                         old_catalog=cat0, new_catalog=cat1, planner=planner,
-                                        warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local, only=only)
+                                        warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local, only=only,
+                                        render_failed=unreached)
             sides = [json.loads(Path(p).read_text(encoding="utf-8")) for p in (old_m, new_m)]
             _refuse_compile_sql(found, *sides, unrendered)
             _refuse_mixed_incremental(found, *sides)
             return found
 
         res = impact("records", local)
+        if left_out:
+            res["not_checked"] = [*(res.get("not_checked") or []),
+                                  "nodes that do not compile on this warehouse and were left out: " + ", ".join(left_out)]
         if direct and not local and any(_retry(r) for r in res.get("models") or []):
             _merge_direct(res, impact("records_direct", True))
         _hint_postgres(res, postgres_url)
