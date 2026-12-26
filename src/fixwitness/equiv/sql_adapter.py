@@ -137,6 +137,29 @@ def _prepared(sql: str, dialect: str | None, schema: dict, notes: list | None) -
     return hit[0]
 
 
+_DATE_PLUS_BIGINT = re.compile(r"[+-]\((DATE, BIGINT|BIGINT, DATE)\)")
+
+
+def _days_as_int32(query: str, schema: dict) -> str:
+    """The query with integer columns that are added to or taken from something cast to INTEGER: DuckDB has
+    DATE + INTEGER but no DATE + BIGINT, and integer columns load as BIGINT. A count of days too large for any date
+    becomes NULL, in the old query and the new one alike."""
+    import sqlglot
+    from sqlglot import exp
+    whole = {c.lower() for cols in schema.values() for c, k in cols.items() if k == "integer"}
+    tree = sqlglot.parse_one(query, read="duckdb")
+    for node in list(tree.find_all(exp.Add, exp.Sub)):
+        for side in ("this", "expression"):
+            operand = node.args[side]
+            first = operand if isinstance(operand, exp.Column) else (
+                operand.this if isinstance(operand, exp.Coalesce) else None)
+            if isinstance(first, exp.Column) and first.name.lower() in whole:
+                text = operand.sql("duckdb")
+                node.set(side, sqlglot.parse_one(
+                    f"CAST(CASE WHEN {text} BETWEEN -1000000 AND 1000000 THEN {text} END AS INTEGER)", read="duckdb"))
+    return tree.sql("duckdb")
+
+
 def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]],
             notes: list | None = None) -> Table:
     """Run one query on DuckDB over the given tables and return native (typed) results.
@@ -183,7 +206,12 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
         if timer is not None:
             timer.start()
         try:
-            cur = con.execute(query)
+            try:
+                cur = con.execute(query)
+            except Exception as exc:
+                if not _DATE_PLUS_BIGINT.search(str(exc)):
+                    raise
+                cur = con.execute(_days_as_int32(query, schema))
             cols = [d[0].lower() for d in (cur.description or [])]
             result = Table(cols, [tuple(r) for r in cur.fetchall()])
         except Exception as exc:

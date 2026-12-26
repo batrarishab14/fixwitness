@@ -1653,6 +1653,79 @@ def _fallback_inputs(schema, base, pools, sqls, dialect) -> list[Input]:
     return out[:40]
 
 
+def _grouped_inputs(schema, sqls, dialect) -> list[Input]:
+    """When the aggregates, ranking windows or join kinds of the two queries differ: rows that fall in one group. Random rows rarely
+    do, so these never met: a tie followed by a lower value (rank against dense_rank), or one row of a group missing a
+    value the others have (a CASE dropped from the numerator of a ratio).
+
+    Every table gets the same filled row (matching joins, a text column equal to a string the queries compare it with),
+    two or three times. Columns named like keys count 1, 2, 3 across all tables together."""
+    import sqlglot
+    from sqlglot import exp
+    trees = []
+    for sql in sqls:
+        try:
+            trees.append(sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect))
+        except Exception:
+            return []
+    shapes = [sorted([n.sql() for n in t.find_all(exp.AggFunc, exp.Window)]
+                     + [f"{j.side} {j.kind} JOIN {j.this.sql()}" for j in t.find_all(exp.Join)]) for t in trees]
+    if shapes[0] == shapes[1]:
+        return []
+    literal: dict[str, str] = {}          # the string a column must equal to pass a filter
+    others: dict[str, list[str]] = {}     # every string it is compared with, `<> 'cancelled'` included
+    for tree in trees:
+        for node in tree.find_all(exp.EQ, exp.NEQ, exp.In, exp.NullSafeEQ, exp.NullSafeNEQ):
+            values = node.expressions if isinstance(node, exp.In) else [node.expression]
+            if not isinstance(node.this, exp.Column):
+                continue
+            name = node.this.name.lower()
+            strings = [v.this for v in values if isinstance(v, exp.Literal) and v.is_string]
+            if strings and not isinstance(node, (exp.NEQ, exp.NullSafeNEQ)) and not isinstance(node.parent, exp.Not):
+                literal.setdefault(name, strings[0])
+            others[name] = others.get(name, []) + [v for v in strings if v not in others.get(name, [])]
+    fill = {"integer": (1, 2), "number": (100.0, 1.0), "text": ("a", "b"), "date": ("2024-03-01", "2024-02-01"),
+            "timestamp": ("2024-03-01 00:00:00", "2024-02-01 00:00:00"), "boolean": (True, False)}
+    if any(k not in fill for cols in schema.values() for k in cols.values()):
+        return []
+    key = re.compile(r"(^|_)(id|key)$")
+    out: list[Input] = []
+    ties: list[Input] = []
+    for flag in (True, False):
+        good = {t: {c: (literal.get(c.lower(), fill[k][0]) if k == "text" else flag if k == "boolean" else fill[k][0])
+                    for c, k in cols.items()} for t, cols in schema.items()}
+
+        def rows(n):
+            return {t: [{c: (i + 1 if k == "integer" and key.search(c.lower()) else good[t][c]) for c, k in cols.items()}
+                        for i in range(n)] for t, cols in schema.items()}
+
+        for t, cols in schema.items():
+            own = next((c for c, k in cols.items() if k == "integer" and key.search(c.lower())), None)
+            for c, k in cols.items():
+                if k == "integer" and key.search(c.lower()):
+                    continue
+                pair = {u: [dict(good[u]), dict(good[u])] if u == t else [dict(good[u])] for u in schema}
+                pair[t][1][c] = None
+                if own:
+                    pair[t][1][own] = 2   # two rows, not one row twice: a unique key stays unique
+                out.append(Input(f"{t}: two rows of one group, {c} NULL in the second", pair))
+                for other in [fill[k][1], None] + (others.get(c.lower(), [])[:3] if k == "text" else []):
+                    three = rows(3)
+                    three[t][2][c] = other
+                    ties.append(Input(f"{t}: two tied rows and a third with {c} = {other!r}", three))
+        # a row with no partner: one table empty, alone or while a column holds a string the queries single out
+        # (`where status <> 'cancelled' or revenue > 0` keeps a row out of a joined model only with no revenue)
+        for u in schema:
+            lone = {v: [dict(good[v])] if v != u else [] for v in schema}
+            for t, cols in schema.items():
+                for c, k in cols.items():
+                    if t == u or k != "text":
+                        continue
+                    for value in others.get(c.lower(), [])[:4]:
+                        out.append(Input(f"{u} empty while {t}.{c} = {value!r}", {**lone, t: [{**good[t], c: value}]}))
+    return out[:260] + ties[:200]
+
+
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
                     sample: dict[str, list[dict]] | None = None,
@@ -1942,6 +2015,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
     if witness_sqls:   # last of all: window edges relative to today, and rows that separate two PARTITION BY lists
         joined = [wit[0][1]] if wit else []
         for inp in (_fallback_inputs(schema, base, pools, witness_sqls, witness_dialect)
+                    + _grouped_inputs(schema, witness_sqls, witness_dialect)
                     + _partition_inputs(schema, base, pools, witness_sqls, witness_dialect)
                     + _now_boundary_inputs(schema, joined + [base], dates, witness_sqls)):
             key = json.dumps(inp.tables, sort_keys=True, default=str)
