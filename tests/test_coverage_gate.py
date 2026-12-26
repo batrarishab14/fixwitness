@@ -101,7 +101,9 @@ def test_unchanged_lossy_dialect_construct_does_not_block():
 
 
 def test_blocker_shape():
-    rec = _gate("select id from t where a < b + 7", "select id from t where a <= b + 7")
+    # (inputs that move columns together now show `a < b + 7` -> `a <= b + 7` as different, so this uses a dialect blocker)
+    rec = _gate("select id, v / 2 as h from t", "select id, v / 2.0 as h from t", dialect="snowflake")
+    assert rec["verdict"] == "unverified" and rec["coverage_gate"]["blockers"]
     for b in rec["coverage_gate"]["blockers"]:
         assert set(b) >= {"kind", "where", "reason"}
         assert b["kind"] in {"coverage_gap", "unresolved_condition", "changed_part", "dialect", "not_analysed"}

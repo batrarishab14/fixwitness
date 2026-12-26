@@ -125,6 +125,8 @@ Snowflake and BigQuery SQL is run on DuckDB after translation, not on the wareho
 
 **Postgres:** `fixwitness verify old.sql new.sql --dialect postgres --postgres-local` runs both queries, as written, on a throwaway Postgres that fixwitness creates and deletes (needs `initdb`/`pg_ctl` installed and `pip install "psycopg[binary]"`). You give it no server, so it cannot touch your data. It executes one read-only query per file, and answers PASS only when both queries succeed on at least 20 inputs, return rows on at least 3, agree with the rows reversed, and every changed part was exercised. If the new query reads a differently named table in place of an old one, it is checked as if both hold the same rows, and agreement is then not a PASS. Without `--schema`, column types are guessed from the SQL and the output says so.
 
+**Which engine runs your SQL** (Postgres, Databricks and Spark, SQL inside Airflow DAGs, other dialects) and what each cannot show: [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
+
 **What it is not.** `EQUIVALENT` means no difference on the generated inputs; it is not a formal proof. SQL runs on DuckDB after sqlglot
 translation, so differences that live in a warehouse's own semantics can be missed. It does not compare your production tables.
 

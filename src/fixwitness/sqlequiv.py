@@ -1663,6 +1663,22 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     if label not in have:
                         have.add(label)
                         boundary.append(Input(label, {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+    # a decimal or float column has values between two integers: `amt > 40` and `amt >= 41` differ only there. The
+    # literals themselves, just above and below them, and half way between neighbouring ones.
+    between: list[Input] = []
+    for t, cols in schema.items():
+        if not base.get(t):
+            continue
+        for c, k in cols.items():
+            if k != "number":
+                continue
+            lits = sorted({float(v) for col, v in (bounds or []) if col in (None, c.lower())})
+            near = [x for v in lits for x in (v + 0.01, v - 0.01)]
+            near += [(a + b) / 2 for a, b in zip(lits, lits[1:])]
+            for v in list(dict.fromkeys(round(x, 6) for x in near))[:40]:
+                if v not in pools[k]:
+                    between.append(Input(f"{t}.{c} = {v!r} in one row (between literals)",
+                                         {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
     # key collision (a dedupe on id keeps one row per id, which the random tables almost never exercise).
     # One extra row repeats the first row's key with the other columns changed. Appended after the random inputs, fixed values.
     collision = []
@@ -1676,7 +1692,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             alt = [v for v in pools[cols[c]] if v is not None and v != r0[c]]
             dup[c] = alt[0] if alt else r0[c]
         collision.append(Input(f"{t}: key {key} repeated with other values", {**base, t: base[t] + [dup]}))
-    prefix = inputs[:total] + boundary + collision
+    prefix = inputs[:total] + boundary + collision + between
     # appended last, fixed values, no rnd draws, at most 40
     existing = {json.dumps(i.tables, sort_keys=True, default=str) for i in prefix}
     extra: list[Input] = []
@@ -1811,13 +1827,41 @@ def _stop_if_abandoned() -> None:
         raise _Abandoned()
 
 
+def _nan_is_not_null(outcome):
+    """In SQL, NaN is a value and not NULL; the shared comparer (made for DataFrames) treats them alike."""
+    if outcome[0] != "ok":
+        return outcome
+    from decimal import Decimal
+    from fixwitness.equiv.adapter import Table
+
+    def cell(v):
+        if (isinstance(v, float) and v != v) or (isinstance(v, Decimal) and v.is_nan()):
+            return "NaN (not NULL)"
+        return v
+
+    t = outcome[1]
+    if not any((isinstance(v, (float, Decimal)) and cell(v) != v) for row in t.rows for v in row):
+        return outcome
+    return "ok", Table(list(t.columns), [tuple(cell(v) for v in row) for row in t.rows])
+
+
 def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
+    return _nan_is_not_null(_run_engine(sql, dialect, schema, tables, notes))
+
+
+def _run_engine(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
     from fixwitness.equiv.sql_adapter import execute
-    from fixwitness import pgrun, whrules
+    from fixwitness import nativeengine, pgrun, whrules
     _stop_if_abandoned()
     rows = {t: [tuple(r[c] for c in schema[t]) for r in tables.get(t, [])] for t in schema}
     if whrules.rows_reversed():   # dbt-impact --warehouse-rules: the second run, ties broken the other way
         rows = {t: list(reversed(rs)) for t, rs in rows.items()}
+    native = nativeengine.current(dialect)
+    if native is not None:   # --spark-local: run as written on that engine, no translation
+        try:
+            return "ok", native.run(sql, schema, rows)
+        except Exception as exc:
+            return "error", f"{type(exc).__name__}: {exc}"[:300]
     if pgrun.active(dialect):   # --postgres-url: run as written on a real Postgres, no translation
         try:
             return "ok", pgrun.execute(sql, schema, rows)
@@ -1870,6 +1914,9 @@ def _has_strict_total_order(sql: str, dialect: str | None, out_table) -> bool:
     engine tie-breaking cannot affect the observed sequence."""
     if len(out_table.rows) <= 1:
         return False
+    from fixwitness import nativeengine
+    if nativeengine.current(dialect) is not None:
+        return nativeengine.current(dialect).strict_total_order(sql, out_table)
     tree, order = _top_level_order(sql, dialect)
     if order is None:
         return False
@@ -2419,8 +2466,8 @@ def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str |
 def _apply_coverage_gate(record: dict, old_sql: str, new_sql: str, schema: dict[str, dict[str, str]],
                          old_dialect: str | None, new_dialect: str | None, inputs: list,
                          coverage: dict | None, ran: int, constraints: dict | None = None) -> None:
-    from fixwitness import covgate, pgrun
-    native = all((not d or d.lower() == "duckdb" or pgrun.active(d)) for d in (old_dialect, new_dialect))
+    from fixwitness import covgate, nativeengine, pgrun
+    native = nativeengine.current() is not None or all((not d or d.lower() == "duckdb" or pgrun.active(d)) for d in (old_dialect, new_dialect))
     b = covgate.blockers(old_sql, new_sql, schema, old_dialect, new_dialect, inputs, coverage,
                          native=native, constraints=constraints)
     record["coverage_gate"] = {"version": 1, "blockers": b}
@@ -2453,21 +2500,22 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     if constraints:
         record["constraints"] = constraints
     # schema-qualified names (a.orders, db.sch.orders) are rewritten to the schema's names; the record keeps the user's text
-    from fixwitness import pgrun
-    if not pgrun.is_local():   # on the throwaway Postgres the tables are created under their own names
+    from fixwitness import nativeengine, pgrun
+    engine = nativeengine.current()
+    if engine is None and not pgrun.is_local():   # on the throwaway Postgres the tables are created under their own names
         old_sql = sanitize_refs(old_sql, schema, old_dialect)
         new_sql = sanitize_refs(new_sql, schema, new_dialect)
     ran = both_failed = with_rows = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
     from fixwitness.transfer import transfer_notes
-    for d in dict.fromkeys(x for x in (old_dialect, new_dialect) if x):
+    for d in dict.fromkeys(x for x in (old_dialect, new_dialect) if x and engine is None):   # an engine runs it as written
         texts = [t for t, td in ((old_sql, old_dialect), (new_sql, new_dialect)) if td == d]
         notes.extend(n for n in transfer_notes(texts, d) if n not in notes)
     from fixwitness.guard import translation_drops
     from fixwitness import pgrun
     drops = [f"{side} query: {d}" for side, q, dl in (("old", old_sql, old_dialect), ("new", new_sql, new_dialect))
-             if not pgrun.active(dl)   # run as written on Postgres: nothing is translated, so nothing can be dropped
+             if engine is None and not pgrun.active(dl)   # run as written on Postgres: nothing is translated, so nothing can be dropped
              for d in translation_drops(q, dl, "duckdb")]
     record["translation_dropped"] = drops   # if sqlglot lost something, a proof about the translated text proves nothing
     proof = None
@@ -2519,9 +2567,22 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         }
         record["planner"]["pdiff"] = {k: v for k, v in pdr.items()}
         # the planner may add up to 60 inputs above the legacy budget, so what it adds never pushes out an input main would run
+        between = [i for i in inputs if i.label.endswith("(between literals)")]
         inputs, rep = budget_select(inputs, max_inputs + 60)
+        # few and decisive (`amt > 10` vs `amt >= 10.01` differ only between them): the budget never drops them
+        kept = {i.label for i in inputs}
+        inputs += [i for i in between if i.label not in kept]
         record.setdefault("planner", {})["budget"] = rep
     inputs += _null_param_inputs(inputs, (old_sql, new_sql), old_dialect or new_dialect)
+    if engine is not None:
+        inputs += engine.extra_inputs(inputs, schema)
+        engine.expect(inputs, schema)
+    elif require_coverage:
+        # values that move together (`a >= b + 0.3`): the generator varies one column at a time
+        from fixwitness.mixinputs import mixed_inputs
+        inputs += mixed_inputs(inputs, schema, (old_sql, new_sql), old_dialect or new_dialect)
+    if engine is None and pgrun.is_local():
+        pgrun.fit_declared(inputs, schema)
     illegal: list = []
     if constraints:
         from fixwitness.constraints import split_inputs

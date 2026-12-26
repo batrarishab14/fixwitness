@@ -3,8 +3,9 @@
 `check_edit` compares one file against its old version and treats its inputs as fixed. A real edit (an AI agent, a
 refactor prompt) touches several files, and a change in one model reaches every model that reads it. Here the SQL
 files of a git project are treated as models named by file stem. For every edited model, and every model downstream
-of an edit, the project models are inlined (old versions for the old side, new versions for the new side) down to the
-base tables and the sql-equiv engine compares the two. Per model: DIFFERS, SAME or UNVERIFIED.
+of an edit, the project models it reads are put in front of it as CTEs (old versions for the old side, new versions for
+the new side) down to the base tables, and the two are compared as `check_edit` compares them. Per model: DIFFERS, SAME
+or UNVERIFIED.
 
 SAME is evidence on generated inputs unless the two reduce to the same statement. dbt Jinja is not read (compile first).
 """
@@ -12,6 +13,7 @@ SAME is evidence on generated inputs unless the two reduce to the same statement
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -95,7 +97,8 @@ def _reads(sql: str, dialect: str | None) -> set[str]:
 
 
 def _inline(sql: str, models: dict[str, str], dialect: str | None, seen: tuple = ()) -> str:
-    """Replace every table that is a project model by that model's query, recursively."""
+    """Replace every table that is a project model by that model's query, recursively. It rewrites the SQL, so check_edits
+    does not use it (see _combine); dbt-impact and the dbt unit-test writer do."""
     import sqlglot
     from sqlglot import exp
     if len(seen) > MAX_DEPTH:
@@ -113,40 +116,74 @@ def _inline(sql: str, models: dict[str, str], dialect: str | None, seen: tuple =
     return tree.sql(dialect=dialect)
 
 
-def _base_tables(sql: str, dialect: str | None) -> set[str]:
-    return _reads(sql, dialect)
+def _one_statement(sql: str, dialect: str) -> str:
+    """The statement as written, without a closing semicolon. More than one statement is refused."""
+    import sqlglot
+    tokens = sqlglot.Dialect.get_or_raise(dialect).tokenize(sql)
+    semis = [t for t in tokens if t.token_type.name == "SEMICOLON"]
+    if not semis:
+        return sql.strip()
+    if any(t.token_type.name != "SEMICOLON" and t.start > semis[0].start for t in tokens):
+        raise ValueError("the file holds more than one statement")
+    return sql[:semis[0].start].strip()
 
 
-def _compare(name: str, old_sql: str, new_sql: str, schemas: dict, dialect: str | None, ordered: bool,
-             max_cases: int, seed: int) -> dict:
-    from fixwitness import sqlequiv
-    need = _base_tables(old_sql, dialect) | _base_tables(new_sql, dialect)
-    have = {t.lower(): t for t in schemas}
-    missing = sorted(t for t in need if t not in have)
+def _combine(name: str, texts: dict[str, str], dialect: str) -> tuple[str, set[str]]:
+    """(the model as one statement, the base tables it reads). Nothing is rewritten: the models it reads are put in
+    front of it as CTEs, each exactly as written, so the engine and the dialect gate see the real text."""
+    import sqlglot
+    from sqlglot import exp
+    order: list[str] = []
+    base: set[str] = set()
+
+    def visit(n: str, seen: tuple) -> None:
+        if len(seen) > MAX_DEPTH:
+            raise ValueError("models nested deeper than %d (cycle?)" % MAX_DEPTH)
+        tree = sqlglot.parse_one(_one_statement(texts[n], dialect), read=dialect)
+        for t in tree.find_all(exp.Table):
+            r = t.name.lower()
+            if not r or r in _visible_ctes(t) and not t.args.get("db"):
+                continue
+            if r not in texts:
+                base.add(r)
+                continue
+            if t.args.get("db") or t.this.args.get("quoted") and t.name != r:
+                raise ValueError(f"{t.sql(dialect=dialect)} may or may not be the project model {r}")
+            if r in seen:
+                raise ValueError(f"models read each other in a cycle at {r}")
+            if checkedit._JINJA.search(texts[r]):
+                raise ValueError(f"the model {r} contains Jinja")
+            visit(r, seen + (r,))
+            if r not in order:
+                order.append(r)
+
+    visit(name, (name,))
+    body = _one_statement(texts[name], dialect)
+    if not order:
+        return body, base
+    if any(not re.fullmatch(r"[a-z_][a-z0-9_]*", m) for m in order):
+        raise ValueError("a model it reads has a name that is not a plain SQL name")
+    ctes = ",\n".join(f"{m} AS (\n{_one_statement(texts[m], dialect)}\n)" for m in order)
+    return f"WITH {ctes}\nSELECT * FROM (\n{body}\n) AS fw_model", base
+
+
+def _compare(old_sql: str, new_sql: str, need: set[str], schemas: dict, schema_text: str | None, dialect: str | None,
+             ordered: bool, max_cases: int, seed: int) -> dict:
+    missing = sorted(t for t in need if t not in {x.lower() for x in schemas})
     if missing:
         return {"status": "UNVERIFIED", "reason": "no schema for base table(s) " + ", ".join(missing),
                 "fix": "add CREATE TABLE statements for them to a schema.sql in the project (or next to the model)"}
-    schema = {have[t]: schemas[have[t]] for t in sorted(need)}
-    try:
-        rec = sqlequiv.check_equivalence(old_sql, new_sql, schema, dialect, dialect, max_cases, seed, ordered, literal_gate=True)
-    except Exception as exc:
-        return {"status": "UNVERIFIED", "reason": f"the check failed: {type(exc).__name__}: {exc}", "fix": "run `fixwitness sql-equiv` on the pair"}
-    v = rec["verdict"]
-    if v == "equivalent":
-        proved = bool(rec.get("static"))
-        return {"status": "SAME", "proved": proved, "inputs": rec.get("inputs_run", 0),
-                "evidence": "proved by static rewrite rules" if proved else "sampled on generated inputs", "record": rec}
-    if v == "different":
-        ce = rec["counterexample"]
-        return {"status": "DIFFERS", "reason": ce["why"], "input_tables": ce["tables"], "old_result": ce["old_result"],
-                "new_result": ce["new_result"], "inputs": rec.get("inputs_run", 0), "record": rec}
-    return {"status": "UNVERIFIED", "reason": rec.get("detail", "the engine returned an error"),
-            "fix": "make sure the schema lists every table and column the query reads"}
+    res, record = checkedit.compare_sql(old_sql, new_sql, schema_text, dialect, ordered, max_cases, seed)
+    if record is not None:
+        res["record"] = record
+    return res
 
 
-def _collect_schemas(root: Path, files: list[Path], dialect: str | None) -> tuple[dict, list[str]]:
+def _collect_schemas(root: Path, files: list[Path], dialect: str | None) -> tuple[dict, str | None, list[str]]:
+    """(tables by name, the schema files as one schema text, notes). No schema file at all: ({}, None, [])."""
     from fixwitness import sqlequiv
     schemas: dict = {}
+    texts: list[str] = []
     notes: list[str] = []
     seen: set[Path] = set()
     for f in files:
@@ -155,16 +192,38 @@ def _collect_schemas(root: Path, files: list[Path], dialect: str | None) -> tupl
             continue
         seen.add(sp)
         try:
-            schemas.update(sqlequiv.parse_schema(sp.read_text(encoding="utf-8"), dialect))
+            text = sp.read_text(encoding="utf-8")
+            found = sqlequiv.parse_schema(text, dialect)
         except Exception as exc:
             notes.append(f"could not read schema {sp}: {exc}")
-    return schemas, notes
+            continue
+        clash = sorted(t for t in found if t in schemas and schemas[t] != found[t])
+        if clash:
+            notes.append(f"schema files disagree on {', '.join(clash)}; {sp} was not used")
+            continue
+        schemas.update(found)
+        texts.append(text)
+    if not texts:
+        return schemas, None, notes
+    if len(texts) == 1:
+        return schemas, texts[0], notes
+    if all(t.lstrip().startswith("{") for t in texts):
+        merged: dict = {}
+        for t in texts:
+            merged.update(json.loads(t))
+        return schemas, json.dumps(merged), notes
+    if not any(t.lstrip().startswith("{") for t in texts):
+        return schemas, "\n;\n".join(t.strip().rstrip(";") for t in texts) + ";", notes
+    notes.append("schema files mix JSON and SQL, which are not merged; only the first was used")
+    first = sqlequiv.parse_schema(texts[0], dialect)
+    return first, texts[0], notes
 
 
 def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HEAD", dialect: str | None = None,
                 ordered: bool = False, max_cases: int = 200, seed: int = 1337, out_dir: str | None = ".fixwitness") -> dict:
     """Check every changed SQL/Python file and everything downstream of the changed SQL models. Never raises."""
-    dialect = dialect or "duckdb"  # checks run on DuckDB; pass dialect= for Snowflake/BigQuery/... SQL
+    given = checkedit.normal_dialect(dialect)   # None stays None for the comparison: `verify`'s gates depend on it
+    dialect = given or "duckdb"                 # to read which model reads which
     top = _git(Path(root), "rev-parse", "--show-toplevel")
     if not top:
         return {"status": "UNVERIFIED", "reason": f"{root} is not inside a git repository", "fix": "run it in a git project, or use check_edit with --before",
@@ -191,7 +250,18 @@ def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HE
     models, dups = _models(rootp)
     if dups:
         not_checked.append("models with the same file name in two folders (not told apart): " + ", ".join(dups))
-    sql_changed = {Path(p).stem.lower(): (p, s) for p, s in changed.items() if p.endswith(".sql") and not _is_schema_file(Path(p))}
+    sql_changed: dict[str, tuple[str, str]] = {}
+    for p, s in sorted(changed.items()):
+        if not p.endswith(".sql") or _is_schema_file(Path(p)):
+            continue
+        k = Path(p).stem.lower()
+        if k not in dups and k not in sql_changed:
+            sql_changed[k] = (p, s)
+            continue
+        # two files with one name cannot be told apart by the models that read them: never drop a changed one
+        results.append({"model": k, "path": p, "role": "deleted" if s == "D" else "edited", "status": "UNVERIFIED",
+                        "reason": "another .sql file has the same name, so this change was not checked",
+                        "fix": "run check_edit on this file itself"})
     old_text: dict[str, str] = {}
     new_text: dict[str, str] = {}
     for k, p in models.items():
@@ -250,7 +320,7 @@ def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HE
                             else "model deleted: its table or view is no longer built (no model in the project reads it)"})
 
     schema_files = [models[k] for k in targets if k in models] + [models[k] for k in new_text if k in models and k in seen]
-    schemas, schema_notes = _collect_schemas(rootp, schema_files, dialect)
+    schemas, schema_text, schema_notes = _collect_schemas(rootp, schema_files, given)
     not_checked += schema_notes
     for k in sorted(targets):
         p = models[k]
@@ -265,18 +335,21 @@ def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HE
             row.update(status="UNVERIFIED", reason="no old version of this model (new file)", fix="nothing to compare; check its readers instead")
             results.append(row)
             continue
+        sql_dialect, dialect_note = checkedit.resolve_dialect(given, [old_text[k], new_text[k]], p)
         try:
-            o = _inline(old_text[k], old_text, dialect, (k,))
-            n = _inline(new_text[k], new_text, dialect, (k,))
+            o, need_old = _combine(k, old_text, sql_dialect or "duckdb")
+            n, need_new = _combine(k, new_text, sql_dialect or "duckdb")
         except Exception as exc:
             row.update(status="UNVERIFIED", reason=f"could not combine the models: {exc}", fix="simplify the SQL or pass the compiled files")
             results.append(row)
             continue
-        if " ".join(o.split()) == " ".join(n.split()):
+        if o == n:
             row.update(status="SAME", reason="identical after combining the models", proved=True, inputs=0, evidence="identical statement")
             results.append(row)
             continue
-        res = _compare(k, o, n, schemas, dialect, ordered, max_cases, seed)
+        res = _compare(o, n, need_old | need_new, schemas, schema_text, sql_dialect, ordered, max_cases, seed)
+        if dialect_note:
+            res["dialect_note"] = dialect_note
         rec = res.pop("record", None)
         row.update(res)
         if rec is not None and res["status"] == "DIFFERS" and out_dir:
@@ -293,7 +366,7 @@ def check_edits(paths: list[str] | None = None, root: str = ".", base: str = "HE
         if p.endswith(".py"):
             if st == "D":
                 continue
-            r = checkedit.check_edit(str(rootp / p), base, None, None, dialect, ordered, max_cases, seed, out_dir)
+            r = checkedit.check_edit(str(rootp / p), base, None, None, given, ordered, max_cases, seed, out_dir)
             results.append({"model": Path(p).stem, "path": p, "role": "edited", **{k: v for k, v in r.items() if k not in ("path", "base")}})
     not_checked.append("dbt tests, docs, grants, hooks and anything outside the .sql/.py files")
     not_checked.append("readers outside this repository (dashboards, other projects)")

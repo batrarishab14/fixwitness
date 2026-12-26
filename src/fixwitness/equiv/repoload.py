@@ -162,10 +162,18 @@ def load_module(file: str | Path, name: str) -> ModuleType:
     _purge()
     for e in reversed(entries):
         sys.path.insert(0, str(e))
+    dotted = ".".join(parts)
     try:
-        return importlib.import_module(".".join(parts))
+        mod = importlib.import_module(dotted)
     except ModuleNotFoundError as exc:
         if exc.name and exc.name.split(".")[0] != parts[0] and not (entry / exc.name.split(".")[0]).exists():
             raise ImportError(f"{file.name} needs {exc.name!r}, which is neither in the repo nor installed "
                               f"(pip install it): {exc}") from exc
         raise
+    # A package of the same name that is already imported (installed in site-packages) wins over sys.path: both sides
+    # would then run the installed code, not the two versions under comparison, and always agree.
+    got = getattr(mod, "__file__", None)
+    if not got or Path(got).resolve() != file:
+        raise ImportError(f"importing {dotted!r} gave {got or 'a module without a file'}, not {file}: an already "
+                          "imported package of the same name hides this repository's copy")
+    return mod

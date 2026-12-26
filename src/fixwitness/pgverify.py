@@ -7,6 +7,7 @@ rows, the same answer with the input rows reversed, and no coverage blocker. Any
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -18,6 +19,12 @@ _VOLATILE = {"now", "random", "clock_timestamp", "statement_timestamp", "transac
              "localtimestamp", "current_datetime", "age", "setseed", "txid_current", "current_user", "session_user"}
 _SIDE_EFFECT_PREFIX = ("pg_", "dblink", "lo_", "set_config", "current_setting", "nextval", "setval", "currval",
                        "query_to_xml", "table_to_xml", "copy")
+_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
+# declared column types that generated values can be stored in; any other type cannot be tested
+_LOADABLE = re.compile(r"^(smallint|integer|int|int2|int4|int8|bigint|(numeric|decimal)(\s*\(\s*\d+\s*(,\s*\d+\s*)?\))?|real|float4|float8|float|"
+                       r"double precision|double|text|(var)?char(acter)?( varying)?(\s*\(\s*\d+\s*\))?|bpchar|boolean|bool|date|"
+                       r"timestamp(tz)?( with time zone| without time zone)?)$", re.I)
+_SECOND_ZONE, _SECOND_COLLATION = "America/New_York", "und-x-icu"
 _UNORDERED_AGG = {"array_agg", "string_agg", "json_agg", "jsonb_agg", "xmlagg", "json_object_agg", "jsonb_object_agg"}
 
 
@@ -162,6 +169,59 @@ def _swapped_table(old_q: str, new_q: str, gone: list, came: list) -> str:
     return "".join(out) + new_q[last:]
 
 
+def _declared_types(schema_text: str) -> dict[str, dict[str, str]]:
+    """{table: {column: the type as declared}} from CREATE TABLE statements or JSON (lower-case names)."""
+    text = schema_text.strip()
+    if text.startswith("{"):
+        return {t.split(".")[-1].lower(): {c.lower(): str(ty) for c, ty in cols.items()} for t, cols in json.loads(text).items()}
+    import sqlglot
+    from sqlglot import exp
+    out: dict[str, dict[str, str]] = {}
+    for tree in sqlglot.parse(text, read="postgres"):
+        if not isinstance(tree, exp.Create) or not isinstance(tree.this, exp.Schema):
+            continue
+        out[tree.this.this.name.lower()] = {col.name.lower(): col.args["kind"].sql(dialect="postgres")
+                                            for col in tree.this.expressions
+                                            if isinstance(col, exp.ColumnDef) and col.args.get("kind") is not None}
+    return out
+
+
+def _typed(schema: dict, declared: dict, queries: tuple) -> dict:
+    """`schema` without the columns whose declared type cannot be tested and that neither query can see; Refused when
+    a query can see one."""
+    import sqlglot
+    from sqlglot import exp
+    trees = [sqlglot.parse_one(q, read="postgres") for q in queries]
+    names = {c.name.lower() for t in trees for c in t.find_all(exp.Column)}
+    names |= {i.name.lower() for t in trees for j in t.find_all(exp.Join) for i in (j.args.get("using") or [])}
+    tables = {x.lower() for t in trees for tb in t.find_all(exp.Table) for x in (tb.name, tb.alias_or_name)}
+    all_columns = any(isinstance(s.parent, (exp.Select, exp.Column)) for t in trees for s in t.find_all(exp.Star)) \
+        or bool(names & tables) or any(j.method == "NATURAL" for t in trees for j in t.find_all(exp.Join))
+    out = {}
+    for table, cols in schema.items():
+        kept = {}
+        for c, k in cols.items():
+            ty = declared.get(table, {}).get(c.lower())
+            if ty and not _LOADABLE.match(ty.strip()):
+                if all_columns or c.lower() in names:
+                    raise Refused(f"column {table}.{c} is declared {ty}: fixwitness cannot make values of that type to test with")
+                continue
+            kept[c] = k
+        out[table] = kept
+    return out
+
+
+def _needs_second_setting(schema: dict, declared: dict, queries: tuple) -> bool:
+    """Could the answer depend on the server's time zone or text collation? The first run pins UTC and the C locale."""
+    text = " ".join(queries)
+    types = " ".join(ty for cols in declared.values() for ty in cols.values()).lower()
+    if "timestamptz" in types or "with time zone" in types or re.search(r"timestamptz|time zone|timezone", text, re.I):
+        return True
+    kinds = {k for cols in schema.values() for k in cols.values()}
+    return "text" in kinds and bool(re.search(r"\border\s+by\b|[<>](?!>)|\bbetween\b|\b(min|max|greatest|least)\s*\("
+                                         r"|\b(upper|lower|initcap)\s*\(|\bilike\b|~\*", text, re.I))
+
+
 def _result(verdict: str, status: str, detail: str, **more) -> dict:
     return dict(verdict=verdict, status=status, detail=detail, **more)
 
@@ -208,6 +268,9 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
         if _unqualified(old_wrap) != _unqualified(new_wrap):
             raise Refused("the DROP/CREATE statements around the query changed, and they are not run")
         moved = " (the schema of the table or view being written also changed; that is not tested)"
+    if old_text != new_text and any(m in c for text in (old_text, new_text) for c in _COMMENT.findall(text)
+                                    for m in ("{{", "{%")):
+        raise Refused("a comment holds templating ({{ }} or {% %}) that a renderer would still run, so comments cannot be ignored")
     if _key(_tokens(old_q), old_q) == _key(_tokens(new_q), new_q):
         return _result("equivalent", "PASS", "the queries are identical apart from comments and layout; nothing was run" + moved,
                        notes=["comment or layout change only"])
@@ -232,16 +295,19 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
     if missing:
         return _result("unverified", "NEEDS_SCHEMA", f"nothing was run: no columns known for table {missing[0]}")
     schema = {t: cols for t, cols in schema.items() if t in where}
+    declared = _declared_types(schema_text) if schema_text else {}
+    if declared:
+        schema = _typed(schema, declared, (old_q, new_q))
     schemas = {t: next(iter(dbs)) for t, dbs in where.items()}
 
     with pglocal.cluster() as con:
         version = con.info.server_version
-        state = {"con": con, "declared": {}, "schemas": schemas, "deadline": time.monotonic() + budget_s,
+        state = {"con": con, "declared": declared, "schemas": schemas, "deadline": time.monotonic() + budget_s,
                  "rows_seen": set(), "resource_error": "", "counted": (old_q, new_q), "columns": {}}
         with pgrun.local(state):
-            def check(o, n):
-                return sqlequiv.check_equivalence(o, n, schema, "postgres", "postgres", max_inputs, seed, ordered,
-                                                  prove=False, require_coverage=True, literal_gate=True)
+            def check(o, n, columns=None):
+                return sqlequiv.check_equivalence(o, n, columns or schema, "postgres", "postgres", max_inputs, seed,
+                                                  ordered, prove=False, require_coverage=True, literal_gate=True)
             rec = check(old_q, new_q)
             if rec["verdict"] in ("equivalent", "different"):
                 from fixwitness import whrules
@@ -250,6 +316,31 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
                 if again["verdict"] != rec["verdict"]:
                     rec = _result("unverified", "UNSURE", f"{rec['verdict']} with rows as generated but {again['verdict']} "
                                   "with rows reversed: the result depends on row order", inputs_run=rec.get("inputs_run", 0))
+            if rec["verdict"] == "equivalent":
+                # a PASS must also hold wherever the run assumed something: another time zone and text collation, and,
+                # when the column types were guessed, the other types those columns could plausibly have
+                others = []
+                if _needs_second_setting(schema, declared, (old_q, new_q)):
+                    others.append((f"time zone {_SECOND_ZONE} and collation {_SECOND_COLLATION}", None,
+                                   {"timezone": _SECOND_ZONE, "collation": _SECOND_COLLATION}))
+                if not schema_text:
+                    for was, now in (("integer", "number"), ("date", "timestamp")):
+                        if any(was in cols.values() for cols in schema.values()):
+                            alt = {t: {c: now if k == was else k for c, k in cols.items()} for t, cols in schema.items()}
+                            others.append((f"guessed {was} columns held as {now}", alt, {}))
+                    if any("number" in cols.values() for cols in schema.values()):
+                        others.append(("guessed number columns held as double precision", None, {"declared": {
+                            t: {c.lower(): "double precision" for c, k in cols.items() if k == "number"}
+                            for t, cols in schema.items()}}))
+                base = dict(state)
+                for label, columns, settings in others:
+                    state.update(settings)
+                    other = check(old_q, new_q, columns)
+                    state.update({"declared": base["declared"], "timezone": None, "collation": None})
+                    if other["verdict"] == "different":
+                        rec = _result("unverified", "UNSURE", f"the same on the first run but not with {label}: "
+                                      f"{other.get('detail', '')}"[:400], inputs_run=rec.get("inputs_run", 0))
+                        break
     for k in ("format", "repro_sql"):
         rec.pop(k, None)   # proof replay and repro.sql run on DuckDB, which this verdict did not use
     rec["engine"] = f"postgres {version // 10000}.{version % 10000}"
