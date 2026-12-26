@@ -119,6 +119,10 @@ def translation_drops(sql: str, dialect: str | None, target: str = "duckdb") -> 
             if b < a and not _rewritten(name, tree, out_tree, exp):
                 found.append(f"{a} {name.upper()} clause(s) in your SQL but {b} after translation to {target}")
         lost_nums = _source_numbers(sql, dialect) - _numbers(out, target)
+        # an array index counted from 0 (OFFSET(3)) is written counted from 1 ([4]) in the target
+        indexes = {float(b.expressions[0].name) for b in tree.find_all(exp.Bracket)
+                   if len(b.expressions) == 1 and isinstance(b.expressions[0], exp.Literal) and b.expressions[0].is_int}
+        lost_nums -= {n for n in lost_nums if n in indexes and n + 1 in _numbers(out, target)}
         if lost_nums:
             found.append("number(s) " + ", ".join(f"{n:g}" for n in sorted(lost_nums)) + f" are not in the {target} translation")
         lost_words = (_words(same, dialect) & _MUST_SURVIVE) - _words(out, target)

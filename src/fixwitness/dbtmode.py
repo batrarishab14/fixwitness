@@ -518,18 +518,40 @@ def _py(dbt_bin: Path | None) -> Path | None:
     return dbt_bin / ("python.exe" if os.name == "nt" else "python")
 
 
+_DBT_OWN = {"dbt", "dbt_duckdb", "dbt_postgres", "dbt_redshift", "dbt_snowflake", "dbt_bigquery", "dbt_spark",
+            "dbt_databricks"}
+
+
+def command_dependent_source(node: dict, macros: dict) -> str:
+    """The source of the model and of the project and package macros it calls, when any of it branches on
+    `flags.WHICH`, else "". dbt's own macros are left out."""
+    texts = [str(node.get("raw_code") or node.get("raw_sql") or "")]
+    todo, seen = list((node.get("depends_on") or {}).get("macros") or []), set()
+    while todo:
+        uid = todo.pop()
+        macro = macros.get(uid)
+        if macro is None or uid in seen or uid.split(".")[1] in _DBT_OWN:
+            continue
+        seen.add(uid)
+        texts.append(str(macro.get("macro_sql") or ""))
+        todo += (macro.get("depends_on") or {}).get("macros") or []
+    text = "\n".join([texts[0], *sorted(texts[1:])])
+    return text if "flags.WHICH" in text else ""
+
+
 def _command_dependent_sql(manifest: Path) -> dict[str, str]:
     """The SQL `dbt run` rendered for each model that branches on the dbt command (`flags.WHICH`), read from
     the manifest `dbt run` just wrote. `dbt compile` renders such a model through its other branch, so its
     compiled SQL is not what a run builds; the run's own SQL is."""
     try:
-        nodes = json.loads(manifest.read_text(encoding="utf-8")).get("nodes", {})
+        data = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    nodes, macros = data.get("nodes", {}), data.get("macros", {})
     out = {}
     for uid, n in nodes.items():
         code = n.get("compiled_code") or n.get("compiled_sql")
-        if (n.get("resource_type") == "model" and code and "flags.WHICH" in (n.get("raw_code") or "")
+        if (n.get("resource_type") == "model" and code and command_dependent_source(n, macros)
                 and (n.get("config") or {}).get("materialized") != "ephemeral"):
             out[uid] = code
     return out
@@ -956,6 +978,8 @@ def _contracts(nodes: dict, by_id: dict, g: Graph) -> list[dict]:
         for _ in range(6):
             if name in g.seeds or name in g.sources:
                 have = {c.lower(): c for c in header(name)}
+                if not have and name in g.sources:  # a source has no file to read: the test names its column
+                    return (name, list(cols))
                 if not have:
                     return None
                 got = [have.get(c.lower()) for c in cols]

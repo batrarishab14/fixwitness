@@ -16,6 +16,7 @@ import textwrap
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
+from . import parseable
 from .adapter import Table, Unrepresentable
 
 FRAMES_DERIVED_LIMIT = "frames after the first are derived from the first (shifted and duplicated keys), not independent data"
@@ -31,6 +32,73 @@ def _ann(p: inspect.Parameter) -> str:
     # a plain class by name; anything generic (Optional[pd.DataFrame], list[str], X | None) by its full text,
     # since `Optional[...]` has __name__ "Optional" and would hide the frame type inside it
     return (a if isinstance(a, str) else a.__name__ if isinstance(a, type) else str(a)).lower()
+
+
+_SERIES_ATTRS = {"dtype", "str", "dt", "cat", "cast"}
+_FRAME_ATTRS = {"columns", "dtypes", "schema", "select", "with_columns", "groupby", "group_by", "merge", "join", "iterrows",
+                "withColumn", "sparkSession", "lazy", "collect"}
+
+
+def series_params(fn) -> list[str]:
+    """Required parameters that hold one column (a Series), not a table: annotated as a Series, or unannotated and used
+    only the way a Series is (`p.dtype`, `p.str`, `p.cast`), never subscripted by a column name or asked for columns."""
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, ValueError, SyntaxError):
+        return []
+    attrs: dict[str, set] = {}
+    by_name: set = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
+            attrs.setdefault(n.value.id, set()).add(n.attr)
+        elif isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and isinstance(n.slice, (ast.Constant, ast.List)):
+            key = n.slice.value if isinstance(n.slice, ast.Constant) else ""
+            if isinstance(key, str):
+                by_name.add(n.value.id)
+    out = []
+    for p in params:
+        a = _ann(p)
+        if p.default is not inspect.Parameter.empty or p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) or "frame" in a:
+            if "frame" in a:
+                return []   # a table parameter beside it: the Series would not be one of its columns
+            continue
+        if "series" in a:
+            out.append(p.name)
+        elif not a and p.name not in ("df", "data", "frame", "self", "cls", "ldf", "lf") and p.name not in by_name:
+            used = attrs.get(p.name, set())
+            if used & _SERIES_ATTRS and not used & _FRAME_ATTRS:
+                out.append(p.name)
+    return out
+
+
+def _categorical_param(fn, names: list[str]) -> str | None:
+    """The first column parameter whose dtype is tested for being categorical (`isinstance(p.dtype, CategoricalDtype)`)."""
+    try:
+        source = inspect.getsource(fn)
+    except (OSError, TypeError):
+        return None
+    for name in names:
+        if re.search(rf"isinstance\(\s*{re.escape(name)}\.dtype\s*,\s*(?:\w+\.)?CategoricalDtype", source):
+            return name
+    return None
+
+
+def series_schema(fn_old, fn_new) -> dict:
+    """{parameter: column kind} for functions that take columns, the kind read from how either version uses them."""
+    names = series_params(fn_new)
+    if not names or series_params(fn_old) != names:
+        return {}
+    source = ""
+    for fn in (fn_old, fn_new):
+        source += inspect.getsource(fn)
+    if re.search(r"\.str\b|\bString\b|\bUtf8\b|Categorical", source):
+        kind = "str"
+    elif re.search(r"\.dt\b", source):
+        kind = "date" if re.search(r"\bDate\b", source) else "timestamp"
+    else:
+        kind = "float"
+    return {name: kind for name in names}
 
 
 def frame_params(fn) -> list[str]:
@@ -313,6 +381,14 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     fp = frame_params(fn)
     kwargs = dict(zip(fp, frames))
     cols = list(schema)
+    table = frames[0] if frames else None
+    series = series_params(fn)
+    if table is not None and series and all(name in getattr(table, "columns", ()) for name in series):
+        fp = []   # every column parameter gets its own column of the one generated table
+        kwargs = {name: table[name] for name in series}
+        chosen = _categorical_param(fn, series)
+        if chosen is not None and hasattr(kwargs[chosen], "astype"):
+            kwargs[chosen] = kwargs[chosen].astype("category")   # the code branches on it: a plain column never gets in
     numeric = [x for x in cols if schema[x] in ("int", "float") and not re.search(r"(^id$|_id$|key)", x, re.I)]
     given = getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}  # module-level {"param": value}: the user's own values
     for p in inspect.signature(fn).parameters.values():
@@ -353,6 +429,8 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
             kwargs[p.name] = next((c for c in pool if c not in taken), pool[0])
         elif "date" in a:
             kwargs[p.name] = date(2024, 1, 1)
+        elif not a and parseable.is_format_param(p.name):
+            kwargs[p.name] = parseable.format_of(list(frames) if frames else [])
         elif _is_dict_ann(a):
             ckey = (p.name, tuple(schema.items()))
             if ckey not in _DICT_ARGS:
@@ -582,6 +660,16 @@ def _canon_row(r) -> str:
     return repr(tuple(_canon_cell(v) for v in r))
 
 
+def _shape(t: Table) -> str:
+    """The column names with their dtype classes, so a dtype change is not lost when runs are packed as text. A column
+    with no value has no dtype worth comparing."""
+    from .types import _dtype_class, _is_null
+    if not t.dtypes or len(t.dtypes[1]) != len(t.columns):
+        return repr(t.columns)
+    kinds = [_dtype_class(d) if any(not _is_null(r[j]) for r in t.rows) else "" for j, d in enumerate(t.dtypes[1])]
+    return f"{t.columns!r} dtypes {kinds!r}"
+
+
 def combine(outs: list) -> Table:
     """One Table from several runs of the same input (default first); rows are tagged with the run number.
     A run that raised is represented by its exception type and message, so old/new compare like for like."""
@@ -607,7 +695,8 @@ def combine(outs: list) -> Table:
         elif not o.rows:
             rows.append((i, repr(o.columns), ""))
         else:
-            rows.extend((i, repr(o.columns), _canon_row(r)) for r in o.rows)
+            shape = _shape(o)
+            rows.extend((i, shape, _canon_row(r)) for r in o.rows)
     return Table(["__variant", "__columns", "__row"], rows, parts=parts or None)
 
 

@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -65,7 +66,7 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
     out: dict[str, dict[str, str]] = {}
     rel_to_name = {**g0.relations, **g1.relations}
 
-    def take(tname: str, cols) -> None:
+    def take(tname: str, cols, untyped: str | None = "text") -> None:
         if not tname or not isinstance(cols, dict) or not cols:
             return
         tbl = out.setdefault(tname.lower(), {})
@@ -77,7 +78,7 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
             if dtype:
                 tbl[key] = sqlequiv._nested_kind(str(dtype), dialect)
             else:
-                tbl.setdefault(key, "text")
+                tbl.setdefault(key, untyped)
 
     for raw in (raw_old, raw_new):
         for node in (raw.get("nodes") or {}).values():
@@ -87,7 +88,9 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
                 and rtype == "model"
                 and (node.get("config") or {}).get("materialized") != "ephemeral"
             ):
-                take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"))
+                # a model's documented column with no data_type is only a name: its kind is left to inference
+                take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"),
+                     None if rtype == "model" else "text")
         for src in (raw.get("sources") or {}).values():
             take(rel_to_name.get(src.get("relation_name") or "") or src.get("identifier") or src.get("name") or "",
                  src.get("columns"))
@@ -363,7 +366,15 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
         for t in known:
             if t in user_low:
                 pinned[t] = dict(pinned.get(t, {}), **user_low[t][1])
-        inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect, declared=pinned or None)
+        loose = {t for t, cols in pinned.items() if None in cols.values()}
+        try:
+            if not loose:
+                raise standalone.InferenceError("")
+            firm = {t: cols for t, cols in pinned.items() if t not in loose}
+            inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect, declared=firm or None)
+        except standalone.InferenceError:
+            filled = {t: {c: k or "text" for c, k in cols.items()} for t, cols in pinned.items()}
+            inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect, declared=filled or None)
     inf_low = {t.lower(): {c.lower(): k for c, k in cols.items()} for t, cols in inferred.items()}
 
     combined: dict[str, dict[str, str]] = {}
@@ -377,10 +388,10 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
         for c in sorted(set(i_cols) | set(m_cols) | set(u_cols)):
             if c in u_cols:
                 merged[c], used_declared = u_cols[c], True
-            elif c in m_cols:
+            elif m_cols.get(c) is not None:
                 merged[c], used_declared = m_cols[c], True
             else:
-                merged[c], used_inferred = i_cols[c], True
+                merged[c], used_inferred = i_cols.get(c) or "text", True
         if not merged:
             raise standalone.InferenceError(
                 f"table {t} has no known or inferred columns. Pass --schema FILE (CREATE TABLE statements).")
@@ -460,9 +471,22 @@ def _needs_undeclared_key(o: str, n: str, schema: dict, ce: dict, declared: dict
         tables = sqlequiv.coerce_sample_rows(raw, schema)
         declared_unique = {(t, tuple(cols)) for t, info in (declared or {}).items() for cols in info.get("unique", [])}
         dup: list[tuple[str, str]] = []
+        # a column compared with a text value (status = 'paid') is a category, not a key that could be unique
+        categories = {w.lower() for w in re.findall(r"(\w+)\)*\s*(?:=|<>|!=|(?:not\s+)?in\s*\()\s*'", f"{o} {n}", re.I)}
+        equated: set = set()
+        import sqlglot
+        for q in (o, n):
+            for tl, cl, tr, cr in sqlequiv._equated_base_columns(sqlglot.parse_one(q, read=dialect),
+                                                                 {t.lower(): t for t in schema}, schema):
+                equated |= {(tl, cl), (tr, cr)}
         for group in classes:
+            # the column is unique in another table of the group: here it is a reference to it, and repeats are normal
+            owned = {t for t, c in group if (t, (c,)) in declared_unique}
             for t, c in group:
-                if t not in tables or (t, (c,)) in declared_unique:
+                if t not in tables or (t, (c,)) in declared_unique or c.lower() in categories or (owned - {t}):
+                    continue
+                # two tables each having an `amount` column does not make it a key
+                if (t, c) not in equated and not re.search(r"(id|key|code|number|_no)$", c, re.I):
                     continue
                 vals = [r.get(c) for r in tables[t] if r.get(c) is not None]
                 if len(vals) != len(set(map(repr, vals))):
@@ -487,6 +511,131 @@ def _needs_undeclared_key(o: str, n: str, schema: dict, ce: dict, declared: dict
         return ", ".join(f"{t}.{c}" for t, c in dup)
     except Exception:
         return None
+
+
+def _changes_no_model_shows(raw0: dict, raw1: dict) -> list[dict]:
+    """What the edit changed that comparing models cannot see: tests whose compiled SQL differs, and changed macros
+    that no compiled node calls (a generic test nothing applies, a branch for another adapter, a run-only macro)."""
+    def squash(text) -> str:
+        return " ".join(re.sub(r"\{#.*?#\}|--[^\n]*", " ", text or "", flags=re.S).split())
+
+    def row(name: str, path: str, reason: str) -> dict:
+        return {"model": name, "path": path, "role": "edited", "status": "UNVERIFIED", "reason_code": "NOT_A_MODEL",
+                "reason": reason}
+
+    out = []
+    old_nodes = raw0.get("nodes") or {}
+    for uid, node in sorted((raw1.get("nodes") or {}).items()):
+        if node.get("resource_type") != "test" or uid not in old_nodes:
+            continue
+        if squash(node.get("compiled_code")) != squash(old_nodes[uid].get("compiled_code")) \
+                or (node.get("config") or {}).get("fail_calc") != (old_nodes[uid].get("config") or {}).get("fail_calc"):
+            out.append(row(node.get("name") or uid, node.get("original_file_path") or "",
+                           f"the compiled SQL or fail_calc of the test {node.get('name') or uid} changed (tests are not compared)"))
+    macros0, macros1 = raw0.get("macros") or {}, raw1.get("macros") or {}
+    changed = [uid for uid in sorted(set(macros0) & set(macros1))
+               if squash(macros0[uid].get("macro_sql")) != squash(macros1[uid].get("macro_sql"))]
+    if not changed:
+        return out
+    called: set = set()
+    queue = [m for node in (raw1.get("nodes") or {}).values() for m in (node.get("depends_on") or {}).get("macros", [])]
+    while queue:
+        uid = queue.pop()
+        if uid not in called:
+            called.add(uid)
+            queue.extend((macros1.get(uid, {}).get("depends_on") or {}).get("macros", []))
+    for uid in changed:
+        if uid not in called:
+            name = macros1[uid].get("name") or uid
+            out.append(row(name, macros1[uid].get("original_file_path") or "",
+                           f"the macro {name} changed and nothing compiled here calls it"))
+    return out
+
+
+def on_postgres_requested(postgres_url: str | None, adapter: str) -> bool:
+    from fixwitness import pgrun
+    return bool(postgres_url) and pgrun.is_postgres(adapter)
+
+
+def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: dbtmode.Graph, adapter: str,
+                   user_schema: dict, constraints: dict, max_cases: int, seed: int, time_limit: float) -> list:
+    """Compare what each changed dbt test counts as failures (its fail_calc over its query), old against new.
+    Only a test found to differ gets a new row; agreement on generated rows does not clear a changed test."""
+    def queries(raw: dict, g: dbtmode.Graph) -> dict:
+        out = {}
+        for node in (raw.get("nodes") or {}).values():
+            if node.get("resource_type") == "test" and node.get("compiled_code"):
+                sql = node["compiled_code"]
+                for rel in sorted(g.relations, key=len, reverse=True):
+                    sql = sql.replace(rel, '"' + g.relations[rel].replace('"', '""') + '"')
+                fail_calc = (node.get("config") or {}).get("fail_calc") or "count(*)"
+                body = sql.strip().rstrip(";")
+                out[node.get("name")] = f"SELECT {fail_calc} AS failures FROM (\n{body}\n) AS dbt_internal_test"
+        return out
+
+    old, new = queries(raw0, g0), queries(raw1, g1)
+    bare0 = {m: dbtmode.bare_sql(g0, m) for m in g0.models}
+    bare1 = {m: dbtmode.bare_sql(g1, m) for m in g1.models}
+    manifest_schema = _declared_columns(raw0, raw1, g0, g1, adapter, include_models=False)
+    out = []
+    for row in unseen:
+        name = row["model"]
+        if name not in old or name not in new:
+            out.append(row)
+            continue
+        result = {"model": name, "path": row["path"], "role": "edited test"}
+        try:
+            o = checkedits._inline(old[name], bare0, adapter, (name,))
+            n = checkedits._inline(new[name], bare1, adapter, (name,))
+            schema, src, notes = _build_model_schema(o, n, user_schema, manifest_schema, adapter, False)
+            reasons = standalone.dialect_gate([o, n], adapter, schema) if adapter != "duckdb" else []
+            if reasons:
+                result.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(map(str, reasons)))
+            else:
+                result.update(_compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
+                                             time_limit=time_limit))
+                result.pop("record", None)
+                if result.get("status") == "DIFFERS":
+                    result["reason"] = "the test reports a different failure count: " + result["reason"]
+        except (standalone.InferenceError, ValueError):
+            result["status"] = "UNVERIFIED"
+        out.append(result if result.get("status") == "DIFFERS" else row)
+    return out
+
+
+_FROZEN_NOW = "2024-03-15 12:34:56"
+_CLOCK = ((re.compile(r"\b(?:now|get_current_timestamp|current_localtimestamp)\s*\(\s*\)|\bcurrent_timestamp\b(?:\s*\(\s*\))?|"
+                      r"\b(?:localtimestamp)\b", re.I), f"CAST('{_FROZEN_NOW}' AS TIMESTAMP)"),
+          (re.compile(r"\b(?:current_date\b(?:\s*\(\s*\))?|today\s*\(\s*\))", re.I), f"CAST('{_FROZEN_NOW[:10]}' AS DATE)"))
+
+
+def _freeze_clock(sql: str) -> str:
+    for pattern, value in _CLOCK:
+        sql = pattern.sub(value, sql)
+    return sql
+
+
+def _empty_placeholders(sql: str, dialect: str) -> int:
+    """How many `SELECT ... LIMIT 0` with no FROM the compiled SQL holds. Macros that look a table up in the database
+    while dbt compiles (fivetran_utils.union_data and the like) write one when the table is not there, so it says the
+    compile did not see the table, not that the model reads nothing."""
+    if not re.search(r"\blimit\s+0\b", sql, re.IGNORECASE):
+        return 0
+    import sqlglot
+    from sqlglot import exp
+    try:
+        trees = sqlglot.parse(sql, read=dialect)
+    except sqlglot.errors.SqlglotError:
+        return 0
+    found = 0
+    for tree in filter(None, trees):
+        for select in tree.find_all(exp.Select):
+            limit = select.args.get("limit")
+            value = limit.args.get("expression") if isinstance(limit, exp.Limit) else None
+            if (isinstance(value, exp.Literal) and value.this == "0"
+                    and not (select.args.get("from") or select.args.get("from_"))):
+                found += 1
+    return found
 
 
 def _not_checked(g0: dbtmode.Graph, g1: dbtmode.Graph, sampled_same: bool) -> list[str]:
@@ -520,6 +669,19 @@ def dbt_impact_dirs(state_dir: str | Path, target_dir: str | Path, **kw) -> dict
     )
 
 
+def postgres_engine(postgres_url: str | None, old_manifest, new_manifest, old_catalog=None, new_catalog=None,
+                    local: bool = False):
+    """A function that opens the same Postgres engine (server and declared column types) dbt_impact runs on, or None
+    without a server."""
+    if not postgres_url:
+        return None
+    from fixwitness import pgrun
+    g0, raw0 = _load_graph(old_manifest, None)
+    g1, raw1 = _load_graph(new_manifest, None)
+    types = _declared_types(merge_catalog(raw0, old_catalog), merge_catalog(raw1, new_catalog), g0, g1, include_models=local)
+    return lambda: pgrun.engine(postgres_url, types)
+
+
 @flag_uncompiled_changes
 def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                schema_text: str | None = None, dialect: str | None = None,
@@ -529,7 +691,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                old_catalog: str | Path | dict | None = None, new_catalog: str | Path | dict | None = None,
                pin_known: bool | None = None, postgres_url: str | None = None,
                warehouse_rules: bool = False, planner: bool = False,
-               require_coverage: bool = False, local: bool = False, model_timeout: float | None = None) -> dict:
+               require_coverage: bool = False, local: bool = False, model_timeout: float | None = None,
+               only: set[str] | None = None) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     `model_timeout`: seconds each model's check may take (default DEFAULT_MODEL_TIMEOUT, 300; 0 = no limit). A model
@@ -545,6 +708,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     UNVERIFIED with reason_code COVERAGE.
     `local` (off by default): check each changed model directly as dbt compiled it without inlining upstream models;
     read relations become base tables (with wide tables pruned above 40 columns) and downstream models are not re-checked.
+    `only`: check just these models (names) of the ones that would be checked.
     Never raises on an invalid or incomplete manifest: returns status UNVERIFIED with a reason instead."""
     empty = dbtmode.Graph(adapter="duckdb")
     try:
@@ -587,6 +751,21 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         if local:
             out["mode"] = "local"
         return out
+    # new models have nothing to compare with, so they must not hide a change to an existing test
+    unseen = [] if any(m in g0.models and m in g1.models for m in changed) else _changes_no_model_shows(raw0, raw1)
+    if unseen and not on_postgres_requested(postgres_url, adapter):
+        compared = _compare_tests(unseen, raw0, raw1, g0, g1, adapter, user_schema, all_constraints, max_cases, seed,
+                                  DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
+        if any(r["status"] == "DIFFERS" for r in compared):
+            return _summarise(compared, g0, g1, [], local=local)
+    if unseen:
+        # "no model changed" says nothing about a test, or about a macro that nothing compiled here calls
+        reason = "no dbt model's compiled SQL changed, but " + "; ".join(u["reason"] for u in unseen[:3])
+        out = {"status": "UNVERIFIED", "reason_code": "NOT_A_MODEL", "reason": reason,
+               "models": unseen, "not_checked": _not_checked(g0, g1, False)}
+        if local:
+            out["mode"] = "local"
+        return out
     if not changed:
         out = {"status": "SAME", "reason": "no dbt model's compiled SQL changed between the two manifests",
                "models": [], "not_checked": _not_checked(g0, g1, False)}
@@ -622,6 +801,20 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                     todo.append(r)
                     if r in g0.models and r in g1.models:
                         targets.setdefault(r, "downstream")
+
+    if only is not None:
+        targets = {m: role for m, role in targets.items() if m in only}
+    # A model that one compile saw its table for and the other did not: comparing them would report a change that is
+    # only in the database the two sides were compiled against. Everything reading it inherits that.
+    unseen = {m: m for m in changed if m in g0.models and m in g1.models
+              and _empty_placeholders(g0.models[m], adapter) != _empty_placeholders(g1.models[m], adapter)}
+    q = list(unseen)
+    while q and not local:
+        cur = q.pop()
+        for r in sorted(rd0.get(cur, set()) | rd1.get(cur, set())):
+            if r not in unseen:
+                unseen[r] = unseen[cur]
+                q.append(r)
 
     # Transitively propagate render failures in both old and new dependency graphs.
     failed_closure: set[str] = set(failed_map.keys())
@@ -675,13 +868,152 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
                        pin_known, planner=planner, require_coverage=require_coverage, local=local,
-                       model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
+                       model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout), unseen=unseen)
+    _refuse_command_dependent(results, raw0, raw1, g0, g1, rd0, rd1)
+    typed = _declared_types(raw0, raw1, g0, g1, include_models=local)
+    # a 32-bit column stores 0.1 as 0.10000000149, so a value cast to it is not the value the check ran on
+    narrow = {"real", "float4"} | ({"float"} if adapter == "duckdb" else set())
+    for r in results:   # every column of the counterexample has a type the project or its catalog states, and can hold its values
+        if r.get("input_tables"):
+            r["typed_inputs"] = all(typed.get(t.lower(), {}).get(c.strip('"').lower(), "real").lower() not in narrow
+                                    for t, text in r["input_tables"].items() for c in text.split("\n", 1)[0].split(","))
     return _summarise(results, g0, g1, changed, local=local)
+
+
+def _refuse_command_dependent(results: list, raw0: dict, raw1: dict, g0, g1, rd0: dict, rd1: dict) -> None:
+    """A changed model that branches on `flags.WHICH` renders one way under `dbt compile`, which is what is compared,
+    and another under `dbt run`, which is what gets built. It and everything that reads it get no verdict."""
+    def sources(raw: dict) -> dict[str, str]:
+        macros = raw.get("macros") or {}
+        return {n.get("name"): dbtmode.command_dependent_source(n, macros) for n in (raw.get("nodes") or {}).values()
+                if n.get("resource_type") == "model" and (n.get("config") or {}).get("materialized") != "ephemeral"}
+
+    sig0, sig1 = sources(raw0), sources(raw1)
+    todo = [m for m in set(sig0) | set(sig1) if sig0.get(m) != sig1.get(m)
+            and any(sig.get(m) and m not in g.run_rendered for sig, g in ((sig0, g0), (sig1, g1)))]
+    reached = {m: m for m in todo}
+    while todo:
+        cur = todo.pop()
+        for reader in rd0.get(cur, set()) | rd1.get(cur, set()):
+            if reader not in reached:
+                reached[reader] = reached[cur]
+                todo.append(reader)
+    for row in results:
+        source = reached.get(row["model"])
+        if source and row.get("status") in ("SAME", "DIFFERS"):
+            for key in ("record_path", "replay", "proved", "evidence", "counterexample"):
+                row.pop(key, None)
+            row.update(status="UNVERIFIED", reason_code="COMMAND_DEPENDENT",
+                       reason=f"{source} branches on the dbt command (flags.WHICH) and the change touches it: the SQL "
+                              "`dbt compile` renders is not the SQL `dbt run` builds, so the two are not comparable")
+
+
+def _never_null(sql: str, dialect: str | None) -> set[str]:
+    """Output columns a model cannot return NULL in, whatever its inputs: COALESCE with a constant, COUNT, a constant,
+    a CASE whose every branch is one, also passed through CTEs that do not join. Anything else is not claimed."""
+    import sqlglot
+    from sqlglot import exp
+
+    def sure(e, select, ctes, depth) -> bool:
+        while isinstance(e, (exp.Alias, exp.Paren, exp.Lower, exp.Upper, exp.Trim, exp.Cast)) \
+                and not isinstance(e, exp.TryCast):
+            e = e.this
+        if isinstance(e, (exp.Literal, exp.Boolean, exp.Count)):
+            return True
+        if isinstance(e, exp.Coalesce):
+            return any(sure(a, select, ctes, depth) for a in [e.this, *e.expressions])
+        if isinstance(e, exp.Case):
+            other = e.args.get("default")
+            return other is not None and all(sure(x, select, ctes, depth)
+                                            for x in [other, *(i.args.get("true") for i in e.args.get("ifs") or [])])
+        if isinstance(e, exp.Column) and not isinstance(e.this, exp.Star):
+            return e.name.lower() in columns(passed(select, ctes), ctes, depth + 1, {e.name.lower()})
+        return False
+
+    def passed(select, ctes):
+        """The CTE or derived table a join-free SELECT reads, else None (a physical table, a join)."""
+        frm = select.args.get("from_") or select.args.get("from")
+        if frm is None or select.args.get("joins"):
+            return None
+        src = frm.this
+        if isinstance(src, exp.Subquery):
+            return src.this
+        if isinstance(src, exp.Table) and not src.db:
+            return ctes.get(src.name.lower())
+        return None
+
+    def columns(select, ctes, depth, wanted=None) -> set[str]:
+        if not isinstance(select, exp.Select) or depth > 8:
+            return set()
+        if select.args.get("group") and any(select.args["group"].args.get(k) for k in ("rollup", "cube", "grouping_sets")):
+            return set()
+        with_ = select.args.get("with_") or select.args.get("with")
+        if with_ is not None:
+            ctes = {**ctes, **{c.alias_or_name.lower(): c.this for c in with_.expressions}}
+        out: set[str] = set()
+        star = False
+        for proj in select.expressions:
+            if isinstance(proj, exp.Star):
+                star = True
+                continue
+            name = proj.alias_or_name.lower()
+            if (wanted is None or name in wanted) and sure(proj, select, ctes, depth):
+                out.add(name)
+        if star and len(select.expressions) == 1:
+            out |= columns(passed(select, ctes), ctes, depth + 1, wanted)
+        return out
+
+    try:
+        return columns(sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect), {}, 0)
+    except Exception:
+        return set()
+
+
+def _with_upstream_not_null(constraints: dict | None, reads: set[str], bare0: dict, bare1: dict, schema: dict,
+                            dialect: str) -> dict | None:
+    """The direct check feeds a model made-up rows of the models it reads: leave out NULLs those models cannot produce."""
+    out = dict(constraints or {})
+    by_low = {m.lower(): m for m in bare1}
+    for t in reads:
+        m = by_low.get(t.lower())
+        if m is None or m not in bare0:
+            continue
+        sure = _never_null(bare0[m], dialect) & _never_null(bare1[m], dialect)
+        have = {c.lower(): c for c in schema.get(t, {})}
+        cols = [have[c] for c in sorted(sure) if c in have]
+        if cols:
+            info = dict(out.get(t) or {"not_null": [], "unique": [], "primary_key": None})
+            info["not_null"] = list(dict.fromkeys([*info.get("not_null", []), *cols]))
+            out[t] = info
+    return out or constraints
+
+
+def _statement_tokens(sql: str, dialect: str) -> list | None:
+    """The query's tokens as written, without comments, spacing and the optional OUTER and INNER of a join.
+    None when the text cannot be read that way."""
+    import sqlglot
+    if "/*!" in sql:   # MySQL runs what is inside these comments
+        return None
+    try:
+        tokens = sqlglot.Dialect.get_or_raise(dialect).tokenize(sql)
+    except Exception:
+        return None
+    words = [sql[t.start:t.end + 1] for t in tokens]
+    upper = [w.upper() for w in words]
+    out = []
+    for i, word in enumerate(words):
+        after = upper[i + 1] if i + 1 < len(words) else ""
+        before = upper[i - 1] if i else ""
+        if after == "JOIN" and (upper[i] == "INNER" or upper[i] == "OUTER" and before in ("LEFT", "RIGHT", "FULL")):
+            continue
+        out.append(upper[i] if upper[i] in ("LEFT", "RIGHT", "FULL", "JOIN") else word)
+    return out
 
 
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
-                   pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0) -> None:
+                   pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
+                   unseen: dict[str, str] | None = None) -> None:
     from fixwitness import whrules
     for m in sorted(targets):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
@@ -692,6 +1024,14 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
         if m in failed_closure:
             reason = failed_map.get(m) or "upstream model failed to render"
             row.update(status="UNVERIFIED", reason_code="RENDER_FAILED", reason=reason)
+            continue
+        if unseen and m in unseen:
+            src_model = unseen[m]
+            row.update(status="UNVERIFIED", reason_code="MISSING_RELATION" if src_model == m else "UPSTREAM_MISSING_RELATION",
+                       reason=(f"one version of {src_model} compiled to an empty `select ... limit 0` and the other did "
+                               "not: a macro did not find its table in the database dbt compiled against (for example a "
+                               "schema or source setting that differs between the two versions). Build both versions' "
+                               "sources there, or pass --state with a saved target/ folder of the base."))
             continue
         try:
             if local:
@@ -713,12 +1053,26 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                 row.update(status="SAME", reason=same_reason, proved=True, inputs=0,
                            evidence="identical statement")
                 continue
+            tokens = _statement_tokens(o, adapter)
+            if tokens is not None and tokens == _statement_tokens(n, adapter):
+                row.update(status="SAME", proved=True, inputs=0, evidence="identical statement",
+                           reason="the same query: only comments, spacing or an optional join keyword differ")
+                continue
             try:
                 if local:
                     u_schema, m_schema = _prune_for_queries([o, n], needed, user_schema, manifest_schema, adapter)
                 else:
                     u_schema, m_schema = user_schema, manifest_schema
-                schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                try:
+                    schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                except standalone.InferenceError as exc:
+                    if "is not deterministic" not in str(exc) or (_freeze_clock(o) == o and _freeze_clock(n) == n):
+                        raise
+                    o, n = _freeze_clock(o), _freeze_clock(n)   # the same moment for both: only the edit differs
+                    schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                    notes = [*notes, f"the clock (now(), current_date) was fixed at {_FROZEN_NOW} for both versions"]
+                constraints = _with_upstream_not_null(all_constraints, set(schema), bare0, bare1, schema, adapter) \
+                    if local else all_constraints
             except standalone.InferenceError as exc:
                 row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
                 continue
@@ -737,12 +1091,12 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                     row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
                     continue
             with whrules.emulating(rules) if rules else contextlib.nullcontext():
-                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
+                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
                                           planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
                 if rules and whrules.tie_sensitive([o, n], adapter):
                     rec_f = res.get("record")
                     with whrules.reversed_rows():
-                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, all_constraints,
+                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
                                           planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
                     res = whrules.judge_two_orders(res, back)
                     if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
@@ -918,7 +1272,9 @@ def main(argv: list[str] | None = None) -> int:
                          model_timeout=a.model_timeout)
     if a.unit_tests:
         from fixwitness import dbtunit
-        dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records)
+        engine = (postgres_engine(a.postgres_url, a.base_manifest, a.manifest, a.base_catalog or a.catalog,
+                                  a.catalog or a.base_catalog, a.local) if a.base_manifest and a.manifest else None)
+        dbtunit.from_cli(res, a.base_manifest, a.manifest, a.unit_tests, records, engine)
     if a.as_json:
         print(json.dumps(res, indent=2, default=repr))
     else:

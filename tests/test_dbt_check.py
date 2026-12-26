@@ -83,8 +83,10 @@ def test_unverified_is_never_a_pass():
 
 
 def test_model_reading_an_unchanged_model_gets_a_test(tmp_path):
-    m0 = _manifest({"stg_events": M(STG, ["events"]), "fct": M(FCT0, ["stg_events"])}, EV)
-    m1 = _manifest({"stg_events": M(STG, ["events"]), "fct": M(FCT1, ["stg_events"])}, EV)
+    typed = {"events": {"columns": {"user_id": {"name": "user_id", "data_type": "integer"},
+                                    "amount": {"name": "amount", "data_type": "integer"}}}}
+    m0 = _manifest({"stg_events": M(STG, ["events"]), "fct": M(FCT0, ["stg_events"])}, typed)
+    m1 = _manifest({"stg_events": M(STG, ["events"]), "fct": M(FCT1, ["stg_events"])}, typed)
     old, new = _write(tmp_path, m0, m1)
     p = _fw("dbt-impact", "--base-manifest", old, "--manifest", new, "--unit-tests", str(tmp_path / "ut"), "--json")
     assert p.returncode == 1, p.stderr

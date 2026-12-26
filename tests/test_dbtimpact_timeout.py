@@ -59,3 +59,24 @@ class TestDbtImpactModelTimeout(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_an_abandoned_check_stops_running(monkeypatch):
+    """At the time limit the check's thread ends at its next query instead of taking CPU and memory from later checks."""
+    import time
+    from fixwitness import sqlequiv
+    real = sqlequiv._run
+    calls = []
+
+    def slow(*a, **kw):
+        out = real(*a, **kw)
+        calls.append(1)
+        time.sleep(0.2)
+        return out
+    monkeypatch.setattr(sqlequiv, "_run", slow)
+    rec = sqlequiv.check_equivalence("select a + 1 as b from t", "select 1 + a as b from t", {"t": {"a": "integer"}}, prove=False, time_limit=0.6)
+    assert rec["time_limit_reached"]
+    time.sleep(1.5)
+    n = len(calls)
+    time.sleep(0.8)
+    assert len(calls) == n

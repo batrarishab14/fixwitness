@@ -16,8 +16,10 @@ turned back into the core's plain ``Table`` so one rule set compares everything.
 
 from __future__ import annotations
 
-import importlib.util
+import functools
 import inspect
+
+import importlib.util
 import re
 import textwrap
 from dataclasses import dataclass
@@ -175,6 +177,11 @@ def to_table(result, cross_framework: bool = False) -> Table:
             rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
         dtypes = None if cross_framework else ("pandas", [_dtype_name(d) for d in df.dtypes])
         return Table(cols, rows, dtypes=dtypes)
+    if not (inspect.isroutine(result) or isinstance(result, (type, functools.partial))) and getattr(result, "__dict__", None):
+        from .values import describe
+        text = describe(result)
+        if text is not None:
+            return Table(["value"], [(text,)])
     if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
     if isinstance(result, (tuple, list, dict)):
@@ -205,7 +212,16 @@ def _split(path: str) -> tuple[str, str | None]:
 
 def _pick(mod, func: str | None, file: str):
     if func:
-        return getattr(mod, func)
+        owner, *rest = func.split(".")
+        got = getattr(mod, owner)
+        for name in rest:
+            if inspect.isfunction(inspect.getattr_static(got, name, None)) and inspect.isclass(got):
+                if len(rest) == 1:
+                    from .methods import method_target
+                    return method_target(mod, func)
+                raise ValueError(f"{func} is a method: generated inputs cannot build the object it runs on (use --from-tests)")
+            got = getattr(got, name)
+        return got
     fns = [f for n, f in vars(mod).items()
            if inspect.isfunction(f) and f.__module__ == mod.__name__ and not n.startswith("_")]
     if len(fns) != 1:
@@ -271,7 +287,10 @@ def module_constant_columns(module_source: str) -> dict:
         return {}
     out: dict[str, str] = {}
     for node in tree.body:
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id.startswith("__") and t.id.endswith("__") for t in targets):
+                continue   # __all__ lists the module's own functions, not columns
             keys_skipped = {id(k) for sub in ast.walk(node.value) if isinstance(sub, ast.Dict) for k in sub.keys if k is not None}
             for sub in ast.walk(node.value):
                 if id(sub) in keys_skipped:  # a dict key such as {"EFF_FG": ("FGM", "FGA")} names an output, not an input
@@ -450,6 +469,9 @@ class PandasAdapter:
         hint = getattr(self, "_schema_hint", None)
         if isinstance(hint, dict) and hint:
             return dict(hint)
+        built = getattr(artifact.fn, "__fw_schema__", None)
+        if built:
+            return dict(built)
         return infer_from_function(artifact.fn)
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:

@@ -88,6 +88,34 @@ class PurityAndMissingLibraryTests(unittest.TestCase):
         """)
         self.assertIsNone(check_purity(pure_src, "f"))
 
+    def test_purity_scan_sees_modules_reached_through_other_modules(self):
+        cases = [
+            "import re\ndef f(x):\n    return re.enum.sys.modules['os'].getcwd()\n",
+            "import re as r\ndef f(x):\n    s = r.enum.sys\n    return s.modules['os']\n",
+            "from re import enum\ndef f(x):\n    return enum.sys.modules['os']\n",
+            "from re import enum\ndef f(x):\n    return enum.bltns.__dict__['open']('a')\n",
+            "from enum import sys\ndef f(x):\n    return sys.path\n",
+            "from sys import modules\ndef f(x):\n    return modules['os']\n",
+            "import sys\ndef f(x):\n    return sys.modules['os']\n",
+            "import re\ndef f(x):\n    return getattr(re, x)\n",
+            "import re\ndef f(x):\n    return vars(re)['enum']\n",
+            "def f(x):\n    return ().__class__.__base__.__subclasses__()\n",
+            "import re\ndef f(x):\n    m = re\n    return m.enum.sys.modules['os']\n",
+            "import re\nm = re\ndef f(x):\n    e = m.enum\n    return e.sys.modules['os']\n",
+            "import importlib\ndef f(x):\n    return importlib.import_module('os')\n",
+        ]
+        for src in cases:
+            with self.subTest(src=src):
+                self.assertIsNotNone(check_purity(src, "f"))
+        for src in [
+            "import re\ndef f(x):\n    return re.sub('a', 'b', x, flags=re.IGNORECASE)\n",
+            "def f(df):\n    return df.os.str.lower()\n",
+            "import math\ndef f(x):\n    pi = math.pi\n    return pi * x\n",
+            "import numpy as np\ndef f(x):\n    return getattr(np, 'floor')(x)\n",
+        ]:
+            with self.subTest(src=src):
+                self.assertIsNone(check_purity(src, "f"))
+
     def test_missing_pandas_returns_unsure(self):
         old = self.write("old.py", "import pandas as pd\ndef f(df):\n    return df['x']\n")
         new = self.write("new.py", "import pandas as pd\ndef f(df):\n    return df['x']\n")

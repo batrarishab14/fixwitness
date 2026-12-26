@@ -488,6 +488,24 @@ def _extend_field_keys(base_keys: list, path: tuple, facts: _Facts) -> list:
     return out
 
 
+def _element_of_unaliased_unnest(col, scope):
+    """(scope, UNNEST) when `col.field` is written in `SELECT .. FROM UNNEST(arr)` with no alias and `col` names no
+    source: `col` is then a field of the array's element, not a column of an outer table."""
+    from sqlglot import exp
+    select = col.find_ancestor(exp.Select)
+    source = select.args.get("from_") or select.args.get("from") if select is not None else None
+    unnest = source.this if source is not None else None
+    if not isinstance(unnest, exp.Unnest) or unnest.args.get("alias") or select.args.get("joins"):
+        return None
+    sc = scope
+    while sc is not None:
+        if col.table in sc.sources:
+            return None
+        sc = sc.parent
+    inner = next((c for c in scope.traverse() if c.expression is select), None)
+    return (inner or scope, unnest)
+
+
 def _resolve(col, scope, facts: _Facts, depth: int = 0):
     """[(table, column)] the column reads, tracing through CTEs and derived tables; records problems."""
     from sqlglot import exp
@@ -495,6 +513,11 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
         return []
     parts = [p.name for p in col.parts]
     if col.table:
+        element = _element_of_unaliased_unnest(col, scope)
+        if element is not None:
+            inner_scope, unnest = element
+            base_keys = _unnest_array_keys(unnest, "", inner_scope, facts, depth)
+            return _extend_field_keys(base_keys, ("[]", *parts), facts) if base_keys else []
         sc = scope
         while sc is not None and col.table not in sc.sources:   # correlated subquery: the alias lives in an outer scope
             sc = sc.parent
@@ -510,6 +533,13 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
             sc2 = scope
             while sc2 is not None and head not in sc2.sources:
                 sc2 = sc2.parent
+            if sc2 is not None and len(parts) >= 3:   # source.column.field.field, or element.field.field of an UNNEST
+                head_src = sc2.sources[head]
+                if isinstance(getattr(head_src, "expression", None), exp.Unnest):
+                    base_keys = _unnest_array_keys(head_src.expression, head, sc2, facts, depth)
+                    return _extend_field_keys(base_keys, ("[]", *parts[1:]), facts) if base_keys else []
+                base_keys = _resolve_in(exp.column(parts[1]), (head, head_src), sc2, facts, depth)
+                return _extend_field_keys(base_keys, tuple(parts[2:]), facts) if base_keys else []
             owners = None
             if sc2 is None and len(parts) >= 2:
                 hcands = [(n, s) for n, (_, s) in scope.selected_sources.items()]
@@ -553,6 +583,16 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
     return _resolve_in(col, cands[0], scope, facts, depth) if cands else []
 
 
+def _own_scope(col, s, facts: _Facts):
+    """The scope of the SELECT the column is written in: a projection can hold a scalar subquery, whose columns read
+    its FROM and not the one around it."""
+    from sqlglot import exp
+    select = col.find_ancestor(exp.Select)
+    if select is None or select is s.expression:
+        return s
+    return next((x for x in facts.scopes if x.expression is select), s)
+
+
 def _legacy_projected(proj, s, facts: _Facts, depth: int):
     """Older behaviour: follow every column the projected expression reads (kind comes from other evidence)."""
     from sqlglot import exp
@@ -567,7 +607,7 @@ def _legacy_projected(proj, s, facts: _Facts, depth: int):
     conditions = {id(c) for t in tests if t is not None for c in t.find_all(exp.Column)}
     res = []
     for c in [c for c in proj.find_all(exp.Column) if c.parent is not None]:
-        keys = _resolve(c, s, facts, depth + 1)
+        keys = _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
         if id(c) not in conditions:
             res += keys
     return res
@@ -584,7 +624,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
     if isinstance(expr, exp.Cast):
         for c in expr.this.find_all(exp.Column):
             if c.parent is not None:
-                _resolve(c, s, facts, depth + 1)
+                _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
         k = _lit_kind(expr)
         if k is not None:
             dkey = ("_derived", id(proj))
@@ -594,7 +634,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
     if isinstance(expr, exp.Count):
         for c in expr.find_all(exp.Column):
             if c.parent is not None:
-                _resolve(c, s, facts, depth + 1)
+                _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
         dkey = ("_derived", id(proj))
         facts.vote(dkey, "integer", 3)
         return [dkey]
@@ -605,7 +645,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
         if _lit_kind(arg) in ("integer", "number", "numeric"):
             for c in arg.find_all(exp.Column):
                 if c.parent is not None:
-                    _resolve(c, s, facts, depth + 1)
+                    _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
             dkey = ("_derived", id(proj))
             facts.vote(dkey, "number", 3)
             return [dkey]
@@ -634,7 +674,7 @@ def _resolve_projected_expr(proj, s, n: str, col_name: str, facts: _Facts, depth
         if arg_k is not None:
             for c in arg.find_all(exp.Column):
                 if c.parent is not None:
-                    _resolve(c, s, facts, depth + 1)
+                    _resolve(c, _own_scope(c, s, facts), facts, depth + 1)
             dkey = ("_derived", id(proj))
             facts.vote(dkey, arg_k, 3)
             return [dkey]
@@ -655,12 +695,21 @@ def _unnest_array_keys(sel, n, scope, facts: _Facts, depth: int) -> list:
     if ucol.table:
         return _resolve(ucol, scope, facts, depth + 1)
     other_cands = [(cn, cs) for cn, (_, cs) in scope.selected_sources.items() if cn != n]
+    if not other_cands and scope.parent is not None:   # (SELECT .. FROM UNNEST(col)): col belongs to the outer query
+        return _resolve(ucol, scope.parent, facts, depth + 1)
     if len(other_cands) == 1:
         return _resolve_in(ucol, other_cands[0], scope, facts, depth + 1)
     if len(other_cands) > 1:
         owners = _possible_owners(ucol.name, other_cands, scope, facts.declared)
         return _resolve_in(ucol, owners[0], scope, facts, depth + 1) if owners and len(owners) == 1 else []
     return []
+
+
+def _lists_column(scope, source: str, name: str) -> bool:
+    """True when the CTE / derived table `source` of `scope` names column `name` in its select list."""
+    found = scope.selected_sources.get(source)
+    sel = getattr(found[1], "expression", None) if found else None
+    return any(p.alias_or_name.lower() == name.lower() for p in getattr(sel, "expressions", []) or [])
 
 
 def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
@@ -671,6 +720,9 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
         return [(s.name, col.name)]
     # derived table / CTE: follow the projection of that name, or pass through SELECT *
     sel = s.expression
+    if isinstance(sel, exp.Unnest) and scope.parent is not None and not col.table \
+            and any(e is col for e in sel.expressions):   # the array being unnested is not one of its own fields
+        return _resolve(col, scope.parent, facts, depth + 1)
     if isinstance(sel, exp.Unnest):
         # UNNEST(arr) AS x: x is an element of the array column(s), which are resolved on their own
         if col.name.lower() in (_unnest_names(sel) or ()):
@@ -699,7 +751,10 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
         if not branches:
             facts.problems.append(f"column {col.name} not found in set operation {n}")
             return []
-        keys = [_resolve_in(col, (n, b), b, facts, depth + 1) for b in branches]
+        # a set operation takes its column names from the first branch; the others line up by position
+        pos = None if sel.args.get("by_name") else _set_column_position(sel, col.name)
+        keys = [_resolve_in(col, (n, b), b, facts, depth + 1) if pos is None
+                else _resolve_at(pos, col, n, b, facts, depth + 1) for b in branches]
         for a, b in zip(keys, keys[1:]):
             facts.links.extend((x, y) for x in a[:1] for y in b[:1])   # branches line up by position: same kind
         return [k for ks in keys for k in ks]
@@ -726,15 +781,21 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
             continue
         if proj.alias_or_name == col.name:
             return _resolve_projected_expr(proj, s, n, col.name, facts, depth)
+    # unquoted names are case-insensitive in SQL: `SELECT id AS id` is read back as `Id`
+    for proj in getattr(sel, "expressions", []):
+        if not isinstance(proj, exp.Star) and proj.alias_or_name.lower() == col.name.lower():
+            return _resolve_projected_expr(proj, s, n, col.name, facts, depth)
     if has_star:
         return _resolve(exp.column(col.name), s, facts, depth + 1)
     if star_tables:
         if len(star_tables) == 1:
             return _resolve(exp.column(col.name, table=star_tables[0]), s, facts, depth + 1)
+        # `a.*, b.*`: the column belongs to whichever lists it; the others are not asked
+        owners = [st for st in star_tables if _lists_column(s, st, col.name)] or star_tables
         keys = []
-        for st in star_tables:
+        for st in owners:
             keys.extend(_resolve(exp.column(col.name, table=st), s, facts, depth + 1))
-        if keys:
+        if keys or owners != star_tables:
             return keys
     facts.problems.append(f"column {col.name} not found in derived table {n}")
     return []
@@ -753,6 +814,32 @@ def _unnest_names(u):
     return {c.lower() for c in cols}
 
 
+def _set_column_position(sel, name: str) -> int | None:
+    """Position of `name` in the first branch of a set operation, or None when positions cannot be trusted (a star)."""
+    from sqlglot import exp
+    while isinstance(sel, (exp.SetOperation, exp.Subquery)):
+        sel = sel.this
+    projections = getattr(sel, "expressions", [])
+    if any(isinstance(p, exp.Star) or (isinstance(p, exp.Column) and isinstance(p.this, exp.Star)) for p in projections):
+        return None
+    return next((i for i, p in enumerate(projections) if p.alias_or_name.lower() == name.lower()), None)
+
+
+def _resolve_at(pos: int, col, n: str, branch, facts: _Facts, depth: int):
+    """Resolve the column at `pos` of one set operation branch, which may be a set operation itself."""
+    from sqlglot import exp
+    sel = branch.expression
+    while isinstance(sel, exp.Subquery):
+        sel = sel.this
+    if isinstance(sel, exp.SetOperation):
+        return [k for b in _branch_scopes(branch) for k in _resolve_at(pos, col, n, b, facts, depth + 1)]
+    projections = getattr(sel, "expressions", [])
+    if pos >= len(projections) or any(isinstance(p, exp.Star) or (isinstance(p, exp.Column) and isinstance(p.this, exp.Star))
+                                      for p in projections[:pos + 1]):
+        return _resolve_in(col, (n, branch), branch, facts, depth)
+    return _resolve_projected_expr(projections[pos], branch, n, col.name, facts, depth)
+
+
 def _branch_scopes(scope) -> list:
     """Scopes of the branches of a set operation (`union_scopes` in older sqlglot, `set_operation_scopes` in newer)."""
     return list(getattr(scope, "set_operation_scopes", None) or getattr(scope, "union_scopes", None) or [])
@@ -768,7 +855,7 @@ def _alias_columns(scope):
 
 def _star_names(sel, scope, declared: dict, depth: int):
     """Lower-cased names a `*` / `t.*` projection of `sel` expands to, when every source it covers is a table whose
-    columns are all declared or a derived table with a known projection; else None. Only used with `declared`."""
+    columns are all declared or a derived table with a known projection; else None."""
     from sqlglot import exp
     if depth > 8 or scope is None:
         return None
@@ -829,8 +916,8 @@ def _known_projection(scope, declared: dict | None = None, depth: int = 0):
     names = set()
     for proj in sel.expressions:
         if any(not isinstance(x.parent, exp.Count) for x in proj.find_all(exp.Star)):
-            # *, t.*, x[0].*, * EXCEPT (...): the names are not known, unless every covered table is declared
-            return _star_names(sel, scope, declared, depth) if declared else None
+            # *, t.*: known when every covered source is a derived table with known names, or a declared table
+            return _star_names(sel, scope, declared or {}, depth)
         names.add(proj.alias_or_name.lower())
     return names
 
@@ -927,6 +1014,32 @@ def _names(node):
     return {n.name for n in node.find_all(__import__("sqlglot").exp.Column)}
 
 
+def _subquery_fields(scope, facts: _Facts) -> None:
+    """`(SELECT value FROM ..).string_value`: the field is read from what the subquery returns, so it belongs to
+    that column's type."""
+    from sqlglot import exp
+    if not isinstance(scope.expression, exp.Select):
+        return
+    inner_scopes = {id(c.expression): c for c in scope.subquery_scopes}
+    for dot in scope.expression.find_all(exp.Dot):
+        if isinstance(dot.parent, exp.Dot) or dot.find_ancestor(exp.Select) is not scope.expression:
+            continue
+        fields, node = [], dot
+        while isinstance(node, exp.Dot):
+            fields.insert(0, node.expression.name)
+            node = node.this
+        while isinstance(node, (exp.Paren, exp.Subquery)):
+            node = node.this
+        inner = inner_scopes.get(id(node))
+        if inner is None or len(node.expressions) != 1:
+            continue
+        col = node.expressions[0]
+        col = col.this if isinstance(col, exp.Alias) else col
+        if not isinstance(col, exp.Column):
+            continue
+        _extend_field_keys(_resolve(col, inner, facts), tuple(fields), facts)
+
+
 def _collect(tree, facts: _Facts):
     from sqlglot import exp
     from sqlglot.optimizer.scope import build_scope
@@ -954,9 +1067,12 @@ def _collect(tree, facts: _Facts):
             for t in tbls:
                 facts.tables.add(t.name)
                 facts.star.add(t.name)
+        _subquery_fields(scope, facts)
         for col in scope.columns:
-            if owner.get(id(col), scope) is not scope:
+            if owner.get(id(col), scope) is not scope or _names_output(col, scope, facts.declared):
                 continue
+            if _names_select_alias(col, scope, facts):
+                continue   # GROUP BY k / HAVING k / ORDER BY k after `expr AS k`: not an input column
             keys = _resolve(col, scope, facts)
             if facts.lateral_alias and any(k[0] != "_derived" for k in keys) and _may_be_select_alias(col, scope):
                 # a source column wins when there is one, else the SELECT's own alias: the SQL cannot say which,
@@ -972,6 +1088,33 @@ def _collect(tree, facts: _Facts):
 
 # dialects whose WHERE/ON/SELECT list cannot name a SELECT alias: a bare name there is always an input column
 _NO_LATERAL_ALIAS = ("bigquery", "postgres", "mysql", "tsql", "oracle", "trino", "presto", "hive")
+
+
+def _names_output(col, scope, declared: dict | None) -> bool:
+    """A bare name in GROUP BY, HAVING, QUALIFY, ORDER BY or a window that is the alias of a SELECT item, while no
+    source of the SELECT has a column of that name: `select date_trunc('week', d) as wk ... group by wk`. A table
+    whose columns are not known could have it, so only sources known in full count."""
+    from sqlglot import exp
+    select = scope.expression
+    if col.table or not isinstance(select, exp.Select) or col.find_ancestor(exp.Select) is not select:
+        return False
+    node = col
+    while node.parent is not None and node.parent is not select:
+        node = node.parent
+    if node.arg_key not in ("group", "having", "qualify", "order", "windows"):
+        return False
+    low = col.name.lower()
+    aliased = any(isinstance(p, exp.Alias) and p.alias.lower() == low for p in select.expressions)
+    if not aliased or not scope.selected_sources:
+        return False
+    for _, (_, src) in scope.selected_sources.items():
+        if isinstance(src, exp.Table):
+            known = {c.lower() for c in declared[src.name]} if declared and src.name in declared else None
+        else:
+            known = _known_projection(src, declared)
+        if known is None or low in known:
+            return False
+    return True
 
 
 def _may_be_select_alias(col, scope) -> bool:
@@ -991,6 +1134,33 @@ def _may_be_select_alias(col, scope) -> bool:
                for e in select.expressions)
 
 
+def _names_select_alias(col, scope, facts: _Facts) -> bool:
+    """A bare name in GROUP BY, HAVING, QUALIFY or ORDER BY that is this SELECT's alias for something else.
+    It is an input column only when a declared table in scope really has that name; otherwise inventing one would
+    make the database group by the made-up column instead of the alias."""
+    from sqlglot import exp
+    select = scope.expression
+    if col.table or not isinstance(select, exp.Select):
+        return False
+    node = col
+    while node.parent is not None and node.parent is not select:
+        node = node.parent
+    if node.parent is not select or node.arg_key not in ("group", "having", "qualify", "order"):
+        return False
+    name = col.name.lower()
+    if not any(isinstance(e, exp.Alias) and e.alias.lower() == name
+               and not any(c.name.lower() == name for c in e.this.find_all(exp.Column))
+               for e in select.expressions):
+        return False
+    for _, src in scope.selected_sources.values():
+        if isinstance(src, exp.Table):
+            if any(c.lower() == name for c in (facts.declared or {}).get(src.name, {})):
+                return False
+        elif any(n.lower() == name for n in getattr(src.expression, "named_selects", [])):
+            return False   # a CTE or subquery in scope has a column of that name
+    return True
+
+
 def _evidence(col, key, scope, facts: _Facts):
     from sqlglot import exp
     if key[0] == _QP_TABLE and isinstance(col.parent, exp.Min) and isinstance(col.parent.parent, exp.Select) \
@@ -1001,7 +1171,9 @@ def _evidence(col, key, scope, facts: _Facts):
     p = col.parent
     while isinstance(p, exp.Paren):
         col, p = p, p.parent
-    if isinstance(p, (exp.Sum, exp.Avg, exp.Stddev, exp.Variance)):
+    if isinstance(p, (exp.StrToDate, exp.StrToTime)) and p.this is col:
+        facts.vote(key, "text", 6)   # PARSE_DATE(fmt, col) reads text, whatever the column's name suggests
+    elif isinstance(p, (exp.Sum, exp.Avg, exp.Stddev, exp.Variance)):
         facts.vote(key, "number", 3)
     elif isinstance(p, (exp.Lower, exp.Upper, exp.Trim, exp.Length, exp.Substring, exp.Concat, exp.Like, exp.ILike, exp.DPipe,
                         exp.RegexpLike, exp.RegexpExtract)):
@@ -1074,9 +1246,17 @@ def _vs(other, key, scope, facts: _Facts):
         return
     if isinstance(other, exp.Column):
         # a correlated column is listed by the outer scope too: take the scope that owns its alias
-        for sc in [scope, *facts.scopes]:
+        # A qualified name may belong to whichever scope defines its alias. A bare one can only come from this SELECT
+        # or an enclosing one: trying unrelated scopes attributed CTE columns to whichever source table came first.
+        candidates = [scope, *facts.scopes]
+        if not other.table:
+            candidates, outer = [scope], scope.parent
+            while outer is not None and scope.is_correlated_subquery:
+                candidates.append(outer)
+                outer = outer.parent
+        for sc in candidates:
             quiet = _Facts()
-            quiet.params = facts.params
+            quiet.params, quiet.declared = facts.params, facts.declared
             keys = _resolve(other, sc, quiet)
             if not quiet.problems:
                 facts.links.extend((key, k2) for k2 in keys)
@@ -1150,9 +1330,10 @@ def _build_struct_type(field_kinds: dict[tuple[str, ...], str], dialect: str | N
 
     def render(mapping: dict[tuple[str, ...], str]) -> str | None:
         if () in mapping:
-            if len(mapping) > 1:
-                return None
-            return _duck_type(mapping[()])
+            if len(mapping) == 1:
+                return _duck_type(mapping[()])
+            # read whole in one place and by field in another: it is the struct the fields describe
+            mapping = {p: k for p, k in mapping.items() if p}
         if list(mapping) == [("[]",)]:
             return f"{_duck_type(mapping[('[]',)])}[]"
         if any(p[0] == "[]" for p in mapping):
@@ -1591,6 +1772,55 @@ def _table_key(tbl) -> str:
 
 def _normalize_queries(old_text: str, new_text: str, dialect: str | None):
     """(old_text, new_text, notes, unsure_reason). unsure_reason is a plain sentence when the pair cannot be compared as written."""
+    old_text, new_text, external = _replace_external_queries(old_text, new_text, dialect)
+    old_text, new_text, safe = _drop_safe_prefix(old_text, new_text, dialect)
+    external += safe
+    old_text, new_text, notes, why = _normalize_parsed(old_text, new_text, dialect)
+    return old_text, new_text, external + notes, why
+
+
+_EXTERNAL_QUERY = re.compile(
+    r"""\bEXTERNAL_QUERY\s*\(\s*(?P<conn>"[^"]*"|'[^']*')\s*,\s*""" + "(?P<q>\"\"\"|'''|\"|')" + r"""(?P<sql>.*?)(?P=q)\s*\)""",
+    re.I | re.S)
+
+
+def _replace_external_queries(old_text: str, new_text: str, dialect: str | None):
+    """BigQuery EXTERNAL_QUERY(connection, "sql") runs on another server. When both versions send the same text to the
+    same connection, what it returns is an input like any table, so it becomes one. A changed remote query is left as is."""
+    if (dialect or "").lower() != "bigquery":
+        return old_text, new_text, []
+    calls = [[(m["conn"][1:-1], " ".join(m["sql"].split())) for m in _EXTERNAL_QUERY.finditer(t)]
+             for t in (old_text, new_text)]
+    if not calls[0] or sorted(calls[0]) != sorted(calls[1]):
+        return old_text, new_text, []
+    names = {call: f"external_query_{i + 1}" for i, call in enumerate(dict.fromkeys(calls[0]))}
+    out = [_EXTERNAL_QUERY.sub(lambda m: names[(m["conn"][1:-1], " ".join(m["sql"].split()))], t)
+           for t in (old_text, new_text)]
+    return out[0], out[1], ["EXTERNAL_QUERY was not run: both versions send the same remote query, so its result is a "
+                            "generated input table (" + ", ".join(names.values()) + ")"]
+
+
+_SAFE_PREFIX = re.compile(r"\bSAFE\.(?=([A-Za-z_]\w*)\s*\()", re.I)
+
+
+def _drop_safe_prefix(old_text: str, new_text: str, dialect: str | None):
+    """BigQuery SAFE.fn(...) is fn(...) with errors turned into NULL, and it does not translate. It is dropped unless
+    one version calls a function with it and the other without: that difference is what SAFE is for, so it stays."""
+    if (dialect or "").lower() != "bigquery":
+        return old_text, new_text, []
+    safe = [{n.lower() for n in _SAFE_PREFIX.findall(t)} for t in (old_text, new_text)]
+    if not safe[0] | safe[1]:
+        return old_text, new_text, []
+    for mine, theirs, text in ((safe[0], safe[1], new_text), (safe[1], safe[0], old_text)):
+        for name in mine - theirs:
+            if re.search(rf"(?<!\.)\b{name}\s*\(", text, re.I):
+                return old_text, new_text, []
+    out = [_SAFE_PREFIX.sub("", t) for t in (old_text, new_text)]
+    return out[0], out[1], ["the SAFE. prefix was dropped from both versions: an input that makes BigQuery return NULL "
+                            "there is not reproduced"]
+
+
+def _normalize_parsed(old_text: str, new_text: str, dialect: str | None):
     try:
         import sqlglot
         from sqlglot import exp
@@ -2128,14 +2358,23 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     return list(dict.fromkeys(reasons))
 
 
-def _replays_clean_in_duckdb(script: str) -> bool:
+def _replays_clean_in_duckdb(script: str, counterexample: dict | None = None) -> bool:
+    """Every statement runs, except that a query recorded as failing on these rows must fail the same way."""
+    recorded = [str((counterexample or {}).get(k, "")) for k in ("old_result", "new_result")]
     try:
         import duckdb
         con = duckdb.connect()
-        con.execute(script)
-        return True
+        statements = duckdb.extract_statements(script)
     except Exception:
         return False
+    for statement in statements:
+        try:
+            con.execute(statement).fetchall()
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"[:300]
+            if error not in recorded:
+                return False
+    return True
 
 
 import contextvars
@@ -2315,7 +2554,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                      dbt_parse: bool = False, shared_lineage: bool = False, null_order_runs: bool = False,
                      window_runs: bool | None = None, catalog: str | None = None) -> dict:
     """Inner implementation of verify_sql."""
-    from fixwitness import sqlequiv
+    from fixwitness import focus, sqlequiv
+    old_text, new_text, focus_note = focus.focus(old_text, new_text)
     raw_old, raw_new = old_text, new_text
     if schema_text is not None and not schema_text.strip():
         schema_text = None   # a blank --schema file (a model that reads no table has nothing to declare): infer, as without it
@@ -2340,6 +2580,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
             blockers.append({"stage": "gate", "reason": r})
 
     render_notes: list = [dialect_note] if dialect_note else []
+    if focus_note:
+        render_notes.append(focus_note)
     _cfg_note = _config_change_note(raw_old, raw_new)
     if _cfg_note:
         render_notes.append(_cfg_note)
@@ -2651,7 +2893,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     if rec["status"] in ("FAIL_DIVERGENCE", "ORDER_DIVERGENCE"):
         rec["repro_sql"] = repro_sql(rec)
         if rec["schema_source"] == "inferred" and any(k.startswith("nested:") for cols in schema.values() for k in cols.values()):
-            if not _replays_clean_in_duckdb(rec["repro_sql"]):
+            if not _replays_clean_in_duckdb(rec["repro_sql"], rec.get("counterexample")):
                 rec["verdict"] = "unverified"
                 rec["status"] = "UNSURE"
                 rec["detail"] = "nothing was run: divergence on inferred nested type did not replay cleanly in DuckDB"
@@ -2717,11 +2959,30 @@ def _csv_cells(text: str) -> list:
     return rows
 
 
+def _duck_literal(value) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, float)):
+        return repr(value) if value == value and abs(value) != float("inf") else f"'{value}'"
+    if isinstance(value, list):
+        return "[" + ", ".join(_duck_literal(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_duck_literal(str(k))}: {_duck_literal(v)}" for k, v in value.items()) + "}"
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def _lit(v, kind: str) -> str:
     if v is None or (v == "" and kind != "text"):   # an empty field in a non-text column is NULL
         return "NULL"
     if kind.startswith("nested:"):
-        return "CAST('" + v.replace("'", "''") + f"' AS {kind[len('nested:'):]})"
+        import json
+        try:   # DuckDB's text cast does not read JSON's \uXXXX escapes, so write a struct/list literal instead
+            v = _duck_literal(json.loads(v))
+        except ValueError:
+            v = "'" + v.replace("'", "''") + "'"
+        return f"CAST({v} AS {kind[len('nested:'):]})"
     if kind in ("integer", "number"):
         return v
     if kind == "boolean":
@@ -2738,6 +2999,8 @@ def repro_sql(rec: dict) -> str:
     out = ["-- fixwitness reproducer: runs in plain DuckDB (duckdb < repro.sql); fixwitness is not needed.",
            f"-- smallest input found: {ce['label']}", ""]
     for t, cols in schema.items():
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", t):
+            t = '"' + t.replace('"', '""') + '"'   # a BigQuery wildcard table such as events_*
         out.append(f"CREATE TABLE {t} (" + ", ".join(f'"{c}" {_duck_type(k)}' for c, k in cols.items()) + ");")
         rows = _csv_cells(ce["tables"].get(t, "")) if t in ce["tables"] else []
         header, body = (rows[0], rows[1:]) if rows else ([], [])
@@ -2799,11 +3062,27 @@ def verify_command(args) -> int:
         return 2
     if new.suffix.lower() == ".sql":
         from fixwitness import sqlequiv
-        schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema else None
-        if getattr(args, "postgres_local", False):
-            from fixwitness.pgverify import verify_postgres
-            rec = verify_postgres(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
-                                  args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered)
+        folder = args.schema if args.schema and getattr(args, "postgres_local", False) and Path(args.schema).is_dir() else None
+        schema_text = Path(args.schema).read_text(encoding="utf-8") if args.schema and not folder else None
+        if getattr(args, "spark_local", False) and (args.dialect or "databricks").lower() not in ("databricks", "spark"):
+            print("fixwitness verify: --spark-local needs --dialect databricks or spark", file=sys.stderr)
+            return 2
+        if getattr(args, "postgres_local", False) or getattr(args, "spark_local", False):
+            if getattr(args, "spark_local", False):
+                from fixwitness.sparkverify import verify_spark as verify_native
+            else:
+                from fixwitness.pgverify import verify_postgres as verify_native
+            options = {}
+            if getattr(args, "postgres_local", False):
+                options = {"setup": getattr(args, "postgres_setup", None), "search_path": [
+                    n.strip() for n in (getattr(args, "search_path", None) or "").split(",") if n.strip()],
+                    "tables_from": folder,
+                    "freeze_clock": getattr(args, "freeze_clock", False),
+                    "ignore_array_order": getattr(args, "ignore_array_order", False),
+                    "variables": dict(v.split("=", 1) for v in (getattr(args, "var", None) or []) if "=" in v)}
+            rec = verify_native(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
+                                  args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered,
+                                  **options)
             if args.json:
                 print(json.dumps(rec, indent=2, default=str))
             else:
@@ -2816,7 +3095,10 @@ def verify_command(args) -> int:
                 for n in rec.get("notes", []):
                     print("note: " + n)
             return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
-        rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text, args.dialect,
+        from fixwitness.udfs import expand
+        old_sql, old_udfs = expand(old.read_text(encoding="utf-8"), old, args.dialect)
+        new_sql, new_udfs = expand(new.read_text(encoding="utf-8"), new, args.dialect)
+        rec = verify_sql(old_sql, new_sql, schema_text, args.dialect,
                          args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove,
                          getattr(args, "project_old", None) or getattr(args, "project", None),
                          getattr(args, "project_new", None) or getattr(args, "project", None),
@@ -2831,6 +3113,9 @@ def verify_command(args) -> int:
                          usage_infer=bool(getattr(args, "infer_from_usage", False)),
                          catalog=getattr(args, "catalog", None),
                          time_budget_seconds=getattr(args, "time_budget", None))
+        if old_udfs or new_udfs:
+            rec["notes"] = [*rec.get("notes", []), "functions defined in this repository were written out from their "
+                            "current definitions: " + ", ".join(sorted({*old_udfs, *new_udfs}))]
         if rec.get("status") == "FAIL_DIVERGENCE" and not getattr(args, "no_legality", False):
             from fixwitness import legality
             _po = getattr(args, "project_old", None) or getattr(args, "project", None)

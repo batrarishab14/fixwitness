@@ -95,7 +95,9 @@ def _take_connection(reuse: bool):
         return pooled
     if pooled is not None:
         pooled.close()
-    return _connect("duckdb")
+    con = _connect("duckdb")
+    con.execute("set threads=1")   # a few rows per table: handing work between threads costs more than the query
+    return con
 
 
 def _give_back(con, reuse: bool, ok: bool) -> None:
@@ -137,8 +139,48 @@ def _prepared(sql: str, dialect: str | None, schema: dict, notes: list | None) -
     return hit[0]
 
 
+_DATE_PLUS_BIGINT = re.compile(r"[+-]\((DATE, BIGINT|BIGINT, DATE)\)")
+
+
+def _days_as_int32(query: str, schema: dict) -> str:
+    """The query with integer columns that are added to or taken from something cast to INTEGER: DuckDB has
+    DATE + INTEGER but no DATE + BIGINT, and integer columns load as BIGINT. A count of days too large for any date
+    becomes NULL, in the old query and the new one alike."""
+    import sqlglot
+    from sqlglot import exp
+    whole = {c.lower() for cols in schema.values() for c, k in cols.items() if k == "integer"}
+    tree = sqlglot.parse_one(query, read="duckdb")
+    for node in list(tree.find_all(exp.Add, exp.Sub)):
+        for side in ("this", "expression"):
+            operand = node.args[side]
+            first = operand if isinstance(operand, exp.Column) else (
+                operand.this if isinstance(operand, exp.Coalesce) else None)
+            if isinstance(first, exp.Column) and first.name.lower() in whole:
+                text = operand.sql("duckdb")
+                node.set(side, sqlglot.parse_one(
+                    f"CAST(CASE WHEN {text} BETWEEN -1000000 AND 1000000 THEN {text} END AS INTEGER)", read="duckdb"))
+    return tree.sql("duckdb")
+
+
+_NARROW: set = set()   # queries whose integer columns are created as INTEGER
+
+
 def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]],
             notes: list | None = None) -> Table:
+    """_execute, again with 32-bit integer columns when DuckDB cannot add a 64-bit one to a DATE (an `integer` kind
+    does not say how wide the column is, and `date + payment_terms_days` only exists for INTEGER)."""
+    if (sql, dialect) not in _NARROW:
+        try:
+            return _execute(sql, dialect, schema, tables, notes)
+        except Exception as exc:
+            if "(DATE, BIGINT)" not in str(exc) and "(BIGINT, DATE)" not in str(exc):
+                raise
+            _NARROW.add((sql, dialect))
+    return _execute(sql, dialect, schema, tables, notes, "int32")
+
+
+def _execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]],
+             notes: list | None = None, integers: str = "integer") -> Table:
     """Run one query on DuckDB over the given tables and return native (typed) results.
     Raises SqlError if the query cannot be read or translated, another exception if it fails to run."""
     import csv
@@ -158,7 +200,7 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
     # STRUCT and LIST columns (kind "nested:<DDL>") load as NULL text first, then get their exact type and values
     nested = {(t, c): k for t, cols in schema.items() for c, k in cols.items() if k.startswith("nested:")}
     flat = {t: {c: ("text" if k.startswith("nested:") else k) for c, k in cols.items()} for t, cols in schema.items()}
-    types = {t: dict(cols) for t, cols in flat.items()}
+    types = {t: {c: integers if k == "integer" else k for c, k in cols.items()} for t, cols in flat.items()}
     query = _prepared(sql, dialect, schema, notes)
     from fixwitness import whrules
     query = whrules.rewrite(query)   # no-op unless dbt-impact --warehouse-rules is checking a Snowflake/BigQuery model
@@ -183,7 +225,12 @@ def execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], ta
         if timer is not None:
             timer.start()
         try:
-            cur = con.execute(query)
+            try:
+                cur = con.execute(query)
+            except Exception as exc:
+                if not _DATE_PLUS_BIGINT.search(str(exc)):
+                    raise
+                cur = con.execute(_days_as_int32(query, schema))
             cols = [d[0].lower() for d in (cur.description or [])]
             result = Table(cols, [tuple(r) for r in cur.fetchall()])
         except Exception as exc:

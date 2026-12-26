@@ -10,7 +10,7 @@ and types only, no rows; --no-column-types skips it), runs dbt-impact on the two
 results, writes a dbt unit test that fails on the edit (fixwitness.dbtunit). Never runs a model against your warehouse
 data: the inputs are generated.
 
-A model that gets no answer with its upstream models inlined (too deep, a type that cannot be inferred) is checked a
+A model that gets no answer with its upstream models inlined (too deep, too slow, a type that cannot be inferred) is checked a
 second time on its own, as dbt compiled it, against the tables it reads directly (`dbt-impact --local`). The answer says
 so; --no-direct turns this off. A Postgres project needs --postgres-url (a throwaway database) to run as written.
 
@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -30,7 +32,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from fixwitness import dbtimpact, dbtunit
+from fixwitness import dbtimpact, dbtmode, dbtoverrides, dbtunit, incremental
 
 MARKER = "<!-- fixwitness -->"
 ANSWER = {"SAME": "same", "DIFFERS": "different", "UNVERIFIED": "unverified"}
@@ -43,7 +45,7 @@ MEANING = ("**different**: on the rows shown, the edited project gives other res
 
 # reasons for no answer that checking the model on its own can settle: the others (dialect, render, a difference that
 # needs an undeclared key or breaks the project's tests) would be the same, or would hide what the first pass found
-RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE")
+RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE", "UPSTREAM_MISSING_RELATION", "TIMEOUT")
 DIRECT_NOTE = "checked on the rows of the tables it reads directly (upstream models not applied)"
 POSTGRES_HINT = (" To run it on Postgres itself: --postgres-url postgres://USER@HOST:PORT/DB (use a throwaway database; "
                  "generated rows go into temporary tables).")
@@ -63,7 +65,13 @@ def _run(cmd: list[str], cwd: Path, env: dict, what: str, timeout: int) -> None:
         raise CheckError(f"{what} took longer than {timeout}s") from exc
     if p.returncode != 0:
         tail = "\n".join((p.stdout + "\n" + p.stderr).strip().splitlines()[-12:])
-        raise CheckError(f"{what} failed ({' '.join(cmd)}):\n{tail}")
+        error = CheckError(f"{what} failed ({' '.join(cmd)}):\n{tail}")
+        error.output = p.stdout + "\n" + p.stderr
+        raise error
+
+
+_FAILED_NODE = re.compile(r"Error in (?:model|test|unit_test|snapshot|operation) (\S+) \(")
+_EXCLUDED = "fixwitness_excluded.json"
 
 
 def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile", env: dict | None = None,
@@ -76,11 +84,80 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
     if ((project / "packages.yml").is_file() or (project / "dependencies.yml").is_file()) \
             and not (project / "dbt_packages").is_dir():
         _run([dbt, "deps"], project, env, f"dbt deps in {project}", timeout)
-    _run([*cmd, "--target-path", str(target)], project, env, f"dbt compile in {project}", timeout)
+    excluded: list[str] = []
+    for attempt in range(8):
+        extra = ["--exclude", *excluded] if excluded else []
+        try:
+            _run([*cmd, *extra, "--target-path", str(target)], project, env, f"dbt compile in {project}", timeout)
+            break
+        except CheckError as exc:
+            # some models cannot compile on this warehouse (BigQuery-only SQL on DuckDB, say): leave those out and say so
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", getattr(exc, "output", ""))
+            new = [n for n in dict.fromkeys(_FAILED_NODE.findall(plain)) if n not in excluded]
+            if not new or "--exclude" in cmd or "--select" in cmd or attempt == 7:
+                raise
+            excluded += new
     m = target / "manifest.json"
     if not m.is_file():
         raise CheckError(f"the compile command wrote no {m}")
+    (target / _EXCLUDED).write_text(json.dumps(excluded), encoding="utf-8")
     return m
+
+
+def _moved_sources(old_project: Path, new_project: Path) -> dict:
+    """Variables naming where the source data lives (*_schema, *_database) whose value the edit changed."""
+    import yaml
+
+    def places(project: Path) -> dict:
+        try:
+            config = yaml.safe_load((project / "dbt_project.yml").read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            return {}
+        found: dict = {}
+        todo = [config.get("vars") or {}]
+        while todo:
+            for key, value in todo.pop().items():
+                if isinstance(value, dict):
+                    todo.append(value)
+                elif isinstance(value, str) and str(key).endswith(("_schema", "_database")) and "{" not in value:
+                    found[str(key)] = value
+        return found
+
+    old, new = places(old_project), places(new_project)
+    return {k: v for k, v in new.items() if k in old and old[k] != v}
+
+
+def _left_out(old_manifest: Path, new_manifest: Path) -> tuple[dict, list]:
+    """Of the nodes left out of either compile: ({model or test: why} for those the edit may reach, all names)."""
+    names: set = set()
+    for m in (old_manifest, new_manifest):
+        with contextlib.suppress(OSError, ValueError):
+            names |= set(json.loads((m.parent / _EXCLUDED).read_text(encoding="utf-8")))
+    if not names:
+        return {}, []
+    raws = [json.loads(m.read_text(encoding="utf-8")) for m in (old_manifest, new_manifest)]
+
+    def signature(raw: dict, name: str):
+        """The source of the node, of every macro it calls and of every node it reads."""
+        nodes, macros = raw.get("nodes") or {}, raw.get("macros") or {}
+        todo = [uid for uid, n in nodes.items() if n.get("name") == name]
+        seen: dict = {}
+        while todo:
+            uid = todo.pop()
+            node = nodes.get(uid) or macros.get(uid)
+            if node is None or uid in seen:
+                continue
+            seen[uid] = node.get("raw_code") or node.get("macro_sql") or (node.get("checksum") or {}).get("checksum")
+            deps = node.get("depends_on") or {}
+            todo += [*deps.get("nodes", []), *deps.get("macros", [])]
+        return seen
+
+    reached = {n: "it does not compile on this warehouse and the edit may reach it" for n in sorted(names)
+               if signature(raws[0], n) != signature(raws[1], n)
+               # a test left out matters as much as a model: nothing else shows what an edited test macro does
+               and any(x.get("resource_type") in ("model", "test") and x.get("name") == n
+                       for x in (raws[1].get("nodes") or {}).values())}
+    return reached, sorted(names)
 
 
 def column_types(project: Path, target: Path, compile_cmd: str, env: dict, timeout: int = 600) -> Path | None:
@@ -104,6 +181,195 @@ def column_types(project: Path, target: Path, compile_cmd: str, env: dict, timeo
     out = target / "catalog_sources.json"
     out.write_text(json.dumps(kept), encoding="utf-8")
     return out
+
+
+# `dbt run` for a model that asks which command is running: the same compile, with flags.WHICH read as "run"
+_COMPILE_AS_RUN = """import copy, dbt.flags as f
+real = f.get_flag_obj
+def as_run():
+    flags = copy.copy(real())
+    flags.WHICH = "run"
+    return flags
+f.get_flag_obj = as_run
+from dbt.cli.main import cli
+cli()
+"""
+WHICH_REASON = ("this model branches on the dbt command (flags.WHICH), so `dbt compile` does not show what `dbt run` "
+                "builds, and its run SQL could not be rendered here ({}). Not checked")
+
+
+def _branches_on_command(node: dict | None) -> bool:
+    return bool(node) and "flags.WHICH" in (node.get("raw_code") or node.get("raw_sql") or "")
+
+
+def _dbt_python(command: str) -> str | None:
+    """The interpreter the `dbt` script runs on, or None when the compile command is not a plain dbt."""
+    found = shutil.which(command)
+    if not found or Path(found).stem != "dbt":
+        return None
+    if os.name == "nt":
+        py = Path(found).with_name("python.exe")
+        return str(py) if py.is_file() else None
+    with open(found, "rb") as f:
+        first = f.readline(500).decode("utf-8", "replace").strip()
+    return first[2:].strip() if first.startswith("#!") and "python" in first else None
+
+
+def render_as_run(project: Path, manifest: Path, target: Path, compile_cmd: str, env: dict,
+                  timeout: int = 900) -> str:
+    """Give the models of a manifest we just compiled that branch on flags.WHICH the SQL `dbt run` builds, in place.
+    Returns "" or why that could not be done; the models then stay unmarked and are reported as not checked."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    names = sorted(n["name"] for n in (data.get("nodes") or {}).values() if n.get("resource_type") == "model"
+                   and _branches_on_command(n) and (n.get("compiled_code") or n.get("compiled_sql")))
+    if not names:
+        return ""
+    cmd = shlex.split(compile_cmd)
+    python = _dbt_python(cmd[0]) if cmd else None
+    if python is None:
+        return "the compile command is not a plain `dbt`"
+    try:
+        _run([python, "-c", _COMPILE_AS_RUN, *cmd[1:], "--select", *names, "--target-path", str(target)], project, env,
+             f"dbt compile (as run) in {project}", timeout)
+    except CheckError as exc:
+        return str(exc).splitlines()[-1][:300]
+    dbtmode._use_run_sql(manifest, dbtmode._command_dependent_sql(target / "manifest.json"), project.name, None)
+    return ""
+
+
+# the same compile, also noting what each warehouse-asking macro returned (argv[1]: where to write it)
+_COMPILE_AND_NOTE = """import atexit, json, sys, jinja2, dbt_common.clients.jinja as j
+out = sys.argv.pop(1)
+seen = {}
+call = j.BaseMacroGenerator.call_macro
+def call_macro(self, *args, **kwargs):
+    value = call(self, *args, **kwargs)
+    uid = ((self.context or {}).get("model") or {}).get("unique_id", "")
+    name = getattr(getattr(self, "macro", None), "name", None)
+    if name and uid.startswith("model.") and self.context.get("execute"):
+        try:
+            text = json.dumps(None if isinstance(value, jinja2.Undefined) else value)
+        except (TypeError, ValueError):
+            text = None
+        seen.setdefault(uid, {}).setdefault(name, set()).add(text)
+    return value
+j.BaseMacroGenerator.call_macro = call_macro
+def write():
+    with open(out, "w") as f:
+        json.dump({u: {n: json.loads(min(v)) for n, v in m.items() if len(v) == 1 and None not in v}
+                   for u, m in seen.items()}, f)
+atexit.register(write)
+""" + _COMPILE_AS_RUN
+
+
+def note_returns(project: Path, manifest: Path, target: Path, compile_cmd: str, env: dict, timeout: int = 900) -> None:
+    """For the models of a manifest we just compiled that call a warehouse-asking macro: compile them
+    once more and keep on each node what those macros returned, so a dbt unit test can override them with it. Nothing is
+    noted when that cannot be done: the unit test is then skipped with its reason, as before."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    asking = dbtoverrides.asking_macros(data)
+    steered = {}
+    for uid, n in (data.get("nodes") or {}).items():
+        if n.get("resource_type") == "model" and (n.get("compiled_code") or n.get("compiled_sql")):
+            try:
+                calls = dbtoverrides.tag_macros(n, data, asking) | dbtoverrides.asked(n, data, asking)
+            except dbtoverrides.CannotPlan:
+                continue
+            if calls:
+                steered[uid] = calls
+    cmd = shlex.split(compile_cmd)
+    python = _dbt_python(cmd[0]) if cmd and steered else None
+    if python is None:
+        return
+    noted = target.parent / f"{target.name}.json"
+    try:
+        _run([python, "-c", _COMPILE_AND_NOTE, str(noted), *cmd[1:], "--select",
+              *sorted(data["nodes"][u]["name"] for u in steered), "--target-path", str(target)], project, env,
+             f"dbt compile (noting macro values) in {project}", timeout)
+        found = json.loads(noted.read_text(encoding="utf-8"))
+    except (CheckError, OSError, ValueError):
+        return
+    for uid, calls in steered.items():
+        wanted = {c.split(".")[-1] for c in calls}
+        data["nodes"][uid][dbtoverrides.RETURNS_KEY] = {n: v for n, v in (found.get(uid) or {}).items() if n in wanted}
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _compile_only(manifest: dict) -> dict[str, dict]:
+    """{name: node} of the models that branch on flags.WHICH and still hold `dbt compile` SQL."""
+    return {n["name"]: n for n in (manifest.get("nodes") or {}).values()
+            if n.get("resource_type") == "model" and _branches_on_command(n)
+            and n.get(dbtmode.RUN_RENDERED_KEY) != "run"}
+
+
+_INCREMENTAL_BLOCK = re.compile(r"\{%-?\s*if\s+is_incremental\(\s*\)\s*-?%\}\s*([^{}]+?)\s*(?:\{\{|\{%)")
+
+
+def _took_incremental(node: dict) -> bool | None:
+    """Whether the compiled SQL holds the text of the model's `{% if is_incremental() %}` block; None when the model has
+    no such block or its own words cannot tell (they also stand elsewhere in the template)."""
+    raw = node.get("raw_code") or node.get("raw_sql") or ""
+    found = _INCREMENTAL_BLOCK.search(raw)
+    words = found.group(1).split() if found else []
+    if len("".join(words)) < 8:
+        return None
+    text = re.compile(r"\s+".join(map(re.escape, words)))
+    if len(text.findall(raw)) != 1:
+        return None
+    return bool(text.search(node.get("compiled_code") or node.get("compiled_sql") or ""))
+
+
+def _refuse_mixed_incremental(res: dict, m0: dict, m1: dict) -> None:
+    """One side compiled as an incremental run and the other as a full build (the model's table is there for one and not
+    the other): the two are different queries for a reason that is not the change, so there is no verdict."""
+    old, new = ({n["name"]: _took_incremental(n) for n in (m.get("nodes") or {}).values()
+                 if n.get("resource_type") == "model"} for m in (m0, m1))
+    mixed = {name for name, took in new.items() if took is not None and old.get(name) is not None and old[name] != took}
+    for r in res.get("models") or []:
+        if r["model"] in mixed:
+            for k in ("input_tables", "old_result", "new_result", "record_path", "replay", "evidence"):
+                r.pop(k, None)
+            r.update(status="UNVERIFIED", reason_code="UNSURE",
+                     reason="compiled as an incremental run on one side and as a full build on the other, so the two are "
+                            "not comparable. Not checked")
+    statuses = {r["status"] for r in res.get("models") or []}
+    if mixed and statuses:
+        res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
+
+
+def _refuse_compile_sql(res: dict, m0: dict, m1: dict, why: str) -> None:
+    """A verdict on `dbt compile` SQL says nothing about a model that renders differently under `dbt run`, nor about the
+    models that read it when it changed: those rows become unverified, and a changed one that was not listed is added."""
+    old, new = _compile_only(m0), _compile_only(m1)
+    bad = set(old) | set(new)
+    if not bad or "models" not in res:
+        return
+    nodes = m1.get("nodes") or {}
+    before = {n["name"]: n for n in (m0.get("nodes") or {}).values() if n.get("resource_type") == "model"}
+    edited = {n["name"] for n in nodes.values() if n.get("resource_type") == "model" and n["name"] in bad
+              and before.get(n["name"], {}).get("checksum") != n.get("checksum")}
+    readers = {u for u, n in nodes.items() if n.get("resource_type") == "model" and n.get("name") in edited}
+    grew = True
+    while grew:
+        more = {u for u, n in nodes.items() if u not in readers
+                and readers & set((n.get("depends_on") or {}).get("nodes") or [])}
+        readers |= more
+        grew = bool(more)
+    hit = bad | {nodes[u]["name"] for u in readers if nodes[u].get("resource_type") == "model"}
+    reason = WHICH_REASON.format(why or "the manifest was compiled outside this run")
+    listed = set()
+    for r in res["models"]:
+        listed.add(r["model"])
+        if r["model"] in hit:
+            for k in ("input_tables", "old_result", "new_result", "record_path", "replay", "evidence"):
+                r.pop(k, None)
+            r.update(status="UNVERIFIED", reason_code="UNSURE", reason=reason)
+    for name in sorted(edited - listed):
+        res["models"].append({"model": name, "path": new[name].get("original_file_path", "") if name in new else "",
+                              "role": "edited", "status": "UNVERIFIED", "reason_code": "UNSURE", "reason": reason})
+    statuses = {r["status"] for r in res["models"]}
+    if statuses:
+        res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
 
 
 @contextlib.contextmanager
@@ -148,7 +414,11 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
     old_catalog = new_catalog = (Path(catalog) if catalog else None)
     with tempfile.TemporaryDirectory(prefix="fixwitness_dbt_") as td:
         tdp = Path(td)
+        moved: dict = {}
         new_m = Path(manifest) if manifest else compile_project(project, tdp / "new", compile_cmd, env)
+        unrendered = "" if manifest else render_as_run(project, new_m, tdp / "new_run", compile_cmd, env)
+        if unit_tests and not manifest:
+            note_returns(project, new_m, tdp / "new_noted", compile_cmd, env)
         if base_manifest:
             old_m = Path(base_manifest)
         elif state:
@@ -162,23 +432,95 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
             with _base_worktree(project, base or "HEAD") as old_project:
                 if not (old_project / "dbt_project.yml").is_file():
                     raise CheckError(f"the base revision {base or 'HEAD'} has no dbt project at {project}")
-                old_m = compile_project(old_project, tdp / "old", compile_cmd, env)
+                moved = _moved_sources(old_project, project)
+                old_cmd = compile_cmd
+                if moved and "--vars" not in str(compile_cmd or ""):
+                    old_cmd = f"{compile_cmd} --vars {shlex.quote(json.dumps(moved))}"
+                else:
+                    moved = {}
+                old_m = compile_project(old_project, tdp / "old", old_cmd, env)
+                unrendered = render_as_run(old_project, old_m, tdp / "old_run", old_cmd, env) or unrendered
+                if unit_tests:
+                    note_returns(old_project, old_m, tdp / "old_noted", old_cmd, env)
         if real_types and manifest is None and new_catalog is None:
             found = column_types(project, tdp / "new", compile_cmd, env)
             old_catalog = new_catalog = found
-        def impact(records: str, only_local: bool) -> dict:
-            return dbtimpact.dbt_impact(str(old_m), str(new_m), schema_text=schema_text, dialect=dialect,
+        unreached, left_out = _left_out(old_m, new_m)
+        def impact(records: str, only_local: bool, only: set[str] | None = None,
+                   manifests: tuple | None = None, catalogs: tuple | None = None) -> dict:
+            a, b = manifests or (str(old_m), str(new_m))
+            cat0, cat1 = catalogs or (old_catalog, new_catalog)
+            found = dbtimpact.dbt_impact(a, b, schema_text=schema_text, dialect=dialect,
                                         max_cases=max_cases, seed=seed, out_dir=str(tdp / records),
-                                        old_catalog=old_catalog, new_catalog=new_catalog, planner=planner,
-                                        warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local)
+                                        old_catalog=cat0, new_catalog=cat1, planner=planner,
+                                        warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local, only=only,
+                                        render_failed=unreached)
+            sides = [json.loads(Path(p).read_text(encoding="utf-8")) for p in (old_m, new_m)]
+            _refuse_compile_sql(found, *sides, unrendered)
+            _refuse_mixed_incremental(found, *sides)
+            return found
 
         res = impact("records", local)
+        if moved:
+            res["not_checked"] = [*(res.get("not_checked") or []),
+                                  f"the edit changes where the source data is read from; both versions were compiled "
+                                  f"with the new value of {', '.join(sorted(moved))} so they read the same data"]
+        if left_out:
+            res["not_checked"] = [*(res.get("not_checked") or []),
+                                  "nodes that do not compile on this warehouse and were left out: " + ", ".join(left_out)]
         if direct and not local and any(_retry(r) for r in res.get("models") or []):
             _merge_direct(res, impact("records_direct", True))
         _hint_postgres(res, postgres_url)
         if unit_tests:
-            dbtunit.from_impact(res, json.loads(new_m.read_text(encoding="utf-8")), unit_tests,
-                                old_manifest=json.loads(old_m.read_text(encoding="utf-8")))
+            m0, m1 = (json.loads(p.read_text(encoding="utf-8")) for p in (old_m, new_m))
+
+            engine = dbtimpact.postgres_engine(postgres_url, old_m, new_m, old_catalog, new_catalog)
+            known = [json.loads(Path(c).read_text(encoding="utf-8")) if c else {} for c in (old_catalog, new_catalog)]
+
+            def with_parents(models: set[str]) -> tuple:
+                """The catalogs, with the column types of these models' parents as the first check saw them."""
+                cats = [dict(k, nodes=dict(k.get("nodes") or {}), sources=k.get("sources") or {}) for k in known]
+                for r in res.get("models") or []:
+                    if r["model"] in models and r.get("checked") != "direct" and r.get("mode") != "local" and r.get("input_tables"):
+                        with (engine() if engine and r.get("engine") == "postgres" else contextlib.nullcontext()):
+                            for cat, found in zip(cats, dbtunit.parent_catalogs(r, m0, m1)):
+                                cat["nodes"].update({u: c for u, c in found.items() if u not in cat["nodes"]})
+                return tuple(c if c["nodes"] or c["sources"] else None for c in cats)
+
+            def recheck(a: dict, b: dict, model: str) -> dict:
+                own = impact("records_plan", True, {model}, (copy.deepcopy(a), copy.deepcopy(b)), with_parents({model}))
+                return next((r for r in own.get("models") or [] if r["model"] == model), {})
+
+            def write(result: dict, only_local: bool) -> None:
+                dbtunit.from_impact(result, m1, unit_tests, old_manifest=m0, engine=dbtimpact.postgres_engine(
+                    postgres_url, old_m, new_m, old_catalog, new_catalog, only_local),
+                                    recheck=recheck)
+
+            write(res, any(r.get("checked") == "direct" for r in res.get("models") or []))
+            again = {r["model"] for r in res.get("models") or [] if r.get("role") == "edited"
+                     and dbtunit.UPSTREAM in r.get("unit_test_skipped", "")}
+            if direct and again:
+                own = impact("records_own", True, again, catalogs=with_parents(again))
+                write(own, True)
+                _merge_own_tests(res, own, again)
+        if manifest is None and not base_manifest and not state and Path(shlex.split(compile_cmd)[0]).name == "dbt":
+            def compile_incremental(copied: Path, target: Path, names: list[str]) -> Path:
+                cmd = shlex.join([*shlex.split(compile_cmd), "--select", *names])
+                return compile_project(copied, target, cmd, env)
+
+            built = tdp / "new" / "catalog.json"   # the incremental inputs are built models: use their types too
+
+            def compare_incremental(a: Path, b: Path) -> dict:
+                types = (built, built) if built.is_file() else (old_catalog, new_catalog)
+                return dbtimpact.dbt_impact.__wrapped__(str(a), str(b), schema_text=schema_text, dialect=dialect,
+                                            max_cases=max_cases, seed=seed, out_dir=str(tdp / "records_inc"),
+                                            old_catalog=types[0], new_catalog=types[1], planner=planner,
+                                            warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=True)
+
+            with _base_worktree(project, base or "HEAD") as old_project:
+                incremental.check_incremental(res, project, old_project, old_m, new_m, tdp,
+                                              compile_incremental, compare_incremental,
+                                              catalog=built)
         for r in res.get("models") or []:   # the proof records lived in the temporary folder
             r.pop("record_path", None)
             r.pop("replay", None)
@@ -210,6 +552,29 @@ def _merge_direct(res: dict, direct: dict) -> None:
     rows.sort(key=lambda r: (order.get(r["status"], 3), r["role"] != "edited", r["model"]))
     statuses = {r["status"] for r in rows}
     res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
+
+
+def _merge_own_tests(res: dict, own: dict, names: set[str]) -> None:
+    """An edited model whose parent also changed: the rows that show the difference start upstream, and a dbt unit test
+    can only give rows to direct parents. So the model was checked once more on its own (its parents' rows generated):
+    take that check's unit test, or say that the model's own SQL makes no difference. The answer stays as it was."""
+    rows = {r["model"]: r for r in own.get("models") or []}
+    for r in res.get("models") or []:
+        if r["model"] not in names or "unit_test_skipped" not in r:
+            continue
+        o = rows.get(r["model"]) or {}
+        if o.get("unit_test"):
+            del r["unit_test_skipped"]
+            r["unit_test"] = o["unit_test"]
+            r["unit_test_rows"] = {k: o.get(k) for k in ("reason", "input_tables", "old_result", "new_result")}
+            if o.get("unit_test_types"):
+                r["unit_test_types"] = o["unit_test_types"]
+        elif dbtunit.no_own_difference(o) or o.get("difference_from") == "upstream":
+            r["unit_test_skipped"] = dbtunit.OWN_SAME
+            r["difference_from"] = "upstream"
+        else:
+            r["unit_test_skipped"] += (". Checked on its own, it got no unit test either: "
+                                       + str(o.get("unit_test_skipped") or o.get("reason") or "no answer"))
 
 
 def _hint_postgres(res: dict, postgres_url: str | None) -> None:

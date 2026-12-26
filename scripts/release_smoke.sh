@@ -26,6 +26,7 @@ echo "== fixwitness --version"
 
 echo "== fixwitness demo"
 "$work/venv/bin/fixwitness" demo
+"$work/venv/bin/fixwitness" demo --all
 
 echo "== SQL example (examples/migration_dialect): the Snowflake query vs its Databricks translation"
 ex="$work/example"

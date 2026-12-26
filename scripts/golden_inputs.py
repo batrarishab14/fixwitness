@@ -86,6 +86,10 @@ def case_digests(case: dict, max_inputs: int = MAX_INPUTS, seed: int = SEED) -> 
     if constraints:
         from fixwitness.constraints import split_inputs
         inputs, illegal, _repaired = split_inputs(inputs, schema, constraints, Input)
+        from fixwitness.constraints import breaks
+        from fixwitness.sqlequiv import _keyed_inputs
+        inputs += [i for i in _keyed_inputs(schema, keys, constraints, seed, harvest_strings(old_sql, new_sql, dialect=dl),
+                                            f"{old_sql} {new_sql}") if not breaks(i.tables, constraints)]
         return {"digest": digest_inputs(inputs), "n_inputs": len(inputs),
                 "illegal_digest": digest_inputs([i for i, _why in illegal]), "n_illegal": len(illegal)}
     return {"digest": digest_inputs(inputs), "n_inputs": len(inputs)}

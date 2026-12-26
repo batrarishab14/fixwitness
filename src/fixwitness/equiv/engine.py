@@ -13,6 +13,7 @@ Result verdicts:
 from __future__ import annotations
 
 import json
+import contextvars
 import os
 import re
 import subprocess
@@ -249,6 +250,25 @@ def _takes_a_frame(*artifacts) -> bool:
     return True
 
 
+def _by_function_library(candidates: list, file: Path, func: str, otherwise: str | None = None) -> list:
+    """A module may import both pandas and Polars (dispatch libraries do). Put first the one the checked function itself
+    uses: `pl.` and no `pd.` means it takes Polars objects, whatever the module imports at the top. A function that
+    names neither keeps `otherwise` (the library picked for the other version of it)."""
+    if not {"pandas", "polars"} <= {a.name for a in candidates} or not func:
+        return candidates
+    import ast
+    try:
+        source = file.read_text(encoding="utf-8")
+        node = next((n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef) and n.name == func), None)
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return candidates
+    if node is None:
+        return candidates
+    used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+    want = "polars" if "pl" in used and "pd" not in used else "pandas" if "pd" in used else otherwise
+    return sorted(candidates, key=lambda a: a.name != want) if want else candidates
+
+
 def _inconclusive(reason: str, status: str = "UNSURE", **extra) -> dict:
     return {"verdict": "INCONCLUSIVE", "status": status, "reason": reason, **extra}
 
@@ -395,6 +415,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
                                        planner=planner)
         res = _integer_variant(res, path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner)
+        if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
+            res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if res.get("verdict") == "PASS" and res.get("gaps"):
             # a SAME that never ran some input the code takes proves nothing about it: say UNSURE and why
             return _inconclusive("no difference on the inputs that could be built, but some inputs cannot be: "
@@ -408,6 +430,23 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         callargs.set_planner(False)
 
 
+def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """The old code ran on nothing built from the columns read out of the source, so the guess was wrong (dictionary
+    keys taken for columns, say). Code that takes any frame still runs on a few generic ones."""
+    if os.environ.get("FIXWITNESS_GENERIC_COLUMNS") != "1":
+        return res
+    token = _FORCE_GENERIC.set(True)
+    try:
+        again = _verify_with_constraints(path, base, before_path, None, None, n, ordered, adapter_name, use_constraints,
+                                         planner=planner)
+    except Exception:   # an extra attempt must never turn a result into an error
+        return res
+    finally:
+        _FORCE_GENERIC.reset(token)
+    return again if again.get("verdict") in ("PASS", "FAIL") else res
+
+
+_FORCE_GENERIC: contextvars.ContextVar[bool] = contextvars.ContextVar("fixwitness_generic_columns", default=False)
 _DTYPE_BRANCH = re.compile(r"issubdtype|is_integer_dtype|np\.integer|\.dtype\.kind|is_float_dtype|np\.floating")
 
 
@@ -477,6 +516,101 @@ def _sorts_output(src: str) -> bool:
     return bool(_SORT_BY.search(src)) and "group_by" not in src
 
 
+def _packed_column_change(before: Table, after: Table) -> str | None:
+    """Words for a column difference between two packed multi-run results (see callargs.combine): which run, and
+    the columns each side returned in it."""
+    def shapes(t):
+        if t.columns == ["__variant", "__columns", "__row"]:
+            return {r[0]: r[1].split(" dtypes ")[0] for r in t.rows}
+        if t.columns[:1] == ["__variant"]:
+            return {r[0]: repr(t.columns[1:]) for r in t.rows}
+        return {}
+
+    old, new = shapes(before), shapes(after)
+    for run in sorted(set(old) & set(new)):
+        if old[run] != new[run]:
+            return (f"in run {run + 1} of this input (the same rows with another index, order or argument) the old result "
+                    f"has columns {old[run]} and the new one {new[run]}")
+    return None
+
+
+def _plain_values(path: str, after_file: Path, func: str, base: str, before_path: str | None, n: int) -> dict | None:
+    """The result for a function of plain values (see values.py), or None when the target is not one."""
+    from . import values
+    from .repoload import base_tree, load_module, needs_repo
+    try:
+        new_source = after_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    kinds = values.target_of(new_source, func) if func else None
+    if kinds is None:
+        return None
+    old_text = None if before_path else _git_show(after_file, base)
+    if not before_path and old_text is None:
+        return None   # the usual path says why
+    with tempfile.TemporaryDirectory() as tmp:
+        if before_path:
+            before_file = Path(split_target(before_path)[0])
+        else:
+            before_file = None
+            if needs_repo(after_file) is not None or needs_repo_text(old_text, after_file):
+                before_file = base_tree(after_file, base, Path(tmp) / "base")
+            if before_file is None:
+                before_file = Path(tmp) / after_file.name
+                before_file.write_text(old_text, encoding="utf-8")
+        if values.target_of(before_file.read_text(encoding="utf-8"), func) != kinds:
+            return None
+        where = {"path": path, "base": base}
+        for label, file in (("before", before_file), ("after", after_file)):
+            impure = check_purity(file.read_text(encoding="utf-8"), func)
+            if impure:
+                return _inconclusive(f"impure or nondeterministic {label} function: {impure}", **where)
+        fns = []
+        for side, file in (("before", before_file), ("after", after_file)):
+            try:
+                mod = load_module(str(file), f"fw_values_{side}_{abs(hash(str(file)))}")
+                if "." in func:
+                    cls_name, attr = func.split(".", 1)
+                    cls = getattr(mod, cls_name)
+                    fns.append(_read_member(cls, attr))
+                else:
+                    fns.append(getattr(mod, func))
+            except Exception as exc:
+                return _inconclusive(f"could not load code: {exc}", **where)
+        result = {**values.compare(fns[0], fns[1], kinds, n), **where}
+        if str(result.get("reason", "")).startswith("both versions raised on every"):
+            return None   # these are not the values it takes (`df: Any` is a frame, say): let the usual path try
+        if func.endswith(".__init__") and result.get("verdict") != "FAIL":
+            return None   # the same attributes under the defaults says nothing about other arguments
+        if "." in func and result.get("limits") is not None:
+            cls_name, attr = func.split(".", 1)
+            result["limits"] = [f"built {cls_name}() with default arguments and read {attr} once"]
+        if func.endswith(".__init__"):
+            result["limits"] = [f"built {func.split('.')[0]}() with default arguments and compared its attributes"]
+        return result
+
+
+def _read_member(cls, attr: str):
+    if attr == "__init__":
+        return lambda: dict(vars(cls()))
+
+    def read():
+        value = getattr(cls(), attr)
+        return value() if callable(value) else value
+
+    return read
+
+
+def _raised_on(exc: BaseException, changed: dict) -> bool:
+    """Was the error raised while one of these lines ({file: line numbers}) was executing?"""
+    tb = exc.__traceback__
+    while tb is not None:
+        if tb.tb_lineno in changed.get(tb.tb_frame.f_code.co_filename, ()):
+            return True
+        tb = tb.tb_next
+    return False
+
+
 def _vacuous(crashed_before: int, first_crash, kept: list, before_out: list, after_out: list) -> str | None:
     """Why "no difference" would say nothing, or None when the comparison had something to compare."""
     from .declared import frames_of
@@ -505,11 +639,21 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
     before_adapter_name, after_adapter_name = None, adapter_name
     if adapter_name and "->" in adapter_name:
         before_adapter_name, _, after_adapter_name = adapter_name.partition("->")
+    if not adapter_name and before_path is None and after_file.suffix.lower() == ".py":
+        from .sameness import unchanged_code
+        same = unchanged_code(after_file, _git_show(after_file, base), base)
+        if same is not None:
+            return {**same, "path": path, "base": base}
+    if not adapter_name and sample_path is None and not schema and after_file.suffix.lower() == ".py":
+        plain = _plain_values(path, after_file, suffix.lstrip(":"), base, before_path, n)
+        if plain is not None:
+            return plain
     candidates = adapters_for(str(after_file))
     if after_adapter_name:
         candidates = [a for a in candidates if a.name == after_adapter_name]
     if not candidates:
         return _inconclusive("no registered adapter handles this file", path=path)
+    candidates = _by_function_library(candidates, after_file, (suffix or "").lstrip(":"))
     adapter = candidates[0]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -533,7 +677,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
 
         adapter_b = adapter
         if not after_adapter_name or before_adapter_name:
-            candidates_b = adapters_for(str(before_file))
+            candidates_b = _by_function_library(adapters_for(str(before_file)), before_file, (suffix_b or "").lstrip(":"), adapter.name)
             if before_adapter_name:
                 candidates_b = [a for a in candidates_b if a.name == before_adapter_name]
             if candidates_b:
@@ -595,6 +739,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             if hint:
                 sch = parse_schema(hint)
         schema_inferred = not sch
+        columns_as_args = False
+        if not sch and after_file.suffix.lower() == ".py" and getattr(art_a, "fn", None) is not None \
+                and getattr(art_b, "fn", None) is not None:
+            from .callargs import series_schema
+            sch = series_schema(art_a.fn, art_b.fn)   # the function takes columns: one generated column per parameter
+            columns_as_args = bool(sch)
         if not sch:
             if adapter_b is not adapter:
                 sch_a = parse_schema(adapter.infer_schema(art_a)) if hasattr(adapter, "infer_schema") else {}
@@ -612,7 +762,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                     sch = parse_schema(adapter_b.infer_schema(art_b))
         if not sch and sample is not None:
             sch = {c: "str" for c in sample.columns}
-        generic_schema = False
+        generic_schema, bare = False, None
+        if _FORCE_GENERIC.get():
+            sch = {}
         if (not sch and sample is None and os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1"
                 and adapter.name in ("pandas", "polars") and _takes_a_frame(art_a, art_b)):
             # the code never names a column, so it treats any frame alike: a few generic columns exercise it
@@ -677,6 +829,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                                      status="ILLEGAL_INPUT" if illegal_inputs else "UNSURE", path=path, adapter=pair_adapter_name)
         else:
             inputs = adapter.make_inputs(sch, sample, n)
+            if sample is None and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None:
+                from . import parseable
+                inputs = inputs + parseable.tables(sch, art_b.fn, art_a.fn)
+            if sample is None and adapter.name == "pandas" and inputs and isinstance(inputs[0], Table):
+                bare = Table([], [(), ()])   # rows with an index and no columns: a shape code often forgets
+                inputs = inputs + [bare]
         if decl is None and cons and getattr(art_a, "fn", None) is not None:
             from .callargs import frame_params
             from .pyconstraints import repair_frames
@@ -697,6 +855,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         arg_of: dict = {}     # kept index -> the argument variant that input ran under (planner only)
         arg_runs = 0
         arg_params: list = []
+        fixed_crashes: list = []   # (input, old error, new result): the old code raised on a line the edit changed
         loop = [(inp, None) for inp in inputs]
         if planner and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None:
             from .callargs import arg_variants
@@ -713,10 +872,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if adapter_b is adapter and after_file.suffix.lower() == ".py" and getattr(art_a, "fn", None) is not None \
                 and getattr(art_b, "fn", None) is not None and art_a.fn is not art_b.fn:
             from . import linecov
+            fn_b, fn_a = (getattr(f, "__fw_lines__", f) for f in (art_b.fn, art_a.fn))
             try:
-                _chg = linecov.changed_lines(art_b.fn, art_a.fn)
+                _chg = linecov.changed_lines(fn_b, fn_a)
                 if _chg is not None and (any(_chg[0].values()) or any(_chg[1].values())):
-                    _tr = linecov.Tracer(art_b.fn, art_a.fn)
+                    _tr = linecov.Tracer(fn_b, fn_a)
                     _tr.__enter__()
                 else:
                     _chg = None
@@ -739,8 +899,16 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 # the OLD code crashes on this input (typically NULLs): no behaviour to preserve here, so leave it out
                 # of the comparison, count it, and say so in the result
                 if var is None:
-                    crashed_before += 1
-                    first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                    if inp is not bare:   # code that needs columns raising here is expected, not worth reporting
+                        crashed_before += 1
+                        first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                    # raised on a line the edit changed, or the edit only added lines, so nothing else differs
+                    if _chg is not None and len(fixed_crashes) < 40 and (not any(_chg[0].values()) or _raised_on(exc, _chg[0])):
+                        _tr.side = "new"
+                        try:
+                            fixed_crashes.append((inp, f"{type(exc).__name__}: {str(exc)[:120]}", adapter.run(art_a, run_args)))
+                        except Exception:
+                            pass
                     if crash_probed < 5:   # does the NEW code return where the old one raised? (not a verdict: said in the limits)
                         crash_probed += 1
                         try:
@@ -778,6 +946,20 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             _tr.__exit__()
             line_report = linecov.report(_tr, _chg)
 
+        if fixed_crashes and not any(diffs):
+            # the old code raised while running a line the edit changed, and the new code returns on the same input:
+            # the edit changed that behaviour, so it is not "no difference"
+            from .declared import frames_of
+            shown = [(inp, error, result) for inp, error, result in fixed_crashes   # some value to show it on
+                     if inp is bare or any(v is not None and v == v for t in frames_of(inp) if t is not None
+                                           for row in t.rows for v in row)]
+            if shown:
+                for inp, error, result in shown:
+                    before = Table(["__error__"], [(error,)])
+                    kept.append(inp)
+                    before_out.append(before)
+                    after_out.append(result)
+                    diffs.append(compare_tables(before, result, ordered))
         if not kept and crashed_before:
             return _inconclusive(f"the old code crashed on all {crashed_before} generated inputs ({first_crash})",
                                  path=path, adapter=pair_adapter_name)
@@ -791,6 +973,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         verdict = proof["verdict"].upper()
         if verdict == "PASS" and not before_out:
             return _inconclusive("no inputs were executed", path=path, adapter=pair_adapter_name)
+        if verdict == "PASS" and columns_as_args and crashed_before > len(kept):
+            # a column of the wrong type crashes the old code: agreeing on the few values left says nothing about the edit
+            return _inconclusive(f"the old code raised on {crashed_before} of {crashed_before + len(kept)} generated columns "
+                                 f"({first_crash}), so the {len(kept)} left say little about the edit. Fix: pass --schema "
+                                 "with the column types it is called with", path=path, adapter=pair_adapter_name)
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
         line_note = None
         if line_report is not None and verdict == "PASS":
@@ -811,6 +998,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             if nullable_int_only:
                 status = "UNSURE"
         limits = [line_note] if line_note else []
+        built = dict.fromkeys(n for n in (getattr(getattr(a, "fn", None), "__fw_note__", None) for a in (art_b, art_a)) if n)
+        limits += [f"class method: {n}" for n in built]
         if after_file.suffix.lower() == ".py":
             from .callargs import limits as _limits
             if schema_inferred and not sample and not (getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None)):
@@ -883,7 +1072,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         elif result["verdict"] == "FAIL":
             k = next(i for i, d in enumerate(diffs) if d)
             small = _shrink(art_b, art_a, adapter_b, adapter, inputs[k], ordered)
-            b = adapter_b.run(art_b, [small])
+            b = _safe_run(adapter_b, art_b, small)   # the old code's error is itself the old behaviour
             try:
                 a = adapter.run(art_a, [small])
             except Exception as exc:
@@ -898,6 +1087,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 "difference": {"kind": d0.kind, "detail": d0.detail, "column": d0.column,
                                "before": _jsonable(d0.before), "after": _jsonable(d0.after)},
             }
+            if list(b.columns) == ["__error__"] and list(a.columns) != ["__error__"]:
+                result["counterexample"]["difference"]["detail"] = (
+                    f"the old code raises ({b.rows[0][0]}); the new code returns a result")
+            packed = _packed_column_change(b, a)
+            if packed:
+                result["counterexample"]["difference"]["detail"] = packed
             if after_file.suffix.lower() == ".py":
                 needs = _null_columns(art_b, art_a, adapter_b, adapter, small, sch, ordered, (d0.kind, d0.detail, d0.column))
                 if needs:
@@ -992,9 +1187,11 @@ def summary_text(result: dict) -> str:
     if v == "INCONCLUSIVE":
         return f"INCONCLUSIVE: {result['reason']}"
     head = f"{v}: {result['path']} vs {result['base']} on {result['inputs_checked']} generated inputs ({result['adapter']})"
+    if result.get("adapter") == "source":
+        head = f"{v}: {result['path']} vs {result['base']}, both versions run the same code"
     lim = "".join(f"\nlimit: {x}" for x in result.get("limits") or [])
     if v == "PASS":
-        what = "no difference found on the generated inputs (this is not a proof of equivalence)" if result.get("adapter") not in ("sql",) else "equivalent on the generated inputs"
+        what = "nothing that runs was changed" if result.get("adapter") == "source" else "no difference found on the generated inputs (this is not a proof of equivalence)" if result.get("adapter") not in ("sql",) else "equivalent on the generated inputs"
         cav = ""
         if result.get("caveat"):
             cav = f"\nCAVEAT: {result['caveat']}. Smallest input that breaks it:" + _frames_text(result["illegal_counterexample"]) + \

@@ -35,12 +35,16 @@ Run as: python -m fixwitness.sqlrun [--engine auto|duckdb|sqlite] [--dialect D] 
 from __future__ import annotations
 
 import csv
+import importlib.util
 import datetime as _dt
 import decimal
 import io
+import sys
+import importlib.util
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 BUNDLE_KEY = "fixwitness_tables"
@@ -168,6 +172,21 @@ def shift_unnest_offsets(tree, schema: dict | None = None) -> bool:
     return True
 
 
+def spread_unaliased_unnest(tree, schema: dict | None) -> None:
+    """BigQuery `FROM UNNEST(params)` over an array of structs exposes the struct's fields as columns. DuckDB gives
+    one struct column, so there the array is spread in a subquery."""
+    from sqlglot import exp
+    arrays = {c.lower() for t in (schema or {}).values() for c, kind in t.items()
+              if str(kind).startswith("nested:STRUCT") and str(kind).endswith("[]")}
+    for u in list(tree.find_all(exp.Unnest)):
+        items = u.expressions
+        if u.args.get("alias") or u.args.get("offset") or not isinstance(u.parent, exp.From) or len(items) != 1:
+            continue
+        if isinstance(items[0], exp.Column) and items[0].name.lower() in arrays:
+            spread = exp.Var(this=f"UNNEST({items[0].sql(dialect='duckdb')}, max_depth := 2)")
+            u.replace(exp.Subquery(this=exp.Select(expressions=[spread])))
+
+
 def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | None = None,
               schema: dict | None = None, notes: list | None = None) -> str:
     """Translate one statement from a warehouse dialect to the local engine's SQL.
@@ -199,6 +218,7 @@ def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | Non
             table.set("this", exp.to_identifier(known[name]))
     if dialect == "bigquery" and engine != "warehouse":
         shift_unnest_offsets(tree, schema)
+        spread_unaliased_unnest(tree, schema)
     if schema and engine != "warehouse":
         from fixwitness.semantics import adjust
         tree, found = adjust(tree, dialect, schema)
@@ -336,6 +356,8 @@ def _column_type(kind: str, engine: str) -> str:
         return "BOOLEAN" if engine == "duckdb" else "INTEGER"  # SQLite: true and false are 1 and 0
     if kind == "timestamp":
         return "TIMESTAMP" if engine == "duckdb" else "TEXT"
+    if kind == "int32":
+        return "INTEGER"
     if kind == "integer":
         return "BIGINT" if engine == "duckdb" else "INTEGER"
     if kind == "number":
@@ -462,10 +484,19 @@ def seed_column_key(name: str) -> str:
     return n.lower()
 
 
+def _skip_absent_pandas() -> None:
+    """DuckDB tries `import pandas` for every value it binds. When pandas is not installed each try searches the
+    whole path again (450,000 times in one model check), so remember that it is absent."""
+    if "pandas" not in sys.modules and importlib.util.find_spec("pandas") is None:
+        sys.modules["pandas"] = None
+
+
 def load_tables(con, engine: str, tables: dict[str, str], types: dict[str, dict[str, str]],
                 exact: dict[str, dict[str, str]] | None = None) -> None:
     """Create and fill each table. `exact`: the SQL type dbt gave a column (DuckDB only), used in
     place of the kind's default type so the models see the column exactly as dbt built it."""
+    if engine == "duckdb":
+        _skip_absent_pandas()
     for name, text in tables.items():
         header, kinds, values = typed_rows(name, text, types, engine)
         given = {seed_column_key(c): (c, t) for c, t in ((exact or {}).get(name) or {}).items()} \
@@ -487,7 +518,13 @@ def load_tables(con, engine: str, tables: dict[str, str], types: dict[str, dict[
                         v[i] = r[i].strip()
         if values:
             marks = ", ".join(["?"] * len(header))
-            con.executemany(f"INSERT INTO {_quote(name)} VALUES ({marks})", values)
+            if engine == "duckdb":   # one statement per table: DuckDB's executemany costs one per row
+                for start in range(0, len(values), 500):
+                    chunk = values[start:start + 500]
+                    con.execute(f"INSERT INTO {_quote(name)} VALUES " + ", ".join([f"({marks})"] * len(chunk)),
+                                [v for row in chunk for v in row])
+            else:
+                con.executemany(f"INSERT INTO {_quote(name)} VALUES ({marks})", values)
 
 
 def _cell(v) -> str:
@@ -511,6 +548,9 @@ def _cell(v) -> str:
 def _connect(engine: str):
     if engine == "duckdb":
         import duckdb
+        # DuckDB tries `import pandas` for every value it binds; without pandas each try searches the whole path again
+        if "pandas" not in sys.modules and importlib.util.find_spec("pandas") is None:
+            sys.modules["pandas"] = None   # the import now fails at once
         # Several cases run at once, each in its own DuckDB: each gets a share of memory, so one
         # runaway query (a date spine from 1970) fails its own case instead of the machine.
         limit = os.environ.get("FIXWITNESS_DUCKDB_MEMORY", "2GB")

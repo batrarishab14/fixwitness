@@ -2,26 +2,65 @@
 
 <!-- mcp-name: io.github.batrarishab14/fixwitness -->
 
-**A change to data code can run green and still return different numbers.** An AI repair, a refactor, a warehouse
-migration or a library upgrade passes the job, the tests and a row count, and a column is quietly wrong. fixwitness
-runs the old and the new version (SQL, dbt, pandas, Polars, PySpark, scripts) on generated edge-case inputs (NULLs,
-empty strings, repeated join keys, boundary numbers) and returns the **smallest input where they differ**, or a
-**replayable record** that no difference was found. It needs no warehouse and no production data.
+**Checks whether an AI-written dbt or SQL edit changes your numbers, before you merge.** It runs the old and the new
+version on generated edge-case inputs, shows the **smallest input where they differ**, and writes it as a dbt unit test.
+No warehouse and no production data.
+
+See it in one command (needs [uv](https://docs.astral.sh/uv/) and git):
 
 ```bash
-pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # not on PyPI yet
-cd your-git-repo                       # the model must be committed; edit it, then:
-fixwitness check models/staging/stg_customers.sql
+uvx --from "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness" fixwitness demo   # not on PyPI yet
 ```
 
-A dbt pull request? [`fixwitness dbt-check`](#dbt-pull-requests-one-command-three-answers) answers same, different or
-unverified for every changed model. Using an AI coding agent? [Have it check its own edits](docs/AGENT_EDIT_CHECK.md).
-More: [quickstart](docs/quickstart.md), [how it works](docs/how-it-works.md), [measured results](docs/RESULTS.md).
+```text
+An AI assistant tidied up a revenue query. One line changed:
 
-Created and maintained by Rishab Batra.
+  - left join orders o on o.customer_id = c.customer_id
+  + join orders o on o.customer_id = c.customer_id
+
+On today's data (every customer has an order) both versions return the same rows.
+fixwitness runs both on generated inputs:
+
+fixwitness sql-equiv: DIFFERENT - 1 rows vs 0 rows
+smallest input found (typical rows):
+  table customers:
+    customer_id,region
+    2,ab
+  table orders:
+    order_id,customer_id,amount
+  old result:
+    region,customers,revenue
+    ab,1,
+  new result:
+    region,customers,revenue
+
+The same rows as a dbt unit test, which fails on the edit:
+
+unit_tests:
+  - name: "fixwitness_revenue_by_region_ef7275b9"
+    description: "fixwitness: the edit changes this model's output on these rows (1 rows vs 0 rows). Expected rows are the old model's output. If the change is intended, update or delete this test."
+    model: "revenue_by_region"
+    given:
+      - input: "ref('customers')"
+        rows:
+          - {"customer_id": "2", "region": "ab"}
+      - input: "ref('orders')"
+        rows: []
+    expect:
+      rows:
+        - {"region": "ab", "customers": "1", "revenue": null}
+```
+
+On your own dbt project, after an edit: [`fixwitness dbt-check`](#dbt-pull-requests-one-command-three-answers) answers same,
+different or unverified for every changed model. Using an AI coding agent? [Have it check its own edits](docs/AGENT_EDIT_CHECK.md).
 
 **Limits.** PASS is evidence on generated inputs, not a proof. UNSURE and INCONCLUSIVE are never a pass: fixwitness
 could not decide. See [Limits](#limits).
+
+It also checks fixes, refactors, warehouse migrations and library upgrades in SQL, dbt, pandas, Polars, PySpark and scripts.
+More: [quickstart](docs/quickstart.md), [how it works](docs/how-it-works.md), [measured results](docs/RESULTS.md).
+
+Created and maintained by Rishab Batra.
 
 ## Quick start: check a fix to a script, query or dbt model
 
@@ -30,7 +69,7 @@ Copy and paste, in any folder (Python 3.11+ and git; about 10 seconds):
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install "git+https://github.com/batrarishab14/fixwitness"   # PyPI name will be fixwitness-data (not yet published)
-fixwitness demo                                                   # six checks on built-in examples
+fixwitness demo --all                                             # six checks on built-in examples
 mkdir try && cd try && git init -q                                # a throwaway project: a query and its sample data
 printf 'id,amount\n1,5\n2,\n3,7\n' > orders.csv && echo 'select count(*) as n from orders' > count.sql
 git add . && git -c user.name=me -c user.email=me@example.com commit -qm original
@@ -123,7 +162,9 @@ smallest input found (join keys shared, 2 rows per key in every table (fan-out);
 For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes: 0 equivalent, 1 different, 2 error.
 Snowflake and BigQuery SQL is run on DuckDB after translation, not on the warehouse; results carry a `dialect transfer:` note listing where that may differ. What was measured and what was not: [docs/DIALECT_COMPAT.md](docs/DIALECT_COMPAT.md).
 
-**Postgres:** `fixwitness verify old.sql new.sql --dialect postgres --postgres-local` runs both queries, as written, on a throwaway Postgres that fixwitness creates and deletes (needs `initdb`/`pg_ctl` installed and `pip install "psycopg[binary]"`). You give it no server, so it cannot touch your data. It executes one read-only query per file, and answers PASS only when both queries succeed on at least 20 inputs, return rows on at least 3, agree with the rows reversed, and every changed part was exercised. If the new query reads a differently named table in place of an old one, it is checked as if both hold the same rows, and agreement is then not a PASS. Without `--schema`, column types are guessed from the SQL and the output says so.
+**Postgres:** `fixwitness verify old.sql new.sql --dialect postgres --postgres-local` runs both queries, as written, on a throwaway Postgres that fixwitness creates and deletes (needs `initdb`/`pg_ctl` installed and `pip install "psycopg[binary]"`). You give it no server, so it cannot touch your data. It executes one read-only query per file, and answers PASS only when both queries succeed on at least 20 inputs, return rows on at least 3, agree with the rows reversed, and every changed part was exercised. If the new query reads a differently named table in place of an old one, it is checked as if both hold the same rows, and agreement is then not a PASS. Without `--schema`, column types are guessed from the SQL and the output says so. `--schema` can also be a folder: the CREATE TABLE statements in its `.sql` files are used. For `{{ ds }}` and similar, give a value with `--var ds=2026-01-31`; the verdict is then for that value only. Comments, grants and owner changes beside a view are not run. Queries that read the clock, or build an array with no ORDER BY, are refused unless you opt in: `--freeze-clock` runs them at five fixed moments, and `--ignore-array-order` compares the contents of arrays returned as columns. Both are weaker checks, and every answer that used one says so. If your queries call functions your repository defines, pass `--postgres-setup sql/functions/` (files or folders; only function, type and domain definitions are run). If one version writes `orders` and the other `sales.orders`, pass `--search-path sales`; without it an agreement is not a PASS.
+
+**Which engine runs your SQL** (Postgres, Databricks and Spark, SQL inside Airflow DAGs, other dialects) and what each cannot show: [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
 
 **What it is not.** `EQUIVALENT` means no difference on the generated inputs; it is not a formal proof. SQL runs on DuckDB after sqlglot
 translation, so differences that live in a warehouse's own semantics can be missed. It does not compare your production tables.
@@ -307,7 +348,10 @@ git checkout models/marts/orders.sql && dbt run --empty && dbt test --select tes
 
 On your own project: run `fixwitness dbt-check` in the project folder after editing (it uses your profile to compile only;
 models never run on your data). Exit code 0 same, 1 different, 2 unverified. *Unverified* is never a pass: the line says
-what is missing. In CI, use the Action with `mode: dbt` ([example workflow](examples/github-action-dbt.yml)); it posts the
+what is missing. For an incremental model whose
+edit is inside `is_incremental()`, it also compiles both versions as an incremental run (in a temporary copy of the
+project, with `{{ this }}` as a generated input): different rows are reported as *different*; no difference stays
+*unverified*, and how the run merges rows into the table is not run. In CI, use the Action with `mode: dbt` ([example workflow](examples/github-action-dbt.yml)); it posts the
 three answers, the rows and the unit test as one pull-request comment.
 
 ## SQL queries and dbt models

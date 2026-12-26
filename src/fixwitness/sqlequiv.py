@@ -15,9 +15,13 @@ The record (`proof`) holds the queries, schema, seed, versions and verdict, and 
 """
 from __future__ import annotations
 
+import contextvars
 import csv
+import datetime
 import hashlib
 import io
+import datetime as _dt
+import itertools
 import json
 import math
 import random
@@ -120,6 +124,116 @@ def nested_pool(kind: str) -> tuple:
 
 def pool_of(kind: str) -> list:
     return list(nested_pool(kind)) if kind.startswith(NESTED) else _POOLS[kind]
+
+
+def _nested_value(kind: str, text: str):
+    """One value of a nested kind with `text` in every text leaf (an array gets one element)."""
+    from sqlglot import exp
+
+    def fill(dt):
+        if dt.is_type(exp.DataType.Type.STRUCT):
+            return {f.name: fill(f.args["kind"]) for f in dt.expressions}
+        if dt.is_type(exp.DataType.Type.ARRAY):
+            return [fill(dt.expressions[0])]
+        leaf = _kind_of_type(dt.sql(dialect="duckdb"))
+        if leaf == "text":
+            return text
+        return next((v for v in _POOLS[leaf] if v), _POOLS[leaf][-1])
+
+    return fill(exp.DataType.build(kind[len(NESTED):], dialect="duckdb"))
+
+
+def _nested_literal_inputs(schema, base, pools, extra_text) -> list[Input]:
+    """The queries' own strings inside STRUCT fields and array elements (`UNNEST(params) AS p ... p.key = 'x'`)."""
+    out: list[Input] = []
+    for t, cols in schema.items():
+        for c, k in cols.items():
+            if not k.startswith(NESTED) or not base.get(t):
+                continue
+            for text in extra_text[:8]:
+                value = _nested_value(k, text)
+                out.append(Input(f"{t}.{c} holds {text!r}", {**base, t: [{**base[t][0], c: value}] + base[t][1:]}))
+    return out
+
+
+_PARAMS_TABLE = "fw_query_params"
+
+
+def _parameter_matches(schema, sqls, dialect: str | None) -> list[tuple[str, str, str, str | None]]:
+    """(table, column, parameter, date format) for `col = @p` and `col = FORMAT_DATE(fmt, @p)` conditions."""
+    from sqlglot import exp
+    import sqlglot
+    if _PARAMS_TABLE not in schema:
+        return []
+    out: list = []
+    for sql in sqls or ():
+        try:
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        except Exception:
+            continue
+        for eq in tree.find_all(exp.EQ):
+            for col, other in ((eq.this, eq.expression), (eq.expression, eq.this)):
+                if not isinstance(col, exp.Column):
+                    continue
+                fmt = None
+                if isinstance(other, exp.TimeToStr):
+                    fmt, other = other.text("format"), other.this
+                while isinstance(other, (exp.Cast, exp.TsOrDsToDate, exp.Paren)):
+                    other = other.this
+                if isinstance(other, exp.Parameter):
+                    param = other.name
+                elif isinstance(other, exp.Subquery) and any(t.name == _PARAMS_TABLE for t in other.find_all(exp.Table)):
+                    param = next((c.name for c in other.find_all(exp.Column)), None)
+                else:
+                    continue
+                if param not in schema[_PARAMS_TABLE]:
+                    continue
+                for t, cols in schema.items():
+                    name = next((c for c in cols if c.lower() == col.name.lower()), None)
+                    if name and t != _PARAMS_TABLE and (t, name, param, fmt) not in out:
+                        out.append((t, name, param, fmt))
+    return out
+
+
+def _match_parameters(tables, matches):
+    """The rows with the matched columns set from one parameter row, so that those conditions can hold."""
+    if not matches or not tables.get(_PARAMS_TABLE):
+        return tables
+    params = dict(tables[_PARAMS_TABLE][0])
+    out = {**tables, _PARAMS_TABLE: [params]}
+    for t, c, p, fmt in matches:
+        value = params.get(p)
+        if fmt and value is not None:
+            try:
+                value = _dt.datetime.fromisoformat(str(value)).strftime(fmt)
+            except ValueError:
+                continue
+        out[t] = [{**r, c: value} for r in out.get(t, [])]
+    return out
+
+
+_MAX_COUNT_ROWS = 1000
+
+
+def _large_count_inputs(schema, base, pools, extra_text, agg_thresholds) -> list[Input]:
+    """A count threshold too large for the small tables: that many equal rows, or array elements, in one group.
+    COUNT thresholds up to 12 are covered by _agg_threshold_inputs."""
+    lits = sorted({int(v) for f, _, _, v in (agg_thresholds or []) if f == "count" and 12 < v <= _MAX_COUNT_ROWS})[:3]
+    out: list[Input] = []
+    texts = [None] + list(extra_text[:3])
+    for lit in lits:
+        for t, cols in schema.items():
+            if not base.get(t):
+                continue
+            arrays = [(c, k) for c, k in cols.items() if k.startswith(NESTED) and k.rstrip().endswith("]")]
+            for n in (lit, lit - 1):
+                out.append(Input(f"{t}: {n} equal rows (count boundary)", {**base, t: [dict(base[t][0]) for _ in range(n)]}))
+                for c, k in arrays:
+                    for text in texts:
+                        element = _nested_value(k, "a" if text is None else text)[0]
+                        row = {**base[t][0], c: [element] * n}
+                        out.append(Input(f"{t}.{c}: {n} elements {text!r} (count boundary)", {**base, t: [row]}))
+    return out
 
 
 def sanitize_name(parts: list[str]) -> str:
@@ -607,6 +721,13 @@ def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 
                     if isinstance(sel, exp.Select) and len(sel.expressions) == 1:
                         e = sel.expressions[0]
                         target = unwrap(e.this if isinstance(e, exp.Alias) else e)
+                if isinstance(target, exp.Column) and not target.table:
+                    # `COUNT(*) AS n ... HAVING n >= 500`: the name stands for the aggregate
+                    sel = node.find_ancestor(exp.Select)
+                    named = [e.this for e in (sel.expressions if sel is not None else [])
+                             if isinstance(e, exp.Alias) and e.alias.lower() == target.name.lower()]
+                    if named and node.find_ancestor(exp.Having) is not None:
+                        target = unwrap(named[0])
                 agg_name = next((name for cls, name in agg_types.items() if isinstance(target, cls)), None)
                 if agg_name is None:
                     continue
@@ -961,7 +1082,7 @@ def regex_example(pattern: str) -> str | None:
             if n == "LITERAL":
                 cands.append(chr(v))
             elif n == "RANGE":
-                cands.append(chr(v[0]))
+                cands.append(chr(v[0] or min(1, v[1])))   # not NUL: text columns cannot hold it everywhere
             elif n == "CATEGORY":
                 cands.append({"CATEGORY_DIGIT": "0", "CATEGORY_WORD": "a", "CATEGORY_SPACE": " ",
                               "CATEGORY_NOT_DIGIT": "a", "CATEGORY_NOT_WORD": "-", "CATEGORY_NOT_SPACE": "a"}.get(str(v), "a"))
@@ -999,7 +1120,8 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             import sqlglot
             from sqlglot import exp
             trees = [sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)]
-            found = [n.this for t in trees for n in t.find_all(exp.Literal) if n.is_string]
+            found = [n.this for t in trees for n in t.find_all(exp.Literal, exp.RawString)
+                     if isinstance(n, exp.RawString) or n.is_string]
         except Exception:
             found = re.findall(r"'((?:[^']|'')*)'", sql)
         per_sql.append(found)
@@ -1027,6 +1149,16 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             out.append(v)
     for lit in exact:  # every whole literal first, so the variants below cannot push one past `limit`
         add(lit)
+    # two LIKE patterns in one value: which CASE branch wins only shows when a string matches both
+    likes = list(dict.fromkeys(f for found in per_sql for lit in found if "%" in lit and len(lit) <= 40 for f in _fragments(lit) if f))[:4]
+    for i, a in enumerate(likes):
+        for b in likes[i + 1:]:
+            add(a + " " + b)
+    # a delimiter twice in one value: split_part and a regex over the same text differ only there
+    if any(re.search(r"split|regexp|instr|strpos|position", q, re.I) for q in sqls if q):
+        for d in list(dict.fromkeys(lit for lit in exact if len(lit) <= 2 and not any(ch.isalnum() or ch.isspace() for ch in lit)))[:3]:
+            add("a" + d + "b" + d + "c")
+            add("a" + d + d + "b")
     # a regex literal: a string it matches in full, and the same inside other text (a change between whole-text and
     # part-of-text matching, such as DuckDB 2.0's `~`, only shows on these)
     for found in per_sql:
@@ -1239,6 +1371,196 @@ def _multiplicity_inputs(schema, classes, rnd, pools) -> list[Input]:
     return out
 
 
+def _keyed_inputs(schema, classes, constraints, seed: int, literals: list[str] | None = None,
+                  sql: str = "", limit: int = 40) -> list[Input]:
+    """Inputs for declared single-column keys: parent rows with distinct keys, children that point at one or more of
+    them, and every other column equal across rows. The fan-out inputs above repeat a key, so they are illegal here,
+    and repairing them renumbers one parent without its children: two orders of one customer that both have items
+    (COUNT against COUNT DISTINCT) then never happen. On top: one column NULL in the middle row (IGNORE NULLS), and a
+    literal of the queries in the first row only (a filter moved past a window function)."""
+    unique = {(t, u[0]) for t, i in constraints.items() for u in i.get("unique", []) if len(u) == 1 and u[0] in schema.get(t, {})}
+    if not unique:
+        return []
+    groups = [[x for x in g if x[0] in schema] for g in classes]
+    keyed = [g for g in groups if any(x in unique for x in g)]
+    class_of = {x: n for n, g in enumerate(keyed) for x in g}
+    every = frozenset(range(len(keyed)))
+    modes = [frozenset(), every] + [frozenset([n]) for n in range(len(keyed))]
+
+    def build(turn: int, one_parent: frozenset) -> dict:
+        base = _typical(schema, random.Random(seed + turn))
+        # turn 0: rows that a `> 0`, a flag or an `end >= start` filter keeps
+        plain = {"integer": 2, "number": 2.5, "boolean": True, "date": "2024-03-31",
+                 "timestamp": "2024-03-31 12:00:00"} if turn == 0 else {}
+        tables = {}
+        for t, cols in schema.items():
+            rows = []
+            for i in range(3):
+                row = {}
+                for c, k in cols.items():
+                    values = [v for v in _POOLS.get(k, []) if v not in (None, "", 0, False)]
+                    if (t, c) in unique and len(values) > 2:
+                        row[c] = sorted(values)[i % len(values)]   # ascending, so the middle row is between the others
+                    elif (t, c) in class_of and len(values) > 1:
+                        row[c] = values[0 if class_of[(t, c)] in one_parent else i % 2]
+                    else:
+                        row[c] = plain.get(k, base[t][0][c])
+                rows.append(row)
+            tables[t] = rows
+        return tables
+
+    one = build(0, every)
+    named = {w.lower() for w in re.findall(r"\w+", sql)}
+    free = [(t, c, k) for t, cols in schema.items() for c, k in cols.items()
+            if (t, c) not in unique and (t, c) not in class_of and c.lower() in named]
+    nulls = [{**one, t: [one[t][0], {**one[t][1], c: None}, one[t][2]]} for t, c, _ in free]
+    planted = [{**one, t: [{**one[t][0], c: v}] + one[t][1:]} for v in (literals or [])[:6] for t, c, k in free if k == "text"]
+    made: list[dict] = [build(0, mode) for mode in dict.fromkeys(modes)]
+    made += [x for pair in itertools.zip_longest(planted, nulls) for x in pair if x is not None]
+    made += [build(turn, mode) for turn in (1, 2) for mode in dict.fromkeys(modes)]
+    return [Input(f"declared keys kept distinct, shared children ({n + 1})", tables) for n, tables in enumerate(made[:limit])]
+
+
+def _aligned_inputs(schema, sqls: tuple[str, str] | None, limit: int = 200) -> list[Input]:
+    """Three rows per table that agree with each other: ids line up across tables (or all point at one parent), text
+    columns hold the value the queries compare them with, and exactly one thing differs: a row missing from one table
+    (inner against left join), one NULL in a group (a dropped CASE), a tie followed by a lower value (rank against
+    dense_rank), a date or time exactly N after the others for a number N in the queries (<= against <)."""
+    if not sqls:
+        return []
+    text = " ".join(q or "" for q in sqls)
+    named = {w.lower() for w in re.findall(r"\w+", text)}
+    compared: dict[str, list[str]] = {}   # the texts each column is compared with
+    wanted: dict[str, str] = {}           # the one to fill it with: kept by `=` or `IN`, not thrown out by `<>`
+    pattern = r"(\w+)\)*\s*(\bin\s*\(|=|<>|!=|\bis\s+(?:not\s+)?distinct\s+from)\s*('[^']*'(?:\s*,\s*'[^']*')*)"
+    for col, op, literals in re.findall(pattern, text, re.I):
+        for v in re.findall(r"'([^']*)'", literals):
+            if not v:
+                continue
+            if v not in compared.setdefault(col.lower(), []):
+                compared[col.lower()].append(v)
+            if op == "=" or op.lower().startswith("in"):
+                wanted.setdefault(col.lower(), v)
+    numbers = [int(n) for n in dict.fromkeys(re.findall(r"(?<![\w.'-])\d{1,4}(?![\w.'])", text)) if int(n) > 1][:6]
+    plain = {"integer": 2, "number": 2.5, "boolean": True, "date": "2024-03-01", "timestamp": "2024-03-01 08:00:00",
+             "text": "a"}
+    lower = {"integer": 1, "number": 1.5, "boolean": False, "date": "2024-02-01", "timestamp": "2024-02-01 08:00:00",
+             "text": "b"}
+
+    def own_key(t: str, c: str) -> bool:
+        stem = c.lower()[:-3]
+        return c.lower() == "id" or (c.lower().endswith("_id") and stem in t.lower())
+
+    def build(shared: bool) -> dict:
+        tables = {}
+        for t, cols in schema.items():
+            rows = []
+            for i in range(3):
+                row = {}
+                for c, k in cols.items():
+                    if c.lower() == "id" or c.lower().endswith("_id"):
+                        n = i + 1 if own_key(t, c) or not shared else 1
+                        row[c] = n if k in ("integer", "number") else str(n)
+                    elif k == "text" and c.lower() in wanted:
+                        row[c] = wanted[c.lower()]
+                    else:
+                        row[c] = plain.get(k)
+                rows.append(row)
+            tables[t] = rows
+        return tables
+
+    def changed(tables, t, i, c, v) -> dict:
+        rows = [dict(r) for r in tables[t]]
+        rows[i][c] = v
+        return {**tables, t: rows}
+
+    aligned, one = build(False), build(True)
+    start = datetime.datetime(2024, 3, 1, 8)
+
+    def key(t: str, c: str, n: int):
+        return n if schema[t][c] in ("integer", "number") else str(n)
+
+    # a table of events (a text column the queries compare with several values): one row per parent per value
+    full, events = dict(aligned), []
+    for t, cols in schema.items():
+        several = [c for c, k in cols.items() if k == "text" and len(compared.get(c.lower(), [])) > 1
+                   and any(x.lower().endswith("_id") and not own_key(t, x) for x in cols)]
+        # a table others point at (shipments, by its shipment_id) is the parent, not a list of its events
+        parent = any(own_key(t, x) and x in others for x in cols for u, others in schema.items() if u != t)
+        if not several or parent:
+            continue
+        c = several[0]
+        rows = []
+        for i in range(3):
+            for j, v in enumerate(compared[c.lower()][:6]):
+                row = dict(aligned[t][i], **{c: v})
+                for name, kind in cols.items():
+                    if own_key(t, name):
+                        row[name] = key(t, name, i * 10 + j + 1)
+                    elif kind == "timestamp":
+                        row[name] = str(start + datetime.timedelta(minutes=j))
+                    elif kind == "date":
+                        row[name] = str(start.date() + datetime.timedelta(days=j))
+                rows.append(row)
+        full[t] = rows
+        events.append((t, c, len(rows) // 3))
+    free = [(t, c, k) for t, cols in schema.items() for c, k in cols.items()
+            if c.lower() in named and not (c.lower() == "id" or c.lower().endswith("_id")) and k in plain]
+    made = [("aligned rows", aligned), ("one parent", one)]
+    made += [(f"{t}: two rows missing", {**aligned, t: aligned[t][:1]}) for t in schema]
+    # the third row takes each other value the queries compare a column with (one cancelled among delivered)
+    for t, cols in schema.items():
+        for c, k in cols.items():
+            if k == "text":
+                made += [(f"{t}.{c} = {v!r} in one row", changed(aligned, t, 2, c, v))
+                         for v in [x for x in compared.get(c.lower(), []) if x != wanted.get(c.lower())][:4]]
+                # and with nothing pointing at it: a cancelled order with no invoice
+                made += [(f"{t}.{c} = {v!r} in one row with nothing attached",
+                          {**{u: rows[:2] for u, rows in aligned.items()}, t: changed(aligned, t, 2, c, v)[t]})
+                         for v in [x for x in compared.get(c.lower(), []) if x != wanted.get(c.lower())][:4]]
+    if events:
+        made.append(("every compared value for every parent", full))
+    for t, c, per in events:
+        cols = schema[t]
+        stamps = [name for name, kind in cols.items() if kind == "timestamp"]
+        if not stamps:
+            continue
+        for which, moved in (("again later", stamps), ("re-sent", stamps[1:])):
+            extra = []
+            for r, row in enumerate(full[t]):
+                again = dict(row, **{name: str(start + datetime.timedelta(hours=3)) for name in moved})
+                for name in cols:
+                    if own_key(t, name):
+                        again[name] = key(t, name, 100 + r)
+                extra.append(again)
+            made.append((f"{t}: every event {which}", {**full, t: full[t] + extra}))
+    for t, c, per in events:   # one parent's event comes late, or exactly N minutes or days after the others
+        for j in range(per):
+            for name, kind in schema[t].items():
+                if kind not in ("timestamp", "date"):
+                    continue
+                for delta in [datetime.timedelta(days=2)] + [datetime.timedelta(minutes=n) for n in numbers[:3]]:
+                    moved = start + delta
+                    made.append((f"{t}.{c} row {j + 1}: {delta} later for one parent",
+                                 changed(full, t, 2 * per + j, name,
+                                         str(moved if kind == "timestamp" else moved.date()))))
+                break
+    nulls = [(f"{t}.{c} NULL in one row", changed(aligned, t, 1, c, None)) for t, c, _ in free]
+    ties = [(f"{t}.{c}: a tie, then a lower value", changed(aligned, t, 2, c, lower[k])) for t, c, k in free]
+    for pair in zip(nulls, ties):
+        made += pair
+    for n in numbers:
+        for t, c, k in free:
+            if k == "timestamp":
+                for delta in (datetime.timedelta(minutes=n), datetime.timedelta(days=n)):
+                    made.append((f"{t}.{c}: {delta} later", changed(aligned, t, 0, c, str(start + delta))))
+            elif k == "date":
+                for days in (n, n + plain["integer"]):   # the second: after adding a term column to a date
+                    made.append((f"{t}.{c}: {days} days later",
+                                 changed(aligned, t, 0, c, str(start.date() + datetime.timedelta(days=days)))))
+    return [Input(f"aligned rows ({why})", tables) for why, tables in made[:limit]]
+
+
 def load_sample_rows(path: str, schema: dict[str, dict[str, str]]) -> dict[str, list[dict]]:
     """User sample rows: a JSON file {table: [{column: value}]} or a directory of <table>.csv files.
     Values are checked against the schema (unknown tables/columns are an error); CSV empty fields are NULL."""
@@ -1404,6 +1726,147 @@ def _partition_inputs(schema, base, pools, sqls, dialect) -> list[Input]:
     return out[:40]
 
 
+_CAST_KINDS = {"date": "date", "timestamp": "timestamp", "timestamptz": "timestamp", "timestampntz": "timestamp",
+               "timestampltz": "timestamp", "datetime": "timestamp", "int": "integer", "bigint": "integer",
+               "smallint": "integer", "tinyint": "integer", "decimal": "number", "float": "number", "double": "number"}
+
+
+def _strict_casts(sql: str, dialect: str | None) -> dict[str, str]:
+    """Columns a query puts through a CAST that raises on a bad value (not TRY_CAST), with the kind cast to."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for cast in tree.find_all(exp.Cast):
+        kind = _CAST_KINDS.get(cast.to.this.value.lower())
+        if kind and not isinstance(cast, exp.TryCast) and isinstance(cast.this, exp.Column):
+            out[cast.this.name.lower()] = kind
+    return out
+
+
+def _castable_schema(schema, old_sql, new_sql, old_dialect, new_dialect) -> dict[str, dict[str, str]]:
+    """The schema with every text column that both queries strictly cast (a source loaded as text) given the cast's
+    kind, to generate extra inputs from. From the text pool nearly every filled row raises in both, so only empty tables
+    compare (dbt_hubspot stg_hubspot__owner: three timestamp casts, and dropping trim() was never run on a row). The
+    tables are still created with the declared types."""
+    old, new = _strict_casts(old_sql, old_dialect), _strict_casts(new_sql, new_dialect)
+    both = {c: k for c, k in old.items() if new.get(c) == k}
+    return {t: {c: both.get(c.lower(), k) if k == "text" else k for c, k in cols.items()} for t, cols in schema.items()}
+
+
+def _fallback_inputs(schema, base, pools, sqls, dialect) -> list[Input]:
+    """For a COALESCE that only one query has: its earlier columns NULL in every row while a later column takes every
+    value of its pool. Otherwise the fallback is reached only by chance (dbt_klaviyo stg_klaviyo__campaign:
+    `coalesce(status, lower(status_label))` without the lower() never met a NULL status beside a capital, and said SAME)."""
+    import sqlglot
+    from sqlglot import exp
+    found: list[dict[str, list[str]]] = []
+    for sql in sqls:
+        try:
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        except Exception:
+            return []
+        here = {}
+        for node in tree.find_all(exp.Coalesce):
+            here[node.sql()] = [[c.name.lower() for c in a.find_all(exp.Column)] for a in [node.this, *node.expressions]]
+        found.append(here)
+    out: list[Input] = []
+    for key in sorted(set(found[0]) ^ set(found[1])):
+        args = found[0].get(key) or found[1][key]
+        for i in range(1, len(args)):
+            for t, cols in schema.items():
+                by_low = {c.lower(): c for c in cols}
+                earlier = [by_low[c] for a in args[:i] for c in a if c in by_low]
+                later = [by_low[c] for c in args[i] if c in by_low and by_low[c] not in earlier]
+                if not (earlier and later and base.get(t)):
+                    continue
+                for c in later:
+                    values = [v for v in pools[cols[c]] if v is not None]
+                    rows = [{**base[t][j % len(base[t])], **{e: None for e in earlier}, c: v} for j, v in enumerate(values)]
+                    out.append(Input(f"{t}.{c} takes every value while {', '.join(earlier)} is NULL", {**base, t: rows}))
+                    # a soft-delete filter (`where not coalesce(deleted, false)`) must not remove the rows that matter
+                    off = [{**r, **{b: False for b, k in cols.items() if k == "boolean" and b not in (c, *earlier)}} for r in rows]
+                    out.append(Input(f"{t}.{c} takes every value while {', '.join(earlier)} is NULL (flags off)",
+                                     {**base, t: off}))
+    return out[:40]
+
+
+def _grouped_inputs(schema, sqls, dialect) -> list[Input]:
+    """When the aggregates, ranking windows or join kinds of the two queries differ: rows that fall in one group. Random rows rarely
+    do, so these never met: a tie followed by a lower value (rank against dense_rank), or one row of a group missing a
+    value the others have (a CASE dropped from the numerator of a ratio).
+
+    Every table gets the same filled row (matching joins, a text column equal to a string the queries compare it with),
+    two or three times. Columns named like keys count 1, 2, 3 across all tables together."""
+    import sqlglot
+    from sqlglot import exp
+    trees = []
+    for sql in sqls:
+        try:
+            trees.append(sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect))
+        except Exception:
+            return []
+    shapes = [sorted([n.sql() for n in t.find_all(exp.AggFunc, exp.Window)]
+                     + [f"{j.side} {j.kind} JOIN {j.this.sql()}" for j in t.find_all(exp.Join)]) for t in trees]
+    if shapes[0] == shapes[1]:
+        return []
+    literal: dict[str, str] = {}          # the string a column must equal to pass a filter
+    others: dict[str, list[str]] = {}     # every string it is compared with, `<> 'cancelled'` included
+    for tree in trees:
+        for node in tree.find_all(exp.EQ, exp.NEQ, exp.In, exp.NullSafeEQ, exp.NullSafeNEQ):
+            values = node.expressions if isinstance(node, exp.In) else [node.expression]
+            if not isinstance(node.this, exp.Column):
+                continue
+            name = node.this.name.lower()
+            strings = [v.this for v in values if isinstance(v, exp.Literal) and v.is_string]
+            if strings and not isinstance(node, (exp.NEQ, exp.NullSafeNEQ)) and not isinstance(node.parent, exp.Not):
+                literal.setdefault(name, strings[0])
+            others[name] = others.get(name, []) + [v for v in strings if v not in others.get(name, [])]
+    fill = {"integer": (1, 2), "number": (100.0, 1.0), "text": ("a", "b"), "date": ("2024-03-01", "2024-02-01"),
+            "timestamp": ("2024-03-01 00:00:00", "2024-02-01 00:00:00"), "boolean": (True, False)}
+    if any(k not in fill for cols in schema.values() for k in cols.values()):
+        return []
+    key = re.compile(r"(^|_)(id|key)$")
+    out: list[Input] = []
+    ties: list[Input] = []
+    for flag in (True, False):
+        good = {t: {c: (literal.get(c.lower(), fill[k][0]) if k == "text" else flag if k == "boolean" else fill[k][0])
+                    for c, k in cols.items()} for t, cols in schema.items()}
+
+        def rows(n):
+            return {t: [{c: (i + 1 if k == "integer" and key.search(c.lower()) else good[t][c]) for c, k in cols.items()}
+                        for i in range(n)] for t, cols in schema.items()}
+
+        for t, cols in schema.items():
+            own = next((c for c, k in cols.items() if k == "integer" and key.search(c.lower())), None)
+            for c, k in cols.items():
+                if k == "integer" and key.search(c.lower()):
+                    continue
+                pair = {u: [dict(good[u]), dict(good[u])] if u == t else [dict(good[u])] for u in schema}
+                pair[t][1][c] = None
+                if own:
+                    pair[t][1][own] = 2   # two rows, not one row twice: a unique key stays unique
+                out.append(Input(f"{t}: two rows of one group, {c} NULL in the second", pair))
+                for other in [fill[k][1], None] + (others.get(c.lower(), [])[:3] if k == "text" else []):
+                    three = rows(3)
+                    three[t][2][c] = other
+                    ties.append(Input(f"{t}: two tied rows and a third with {c} = {other!r}", three))
+        # a row with no partner: one table empty, alone or while a column holds a string the queries single out
+        # (`where status <> 'cancelled' or revenue > 0` keeps a row out of a joined model only with no revenue)
+        for u in schema:
+            lone = {v: [dict(good[v])] if v != u else [] for v in schema}
+            for t, cols in schema.items():
+                for c, k in cols.items():
+                    if t == u or k != "text":
+                        continue
+                    for value in others.get(c.lower(), [])[:4]:
+                        out.append(Input(f"{u} empty while {t}.{c} = {value!r}", {**lone, t: [{**good[t], c: value}]}))
+    return out[:260] + ties[:200]
+
+
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
                     sample: dict[str, list[dict]] | None = None,
@@ -1505,10 +1968,14 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     if c != tc:
                         inputs.append(Input(f"{t}.{tc} = {v!r} in every row, {t}.{c} all NULL",
                                             {**base, t: [{**r, c: None} for r in matching]}))
-    seen = {json.dumps(i.tables, sort_keys=True, default=str) for i in inputs}
+    def digest(i: Input) -> bytes:   # a hash, not the text: a model over 500 columns has thousands of wide inputs (gigabytes)
+        _stop_if_abandoned()
+        return hashlib.sha256(json.dumps(i.tables, sort_keys=True, default=str).encode("utf-8")).digest()
+
+    seen = {digest(i) for i in inputs}
     unique = []
     for i in inputs:
-        key = json.dumps(i.tables, sort_keys=True, default=str)
+        key = digest(i)
         if key in seen:
             seen.discard(key)
             unique.append(i)
@@ -1566,6 +2033,22 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                     if label not in have:
                         have.add(label)
                         boundary.append(Input(label, {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
+    # a decimal or float column has values between two integers: `amt > 40` and `amt >= 41` differ only there. The
+    # literals themselves, just above and below them, and half way between neighbouring ones.
+    between: list[Input] = []
+    for t, cols in schema.items():
+        if not base.get(t):
+            continue
+        for c, k in cols.items():
+            if k != "number":
+                continue
+            lits = sorted({float(v) for col, v in (bounds or []) if col in (None, c.lower())})
+            near = [x for v in lits for x in (v + 0.01, v - 0.01)]
+            near += [(a + b) / 2 for a, b in zip(lits, lits[1:])]
+            for v in list(dict.fromkeys(round(x, 6) for x in near))[:40]:
+                if v not in pools[k]:
+                    between.append(Input(f"{t}.{c} = {v!r} in one row (between literals)",
+                                         {**base, t: [{**base[t][0], c: v}] + base[t][1:]}))
     # key collision (a dedupe on id keeps one row per id, which the random tables almost never exercise).
     # One extra row repeats the first row's key with the other columns changed. Appended after the random inputs, fixed values.
     collision = []
@@ -1579,7 +2062,7 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             alt = [v for v in pools[cols[c]] if v is not None and v != r0[c]]
             dup[c] = alt[0] if alt else r0[c]
         collision.append(Input(f"{t}: key {key} repeated with other values", {**base, t: base[t] + [dup]}))
-    prefix = inputs[:total] + boundary + collision
+    prefix = inputs[:total] + boundary + collision + between
     # appended last, fixed values, no rnd draws, at most 40
     existing = {json.dumps(i.tables, sort_keys=True, default=str) for i in prefix}
     extra: list[Input] = []
@@ -1603,6 +2086,15 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             extra.append(inp)
             if not planner and len(extra) >= 40:
                 break
+    # appended on their own, after everything above, so no earlier input is displaced
+    tail = _nested_literal_inputs(schema, base, pools, extra_text) + _large_count_inputs(schema, base, pools, extra_text, agg_thresholds)
+    matches = _parameter_matches(schema, witness_sqls, witness_dialect) if tail else []
+    for inp in tail:
+        inp = Input(inp.label, _match_parameters(inp.tables, matches))
+        key = json.dumps(inp.tables, sort_keys=True, default=str)
+        if key not in existing:
+            existing.add(key)
+            extra.append(inp)
     # witness rows (see fixwitness.witness): every filter of each query true at once on rows sharing the join key, appended last
     if witness_sqls:
         from fixwitness.witness import witness_inputs
@@ -1663,26 +2155,95 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                 extra.append(Input(label, tables))
     if witness_sqls:   # last of all: window edges relative to today, and rows that separate two PARTITION BY lists
         joined = [wit[0][1]] if wit else []
-        for inp in (_partition_inputs(schema, base, pools, witness_sqls, witness_dialect)
+        for inp in (_fallback_inputs(schema, base, pools, witness_sqls, witness_dialect)
+                    + _grouped_inputs(schema, witness_sqls, witness_dialect)
+                    + _partition_inputs(schema, base, pools, witness_sqls, witness_dialect)
                     + _now_boundary_inputs(schema, joined + [base], dates, witness_sqls)):
             key = json.dumps(inp.tables, sort_keys=True, default=str)
             if key not in existing:
                 existing.add(key)
                 extra.append(inp)
+    # last, so every earlier input is unchanged
+    for inp in [*_half_way_inputs(schema, witness_sqls, strings), *_aligned_inputs(schema, witness_sqls)]:
+        key = json.dumps(inp.tables, sort_keys=True, default=str)
+        if key not in existing:
+            existing.add(key)
+            extra.append(inp)
     if planner:
         from fixwitness.planner import tag_inputs
         return tag_inputs(prefix + extra)
     return prefix + extra
 
 
+def _half_way_inputs(schema, sqls: tuple[str, str] | None, strings: list[str] | None) -> list[Input]:
+    """One query rounds and the other does not (round() swapped for a CAST): DuckDB's CAST rounds a half to even,
+    round() away from zero, so they differ only on a value that divides to a half with an even whole part. For a
+    division by a whole number d those are d/2 and 5d/2, in the row whose text columns hold a literal of the queries."""
+    if not sqls or len({len(re.findall(r"\bround\s*\(", q or "", re.I)) for q in sqls}) < 2:
+        return []
+    divisors = [int(float(d)) for d in dict.fromkeys(re.findall(r"/\s*(\d+(?:\.0+)?)(?![\w.])", " ".join(sqls)))]
+    values = list(dict.fromkeys(v for d in divisors if d >= 2 and d % 2 == 0 for v in (d // 2, 5 * d // 2)))[:8]
+    words = [w for w in (strings or []) if w.isalpha()][:6] or ["a"]
+    out = []
+    for w in words:
+        for v in values:
+            tables = {t: [{c: v if k in ("integer", "number") else w if k == "text" else _POOLS.get(k, [None, None])[1]
+                           for c, k in cols.items()}] for t, cols in schema.items()}
+            out.append(Input(f"half-way value {v} with {w!r}", tables))
+    return out
+
+
 # ---------------------------------------------------------------- running and comparing
 
+class _Abandoned(BaseException):
+    """Raised inside a check whose time limit has passed, so its thread ends instead of taking CPU and memory from the
+    checks that follow. A BaseException: the engine's own `except Exception` must not turn it into a query error."""
+
+
+_STOP: contextvars.ContextVar = contextvars.ContextVar("fixwitness_check_stop", default=None)
+
+
+def _stop_if_abandoned() -> None:
+    stop = _STOP.get()
+    if stop is not None and stop.is_set():
+        raise _Abandoned()
+
+
+def _nan_is_not_null(outcome):
+    """In SQL, NaN is a value and not NULL; the shared comparer (made for DataFrames) treats them alike."""
+    if outcome[0] != "ok":
+        return outcome
+    from decimal import Decimal
+    from fixwitness.equiv.adapter import Table
+
+    def cell(v):
+        if (isinstance(v, float) and v != v) or (isinstance(v, Decimal) and v.is_nan()):
+            return "NaN (not NULL)"
+        return v
+
+    t = outcome[1]
+    if not any((isinstance(v, (float, Decimal)) and cell(v) != v) for row in t.rows for v in row):
+        return outcome
+    return "ok", Table(list(t.columns), [tuple(cell(v) for v in row) for row in t.rows])
+
+
 def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
+    return _nan_is_not_null(_run_engine(sql, dialect, schema, tables, notes))
+
+
+def _run_engine(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
     from fixwitness.equiv.sql_adapter import execute
-    from fixwitness import pgrun, whrules
+    from fixwitness import nativeengine, pgrun, whrules
+    _stop_if_abandoned()
     rows = {t: [tuple(r[c] for c in schema[t]) for r in tables.get(t, [])] for t in schema}
     if whrules.rows_reversed():   # dbt-impact --warehouse-rules: the second run, ties broken the other way
         rows = {t: list(reversed(rs)) for t, rs in rows.items()}
+    native = nativeengine.current(dialect)
+    if native is not None:   # --spark-local: run as written on that engine, no translation
+        try:
+            return "ok", native.run(sql, schema, rows)
+        except Exception as exc:
+            return "error", f"{type(exc).__name__}: {exc}"[:300]
     if pgrun.active(dialect):   # --postgres-url: run as written on a real Postgres, no translation
         try:
             return "ok", pgrun.execute(sql, schema, rows)
@@ -1695,7 +2256,10 @@ def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], n
     except TimeBudgetExceeded:
         raise
     except Exception as exc:
-        return "error", f"{type(exc).__name__}: {exc}"[:300]
+        message = f"{type(exc).__name__}: {exc}"[:300]
+        if type(exc).__name__ == "InvalidInputException" and _CALLS_ERROR.search(sql):
+            message = _Raised(message)
+        return "error", message
 
 
 def _table_csv(t) -> str:
@@ -1735,6 +2299,9 @@ def _has_strict_total_order(sql: str, dialect: str | None, out_table) -> bool:
     engine tie-breaking cannot affect the observed sequence."""
     if len(out_table.rows) <= 1:
         return False
+    from fixwitness import nativeengine
+    if nativeengine.current(dialect) is not None:
+        return nativeengine.current(dialect).strict_total_order(sql, out_table)
     tree, order = _top_level_order(sql, dialect)
     if order is None:
         return False
@@ -1834,6 +2401,35 @@ def _has_strict_total_order(sql: str, dialect: str | None, out_table) -> bool:
     return len(set(norm_keys)) == len(norm_keys)
 
 
+def _unordered_numbering(sql: str, dialect: str | None) -> bool:
+    """A window that hands each row a position (ROW_NUMBER, NTILE, LAG ...) with nothing to order by: no ORDER BY, or
+    only constants. `ORDER BY 1` inside OVER is the number one, not the first column, so the engine picks."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return False
+    positional = (exp.RowNumber, exp.Ntile, exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue, exp.NthValue)
+    for win in tree.find_all(exp.Window):
+        func = win.this
+        while isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)):
+            func = func.this
+        order = win.args.get("order")
+        if isinstance(func, positional) and not any(o.find(exp.Column) for o in (order.expressions if order else [])):
+            return True
+    return False
+
+
+def _depends_on_row_order(sql: str, dialect: str | None, schema, tables) -> bool:
+    """The same rows stored in another order give another answer."""
+    first = _run(sql, dialect, schema, tables)
+    for reorder in (lambda rows: rows[::-1], lambda rows: rows[1:] + rows[:1]):
+        if compare(first, _run(sql, dialect, schema, {t: reorder(rows) for t, rows in tables.items()}), False):
+            return True
+    return False
+
+
 def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
                                           new_sql: str, new_dialect: str | None) -> bool:
     """True when one side has a top-level ORDER BY and the other does not (order becomes implementation-defined)."""
@@ -1844,12 +2440,22 @@ def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
     return False
 
 
-import contextvars
 import functools
 import os
 
 _COLUMNS_BY_NAME: contextvars.ContextVar[bool] = contextvars.ContextVar("_columns_by_name", default=False)
 _LAST_INPUTS: contextvars.ContextVar = contextvars.ContextVar("_last_inputs", default=None)
+
+
+class _Raised(str):
+    """The message of an error the query raised itself with ERROR(): part of what it computes."""
+
+    def parts(self):
+        # order-free: a list built without a total ORDER BY may come out in either order
+        return sorted(p.strip() for p in re.split(r"[,:\[\]{}()]", self)) if len(self) < 300 else []
+
+
+_CALLS_ERROR = re.compile(r"(?<![\w.])error\s*\(", re.I)
 
 
 def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | None:
@@ -1861,6 +2467,8 @@ def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | Non
         side = "old" if old[0] == "error" else "new"
         return f"the {side} query fails on this input and the other does not"
     if old[0] == "error":
+        if isinstance(old[1], _Raised) and isinstance(new[1], _Raised) and old[1].parts() != new[1].parts():
+            return "both queries raise their own ERROR() on this input, with different messages"
         return None  # both fail: not a difference in results
     diffs = compare_tables(old[1], new[1], ordered, columns_by_name=columns_by_name or _COLUMNS_BY_NAME.get())
     return diffs[0].detail if diffs else None
@@ -2033,28 +2641,43 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     if limit is None:
         return _check_equivalence_unlimited(*args)
     import threading
-    ctx = contextvars.copy_context()   # carry --postgres-url / warehouse-rules settings into the worker
+    stop = threading.Event()
+    from fixwitness import pgrun
     box: dict = {}
+    with pgrun.own_connection() as (ctx, give_up):   # ctx carries --postgres-url / warehouse-rules settings
+        ctx.run(_STOP.set, stop)
 
-    def work():
-        try:
-            box["record"] = ctx.run(_check_equivalence_unlimited, *args)
-        except BaseException as exc:   # re-raised in the caller, as if there were no limit
-            box["error"] = exc
+        def work():
+            try:
+                box["record"] = ctx.run(_check_equivalence_unlimited, *args)
+            except BaseException as exc:   # re-raised in the caller, as if there were no limit
+                box["error"] = exc
 
-    t = threading.Thread(target=work, name="fixwitness-check", daemon=True)   # daemon: a stuck check never blocks exit
-    t.start()
-    t.join(limit)
-    if t.is_alive():
-        return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
-                "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
-                "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
-                "versions": _versions(), "verdict": "unverified", "time_limit_reached": True, "time_limit": limit,
-                "detail": f"stopped after the time limit of {limit:g} seconds for one model, before the check finished; "
-                          "this is NOT evidence of equivalence (raise --time-limit or FIXWITNESS_MODEL_TIME_LIMIT to wait longer)"}
+        t = threading.Thread(target=work, name="fixwitness-check", daemon=True)   # daemon: a stuck check never blocks exit
+        t.start()
+        t.join(limit)
+        if t.is_alive():
+            stop.set()
+            give_up()
+            _stop_thread(t)
+            return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
+                    "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
+                    "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
+                    "versions": _versions(), "verdict": "unverified", "time_limit_reached": True, "time_limit": limit,
+                    "detail": f"stopped after the time limit of {limit:g} seconds for one model, before the check finished; "
+                              "this is NOT evidence of equivalence (raise --time-limit or FIXWITNESS_MODEL_TIME_LIMIT to wait longer)"}
     if "error" in box:
         raise box["error"]
     return box["record"]
+
+
+def _stop_thread(t, wait: float = 0.5) -> None:
+    """Ask an abandoned check to stop. It ends at its next Python instruction (a query already running finishes first);
+    left alone it kept computing beside every later model, and large projects ran out of memory."""
+    import ctypes
+    if t.ident is not None:
+        ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(t.ident), ctypes.py_object(_Abandoned))
+    t.join(wait)
 
 
 def _time_limit(value: float | None) -> float | None:
@@ -2101,7 +2724,12 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
         _apply_literal_gate(record, old_sql, new_sql, old_dialect or new_dialect)
         _apply_evidence_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
         _apply_precision_gate(record, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
-        _apply_sensitivity_gate(record, old_sql, new_sql, old_dialect, new_dialect)
+        from fixwitness import pgrun
+        a, b = old_sql, new_sql
+        if not pgrun.is_local():   # run its mutants on the names the inputs are loaded under, as the check itself does:
+            a = sanitize_refs(old_sql, schema, old_dialect)   # a db.schema.table name fails on every input, and a mutant
+            b = sanitize_refs(new_sql, schema, new_dialect)   # that never runs tests nothing, so the gate said nothing
+        _apply_sensitivity_gate(record, a, b, old_dialect, new_dialect)
     return record
 
 
@@ -2153,7 +2781,8 @@ def _apply_evidence_gate(record: dict, old_sql: str, new_sql: str, dialect: str 
     if record.get("inputs_run") and record.get("inputs_with_rows") == 0:
         record["verdict"] = "unverified"
         record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but neither query returned a row "
-                            "on any of them (a filter no generated row passes), so this is NOT evidence of equivalence")
+                            "on any input that had rows (a filter or cast no generated row passes), so this is NOT evidence "
+                            "of equivalence")
         record["evidence_gate"] = {"version": 1, "no_rows": True}
         return
     old, new = _partition_sets(old_sql, dialect), _partition_sets(new_sql, new_dialect or dialect)
@@ -2177,12 +2806,22 @@ def _apply_precision_gate(record: dict, old_sql: str, new_sql: str, dialect: str
         import sqlglot
         from sqlglot import exp
 
+        def whole(e) -> bool:
+            """A count, or a sum of whole-number constants: casting it to a whole-number type cannot change it."""
+            if isinstance(e, (exp.Count, exp.Sum)):
+                return isinstance(e, exp.Count) or whole(e.this)
+            if isinstance(e, exp.Case):
+                branches = [i.args.get("true") for i in e.args.get("ifs") or []] + [e.args.get("default")]
+                return all(b is None or isinstance(b, exp.Null) or whole(b) for b in branches)
+            return isinstance(e, exp.Literal) and not e.is_string and e.this.isdigit()
+
         def casts(sql, d):   # each query read in its own dialect: BigQuery div(a, b) read as Postgres is a CAST
             tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=d)
             out = []
             for n in tree.find_all(exp.Cast, exp.TryCast):
                 to = n.args.get("to")
-                if to is not None and to.is_type(*exp.DataType.NUMERIC_TYPES):
+                if to is not None and to.is_type(*exp.DataType.NUMERIC_TYPES) \
+                        and not (to.is_type(*exp.DataType.INTEGER_TYPES) and whole(n.this)):
                     out.append((type(n).__name__, to.sql()))
             return sorted(out)
 
@@ -2274,8 +2913,8 @@ def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str |
 def _apply_coverage_gate(record: dict, old_sql: str, new_sql: str, schema: dict[str, dict[str, str]],
                          old_dialect: str | None, new_dialect: str | None, inputs: list,
                          coverage: dict | None, ran: int, constraints: dict | None = None) -> None:
-    from fixwitness import covgate, pgrun
-    native = all((not d or d.lower() == "duckdb" or pgrun.active(d)) for d in (old_dialect, new_dialect))
+    from fixwitness import covgate, nativeengine, pgrun
+    native = nativeengine.current() is not None or all((not d or d.lower() == "duckdb" or pgrun.active(d)) for d in (old_dialect, new_dialect))
     b = covgate.blockers(old_sql, new_sql, schema, old_dialect, new_dialect, inputs, coverage,
                          native=native, constraints=constraints)
     record["coverage_gate"] = {"version": 1, "blockers": b}
@@ -2308,21 +2947,24 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     if constraints:
         record["constraints"] = constraints
     # schema-qualified names (a.orders, db.sch.orders) are rewritten to the schema's names; the record keeps the user's text
-    from fixwitness import pgrun
-    if not pgrun.is_local():   # on the throwaway Postgres the tables are created under their own names
+    from fixwitness import nativeengine, pgrun
+    engine = nativeengine.current()
+    if engine is None and not pgrun.is_local():   # on the throwaway Postgres the tables are created under their own names
         old_sql = sanitize_refs(old_sql, schema, old_dialect)
         new_sql = sanitize_refs(new_sql, schema, new_dialect)
+    numbering = _unordered_numbering(old_sql, old_dialect) or _unordered_numbering(new_sql, new_dialect)
+    arbitrary = 0
     ran = both_failed = with_rows = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
     from fixwitness.transfer import transfer_notes
-    for d in dict.fromkeys(x for x in (old_dialect, new_dialect) if x):
+    for d in dict.fromkeys(x for x in (old_dialect, new_dialect) if x and engine is None):   # an engine runs it as written
         texts = [t for t, td in ((old_sql, old_dialect), (new_sql, new_dialect)) if td == d]
         notes.extend(n for n in transfer_notes(texts, d) if n not in notes)
     from fixwitness.guard import translation_drops
     from fixwitness import pgrun
     drops = [f"{side} query: {d}" for side, q, dl in (("old", old_sql, old_dialect), ("new", new_sql, new_dialect))
-             if not pgrun.active(dl)   # run as written on Postgres: nothing is translated, so nothing can be dropped
+             if engine is None and not pgrun.active(dl)   # run as written on Postgres: nothing is translated, so nothing can be dropped
              for d in translation_drops(q, dl, "duckdb")]
     record["translation_dropped"] = drops   # if sqlglot lost something, a proof about the translated text proves nothing
     proof = None
@@ -2356,6 +2998,15 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                              harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect,
                              specs=specs, planner=planner, plant_report=pr, pdiff_report=pdr)
+    gen_schema = _castable_schema(schema, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
+    if gen_schema != schema:   # extra inputs on top: the declared-type ones stay, bad values included
+        typed = generate_inputs(gen_schema, seed, max(max_inputs // 2, 20), harvest_dates(old_sql, new_sql),
+                                harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
+                                harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
+                                harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
+                                witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect)
+        seen = {json.dumps(i.tables, sort_keys=True, default=str) for i in inputs}
+        inputs = inputs + [i for i in typed if json.dumps(i.tables, sort_keys=True, default=str) not in seen]
     if planner:
         from fixwitness.planner import budget_select
         record.setdefault("planner", {})["plant"] = {
@@ -2365,13 +3016,30 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         }
         record["planner"]["pdiff"] = {k: v for k, v in pdr.items()}
         # the planner may add up to 60 inputs above the legacy budget, so what it adds never pushes out an input main would run
+        between = [i for i in inputs if i.label.endswith("(between literals)")]
         inputs, rep = budget_select(inputs, max_inputs + 60)
+        # few and decisive (`amt > 10` vs `amt >= 10.01` differ only between them): the budget never drops them
+        kept = {i.label for i in inputs}
+        inputs += [i for i in between if i.label not in kept]
         record.setdefault("planner", {})["budget"] = rep
     inputs += _null_param_inputs(inputs, (old_sql, new_sql), old_dialect or new_dialect)
+    if engine is not None:
+        inputs += engine.extra_inputs(inputs, schema)
+        engine.expect(inputs, schema)
+    elif require_coverage:
+        # values that move together (`a >= b + 0.3`): the generator varies one column at a time
+        from fixwitness.mixinputs import mixed_inputs
+        inputs += mixed_inputs(inputs, schema, (old_sql, new_sql), old_dialect or new_dialect)
+    if engine is None and pgrun.is_local():
+        pgrun.fit_declared(inputs, schema)
     illegal: list = []
     if constraints:
         from fixwitness.constraints import split_inputs
         inputs, illegal, repaired = split_inputs(inputs, schema, constraints, Input)
+        from fixwitness.constraints import breaks
+        literals = harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect)
+        inputs += [i for i in _keyed_inputs(schema, keys, constraints, seed, literals, f"{old_sql} {new_sql}")
+                   if not breaks(i.tables, constraints)]
         record["constraint_inputs"] = {"legal": len(inputs), "illegal": len(illegal), "repaired_into_legal": repaired}
         if planner:
             record.setdefault("planner", {})["illegal_catches"] = sum(
@@ -2409,7 +3077,8 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             record.update(verdict="error", inputs_run=1, detail=f"the {side} query fails on ordinary rows: {r[1]}")
             return record
         ran += 1
-        if any(r[0] == "ok" and getattr(r[1], "rows", True) for r in (o, n)):
+        # a row from empty tables alone (COUNT(*), a constant branch) shows nothing about what the query does with data
+        if (not schema or any(inp.tables.values())) and any(r[0] == "ok" and getattr(r[1], "rows", True) for r in (o, n)):
             with_rows += 1
         if o[0] == "error" and n[0] == "error":
             both_failed += 1
@@ -2425,9 +3094,16 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                     if judged is False:   # the same message on a later input has the same answer
                         data_errors.add((side, r[1]))
         why = compare(o, n, ordered)
+        if why and numbering and (_depends_on_row_order(old_sql, old_dialect, schema, inp.tables)
+                                  or _depends_on_row_order(new_sql, new_dialect, schema, inp.tables)):
+            arbitrary += 1   # the engine chose which row got which number, so this difference is not evidence
+            why = None
         if why:
             with time_budget(None):   # a divergence is found: shrinking it is bounded by its own step budget
                 small = _shrink(schema, inp.tables, old_sql, new_sql, old_dialect, new_dialect, ordered)
+                if numbering and (_depends_on_row_order(old_sql, old_dialect, schema, small)
+                                  or _depends_on_row_order(new_sql, new_dialect, schema, small)):
+                    small = inp.tables   # shrinking reached rows the engine may number either way
                 so, sn = _run(old_sql, old_dialect, schema, small), _run(new_sql, new_dialect, schema, small)
             why = compare(so, sn, ordered) or why
             record.update(verdict="different", inputs_run=ran, detail=why,
@@ -2484,6 +3160,12 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
                       f"(first error: {first_error}). Usual causes: a table or column missing from the schema, "
                       "or SQL of another dialect (pass --dialect NAME)")
+    elif arbitrary:
+        record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed,
+                      detail=f"cannot decide: results differed on {arbitrary} of {ran} generated inputs only where a window "
+                             "numbers rows with no real ORDER BY (ORDER BY 1 there is a constant), so the engine picks "
+                             "which row comes first. Order by columns that identify a row; this is NOT evidence of "
+                             "equivalence")
     elif drops:  # sqlglot lost something: "no difference" would only describe the translated queries
         record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=f"no difference on {ran} generated inputs, but the translation to DuckDB may have dropped "

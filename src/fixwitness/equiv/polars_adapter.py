@@ -12,8 +12,10 @@ Polars is imported lazily; without it the adapter registers but ``detect`` retur
 
 from __future__ import annotations
 
-import importlib.util
+import functools
 import inspect
+
+import importlib.util
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -114,6 +116,11 @@ def to_table(result, cross_framework: bool = False) -> Table:
     if type(result).__module__.startswith("pandas"):
         from .pandas_adapter import to_table as pandas_table
         return pandas_table(result, cross_framework)
+    if not (inspect.isroutine(result) or isinstance(result, (type, functools.partial))) and getattr(result, "__dict__", None):
+        from .values import describe
+        text = describe(result)
+        if text is not None:
+            return Table(["value"], [(text,)])
     if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
     if isinstance(result, (tuple, list, dict)):

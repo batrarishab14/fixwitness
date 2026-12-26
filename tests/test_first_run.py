@@ -147,6 +147,16 @@ class FirstRunTests(unittest.TestCase):
         self.assertIn("DIFFERENT", done.stdout, done.stdout + done.stderr)
         self.assertIn("reproduces: different", done.stdout)
 
+    @unittest.skipUnless(importlib.util.find_spec("sqlglot") and importlib.util.find_spec("duckdb"),
+                         "the short demo needs sqlglot and duckdb")
+    def test_demo_shows_the_silent_change_the_readme_shows(self):
+        code, out = run_cli("demo")
+        self.assertEqual(code, 0, out)
+        self.assertIn("both versions return the same rows", out)
+        self.assertIn("DIFFERENT - 1 rows vs 0 rows", out)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(out.split("\nYour own dbt project")[0].rstrip(), readme)
+
     def test_visible_notes(self):
         proof = {"notes": ["SQL engine: sqlite (pip install duckdb to check with DuckDB's SQL)", "ran 10 of 99 cases",
                            "dbt: dbt-core and dbt-duckdb are not installed", "SQL dialect auto-detected: snowflake",

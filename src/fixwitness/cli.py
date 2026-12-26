@@ -244,7 +244,7 @@ def cmd_check_edit(args: argparse.Namespace) -> int:
     from fixwitness import checkedit
     res = checkedit.check_edit(args.path, args.base, args.before, args.schema, args.dialect, args.ordered,
                                args.max_cases, args.seed, args.out_dir,
-                               intent=args.intent, expect=args.expect)
+                               intent=args.intent, expect=args.expect, from_tests=args.from_tests)
     print(json.dumps(res, indent=2, default=repr) if args.json else checkedit.render(res))
     return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
 
@@ -445,6 +445,12 @@ def _git(cwd: Path, *a: str) -> None:
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
+    from fixwitness import firstrun
+    if not args.all:
+        if firstrun.available():
+            return firstrun.run()
+        print('The one-minute SQL demo needs DuckDB and sqlglot (install "fixwitness-data[duckdb,dialects]").\n'
+              "Running the built-in script examples instead.\n")
     with tempfile.TemporaryDirectory(prefix="fixwitness-demo-") as tmp:
         work = Path(tmp) / "examples"
         shutil.copytree(EXAMPLES, work)
@@ -682,17 +688,21 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--replay", metavar="RECORD", help="re-run a saved equiv-record.json")
     eq.set_defaults(func=cmd_equiv)
     ce = sub.add_parser("check-edit", help="after an edit (yours or an AI agent's): same behaviour as the committed version? SAME, DIFFERS or UNVERIFIED")
-    ce.add_argument("path", help="the edited .sql or .py file (old version = git HEAD)")
+    ce.add_argument("path", help="the edited .sql or .py file (old version = git HEAD); SQL inside a .py file (Airflow) is checked too")
     ce.add_argument("--base", default="HEAD", help="git revision holding the old version (default HEAD)")
     ce.add_argument("--before", help="old version as a file, instead of git")
     ce.add_argument("--schema", help="CREATE TABLE file or JSON (SQL), or 'id=int,name=str' (pandas). Default: found next to the file")
-    ce.add_argument("--dialect", help="sqlglot dialect of the SQL (snowflake, bigquery, postgres ...)")
+    ce.add_argument("--dialect", help="dialect of the SQL. postgres runs on a throwaway local Postgres, databricks/spark on a local "
+                                      "Spark; others (snowflake, bigquery ...) are translated to DuckDB behind the same gates as verify")
     ce.add_argument("--ordered", action="store_true", help="row order is part of the result")
     ce.add_argument("--max-cases", type=int, default=200)
     ce.add_argument("--seed", type=int, default=1337)
     ce.add_argument("--out-dir", default=".fixwitness", help="where to write the replayable record")
     ce.add_argument("--intent", choices=["preserve", "change"], default=None, help="edit intent for loop guidance")
     ce.add_argument("--expect", default=None, help="expected change description when --intent change")
+    ce.add_argument("--from-tests", nargs="?", const="", default=None, metavar="TESTS",
+                    help="Python only: also run your tests (with pytest) and compare old and new on every argument they pass "
+                         "to the function. TESTS: a test file or folder; default: the files that name the function")
     ce.add_argument("--json", action="store_true")
     ce.set_defaults(func=cmd_check_edit)
     cs = sub.add_parser("check-edits", help="after a multi-file edit: which edited models, and which models that read them, now give different output?")
@@ -788,6 +798,12 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--schema", help="SQL: a CREATE TABLE file (overrides inference). Python: 'id=int,name=str'")
     vf.add_argument("--dialect", help="sqlglot dialect of both SQL files")
     vf.add_argument("--postgres-local", action="store_true", help="SQL: run both queries as written on a throwaway Postgres that fixwitness creates and deletes (needs initdb/pg_ctl and psycopg); reads only, one query per file")
+    vf.add_argument("--postgres-setup", action="append", metavar="PATH", help="with --postgres-local: a .sql file or folder whose CREATE FUNCTION/TYPE/DOMAIN statements are run on the throwaway server first (repeatable)")
+    vf.add_argument("--var", action="append", metavar="NAME=VALUE", help="with --postgres-local: the value of {{ NAME }} in both queries, for example ds=2026-01-31 (repeatable); the verdict is for that value only")
+    vf.add_argument("--freeze-clock", action="store_true", help="with --postgres-local: replace now(), current_date and the like with fixed moments, instead of refusing; the answer says so")
+    vf.add_argument("--ignore-array-order", action="store_true", help="with --postgres-local: compare arrays and joined strings built without ORDER BY by their contents, instead of refusing; the answer says so")
+    vf.add_argument("--search-path", metavar="SCHEMAS", help="with --postgres-local: comma-separated schemas a bare table name can mean, as your database's search_path has them")
+    vf.add_argument("--spark-local", action="store_true", help="SQL: run both Databricks/Spark queries as written on a local Spark session (needs pyspark and Java; never contacts a workspace); reads only, one query per file")
     vf.add_argument("--max-cases", type=int, help="generated inputs (default 200)")
     vf.add_argument("--seed", type=int)
     vf.add_argument("--ordered", action="store_true", help="row order is part of the result")
@@ -864,7 +880,9 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free port)")
     ui.add_argument("--no-browser", action="store_true", help="don't open a browser window")
     ui.set_defaults(func=cmd_ui)
-    sub.add_parser("demo", help="run the built-in examples").set_defaults(func=cmd_demo)
+    demo = sub.add_parser("demo", help="see one silent change caught: an AI edit to a SQL query")
+    demo.add_argument("--all", action="store_true", help="run the built-in script, shell and pipeline-repair examples")
+    demo.set_defaults(func=cmd_demo)
     sub.add_parser("categories", help="list the input categories fixwitness generates").set_defaults(func=cmd_categories)
     sub.add_parser("mcp", help="start the MCP server on stdio").set_defaults(func=cmd_mcp)
     return parser

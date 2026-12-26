@@ -1110,8 +1110,11 @@ def pdiff_targets(
                 "targets": 0,
                 "unresolved": unresolved,
             }
+        from fixwitness import nativeengine
+        engine = nativeengine.current()
         try:
-            import duckdb
+            if engine is None:
+                import duckdb
         except ImportError:
             return [], {
                 "error": "duckdb not installed",
@@ -1127,7 +1130,7 @@ def pdiff_targets(
             if any(a.side == "old" for a in catoms) and any(a.side == "new" for a in catoms)
         ]
         targets = []
-        con = duckdb.connect()
+        con = duckdb.connect() if engine is None else engine.scratch()
         try:
             # a value per constrained column that keeps both sides' conditions true (co-satisfaction context)
             sat: dict[tuple[str, str], object] = {}
