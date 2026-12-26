@@ -209,6 +209,9 @@ def _pick(mod, func: str | None, file: str):
         got = getattr(mod, owner)
         for name in rest:
             if inspect.isfunction(inspect.getattr_static(got, name, None)) and inspect.isclass(got):
+                if len(rest) == 1:
+                    from .methods import method_target
+                    return method_target(mod, func)
                 raise ValueError(f"{func} is a method: generated inputs cannot build the object it runs on (use --from-tests)")
             got = getattr(got, name)
         return got
@@ -456,6 +459,9 @@ class PandasAdapter:
         hint = getattr(self, "_schema_hint", None)
         if isinstance(hint, dict) and hint:
             return dict(hint)
+        built = getattr(artifact.fn, "__fw_schema__", None)
+        if built:
+            return dict(built)
         return infer_from_function(artifact.fn)
 
     def make_inputs(self, schema: dict, sample: Table | None, n: int) -> list[Table]:

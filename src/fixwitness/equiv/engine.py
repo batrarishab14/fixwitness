@@ -842,6 +842,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             if nullable_int_only:
                 status = "UNSURE"
         limits = [line_note] if line_note else []
+        built = dict.fromkeys(n for n in (getattr(getattr(a, "fn", None), "__fw_note__", None) for a in (art_b, art_a)) if n)
+        limits += [f"class method: {n}" for n in built]
         if after_file.suffix.lower() == ".py":
             from .callargs import limits as _limits
             if schema_inferred and not sample and not (getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None)):

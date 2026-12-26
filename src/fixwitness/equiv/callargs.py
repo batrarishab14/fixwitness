@@ -642,6 +642,16 @@ def _canon_row(r) -> str:
     return repr(tuple(_canon_cell(v) for v in r))
 
 
+def _shape(t: Table) -> str:
+    """The column names with their dtype classes, so a dtype change is not lost when runs are packed as text. A column
+    with no value has no dtype worth comparing."""
+    from .types import _dtype_class, _is_null
+    if not t.dtypes or len(t.dtypes[1]) != len(t.columns):
+        return repr(t.columns)
+    kinds = [_dtype_class(d) if any(not _is_null(r[j]) for r in t.rows) else "" for j, d in enumerate(t.dtypes[1])]
+    return f"{t.columns!r} dtypes {kinds!r}"
+
+
 def combine(outs: list) -> Table:
     """One Table from several runs of the same input (default first); rows are tagged with the run number.
     A run that raised is represented by its exception type and message, so old/new compare like for like."""
@@ -667,7 +677,8 @@ def combine(outs: list) -> Table:
         elif not o.rows:
             rows.append((i, repr(o.columns), ""))
         else:
-            rows.extend((i, repr(o.columns), _canon_row(r)) for r in o.rows)
+            shape = _shape(o)
+            rows.extend((i, shape, _canon_row(r)) for r in o.rows)
     return Table(["__variant", "__columns", "__row"], rows, parts=parts or None)
 
 
