@@ -1616,6 +1616,43 @@ def _castable_schema(schema, old_sql, new_sql, old_dialect, new_dialect) -> dict
     return {t: {c: both.get(c.lower(), k) if k == "text" else k for c, k in cols.items()} for t, cols in schema.items()}
 
 
+def _fallback_inputs(schema, base, pools, sqls, dialect) -> list[Input]:
+    """For a COALESCE that only one query has: its earlier columns NULL in every row while a later column takes every
+    value of its pool. Otherwise the fallback is reached only by chance (dbt_klaviyo stg_klaviyo__campaign:
+    `coalesce(status, lower(status_label))` without the lower() never met a NULL status beside a capital, and said SAME)."""
+    import sqlglot
+    from sqlglot import exp
+    found: list[dict[str, list[str]]] = []
+    for sql in sqls:
+        try:
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        except Exception:
+            return []
+        here = {}
+        for node in tree.find_all(exp.Coalesce):
+            here[node.sql()] = [[c.name.lower() for c in a.find_all(exp.Column)] for a in [node.this, *node.expressions]]
+        found.append(here)
+    out: list[Input] = []
+    for key in sorted(set(found[0]) ^ set(found[1])):
+        args = found[0].get(key) or found[1][key]
+        for i in range(1, len(args)):
+            for t, cols in schema.items():
+                by_low = {c.lower(): c for c in cols}
+                earlier = [by_low[c] for a in args[:i] for c in a if c in by_low]
+                later = [by_low[c] for c in args[i] if c in by_low and by_low[c] not in earlier]
+                if not (earlier and later and base.get(t)):
+                    continue
+                for c in later:
+                    values = [v for v in pools[cols[c]] if v is not None]
+                    rows = [{**base[t][j % len(base[t])], **{e: None for e in earlier}, c: v} for j, v in enumerate(values)]
+                    out.append(Input(f"{t}.{c} takes every value while {', '.join(earlier)} is NULL", {**base, t: rows}))
+                    # a soft-delete filter (`where not coalesce(deleted, false)`) must not remove the rows that matter
+                    off = [{**r, **{b: False for b, k in cols.items() if k == "boolean" and b not in (c, *earlier)}} for r in rows]
+                    out.append(Input(f"{t}.{c} takes every value while {', '.join(earlier)} is NULL (flags off)",
+                                     {**base, t: off}))
+    return out[:40]
+
+
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
                     sample: dict[str, list[dict]] | None = None,
@@ -1904,7 +1941,8 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
                 extra.append(Input(label, tables))
     if witness_sqls:   # last of all: window edges relative to today, and rows that separate two PARTITION BY lists
         joined = [wit[0][1]] if wit else []
-        for inp in (_partition_inputs(schema, base, pools, witness_sqls, witness_dialect)
+        for inp in (_fallback_inputs(schema, base, pools, witness_sqls, witness_dialect)
+                    + _partition_inputs(schema, base, pools, witness_sqls, witness_dialect)
                     + _now_boundary_inputs(schema, joined + [base], dates, witness_sqls)):
             key = json.dumps(inp.tables, sort_keys=True, default=str)
             if key not in existing:
