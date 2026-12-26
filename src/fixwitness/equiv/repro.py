@@ -11,8 +11,12 @@ import math as _math
 _IMPURE_MODULES = {
     "requests", "urllib", "urllib3", "httpx", "aiohttp", "socket",
     "subprocess", "shutil", "tempfile", "sqlite3", "pickle", "shelve",
-    "ftplib", "smtplib", "boto3", "botocore", "secrets",
+    "ftplib", "smtplib", "boto3", "botocore", "secrets", "importlib", "ctypes",
 }
+
+# Standard library modules import each other (`re.enum.sys`), so these names are refused wherever they hang off a module.
+_REACHED_MODULES = _IMPURE_MODULES | {"os", "sys", "builtins", "__builtins__", "bltns", "_os", "_sys", "_builtins"}
+_ESCAPE_DUNDERS = {"__globals__", "__builtins__", "__subclasses__"}
 
 _IMPURE_BUILTINS = {"open", "input", "exec", "eval", "compile", "__import__"}
 
@@ -94,6 +98,8 @@ def _collect_imports(nodes: list[ast.AST], aliases: dict[str, str], imported: di
             for alias in node.names:
                 if alias.name == "*":
                     continue
+                if alias.name in _REACHED_MODULES or (node.module == "sys" and alias.name == "modules"):
+                    return f"imports {alias.name} from {node.module} (external I/O or nondeterminism)"
                 asname = alias.asname or alias.name
                 imported[asname] = f"{node.module}.{alias.name}"
     return None
@@ -108,6 +114,28 @@ def _check_dotted(dotted: str) -> str | None:
     for prefix in _IO_READER_PREFIXES:
         if dotted.startswith(prefix):
             return f"calls {dotted}() (file/database I/O)"
+    return None
+
+
+def _check_reach(node: ast.AST, aliases: dict[str, str], imported: dict[str, str],
+                 shadowed: frozenset) -> str | None:
+    """A module reached through another one: `re.enum.sys`, `sys.modules`, `getattr(re, "enum")`."""
+    if isinstance(node, ast.Attribute):
+        if node.attr in _ESCAPE_DUNDERS:
+            return f"accesses {node.attr}"
+        dotted = _dotted_name(node, aliases, imported, shadowed)
+        root = node
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        if dotted and isinstance(root, ast.Name) and (root.id in aliases or root.id in imported):
+            if dotted == "sys.modules" or any(p in _REACHED_MODULES for p in dotted.split(".")[1:]):
+                return f"reaches another module through {dotted}"
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("getattr", "vars"):
+        first = node.args[0] if node.args else None
+        if isinstance(first, ast.Name) and first.id in aliases and first.id not in shadowed:
+            if node.func.id == "vars" or not (len(node.args) > 1 and isinstance(node.args[1], ast.Constant)
+                                              and node.args[1].value not in _REACHED_MODULES):
+                return f"calls {node.func.id}() on module {aliases[first.id]}"
     return None
 
 
@@ -174,6 +202,9 @@ def check_purity(source: str, func_name: str | None = None) -> str | None:
         for node in ast.walk(root_node):
             if isinstance(node, ast.Global):
                 return "mutates global state"
+            reach = _check_reach(node, local_aliases, local_imported, shadowed)
+            if reach:
+                return reach
             if isinstance(node, ast.Attribute):
                 dotted = _dotted_name(node, local_aliases, local_imported, shadowed)
                 if dotted and (dotted.startswith("os.environ") or dotted in ("sys.stdin", "sys.argv")):
