@@ -488,6 +488,24 @@ def _extend_field_keys(base_keys: list, path: tuple, facts: _Facts) -> list:
     return out
 
 
+def _element_of_unaliased_unnest(col, scope):
+    """(scope, UNNEST) when `col.field` is written in `SELECT .. FROM UNNEST(arr)` with no alias and `col` names no
+    source: `col` is then a field of the array's element, not a column of an outer table."""
+    from sqlglot import exp
+    select = col.find_ancestor(exp.Select)
+    source = select.args.get("from_") or select.args.get("from") if select is not None else None
+    unnest = source.this if source is not None else None
+    if not isinstance(unnest, exp.Unnest) or unnest.args.get("alias") or select.args.get("joins"):
+        return None
+    sc = scope
+    while sc is not None:
+        if col.table in sc.sources:
+            return None
+        sc = sc.parent
+    inner = next((c for c in scope.traverse() if c.expression is select), None)
+    return (inner or scope, unnest)
+
+
 def _resolve(col, scope, facts: _Facts, depth: int = 0):
     """[(table, column)] the column reads, tracing through CTEs and derived tables; records problems."""
     from sqlglot import exp
@@ -495,6 +513,11 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
         return []
     parts = [p.name for p in col.parts]
     if col.table:
+        element = _element_of_unaliased_unnest(col, scope)
+        if element is not None:
+            inner_scope, unnest = element
+            base_keys = _unnest_array_keys(unnest, "", inner_scope, facts, depth)
+            return _extend_field_keys(base_keys, ("[]", *parts), facts) if base_keys else []
         sc = scope
         while sc is not None and col.table not in sc.sources:   # correlated subquery: the alias lives in an outer scope
             sc = sc.parent
@@ -510,6 +533,13 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
             sc2 = scope
             while sc2 is not None and head not in sc2.sources:
                 sc2 = sc2.parent
+            if sc2 is not None and len(parts) >= 3:   # source.column.field.field, or element.field.field of an UNNEST
+                head_src = sc2.sources[head]
+                if isinstance(getattr(head_src, "expression", None), exp.Unnest):
+                    base_keys = _unnest_array_keys(head_src.expression, head, sc2, facts, depth)
+                    return _extend_field_keys(base_keys, ("[]", *parts[1:]), facts) if base_keys else []
+                base_keys = _resolve_in(exp.column(parts[1]), (head, head_src), sc2, facts, depth)
+                return _extend_field_keys(base_keys, tuple(parts[2:]), facts) if base_keys else []
             owners = None
             if sc2 is None and len(parts) >= 2:
                 hcands = [(n, s) for n, (_, s) in scope.selected_sources.items()]
@@ -655,6 +685,8 @@ def _unnest_array_keys(sel, n, scope, facts: _Facts, depth: int) -> list:
     if ucol.table:
         return _resolve(ucol, scope, facts, depth + 1)
     other_cands = [(cn, cs) for cn, (_, cs) in scope.selected_sources.items() if cn != n]
+    if not other_cands and scope.parent is not None:   # (SELECT .. FROM UNNEST(col)): col belongs to the outer query
+        return _resolve(ucol, scope.parent, facts, depth + 1)
     if len(other_cands) == 1:
         return _resolve_in(ucol, other_cands[0], scope, facts, depth + 1)
     if len(other_cands) > 1:
@@ -671,6 +703,9 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
         return [(s.name, col.name)]
     # derived table / CTE: follow the projection of that name, or pass through SELECT *
     sel = s.expression
+    if isinstance(sel, exp.Unnest) and scope.parent is not None and not col.table \
+            and any(e is col for e in sel.expressions):   # the array being unnested is not one of its own fields
+        return _resolve(col, scope.parent, facts, depth + 1)
     if isinstance(sel, exp.Unnest):
         # UNNEST(arr) AS x: x is an element of the array column(s), which are resolved on their own
         if col.name.lower() in (_unnest_names(sel) or ()):
@@ -956,6 +991,32 @@ def _names(node):
     return {n.name for n in node.find_all(__import__("sqlglot").exp.Column)}
 
 
+def _subquery_fields(scope, facts: _Facts) -> None:
+    """`(SELECT value FROM ..).string_value`: the field is read from what the subquery returns, so it belongs to
+    that column's type."""
+    from sqlglot import exp
+    if not isinstance(scope.expression, exp.Select):
+        return
+    inner_scopes = {id(c.expression): c for c in scope.subquery_scopes}
+    for dot in scope.expression.find_all(exp.Dot):
+        if isinstance(dot.parent, exp.Dot) or dot.find_ancestor(exp.Select) is not scope.expression:
+            continue
+        fields, node = [], dot
+        while isinstance(node, exp.Dot):
+            fields.insert(0, node.expression.name)
+            node = node.this
+        while isinstance(node, (exp.Paren, exp.Subquery)):
+            node = node.this
+        inner = inner_scopes.get(id(node))
+        if inner is None or len(node.expressions) != 1:
+            continue
+        col = node.expressions[0]
+        col = col.this if isinstance(col, exp.Alias) else col
+        if not isinstance(col, exp.Column):
+            continue
+        _extend_field_keys(_resolve(col, inner, facts), tuple(fields), facts)
+
+
 def _collect(tree, facts: _Facts):
     from sqlglot import exp
     from sqlglot.optimizer.scope import build_scope
@@ -983,6 +1044,7 @@ def _collect(tree, facts: _Facts):
             for t in tbls:
                 facts.tables.add(t.name)
                 facts.star.add(t.name)
+        _subquery_fields(scope, facts)
         for col in scope.columns:
             if owner.get(id(col), scope) is not scope:
                 continue
@@ -1059,7 +1121,9 @@ def _evidence(col, key, scope, facts: _Facts):
     p = col.parent
     while isinstance(p, exp.Paren):
         col, p = p, p.parent
-    if isinstance(p, (exp.Sum, exp.Avg, exp.Stddev, exp.Variance)):
+    if isinstance(p, (exp.StrToDate, exp.StrToTime)) and p.this is col:
+        facts.vote(key, "text", 6)   # PARSE_DATE(fmt, col) reads text, whatever the column's name suggests
+    elif isinstance(p, (exp.Sum, exp.Avg, exp.Stddev, exp.Variance)):
         facts.vote(key, "number", 3)
     elif isinstance(p, (exp.Lower, exp.Upper, exp.Trim, exp.Length, exp.Substring, exp.Concat, exp.Like, exp.ILike, exp.DPipe,
                         exp.RegexpLike, exp.RegexpExtract)):
@@ -1216,9 +1280,10 @@ def _build_struct_type(field_kinds: dict[tuple[str, ...], str], dialect: str | N
 
     def render(mapping: dict[tuple[str, ...], str]) -> str | None:
         if () in mapping:
-            if len(mapping) > 1:
-                return None
-            return _duck_type(mapping[()])
+            if len(mapping) == 1:
+                return _duck_type(mapping[()])
+            # read whole in one place and by field in another: it is the struct the fields describe
+            mapping = {p: k for p, k in mapping.items() if p}
         if list(mapping) == [("[]",)]:
             return f"{_duck_type(mapping[('[]',)])}[]"
         if any(p[0] == "[]" for p in mapping):
@@ -2970,7 +3035,10 @@ def verify_command(args) -> int:
                 for n in rec.get("notes", []):
                     print("note: " + n)
             return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
-        rec = verify_sql(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text, args.dialect,
+        from fixwitness.udfs import expand
+        old_sql, old_udfs = expand(old.read_text(encoding="utf-8"), old, args.dialect)
+        new_sql, new_udfs = expand(new.read_text(encoding="utf-8"), new, args.dialect)
+        rec = verify_sql(old_sql, new_sql, schema_text, args.dialect,
                          args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered, not args.no_prove,
                          getattr(args, "project_old", None) or getattr(args, "project", None),
                          getattr(args, "project_new", None) or getattr(args, "project", None),
@@ -2985,6 +3053,9 @@ def verify_command(args) -> int:
                          usage_infer=bool(getattr(args, "infer_from_usage", False)),
                          catalog=getattr(args, "catalog", None),
                          time_budget_seconds=getattr(args, "time_budget", None))
+        if old_udfs or new_udfs:
+            rec["notes"] = [*rec.get("notes", []), "functions defined in this repository were written out from their "
+                            "current definitions: " + ", ".join(sorted({*old_udfs, *new_udfs}))]
         if rec.get("status") == "FAIL_DIVERGENCE" and not getattr(args, "no_legality", False):
             from fixwitness import legality
             _po = getattr(args, "project_old", None) or getattr(args, "project", None)

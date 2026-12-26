@@ -32,7 +32,12 @@ def method_target(mod, name: str):
 
     one_column = any("SingleColumn" in base.__name__ for base in cls.__mro__[1:])
 
+    series_args = _series_method_args(getattr(cls, method))
+
     def call(df):
+        if series_args is not None:
+            return {(kind, *extra): _attempt(column, extra)
+                    for kind, column in _columns(df).items() for extra in series_args}
         if one_column:
             return {kind: _attempt(column) for kind, column in _columns(df).items()}
         obj = cls(**kwargs)
@@ -45,9 +50,9 @@ def method_target(mod, name: str):
             return getattr(obj, method)(df)
         return getattr(obj, method)(df, *args)
 
-    def _attempt(column):
+    def _attempt(column, extra=()):
         try:
-            return getattr(cls(**kwargs), method)(column)
+            return getattr(cls(**kwargs), method)(column, *extra)
         except Exception as exc:
             return f"raises {type(exc).__name__}"
 
@@ -56,9 +61,31 @@ def method_target(mod, name: str):
     call.__name__ = method
     call.__module__ = mod.__name__
     call.__fw_schema__ = dict(DEFAULT_SCHEMA)
-    call.__fw_note__ = (f"built {built}" + (", gave it text, date objects and numbers one column at a time" if one_column else "")+ (", fitted it on each input" if fit is not None else "") +
-                        (" with a generated target (0, 1, 2)" if takes_y else "") + f", then called {method}")
+    if one_column or series_args is not None:
+        call.__fw_note__ = f"built {built}, gave {method} text, date objects and numbers one column at a time"
+    else:
+        call.__fw_note__ = (f"built {built}" + (", fitted it on each input" if fit is not None else "")
+                            + (" with a generated target (0, 1, 2)" if takes_y else "") + f", then called {method}")
     return call
+
+
+def _series_method_args(func) -> list[tuple] | None:
+    """For a method whose first parameter is annotated as a Series, the values tried for its other required
+    parameters. None for any other method, or when a required parameter is not a number or a flag."""
+    import itertools
+    params = list(inspect.signature(func).parameters.values())[1:]
+    if not params or not str(params[0].annotation).rstrip("'>]").endswith("Series"):
+        return None
+    tried = {"float": (0.5, 2.0, 0.0), "int": (1, 2), "bool": (True, False)}
+    values = []
+    for p in params[1:]:
+        if p.default is not p.empty or p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+            continue
+        name = getattr(p.annotation, "__name__", str(p.annotation))
+        if name not in tried or p.kind is p.KEYWORD_ONLY:
+            return None
+        values.append(tried[name])
+    return list(itertools.product(*values))
 
 
 def _columns(df) -> dict:
@@ -68,5 +95,8 @@ def _columns(df) -> dict:
 
     import pandas as pd
     days = [None if pd.isna(v) else datetime.date(2020, 1, 1) + datetime.timedelta(days=int(v) % 800) for v in df["b"]]
+    numbers = df["a"].rename("col")
     return {"text": df["d"].rename("col"), "dates": pd.Series(days, index=df.index, dtype=object, name="col"),
-            "numbers": df["a"].rename("col")}
+            "numbers": numbers,
+            # rows left after filtering keep their own labels, which are not 0, 1, 2
+            "labelled numbers": numbers.set_axis(range(10, 10 + 2 * len(numbers), 2))}

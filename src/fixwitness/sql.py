@@ -168,6 +168,21 @@ def shift_unnest_offsets(tree, schema: dict | None = None) -> bool:
     return True
 
 
+def spread_unaliased_unnest(tree, schema: dict | None) -> None:
+    """BigQuery `FROM UNNEST(params)` over an array of structs exposes the struct's fields as columns. DuckDB gives
+    one struct column, so there the array is spread in a subquery."""
+    from sqlglot import exp
+    arrays = {c.lower() for t in (schema or {}).values() for c, kind in t.items()
+              if str(kind).startswith("nested:STRUCT") and str(kind).endswith("[]")}
+    for u in list(tree.find_all(exp.Unnest)):
+        items = u.expressions
+        if u.args.get("alias") or u.args.get("offset") or not isinstance(u.parent, exp.From) or len(items) != 1:
+            continue
+        if isinstance(items[0], exp.Column) and items[0].name.lower() in arrays:
+            spread = exp.Var(this=f"UNNEST({items[0].sql(dialect='duckdb')}, max_depth := 2)")
+            u.replace(exp.Subquery(this=exp.Select(expressions=[spread])))
+
+
 def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | None = None,
               schema: dict | None = None, notes: list | None = None) -> str:
     """Translate one statement from a warehouse dialect to the local engine's SQL.
@@ -199,6 +214,7 @@ def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | Non
             table.set("this", exp.to_identifier(known[name]))
     if dialect == "bigquery" and engine != "warehouse":
         shift_unnest_offsets(tree, schema)
+        spread_unaliased_unnest(tree, schema)
     if schema and engine != "warehouse":
         from fixwitness.semantics import adjust
         tree, found = adjust(tree, dialect, schema)

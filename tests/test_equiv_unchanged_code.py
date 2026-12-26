@@ -39,3 +39,9 @@ def test_annotation_only_edit_passes_without_running(tmp_path):
 def test_changed_code_is_still_run(tmp_path):
     res = verify_change(_repo(tmp_path, OLD, NEW.replace('{"v": value}', '{"w": value}')), base="HEAD")
     assert res.get("adapter") != "source"
+
+
+def test_no_type_check_is_not_a_change(tmp_path):
+    marked = OLD.replace("def load", "@no_type_check\ndef load")
+    path = _repo(tmp_path, OLD, "from typing import no_type_check\n\n\n" + marked)
+    assert verify_change(path, base="HEAD")["verdict"] == "PASS"

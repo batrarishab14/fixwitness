@@ -11,6 +11,10 @@ class _Strip(ast.NodeTransformer):
     """Drop what has no effect when the code runs. A decorator can read annotations, so decorated ones stay."""
 
     def _function(self, node):
+        # no_type_check only marks the function for type checkers
+        node.decorator_list = [d for d in node.decorator_list
+                               if not (isinstance(d, (ast.Name, ast.Attribute))
+                                       and getattr(d, "id", getattr(d, "attr", None)) == "no_type_check")]
         if not node.decorator_list:
             node.returns = None
             a = node.args

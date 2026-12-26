@@ -43,3 +43,20 @@ def test_constructor_that_needs_arguments_is_refused(tmp_path):
     src = "import pandas as pd\n\n\nclass A:\n    def __init__(self, k):\n        self.k = k\n\n    def transform(self, X):\n        return X\n"
     res = _check(tmp_path, src, src, "A.transform")
     assert res["verdict"] != "PASS" and "needs k" in str(res), res
+
+
+SERIES = """import pandas as pd
+
+
+class Scale:
+    def _double(self, X: pd.Series, factor: float) -> pd.Series:
+        out = pd.Series([0.0] * len(X){index})
+        keep = X.notna()
+        out[keep] = X[keep] * factor
+        return out
+"""
+
+
+def test_series_method_is_given_columns_with_their_own_labels(tmp_path):
+    res = _check(tmp_path, SERIES.format(index=""), SERIES.format(index=", index=X.index"), "Scale._double")
+    assert res["verdict"] == "FAIL", res

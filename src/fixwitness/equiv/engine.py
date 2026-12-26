@@ -578,6 +578,8 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
             except Exception as exc:
                 return _inconclusive(f"could not load code: {exc}", **where)
         result = {**values.compare(fns[0], fns[1], kinds, n), **where}
+        if str(result.get("reason", "")).startswith("both versions raised on every"):
+            return None   # these are not the values it takes (`df: Any` is a frame, say): let the usual path try
         if func.endswith(".__init__") and result.get("verdict") != "FAIL":
             return None   # the same attributes under the defaults says nothing about other arguments
         if "." in func and result.get("limits") is not None:
