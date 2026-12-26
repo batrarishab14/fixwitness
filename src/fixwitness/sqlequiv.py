@@ -1466,6 +1466,37 @@ def _partition_inputs(schema, base, pools, sqls, dialect) -> list[Input]:
     return out[:40]
 
 
+_CAST_KINDS = {"date": "date", "timestamp": "timestamp", "timestamptz": "timestamp", "timestampntz": "timestamp",
+               "timestampltz": "timestamp", "datetime": "timestamp", "int": "integer", "bigint": "integer",
+               "smallint": "integer", "tinyint": "integer", "decimal": "number", "float": "number", "double": "number"}
+
+
+def _strict_casts(sql: str, dialect: str | None) -> dict[str, str]:
+    """Columns a query puts through a CAST that raises on a bad value (not TRY_CAST), with the kind cast to."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for cast in tree.find_all(exp.Cast):
+        kind = _CAST_KINDS.get(cast.to.this.value.lower())
+        if kind and not isinstance(cast, exp.TryCast) and isinstance(cast.this, exp.Column):
+            out[cast.this.name.lower()] = kind
+    return out
+
+
+def _castable_schema(schema, old_sql, new_sql, old_dialect, new_dialect) -> dict[str, dict[str, str]]:
+    """The schema with every text column that both queries strictly cast (a source loaded as text) given the cast's
+    kind, to generate extra inputs from. From the text pool nearly every filled row raises in both, so only empty tables
+    compare (dbt_hubspot stg_hubspot__owner: three timestamp casts, and dropping trim() was never run on a row). The
+    tables are still created with the declared types."""
+    old, new = _strict_casts(old_sql, old_dialect), _strict_casts(new_sql, new_dialect)
+    both = {c: k for c, k in old.items() if new.get(c) == k}
+    return {t: {c: both.get(c.lower(), k) if k == "text" else k for c, k in cols.items()} for t, cols in schema.items()}
+
+
 def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inputs: int = 200,
                     dates: list[str] | None = None, strings: list[str] | None = None, join_keys: list[list[tuple[str, str]]] | None = None,
                     sample: dict[str, list[dict]] | None = None,
@@ -2266,7 +2297,8 @@ def _apply_evidence_gate(record: dict, old_sql: str, new_sql: str, dialect: str 
     if record.get("inputs_run") and record.get("inputs_with_rows") == 0:
         record["verdict"] = "unverified"
         record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but neither query returned a row "
-                            "on any of them (a filter no generated row passes), so this is NOT evidence of equivalence")
+                            "on any input that had rows (a filter or cast no generated row passes), so this is NOT evidence "
+                            "of equivalence")
         record["evidence_gate"] = {"version": 1, "no_rows": True}
         return
     old, new = _partition_sets(old_sql, dialect), _partition_sets(new_sql, new_dialect or dialect)
@@ -2469,6 +2501,15 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                              harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
                              witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect,
                              specs=specs, planner=planner, plant_report=pr, pdiff_report=pdr)
+    gen_schema = _castable_schema(schema, old_sql, new_sql, old_dialect or new_dialect, new_dialect or old_dialect)
+    if gen_schema != schema:   # extra inputs on top: the declared-type ones stay, bad values included
+        typed = generate_inputs(gen_schema, seed, max(max_inputs // 2, 20), harvest_dates(old_sql, new_sql),
+                                harvest_strings(old_sql, new_sql, dialect=old_dialect or new_dialect), keys, sample_rows,
+                                harvest_bounds(old_sql, new_sql, dialect=old_dialect or new_dialect),
+                                harvest_agg_thresholds(old_sql, new_sql, dialect=old_dialect or new_dialect),
+                                witness_sqls=(old_sql, new_sql), witness_dialect=old_dialect or new_dialect)
+        seen = {json.dumps(i.tables, sort_keys=True, default=str) for i in inputs}
+        inputs = inputs + [i for i in typed if json.dumps(i.tables, sort_keys=True, default=str) not in seen]
     if planner:
         from fixwitness.planner import budget_select
         record.setdefault("planner", {})["plant"] = {
@@ -2526,7 +2567,8 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             record.update(verdict="error", inputs_run=1, detail=f"the {side} query fails on ordinary rows: {r[1]}")
             return record
         ran += 1
-        if any(r[0] == "ok" and getattr(r[1], "rows", True) for r in (o, n)):
+        # a row from empty tables alone (COUNT(*), a constant branch) shows nothing about what the query does with data
+        if (not schema or any(inp.tables.values())) and any(r[0] == "ok" and getattr(r[1], "rows", True) for r in (o, n)):
             with_rows += 1
         if o[0] == "error" and n[0] == "error":
             both_failed += 1
