@@ -824,10 +824,14 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
 def _refuse_command_dependent(results: list, raw0: dict, raw1: dict, g0, g1, rd0: dict, rd1: dict) -> None:
     """A changed model that branches on `flags.WHICH` renders one way under `dbt compile`, which is what is compared,
     and another under `dbt run`, which is what gets built. It and everything that reads it get no verdict."""
-    sig0, sig1 = _model_source_sig(raw0), _model_source_sig(raw1)
+    def sources(raw: dict) -> dict[str, str]:
+        macros = raw.get("macros") or {}
+        return {n.get("name"): dbtmode.command_dependent_source(n, macros) for n in (raw.get("nodes") or {}).values()
+                if n.get("resource_type") == "model" and (n.get("config") or {}).get("materialized") != "ephemeral"}
+
+    sig0, sig1 = sources(raw0), sources(raw1)
     todo = [m for m in set(sig0) | set(sig1) if sig0.get(m) != sig1.get(m)
-            and any("flags.WHICH" in sig.get(m, ("", ""))[1] and m not in g.run_rendered
-                    for sig, g in ((sig0, g0), (sig1, g1)))]
+            and any(sig.get(m) and m not in g.run_rendered for sig, g in ((sig0, g0), (sig1, g1)))]
     reached = {m: m for m in todo}
     while todo:
         cur = todo.pop()
