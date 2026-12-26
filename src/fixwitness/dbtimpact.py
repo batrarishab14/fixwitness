@@ -66,7 +66,7 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
     out: dict[str, dict[str, str]] = {}
     rel_to_name = {**g0.relations, **g1.relations}
 
-    def take(tname: str, cols) -> None:
+    def take(tname: str, cols, untyped: str | None = "text") -> None:
         if not tname or not isinstance(cols, dict) or not cols:
             return
         tbl = out.setdefault(tname.lower(), {})
@@ -78,7 +78,7 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
             if dtype:
                 tbl[key] = sqlequiv._nested_kind(str(dtype), dialect)
             else:
-                tbl.setdefault(key, "text")
+                tbl.setdefault(key, untyped)
 
     for raw in (raw_old, raw_new):
         for node in (raw.get("nodes") or {}).values():
@@ -88,7 +88,9 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
                 and rtype == "model"
                 and (node.get("config") or {}).get("materialized") != "ephemeral"
             ):
-                take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"))
+                # a model's documented column with no data_type is only a name: its kind is left to inference
+                take(rel_to_name.get(node.get("relation_name") or "") or node.get("name") or "", node.get("columns"),
+                     None if rtype == "model" else "text")
         for src in (raw.get("sources") or {}).values():
             take(rel_to_name.get(src.get("relation_name") or "") or src.get("identifier") or src.get("name") or "",
                  src.get("columns"))
@@ -364,7 +366,15 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
         for t in known:
             if t in user_low:
                 pinned[t] = dict(pinned.get(t, {}), **user_low[t][1])
-        inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect, declared=pinned or None)
+        loose = {t for t, cols in pinned.items() if None in cols.values()}
+        try:
+            if not loose:
+                raise standalone.InferenceError("")
+            firm = {t: cols for t, cols in pinned.items() if t not in loose}
+            inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect, declared=firm or None)
+        except standalone.InferenceError:
+            filled = {t: {c: k or "text" for c, k in cols.items()} for t, cols in pinned.items()}
+            inferred, notes = standalone.infer_sql_schema(s_old, s_new, dialect=dialect, declared=filled or None)
     inf_low = {t.lower(): {c.lower(): k for c, k in cols.items()} for t, cols in inferred.items()}
 
     combined: dict[str, dict[str, str]] = {}
@@ -378,10 +388,10 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
         for c in sorted(set(i_cols) | set(m_cols) | set(u_cols)):
             if c in u_cols:
                 merged[c], used_declared = u_cols[c], True
-            elif c in m_cols:
+            elif m_cols.get(c) is not None:
                 merged[c], used_declared = m_cols[c], True
             else:
-                merged[c], used_inferred = i_cols[c], True
+                merged[c], used_inferred = i_cols.get(c) or "text", True
         if not merged:
             raise standalone.InferenceError(
                 f"table {t} has no known or inferred columns. Pass --schema FILE (CREATE TABLE statements).")
