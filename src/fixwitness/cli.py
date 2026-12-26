@@ -445,6 +445,12 @@ def _git(cwd: Path, *a: str) -> None:
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
+    from fixwitness import firstrun
+    if not args.all:
+        if firstrun.available():
+            return firstrun.run()
+        print('The one-minute SQL demo needs DuckDB and sqlglot (install "fixwitness-data[duckdb,dialects]").\n'
+              "Running the built-in script examples instead.\n")
     with tempfile.TemporaryDirectory(prefix="fixwitness-demo-") as tmp:
         work = Path(tmp) / "examples"
         shutil.copytree(EXAMPLES, work)
@@ -869,7 +875,9 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free port)")
     ui.add_argument("--no-browser", action="store_true", help="don't open a browser window")
     ui.set_defaults(func=cmd_ui)
-    sub.add_parser("demo", help="run the built-in examples").set_defaults(func=cmd_demo)
+    demo = sub.add_parser("demo", help="see one silent change caught: an AI edit to a SQL query")
+    demo.add_argument("--all", action="store_true", help="run the built-in script, shell and pipeline-repair examples")
+    demo.set_defaults(func=cmd_demo)
     sub.add_parser("categories", help="list the input categories fixwitness generates").set_defaults(func=cmd_categories)
     sub.add_parser("mcp", help="start the MCP server on stdio").set_defaults(func=cmd_mcp)
     return parser

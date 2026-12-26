@@ -25,6 +25,8 @@
 - `check-edit --from-tests`: old and new compared on the arguments your own tests pass to the function.
 - Postgres SQL checked on a local Postgres, Databricks/Spark SQL on a local Spark, SQL written inside Python files.
 - A check can no longer compare an already imported package's copy in place of the repository's file.
+- `fixwitness demo` shows one silent change from an AI-style SQL edit, with its dbt unit test. The six built-in
+  script examples are `fixwitness demo --all`.
 - dbt's cross-database macros are rendered in the project's own dialect (Snowflake, BigQuery, Postgres, Redshift,
   Databricks), and two queries that both fail because of their own text now come back unverified, not the same.
 - `dbt-check` and `dbt-impact` now read `unique` and `not_null` tests on dbt sources, not only on seeds, and generate

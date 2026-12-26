@@ -2,26 +2,65 @@
 
 <!-- mcp-name: io.github.batrarishab14/fixwitness -->
 
-**A change to data code can run green and still return different numbers.** An AI repair, a refactor, a warehouse
-migration or a library upgrade passes the job, the tests and a row count, and a column is quietly wrong. fixwitness
-runs the old and the new version (SQL, dbt, pandas, Polars, PySpark, scripts) on generated edge-case inputs (NULLs,
-empty strings, repeated join keys, boundary numbers) and returns the **smallest input where they differ**, or a
-**replayable record** that no difference was found. It needs no warehouse and no production data.
+**Checks whether an AI-written dbt or SQL edit changes your numbers, before you merge.** It runs the old and the new
+version on generated edge-case inputs, shows the **smallest input where they differ**, and writes it as a dbt unit test.
+No warehouse and no production data.
+
+See it in one command (needs [uv](https://docs.astral.sh/uv/) and git):
 
 ```bash
-pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness"   # not on PyPI yet
-cd your-git-repo                       # the model must be committed; edit it, then:
-fixwitness check models/staging/stg_customers.sql
+uvx --from "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness" fixwitness demo   # not on PyPI yet
 ```
 
-A dbt pull request? [`fixwitness dbt-check`](#dbt-pull-requests-one-command-three-answers) answers same, different or
-unverified for every changed model. Using an AI coding agent? [Have it check its own edits](docs/AGENT_EDIT_CHECK.md).
-More: [quickstart](docs/quickstart.md), [how it works](docs/how-it-works.md), [measured results](docs/RESULTS.md).
+```text
+An AI assistant tidied up a revenue query. One line changed:
 
-Created and maintained by Rishab Batra.
+  - left join orders o on o.customer_id = c.customer_id
+  + join orders o on o.customer_id = c.customer_id
+
+On today's data (every customer has an order) both versions return the same rows.
+fixwitness runs both on generated inputs:
+
+fixwitness sql-equiv: DIFFERENT - 1 rows vs 0 rows
+smallest input found (typical rows):
+  table customers:
+    customer_id,region
+    2,ab
+  table orders:
+    order_id,customer_id,amount
+  old result:
+    region,customers,revenue
+    ab,1,
+  new result:
+    region,customers,revenue
+
+The same rows as a dbt unit test, which fails on the edit:
+
+unit_tests:
+  - name: "fixwitness_revenue_by_region_ef7275b9"
+    description: "fixwitness: the edit changes this model's output on these rows (1 rows vs 0 rows). Expected rows are the old model's output. If the change is intended, update or delete this test."
+    model: "revenue_by_region"
+    given:
+      - input: "ref('customers')"
+        rows:
+          - {"customer_id": "2", "region": "ab"}
+      - input: "ref('orders')"
+        rows: []
+    expect:
+      rows:
+        - {"region": "ab", "customers": "1", "revenue": null}
+```
+
+On your own dbt project, after an edit: [`fixwitness dbt-check`](#dbt-pull-requests-one-command-three-answers) answers same,
+different or unverified for every changed model. Using an AI coding agent? [Have it check its own edits](docs/AGENT_EDIT_CHECK.md).
 
 **Limits.** PASS is evidence on generated inputs, not a proof. UNSURE and INCONCLUSIVE are never a pass: fixwitness
 could not decide. See [Limits](#limits).
+
+It also checks fixes, refactors, warehouse migrations and library upgrades in SQL, dbt, pandas, Polars, PySpark and scripts.
+More: [quickstart](docs/quickstart.md), [how it works](docs/how-it-works.md), [measured results](docs/RESULTS.md).
+
+Created and maintained by Rishab Batra.
 
 ## Quick start: check a fix to a script, query or dbt model
 
@@ -30,7 +69,7 @@ Copy and paste, in any folder (Python 3.11+ and git; about 10 seconds):
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install "git+https://github.com/batrarishab14/fixwitness"   # PyPI name will be fixwitness-data (not yet published)
-fixwitness demo                                                   # six checks on built-in examples
+fixwitness demo --all                                             # six checks on built-in examples
 mkdir try && cd try && git init -q                                # a throwaway project: a query and its sample data
 printf 'id,amount\n1,5\n2,\n3,7\n' > orders.csv && echo 'select count(*) as n from orders' > count.sql
 git add . && git -c user.name=me -c user.email=me@example.com commit -qm original
