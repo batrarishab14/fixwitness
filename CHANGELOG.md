@@ -12,6 +12,8 @@
 - Replayable proof records.
 - dbt's cross-database macros are rendered in the project's own dialect (Snowflake, BigQuery, Postgres, Redshift,
   Databricks), and two queries that both fail because of their own text now come back unverified, not the same.
+- `sql-equiv` and the checks built on it: text columns that both queries cast to a date, time or number now get values
+  that cast, and rows that only empty tables produce no longer count as evidence for "same".
 - The PyPI distribution name is `fixwitness-data`. `pip install fixwitness` installs a different, unrelated project.
 
 ## 0.4.0 (23 November 2026)
