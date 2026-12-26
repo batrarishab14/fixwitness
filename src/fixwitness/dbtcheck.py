@@ -128,7 +128,7 @@ def _moved_sources(old_project: Path, new_project: Path) -> dict:
 
 
 def _left_out(old_manifest: Path, new_manifest: Path) -> tuple[dict, list]:
-    """Of the nodes left out of either compile: ({model: why} for those the edit may reach, all names)."""
+    """Of the nodes left out of either compile: ({model or test: why} for those the edit may reach, all names)."""
     names: set = set()
     for m in (old_manifest, new_manifest):
         with contextlib.suppress(OSError, ValueError):
@@ -154,7 +154,9 @@ def _left_out(old_manifest: Path, new_manifest: Path) -> tuple[dict, list]:
 
     reached = {n: "it does not compile on this warehouse and the edit may reach it" for n in sorted(names)
                if signature(raws[0], n) != signature(raws[1], n)
-               and any(x.get("resource_type") == "model" and x.get("name") == n for x in (raws[1].get("nodes") or {}).values())}
+               # a test left out matters as much as a model: nothing else shows what an edited test macro does
+               and any(x.get("resource_type") in ("model", "test") and x.get("name") == n
+                       for x in (raws[1].get("nodes") or {}).values())}
     return reached, sorted(names)
 
 

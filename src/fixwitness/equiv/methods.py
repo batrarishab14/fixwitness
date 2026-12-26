@@ -52,6 +52,7 @@ def method_target(mod, name: str):
             return f"raises {type(exc).__name__}"
 
     built = f"{cls_name}({', '.join(f'{k}={v!r}' for k, v in kwargs.items())})"
+    call.__fw_lines__ = inspect.unwrap(getattr(cls, method))   # whose changed lines a PASS must have run
     call.__name__ = method
     call.__module__ = mod.__name__
     call.__fw_schema__ = dict(DEFAULT_SCHEMA)

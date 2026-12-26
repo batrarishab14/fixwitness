@@ -870,10 +870,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if adapter_b is adapter and after_file.suffix.lower() == ".py" and getattr(art_a, "fn", None) is not None \
                 and getattr(art_b, "fn", None) is not None and art_a.fn is not art_b.fn:
             from . import linecov
+            fn_b, fn_a = (getattr(f, "__fw_lines__", f) for f in (art_b.fn, art_a.fn))
             try:
-                _chg = linecov.changed_lines(art_b.fn, art_a.fn)
+                _chg = linecov.changed_lines(fn_b, fn_a)
                 if _chg is not None and (any(_chg[0].values()) or any(_chg[1].values())):
-                    _tr = linecov.Tracer(art_b.fn, art_a.fn)
+                    _tr = linecov.Tracer(fn_b, fn_a)
                     _tr.__enter__()
                 else:
                     _chg = None
