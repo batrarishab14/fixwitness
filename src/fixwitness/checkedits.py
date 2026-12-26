@@ -109,6 +109,8 @@ def _inline(sql: str, models: dict[str, str], dialect: str | None, seen: tuple =
     for t in list(tree.find_all(exp.Table)):
         n = t.name.lower()
         if n in models and n not in _visible_ctes(t):
+            if seen and n == seen[-1]:
+                continue   # an incremental model reading itself: its previous table is an input, the same for both sides
             if n in seen:
                 raise ValueError(f"models read each other in a cycle at {n}")
             inner = sqlglot.parse_one(_inline(models[n], models, dialect, seen + (n,)), read=dialect)
