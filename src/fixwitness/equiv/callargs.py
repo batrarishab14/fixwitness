@@ -33,6 +33,61 @@ def _ann(p: inspect.Parameter) -> str:
     return (a if isinstance(a, str) else a.__name__ if isinstance(a, type) else str(a)).lower()
 
 
+_SERIES_ATTRS = {"dtype", "str", "dt", "cat", "cast"}
+_FRAME_ATTRS = {"columns", "dtypes", "schema", "select", "with_columns", "groupby", "group_by", "merge", "join", "iterrows",
+                "withColumn", "sparkSession", "lazy", "collect"}
+
+
+def series_params(fn) -> list[str]:
+    """Required parameters that hold one column (a Series), not a table: annotated as a Series, or unannotated and used
+    only the way a Series is (`p.dtype`, `p.str`, `p.cast`), never subscripted by a column name or asked for columns."""
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, ValueError, SyntaxError):
+        return []
+    attrs: dict[str, set] = {}
+    by_name: set = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
+            attrs.setdefault(n.value.id, set()).add(n.attr)
+        elif isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and isinstance(n.slice, (ast.Constant, ast.List)):
+            key = n.slice.value if isinstance(n.slice, ast.Constant) else ""
+            if isinstance(key, str):
+                by_name.add(n.value.id)
+    out = []
+    for p in params:
+        a = _ann(p)
+        if p.default is not inspect.Parameter.empty or p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) or "frame" in a:
+            if "frame" in a:
+                return []   # a table parameter beside it: the Series would not be one of its columns
+            continue
+        if "series" in a:
+            out.append(p.name)
+        elif not a and p.name not in ("df", "data", "frame", "self", "cls", "ldf", "lf") and p.name not in by_name:
+            used = attrs.get(p.name, set())
+            if used & _SERIES_ATTRS and not used & _FRAME_ATTRS:
+                out.append(p.name)
+    return out
+
+
+def series_schema(fn_old, fn_new) -> dict:
+    """{parameter: column kind} for functions that take columns, the kind read from how either version uses them."""
+    names = series_params(fn_new)
+    if not names or series_params(fn_old) != names:
+        return {}
+    source = ""
+    for fn in (fn_old, fn_new):
+        source += inspect.getsource(fn)
+    if re.search(r"\.str\b|\bString\b|\bUtf8\b|Categorical", source):
+        kind = "str"
+    elif re.search(r"\.dt\b", source):
+        kind = "date" if re.search(r"\bDate\b", source) else "timestamp"
+    else:
+        kind = "float"
+    return {name: kind for name in names}
+
+
 def frame_params(fn) -> list[str]:
     ps = list(inspect.signature(fn).parameters.values())
     named = [p.name for p in ps if any(w in _ann(p) for w in _FRAME_WORDS)]
@@ -313,6 +368,11 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     fp = frame_params(fn)
     kwargs = dict(zip(fp, frames))
     cols = list(schema)
+    table = frames[0] if frames else None
+    series = series_params(fn)
+    if table is not None and series and all(name in getattr(table, "columns", ()) for name in series):
+        fp = []   # every column parameter gets its own column of the one generated table
+        kwargs = {name: table[name] for name in series}
     numeric = [x for x in cols if schema[x] in ("int", "float") and not re.search(r"(^id$|_id$|key)", x, re.I)]
     given = getattr(fn, "__globals__", {}).get("FIXWITNESS_ARGS") or {}  # module-level {"param": value}: the user's own values
     for p in inspect.signature(fn).parameters.values():
