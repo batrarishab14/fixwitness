@@ -14,6 +14,8 @@
 - Replayable proof records.
 - dbt's cross-database macros are rendered in the project's own dialect (Snowflake, BigQuery, Postgres, Redshift,
   Databricks), and two queries that both fail because of their own text now come back unverified, not the same.
+- `dbt-check` and `dbt-impact` now read `unique` and `not_null` tests on dbt sources, not only on seeds, and generate
+  more inputs (keys, repeated patterns and delimiters, half values). Projects with source tests can take longer.
 - The PyPI distribution name is `fixwitness-data`. `pip install fixwitness` installs a different, unrelated project.
 
 ## 0.4.0 (23 November 2026)

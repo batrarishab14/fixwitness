@@ -17,6 +17,10 @@ generated inputs fit your real columns and the unit tests run. The relations hav
 against; where they do not, types are inferred from the SQL and the output says so. `--catalog FILE` uses your own
 `catalog.json`, `--no-column-types` skips this.
 
+## Your dbt tests
+`unique`, `not_null` and `dbt_utils.unique_combination_of_columns` tests on sources and seeds are read as facts about your data: a
+difference that only shows on rows they forbid does not fail the check, and the answer names the test it relied on.
+
 ## Postgres projects
 Generated inputs run on DuckDB by default, and fixwitness gives no answer where Postgres differs. Point it at a
 **throwaway** Postgres and both sides run there as written (`pip install '.[dbt,dialects,postgres]'`, plus
