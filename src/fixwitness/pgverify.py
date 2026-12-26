@@ -11,7 +11,7 @@ import json
 import re
 import time
 
-from fixwitness import pglocal, pgrun
+from fixwitness import pglocal, pgrun, pgsetup
 
 MIN_ROW_INPUTS = 3
 _VOLATILE = {"now", "random", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "timeofday",
@@ -227,16 +227,24 @@ def _result(verdict: str, status: str, detail: str, **more) -> dict:
 
 
 def verify_postgres(old_text: str, new_text: str, schema_text: str | None = None, max_inputs: int = 200,
-                    seed: int = 1337, ordered: bool = False, budget_s: int = 600) -> dict:
+                    seed: int = 1337, ordered: bool = False, budget_s: int = 600,
+                    setup: list[str] | None = None, search_path: list[str] | None = None) -> dict:
+    """`setup`: .sql files or folders whose functions and types are created first. `search_path`: the schemas a bare
+    table name can mean in the database these queries run on."""
     try:
-        return _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
+        try:
+            definitions = pgsetup.read_setup(setup) if setup else []
+        except OSError as exc:
+            raise Refused(str(exc)[:200]) from exc
+        world = {"definitions": definitions, "search_path": [s.lower() for s in search_path or []]}
+        return _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world)
     except Refused as exc:
         return _result("unverified", "UNSURE", f"nothing was run: {exc}")
     except pglocal.Unavailable as exc:
         return _result("error", "UNSURE", f"nothing was run: {exc}")
 
 
-def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s) -> dict:
+def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world) -> dict:
     """A query that switched to a differently named table would differ on any made-up data, because the two tables get
     different rows. So it is checked as if the new table held the old one's rows: a difference is then real, and
     agreement is not a PASS."""
@@ -244,11 +252,11 @@ def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s
     before, after = ({t for _, t in check_query(q)} for q in (old_q, new_q))
     gone, came = sorted(before - after), sorted(after - before)
     if not (gone and came):
-        return _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
+        return _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world)
     renamed = _swapped_table(old_q, new_q, gone, came)
     head = new_text.index(new_q)
     rec = _check(old_text, new_text[:head] + renamed + new_text[head + len(new_q):], schema_text, max_inputs, seed,
-                 ordered, budget_s)
+                 ordered, budget_s, world)
     swap = f"assuming {came[0]} holds the same rows as {gone[0]}"
     if rec["status"] == "PASS":
         rec.update(verdict="unverified", status="UNSURE",
@@ -258,11 +266,30 @@ def _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s
     return rec
 
 
-def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s) -> dict:
+def _homes(old_refs: list, new_refs: list, search_path: list) -> tuple[dict, list]:
+    """The schema each table is created in ("" for none), and the (table, schema) pairs where one query wrote the bare
+    name and the other the qualified one. Those are one table only if the search path says so, which the caller
+    reports. Two qualified names, or both spellings inside one query, may be two tables: Refused."""
+    where: dict[str, set] = {}
+    for db, table in old_refs + new_refs:
+        where.setdefault(table, set()).add(db)
+    homes, assumed = {}, []
+    for table, dbs in where.items():
+        if len(dbs) > 1:
+            mixed = any(len({d for d, t in refs if t == table}) > 1 for refs in (old_refs, new_refs))
+            if mixed or len(dbs) > 2 or "" not in dbs:
+                raise Refused(f"table {table} is read under two different schema names")
+            assumed.append((table, max(dbs)))
+        homes[table] = max(dbs)
+    return homes, assumed
+
+
+def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world) -> dict:
     from fixwitness import sqlequiv
     from fixwitness.standalone import InferenceError, infer_sql_schema
     (old_q, old_wrap), (new_q, new_wrap) = split_file(old_text), split_file(new_text)
-    refs = check_query(old_q) + check_query(new_q)
+    old_refs, new_refs = check_query(old_q), check_query(new_q)
+    refs = old_refs + new_refs
     moved = ""
     if old_wrap != new_wrap:
         if _unqualified(old_wrap) != _unqualified(new_wrap):
@@ -277,9 +304,7 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
     where: dict[str, set] = {}
     for db, table in refs:
         where.setdefault(table, set()).add(db)
-    clash = sorted(t for t, dbs in where.items() if len(dbs) > 1)
-    if clash:
-        raise Refused(f"table {clash[0]} is read under two different schema names")
+    homes, assumed = _homes(old_refs, new_refs, world["search_path"])
     if schema_text:
         schema = sqlequiv.parse_schema(schema_text, "postgres")
         notes = []
@@ -298,11 +323,14 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
     declared = _declared_types(schema_text) if schema_text else {}
     if declared:
         schema = _typed(schema, declared, (old_q, new_q))
-    schemas = {t: next(iter(dbs)) for t, dbs in where.items()}
+    schemas = homes
 
     with pglocal.cluster() as con:
         version = con.info.server_version
+        setup_note = pgsetup.install(con, world["definitions"]) if world["definitions"] else ""
+        search = list(dict.fromkeys(world["search_path"] + [schemas[t] for t, _ in assumed]))
         state = {"con": con, "declared": declared, "schemas": schemas, "deadline": time.monotonic() + budget_s,
+                 "search_path": search,
                  "rows_seen": set(), "resource_error": "", "counted": (old_q, new_q), "columns": {}}
         with pgrun.local(state):
             def check(o, n, columns=None):
@@ -345,6 +373,8 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
         rec.pop(k, None)   # proof replay and repro.sql run on DuckDB, which this verdict did not use
     rec["engine"] = f"postgres {version // 10000}.{version % 10000}"
     rec["notes"] = list(rec.get("notes", [])) + notes + [f"both queries run as written on a throwaway {rec['engine']}"]
+    if setup_note:
+        rec["notes"].append(setup_note)
     types = [state["columns"].get(q) for q in (old_q, new_q)]
     ran_ok = rec.get("inputs_run", 0) - rec.get("inputs_both_failed", 0)
     if state["resource_error"]:
@@ -362,6 +392,14 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s)
             and "query fails on this input" in rec["detail"]:
         rec.update(verdict="unverified", detail=f"{rec['detail']}; with guessed column types this may not be real "
                    "(pass --schema)")
+    unproven = [(t, s) for t, s in assumed if s not in world["search_path"]]
+    if unproven:
+        same = ", ".join(f"{t} is {s}.{t}" for t, s in unproven)
+        if rec["verdict"] == "equivalent":
+            rec.update(verdict="unverified", detail=f"same result assuming {same}, but nothing here shows that it is "
+                       f"(pass --search-path {','.join(sorted({s for _, s in unproven}))} if so)")
+        else:
+            rec["detail"] = f"{rec.get('detail', '')} (assuming {same})"
     rec["detail"] = f"{rec.get('detail', '')}{moved}"
     rec["status"] = {"equivalent": "PASS", "different": "FAIL_DIVERGENCE"}.get(rec["verdict"], "UNSURE")
     if rec.get("order_divergence") and rec["verdict"] == "different":

@@ -106,6 +106,9 @@ def _execute_local(st: dict, sql: str, schema, tables) -> Table:
                 raise LoadError(f"input does not fit the column types: {type(exc).__name__}: {exc}"[:300]) from exc
             if st.get("timezone"):
                 cur.execute("SELECT set_config('TimeZone', %s, true)", (st["timezone"],))
+            if st.get("search_path"):
+                cur.execute("SELECT set_config('search_path', %s, true)",
+                            (", ".join(_qi(n) for n in st["search_path"]) + ", public",))
             cur.execute("SET TRANSACTION READ ONLY")
             try:
                 cur.execute(sql, prepare=True)   # extended protocol: the server refuses a second statement

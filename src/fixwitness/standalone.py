@@ -3071,8 +3071,13 @@ def verify_command(args) -> int:
                 from fixwitness.sparkverify import verify_spark as verify_native
             else:
                 from fixwitness.pgverify import verify_postgres as verify_native
+            options = {}
+            if getattr(args, "postgres_local", False):
+                options = {"setup": getattr(args, "postgres_setup", None), "search_path": [
+                    n.strip() for n in (getattr(args, "search_path", None) or "").split(",") if n.strip()]}
             rec = verify_native(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
-                                  args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered)
+                                  args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered,
+                                  **options)
             if args.json:
                 print(json.dumps(rec, indent=2, default=str))
             else:
