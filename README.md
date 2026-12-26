@@ -309,7 +309,10 @@ git checkout models/marts/orders.sql && dbt run --empty && dbt test --select tes
 
 On your own project: run `fixwitness dbt-check` in the project folder after editing (it uses your profile to compile only;
 models never run on your data). Exit code 0 same, 1 different, 2 unverified. *Unverified* is never a pass: the line says
-what is missing. In CI, use the Action with `mode: dbt` ([example workflow](examples/github-action-dbt.yml)); it posts the
+what is missing. For an incremental model whose
+edit is inside `is_incremental()`, it also compiles both versions as an incremental run (in a temporary copy of the
+project, with `{{ this }}` as a generated input): different rows are reported as *different*; no difference stays
+*unverified*, and how the run merges rows into the table is not run. In CI, use the Action with `mode: dbt` ([example workflow](examples/github-action-dbt.yml)); it posts the
 three answers, the rows and the unit test as one pull-request comment.
 
 ## SQL queries and dbt models

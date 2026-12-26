@@ -32,7 +32,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from fixwitness import dbtimpact, dbtmode, dbtoverrides, dbtunit
+from fixwitness import dbtimpact, dbtmode, dbtoverrides, dbtunit, incremental
 
 MARKER = "<!-- fixwitness -->"
 ANSWER = {"SAME": "same", "DIFFERS": "different", "UNVERIFIED": "unverified"}
@@ -503,6 +503,24 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                 own = impact("records_own", True, again, catalogs=with_parents(again))
                 write(own, True)
                 _merge_own_tests(res, own, again)
+        if manifest is None and not base_manifest and not state and Path(shlex.split(compile_cmd)[0]).name == "dbt":
+            def compile_incremental(copied: Path, target: Path, names: list[str]) -> Path:
+                cmd = shlex.join([*shlex.split(compile_cmd), "--select", *names])
+                return compile_project(copied, target, cmd, env)
+
+            built = tdp / "new" / "catalog.json"   # the incremental inputs are built models: use their types too
+
+            def compare_incremental(a: Path, b: Path) -> dict:
+                types = (built, built) if built.is_file() else (old_catalog, new_catalog)
+                return dbtimpact.dbt_impact.__wrapped__(str(a), str(b), schema_text=schema_text, dialect=dialect,
+                                            max_cases=max_cases, seed=seed, out_dir=str(tdp / "records_inc"),
+                                            old_catalog=types[0], new_catalog=types[1], planner=planner,
+                                            warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=True)
+
+            with _base_worktree(project, base or "HEAD") as old_project:
+                incremental.check_incremental(res, project, old_project, old_m, new_m, tdp,
+                                              compile_incremental, compare_incremental,
+                                              catalog=built)
         for r in res.get("models") or []:   # the proof records lived in the temporary folder
             r.pop("record_path", None)
             r.pop("replay", None)
