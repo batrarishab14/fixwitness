@@ -2659,6 +2659,7 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
         if t.is_alive():
             stop.set()
             give_up()
+            _stop_thread(t)
             return {"format": PROOF_FORMAT, "old": {"sql": old_sql, "dialect": old_dialect, "sha256": _sha(old_sql)},
                     "new": {"sql": new_sql, "dialect": new_dialect, "sha256": _sha(new_sql)},
                     "schema": schema, "seed": seed, "max_inputs": max_inputs, "ordered": ordered, "prove": prove,
@@ -2668,6 +2669,15 @@ def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, st
     if "error" in box:
         raise box["error"]
     return box["record"]
+
+
+def _stop_thread(t, wait: float = 10.0) -> None:
+    """Ask an abandoned check to stop. It ends at its next Python instruction (a query already running finishes first);
+    left alone it kept computing beside every later model, and large projects ran out of memory."""
+    import ctypes
+    if t.ident is not None:
+        ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(t.ident), ctypes.py_object(_Abandoned))
+    t.join(wait)
 
 
 def _time_limit(value: float | None) -> float | None:
