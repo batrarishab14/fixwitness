@@ -100,6 +100,8 @@ class PurityAndMissingLibraryTests(unittest.TestCase):
             "import re\ndef f(x):\n    return getattr(re, x)\n",
             "import re\ndef f(x):\n    return vars(re)['enum']\n",
             "def f(x):\n    return ().__class__.__base__.__subclasses__()\n",
+            "import re\ndef f(x):\n    m = re\n    return m.enum.sys.modules['os']\n",
+            "import re\nm = re\ndef f(x):\n    e = m.enum\n    return e.sys.modules['os']\n",
             "import importlib\ndef f(x):\n    return importlib.import_module('os')\n",
         ]
         for src in cases:
@@ -108,6 +110,7 @@ class PurityAndMissingLibraryTests(unittest.TestCase):
         for src in [
             "import re\ndef f(x):\n    return re.sub('a', 'b', x, flags=re.IGNORECASE)\n",
             "def f(df):\n    return df.os.str.lower()\n",
+            "import math\ndef f(x):\n    pi = math.pi\n    return pi * x\n",
             "import numpy as np\ndef f(x):\n    return getattr(np, 'floor')(x)\n",
         ]:
             with self.subTest(src=src):

@@ -139,6 +139,25 @@ def _check_reach(node: ast.AST, aliases: dict[str, str], imported: dict[str, str
     return None
 
 
+def _follow_module_names(nodes: list[ast.AST], aliases: dict[str, str], imported: dict[str, str]) -> None:
+    """`m = re` or `e = re.enum` hands the module a new name; record it so later uses are still seen."""
+    assigns = sorted((n for root in nodes for n in ast.walk(root) if isinstance(n, ast.Assign)),
+                     key=lambda n: (n.lineno, n.col_offset))
+    for node in assigns:
+        root = node.value
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        if not isinstance(root, ast.Name) or (root.id not in aliases and root.id not in imported):
+            continue
+        dotted = _dotted_name(node.value, aliases, imported)
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id != dotted:
+                if isinstance(node.value, ast.Name) and root.id in aliases:
+                    aliases[target.id] = dotted
+                else:
+                    imported[target.id] = dotted
+
+
 def check_purity(source: str, func_name: str | None = None) -> str | None:
     """Conservatively check a Python source string for file/network/env/time/random/global impurity.
 
@@ -193,6 +212,8 @@ def check_purity(source: str, func_name: str | None = None) -> str | None:
             fn_imp = _collect_imports(list(ast.walk(root_node)), local_aliases, local_imported)
             if fn_imp:
                 return fn_imp
+
+        _follow_module_names([*module_stmts, root_node], local_aliases, local_imported)
 
         shadowed: frozenset = frozenset()
         if isinstance(root_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
