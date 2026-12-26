@@ -988,6 +988,28 @@ def _with_upstream_not_null(constraints: dict | None, reads: set[str], bare0: di
     return out or constraints
 
 
+def _statement_tokens(sql: str, dialect: str) -> list | None:
+    """The query's tokens as written, without comments, spacing and the optional OUTER and INNER of a join.
+    None when the text cannot be read that way."""
+    import sqlglot
+    if "/*!" in sql:   # MySQL runs what is inside these comments
+        return None
+    try:
+        tokens = sqlglot.Dialect.get_or_raise(dialect).tokenize(sql)
+    except Exception:
+        return None
+    words = [sql[t.start:t.end + 1] for t in tokens]
+    upper = [w.upper() for w in words]
+    out = []
+    for i, word in enumerate(words):
+        after = upper[i + 1] if i + 1 < len(words) else ""
+        before = upper[i - 1] if i else ""
+        if after == "JOIN" and (upper[i] == "INNER" or upper[i] == "OUTER" and before in ("LEFT", "RIGHT", "FULL")):
+            continue
+        out.append(upper[i] if upper[i] in ("LEFT", "RIGHT", "FULL", "JOIN") else word)
+    return out
+
+
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
                    pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
@@ -1030,6 +1052,11 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                 same_reason = "identical compiled SQL" if local else "identical after inlining upstream models"
                 row.update(status="SAME", reason=same_reason, proved=True, inputs=0,
                            evidence="identical statement")
+                continue
+            tokens = _statement_tokens(o, adapter)
+            if tokens is not None and tokens == _statement_tokens(n, adapter):
+                row.update(status="SAME", proved=True, inputs=0, evidence="identical statement",
+                           reason="the same query: only comments, spacing or an optional join keyword differ")
                 continue
             try:
                 if local:
