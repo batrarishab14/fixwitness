@@ -104,6 +104,29 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
     return m
 
 
+def _moved_sources(old_project: Path, new_project: Path) -> dict:
+    """Variables naming where the source data lives (*_schema, *_database) whose value the edit changed."""
+    import yaml
+
+    def places(project: Path) -> dict:
+        try:
+            config = yaml.safe_load((project / "dbt_project.yml").read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            return {}
+        found: dict = {}
+        todo = [config.get("vars") or {}]
+        while todo:
+            for key, value in todo.pop().items():
+                if isinstance(value, dict):
+                    todo.append(value)
+                elif isinstance(value, str) and str(key).endswith(("_schema", "_database")) and "{" not in value:
+                    found[str(key)] = value
+        return found
+
+    old, new = places(old_project), places(new_project)
+    return {k: v for k, v in new.items() if k in old and old[k] != v}
+
+
 def _left_out(old_manifest: Path, new_manifest: Path) -> tuple[dict, list]:
     """Of the nodes left out of either compile: ({model: why} for those the edit may reach, all names)."""
     names: set = set()
@@ -389,6 +412,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
     old_catalog = new_catalog = (Path(catalog) if catalog else None)
     with tempfile.TemporaryDirectory(prefix="fixwitness_dbt_") as td:
         tdp = Path(td)
+        moved: dict = {}
         new_m = Path(manifest) if manifest else compile_project(project, tdp / "new", compile_cmd, env)
         unrendered = "" if manifest else render_as_run(project, new_m, tdp / "new_run", compile_cmd, env)
         if unit_tests and not manifest:
@@ -406,10 +430,16 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
             with _base_worktree(project, base or "HEAD") as old_project:
                 if not (old_project / "dbt_project.yml").is_file():
                     raise CheckError(f"the base revision {base or 'HEAD'} has no dbt project at {project}")
-                old_m = compile_project(old_project, tdp / "old", compile_cmd, env)
-                unrendered = render_as_run(old_project, old_m, tdp / "old_run", compile_cmd, env) or unrendered
+                moved = _moved_sources(old_project, project)
+                old_cmd = compile_cmd
+                if moved and "--vars" not in str(compile_cmd or ""):
+                    old_cmd = f"{compile_cmd} --vars {shlex.quote(json.dumps(moved))}"
+                else:
+                    moved = {}
+                old_m = compile_project(old_project, tdp / "old", old_cmd, env)
+                unrendered = render_as_run(old_project, old_m, tdp / "old_run", old_cmd, env) or unrendered
                 if unit_tests:
-                    note_returns(old_project, old_m, tdp / "old_noted", compile_cmd, env)
+                    note_returns(old_project, old_m, tdp / "old_noted", old_cmd, env)
         if real_types and manifest is None and new_catalog is None:
             found = column_types(project, tdp / "new", compile_cmd, env)
             old_catalog = new_catalog = found
@@ -429,6 +459,10 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
             return found
 
         res = impact("records", local)
+        if moved:
+            res["not_checked"] = [*(res.get("not_checked") or []),
+                                  f"the edit changes where the source data is read from; both versions were compiled "
+                                  f"with the new value of {', '.join(sorted(moved))} so they read the same data"]
         if left_out:
             res["not_checked"] = [*(res.get("not_checked") or []),
                                   "nodes that do not compile on this warehouse and were left out: " + ", ".join(left_out)]
