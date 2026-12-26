@@ -535,8 +535,8 @@ def on_postgres_requested(postgres_url: str | None, adapter: str) -> bool:
 
 def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: dbtmode.Graph, adapter: str,
                    user_schema: dict, constraints: dict, max_cases: int, seed: int, time_limit: float) -> list:
-    """A dbt test is a query for the rows that fail it: compare the old and new query of each test whose SQL changed.
-    Rows that are not such a test (an uncalled macro) come back as they were."""
+    """Compare what each changed dbt test counts as failures (its fail_calc over its query), old against new.
+    Only a test found to differ gets a new row; agreement on generated rows does not clear a changed test."""
     def queries(raw: dict, g: dbtmode.Graph) -> dict:
         out = {}
         for node in (raw.get("nodes") or {}).values():
@@ -544,7 +544,9 @@ def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: 
                 sql = node["compiled_code"]
                 for rel in sorted(g.relations, key=len, reverse=True):
                     sql = sql.replace(rel, '"' + g.relations[rel].replace('"', '""') + '"')
-                out[node.get("name")] = sql
+                fail_calc = (node.get("config") or {}).get("fail_calc") or "count(*)"
+                body = sql.strip().rstrip(";")
+                out[node.get("name")] = f"SELECT {fail_calc} AS failures FROM (\n{body}\n) AS dbt_internal_test"
         return out
 
     old, new = queries(raw0, g0), queries(raw1, g1)
@@ -570,10 +572,10 @@ def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: 
                                              time_limit=time_limit))
                 result.pop("record", None)
                 if result.get("status") == "DIFFERS":
-                    result["reason"] = "the test flags different rows: " + result["reason"]
-        except (standalone.InferenceError, ValueError) as exc:
-            result.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
-        out.append(result)
+                    result["reason"] = "the test reports a different failure count: " + result["reason"]
+        except (standalone.InferenceError, ValueError):
+            result["status"] = "UNVERIFIED"
+        out.append(result if result.get("status") == "DIFFERS" else row)
     return out
 
 
@@ -706,11 +708,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     if unseen and not on_postgres_requested(postgres_url, adapter):
         compared = _compare_tests(unseen, raw0, raw1, g0, g1, adapter, user_schema, all_constraints, max_cases, seed,
                                   DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
-        if compared and all(r["status"] != "UNVERIFIED" for r in compared):
+        if any(r["status"] == "DIFFERS" for r in compared):
             return _summarise(compared, g0, g1, [], local=local)
-        unseen = compared or unseen
-        if any(r["status"] == "DIFFERS" for r in unseen):
-            return _summarise(unseen, g0, g1, [], local=local)
     if unseen:
         # "no model changed" says nothing about a test, or about a macro that nothing compiled here calls
         reason = "no dbt model's compiled SQL changed, but " + "; ".join(u["reason"] for u in unseen[:3])
