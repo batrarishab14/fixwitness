@@ -35,6 +35,7 @@ Run as: python -m fixwitness.sqlrun [--engine auto|duckdb|sqlite] [--dialect D] 
 from __future__ import annotations
 
 import csv
+import importlib.util
 import datetime as _dt
 import decimal
 import io
@@ -43,6 +44,7 @@ import importlib.util
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 BUNDLE_KEY = "fixwitness_tables"
@@ -482,10 +484,19 @@ def seed_column_key(name: str) -> str:
     return n.lower()
 
 
+def _skip_absent_pandas() -> None:
+    """DuckDB tries `import pandas` for every value it binds. When pandas is not installed each try searches the
+    whole path again (450,000 times in one model check), so remember that it is absent."""
+    if "pandas" not in sys.modules and importlib.util.find_spec("pandas") is None:
+        sys.modules["pandas"] = None
+
+
 def load_tables(con, engine: str, tables: dict[str, str], types: dict[str, dict[str, str]],
                 exact: dict[str, dict[str, str]] | None = None) -> None:
     """Create and fill each table. `exact`: the SQL type dbt gave a column (DuckDB only), used in
     place of the kind's default type so the models see the column exactly as dbt built it."""
+    if engine == "duckdb":
+        _skip_absent_pandas()
     for name, text in tables.items():
         header, kinds, values = typed_rows(name, text, types, engine)
         given = {seed_column_key(c): (c, t) for c, t in ((exact or {}).get(name) or {}).items()} \
