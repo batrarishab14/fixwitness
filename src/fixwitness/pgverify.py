@@ -11,7 +11,7 @@ import json
 import re
 import time
 
-from fixwitness import pglocal, pgrun, pgsetup
+from fixwitness import pglocal, pgoptin, pgrun, pgsetup
 
 MIN_ROW_INPUTS = 3
 _VOLATILE = {"now", "random", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "timeofday",
@@ -247,6 +247,54 @@ def fill(text: str, variables: dict[str, str], used: set) -> str:
     return _PLACEHOLDER.sub(put, text) if variables else text
 
 
+def _rewritten(text: str, change) -> str:
+    """`text` with `change(query, tokens)` applied to its query; the statements around it stay as they are."""
+    query = split_file(text)[0]
+    return text.replace(query, change(query, _tokens(query)), 1)
+
+
+def _with_options(old_text: str, new_text: str, freeze: bool, arrays: bool, verify) -> dict:
+    """`verify(old, new)` after the opt-in rewrites, with what was used named in the answer."""
+    used = []
+    try:
+        if arrays:
+            (a, a_set), (b, b_set) = (pgoptin.array_shape(split_file(t)[0]) for t in (old_text, new_text))
+            if a or b:
+                if a_set != b_set:
+                    raise Refused("one version puts an array in a set order and the other does not")
+                old_text, new_text = (_rewritten(t, pgoptin.order_arrays) for t in (old_text, new_text))
+                used.append("ignore-array-order")
+        runs = [(old_text, new_text)]
+        if freeze:
+            frozen = [tuple(_rewritten(t, lambda q, k, at=at: pgoptin.freeze_clock(q, k, at))
+                            for t in (old_text, new_text)) for at in pgoptin.INSTANTS]
+            if frozen[0] != (old_text, new_text):
+                runs = frozen
+                used.append("freeze-clock")
+    except pgoptin.NotSafe as exc:
+        raise Refused(str(exc)) from exc
+    if not used:
+        return verify(old_text, new_text)
+    held, at = None, None
+    for i, (old, new) in enumerate(runs):
+        rec = verify(old, new)
+        if rec["verdict"] == "different":
+            held, at = rec, i
+            break
+        if held is None or held["verdict"] == "equivalent":
+            held = rec
+    rec = held
+    said = []
+    if "freeze-clock" in used:
+        said.append(f"with the clock fixed at {pgoptin.INSTANTS[at]} UTC" if at is not None
+                    else f"with the clock fixed, at {len(runs)} moments only")
+    if "ignore-array-order" in used:
+        said.append("ignoring the order inside arrays and joined strings")
+    rec["options_used"] = used
+    rec["detail"] = f"{rec['detail']} ({'; '.join(said)})"
+    return rec
+
+
 def _result(verdict: str, status: str, detail: str, **more) -> dict:
     return dict(verdict=verdict, status=status, detail=detail, **more)
 
@@ -254,7 +302,8 @@ def _result(verdict: str, status: str, detail: str, **more) -> dict:
 def verify_postgres(old_text: str, new_text: str, schema_text: str | None = None, max_inputs: int = 200,
                     seed: int = 1337, ordered: bool = False, budget_s: int = 600,
                     setup: list[str] | None = None, search_path: list[str] | None = None,
-                    tables_from: str | None = None, variables: dict[str, str] | None = None) -> dict:
+                    tables_from: str | None = None, variables: dict[str, str] | None = None,
+                    freeze_clock: bool = False, ignore_array_order: bool = False) -> dict:
     """`setup`: .sql files or folders whose functions and types are created first. `search_path`: the schemas a bare
     table name can mean in the database these queries run on. `tables_from`: a folder whose CREATE TABLE statements
     give the column types, instead of `schema_text`. `variables`: values for `{{ name }}` in both queries."""
@@ -272,7 +321,9 @@ def verify_postgres(old_text: str, new_text: str, schema_text: str | None = None
                 schema_text = pgsetup.tables_for(tables_from, refs, world["search_path"])
             except OSError as exc:
                 raise Refused(str(exc)[:200]) from exc
-        rec = _verify(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world)
+        world["any_array_order"] = ignore_array_order
+        rec = _with_options(old_text, new_text, freeze_clock, ignore_array_order,
+                            lambda o, n: _verify(o, n, schema_text, max_inputs, seed, ordered, budget_s, world))
         if used:
             with_values = ", ".join(f"{n}={variables[n]}" for n in sorted(used))
             rec["detail"] = f"{rec['detail']} (checked only with {with_values})"

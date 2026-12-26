@@ -3077,6 +3077,8 @@ def verify_command(args) -> int:
                 options = {"setup": getattr(args, "postgres_setup", None), "search_path": [
                     n.strip() for n in (getattr(args, "search_path", None) or "").split(",") if n.strip()],
                     "tables_from": folder,
+                    "freeze_clock": getattr(args, "freeze_clock", False),
+                    "ignore_array_order": getattr(args, "ignore_array_order", False),
                     "variables": dict(v.split("=", 1) for v in (getattr(args, "var", None) or []) if "=" in v)}
             rec = verify_native(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
                                   args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered,

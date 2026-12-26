@@ -800,6 +800,8 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--postgres-local", action="store_true", help="SQL: run both queries as written on a throwaway Postgres that fixwitness creates and deletes (needs initdb/pg_ctl and psycopg); reads only, one query per file")
     vf.add_argument("--postgres-setup", action="append", metavar="PATH", help="with --postgres-local: a .sql file or folder whose CREATE FUNCTION/TYPE/DOMAIN statements are run on the throwaway server first (repeatable)")
     vf.add_argument("--var", action="append", metavar="NAME=VALUE", help="with --postgres-local: the value of {{ NAME }} in both queries, for example ds=2026-01-31 (repeatable); the verdict is for that value only")
+    vf.add_argument("--freeze-clock", action="store_true", help="with --postgres-local: replace now(), current_date and the like with fixed moments, instead of refusing; the answer says so")
+    vf.add_argument("--ignore-array-order", action="store_true", help="with --postgres-local: compare arrays and joined strings built without ORDER BY by their contents, instead of refusing; the answer says so")
     vf.add_argument("--search-path", metavar="SCHEMAS", help="with --postgres-local: comma-separated schemas a bare table name can mean, as your database's search_path has them")
     vf.add_argument("--spark-local", action="store_true", help="SQL: run both Databricks/Spark queries as written on a local Spark session (needs pyspark and Java; never contacts a workspace); reads only, one query per file")
     vf.add_argument("--max-cases", type=int, help="generated inputs (default 200)")
