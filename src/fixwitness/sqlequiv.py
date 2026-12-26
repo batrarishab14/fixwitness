@@ -2147,6 +2147,35 @@ def _has_strict_total_order(sql: str, dialect: str | None, out_table) -> bool:
     return len(set(norm_keys)) == len(norm_keys)
 
 
+def _unordered_numbering(sql: str, dialect: str | None) -> bool:
+    """A window that hands each row a position (ROW_NUMBER, NTILE, LAG ...) with nothing to order by: no ORDER BY, or
+    only constants. `ORDER BY 1` inside OVER is the number one, not the first column, so the engine picks."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+    except Exception:
+        return False
+    positional = (exp.RowNumber, exp.Ntile, exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue, exp.NthValue)
+    for win in tree.find_all(exp.Window):
+        func = win.this
+        while isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)):
+            func = func.this
+        order = win.args.get("order")
+        if isinstance(func, positional) and not any(o.find(exp.Column) for o in (order.expressions if order else [])):
+            return True
+    return False
+
+
+def _depends_on_row_order(sql: str, dialect: str | None, schema, tables) -> bool:
+    """The same rows stored in another order give another answer."""
+    first = _run(sql, dialect, schema, tables)
+    for reorder in (lambda rows: rows[::-1], lambda rows: rows[1:] + rows[:1]):
+        if compare(first, _run(sql, dialect, schema, {t: reorder(rows) for t, rows in tables.items()}), False):
+            return True
+    return False
+
+
 def _order_by_differs_without_total_order(old_sql: str, old_dialect: str | None,
                                           new_sql: str, new_dialect: str | None) -> bool:
     """True when one side has a top-level ORDER BY and the other does not (order becomes implementation-defined)."""
@@ -2649,6 +2678,8 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     if engine is None and not pgrun.is_local():   # on the throwaway Postgres the tables are created under their own names
         old_sql = sanitize_refs(old_sql, schema, old_dialect)
         new_sql = sanitize_refs(new_sql, schema, new_dialect)
+    numbering = _unordered_numbering(old_sql, old_dialect) or _unordered_numbering(new_sql, new_dialect)
+    arbitrary = 0
     ran = both_failed = with_rows = 0
     notes: list[str] = []
     record["notes"] = notes  # semantics modelled or not modelled (see fixwitness.semantics)
@@ -2789,9 +2820,16 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                     if judged is False:   # the same message on a later input has the same answer
                         data_errors.add((side, r[1]))
         why = compare(o, n, ordered)
+        if why and numbering and (_depends_on_row_order(old_sql, old_dialect, schema, inp.tables)
+                                  or _depends_on_row_order(new_sql, new_dialect, schema, inp.tables)):
+            arbitrary += 1   # the engine chose which row got which number, so this difference is not evidence
+            why = None
         if why:
             with time_budget(None):   # a divergence is found: shrinking it is bounded by its own step budget
                 small = _shrink(schema, inp.tables, old_sql, new_sql, old_dialect, new_dialect, ordered)
+                if numbering and (_depends_on_row_order(old_sql, old_dialect, schema, small)
+                                  or _depends_on_row_order(new_sql, new_dialect, schema, small)):
+                    small = inp.tables   # shrinking reached rows the engine may number either way
                 so, sn = _run(old_sql, old_dialect, schema, small), _run(new_sql, new_dialect, schema, small)
             why = compare(so, sn, ordered) or why
             record.update(verdict="different", inputs_run=ran, detail=why,
@@ -2848,6 +2886,12 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         record.update(verdict="error", inputs_run=ran, detail="both queries failed on every generated input "
                       f"(first error: {first_error}). Usual causes: a table or column missing from the schema, "
                       "or SQL of another dialect (pass --dialect NAME)")
+    elif arbitrary:
+        record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed,
+                      detail=f"cannot decide: results differed on {arbitrary} of {ran} generated inputs only where a window "
+                             "numbers rows with no real ORDER BY (ORDER BY 1 there is a constant), so the engine picks "
+                             "which row comes first. Order by columns that identify a row; this is NOT evidence of "
+                             "equivalence")
     elif drops:  # sqlglot lost something: "no difference" would only describe the translated queries
         record.update(verdict="unverified", inputs_run=ran, inputs_both_failed=both_failed,
                       detail=f"no difference on {ran} generated inputs, but the translation to DuckDB may have dropped "
