@@ -986,6 +986,8 @@ def _collect(tree, facts: _Facts):
         for col in scope.columns:
             if owner.get(id(col), scope) is not scope:
                 continue
+            if _names_select_alias(col, scope, facts):
+                continue   # GROUP BY k / HAVING k / ORDER BY k after `expr AS k`: not an input column
             keys = _resolve(col, scope, facts)
             if facts.lateral_alias and any(k[0] != "_derived" for k in keys) and _may_be_select_alias(col, scope):
                 # a source column wins when there is one, else the SELECT's own alias: the SQL cannot say which,
@@ -1018,6 +1020,33 @@ def _may_be_select_alias(col, scope) -> bool:
     return any(isinstance(e, exp.Alias) and e is not node and e.alias.lower() == name
                and not any(c.name.lower() == name for c in e.this.find_all(exp.Column))
                for e in select.expressions)
+
+
+def _names_select_alias(col, scope, facts: _Facts) -> bool:
+    """A bare name in GROUP BY, HAVING, QUALIFY or ORDER BY that is this SELECT's alias for something else.
+    It is an input column only when a declared table in scope really has that name; otherwise inventing one would
+    make the database group by the made-up column instead of the alias."""
+    from sqlglot import exp
+    select = scope.expression
+    if col.table or not isinstance(select, exp.Select):
+        return False
+    node = col
+    while node.parent is not None and node.parent is not select:
+        node = node.parent
+    if node.parent is not select or node.arg_key not in ("group", "having", "qualify", "order"):
+        return False
+    name = col.name.lower()
+    if not any(isinstance(e, exp.Alias) and e.alias.lower() == name
+               and not any(c.name.lower() == name for c in e.this.find_all(exp.Column))
+               for e in select.expressions):
+        return False
+    for _, src in scope.selected_sources.values():
+        if isinstance(src, exp.Table):
+            if any(c.lower() == name for c in (facts.declared or {}).get(src.name, {})):
+                return False
+        elif any(n.lower() == name for n in getattr(src.expression, "named_selects", [])):
+            return False   # a CTE or subquery in scope has a column of that name
+    return True
 
 
 def _evidence(col, key, scope, facts: _Facts):
@@ -2214,14 +2243,23 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
     return list(dict.fromkeys(reasons))
 
 
-def _replays_clean_in_duckdb(script: str) -> bool:
+def _replays_clean_in_duckdb(script: str, counterexample: dict | None = None) -> bool:
+    """Every statement runs, except that a query recorded as failing on these rows must fail the same way."""
+    recorded = [str((counterexample or {}).get(k, "")) for k in ("old_result", "new_result")]
     try:
         import duckdb
         con = duckdb.connect()
-        con.execute(script)
-        return True
+        statements = duckdb.extract_statements(script)
     except Exception:
         return False
+    for statement in statements:
+        try:
+            con.execute(statement).fetchall()
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"[:300]
+            if error not in recorded:
+                return False
+    return True
 
 
 import contextvars
@@ -2401,7 +2439,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
                      dbt_parse: bool = False, shared_lineage: bool = False, null_order_runs: bool = False,
                      window_runs: bool | None = None, catalog: str | None = None) -> dict:
     """Inner implementation of verify_sql."""
-    from fixwitness import sqlequiv
+    from fixwitness import focus, sqlequiv
+    old_text, new_text, focus_note = focus.focus(old_text, new_text)
     raw_old, raw_new = old_text, new_text
     if schema_text is not None and not schema_text.strip():
         schema_text = None   # a blank --schema file (a model that reads no table has nothing to declare): infer, as without it
@@ -2426,6 +2465,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
             blockers.append({"stage": "gate", "reason": r})
 
     render_notes: list = [dialect_note] if dialect_note else []
+    if focus_note:
+        render_notes.append(focus_note)
     _cfg_note = _config_change_note(raw_old, raw_new)
     if _cfg_note:
         render_notes.append(_cfg_note)
@@ -2737,7 +2778,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     if rec["status"] in ("FAIL_DIVERGENCE", "ORDER_DIVERGENCE"):
         rec["repro_sql"] = repro_sql(rec)
         if rec["schema_source"] == "inferred" and any(k.startswith("nested:") for cols in schema.values() for k in cols.values()):
-            if not _replays_clean_in_duckdb(rec["repro_sql"]):
+            if not _replays_clean_in_duckdb(rec["repro_sql"], rec.get("counterexample")):
                 rec["verdict"] = "unverified"
                 rec["status"] = "UNSURE"
                 rec["detail"] = "nothing was run: divergence on inferred nested type did not replay cleanly in DuckDB"
@@ -2803,11 +2844,30 @@ def _csv_cells(text: str) -> list:
     return rows
 
 
+def _duck_literal(value) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, float)):
+        return repr(value) if value == value and abs(value) != float("inf") else f"'{value}'"
+    if isinstance(value, list):
+        return "[" + ", ".join(_duck_literal(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_duck_literal(str(k))}: {_duck_literal(v)}" for k, v in value.items()) + "}"
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def _lit(v, kind: str) -> str:
     if v is None or (v == "" and kind != "text"):   # an empty field in a non-text column is NULL
         return "NULL"
     if kind.startswith("nested:"):
-        return "CAST('" + v.replace("'", "''") + f"' AS {kind[len('nested:'):]})"
+        import json
+        try:   # DuckDB's text cast does not read JSON's \uXXXX escapes, so write a struct/list literal instead
+            v = _duck_literal(json.loads(v))
+        except ValueError:
+            v = "'" + v.replace("'", "''") + "'"
+        return f"CAST({v} AS {kind[len('nested:'):]})"
     if kind in ("integer", "number"):
         return v
     if kind == "boolean":
@@ -2824,6 +2884,8 @@ def repro_sql(rec: dict) -> str:
     out = ["-- fixwitness reproducer: runs in plain DuckDB (duckdb < repro.sql); fixwitness is not needed.",
            f"-- smallest input found: {ce['label']}", ""]
     for t, cols in schema.items():
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", t):
+            t = '"' + t.replace('"', '""') + '"'   # a BigQuery wildcard table such as events_*
         out.append(f"CREATE TABLE {t} (" + ", ".join(f'"{c}" {_duck_type(k)}' for c, k in cols.items()) + ");")
         rows = _csv_cells(ce["tables"].get(t, "")) if t in ce["tables"] else []
         header, body = (rows[0], rows[1:]) if rows else ([], [])

@@ -19,6 +19,7 @@ import contextvars
 import csv
 import hashlib
 import io
+import datetime as _dt
 import itertools
 import json
 import math
@@ -122,6 +123,116 @@ def nested_pool(kind: str) -> tuple:
 
 def pool_of(kind: str) -> list:
     return list(nested_pool(kind)) if kind.startswith(NESTED) else _POOLS[kind]
+
+
+def _nested_value(kind: str, text: str):
+    """One value of a nested kind with `text` in every text leaf (an array gets one element)."""
+    from sqlglot import exp
+
+    def fill(dt):
+        if dt.is_type(exp.DataType.Type.STRUCT):
+            return {f.name: fill(f.args["kind"]) for f in dt.expressions}
+        if dt.is_type(exp.DataType.Type.ARRAY):
+            return [fill(dt.expressions[0])]
+        leaf = _kind_of_type(dt.sql(dialect="duckdb"))
+        if leaf == "text":
+            return text
+        return next((v for v in _POOLS[leaf] if v), _POOLS[leaf][-1])
+
+    return fill(exp.DataType.build(kind[len(NESTED):], dialect="duckdb"))
+
+
+def _nested_literal_inputs(schema, base, pools, extra_text) -> list[Input]:
+    """The queries' own strings inside STRUCT fields and array elements (`UNNEST(params) AS p ... p.key = 'x'`)."""
+    out: list[Input] = []
+    for t, cols in schema.items():
+        for c, k in cols.items():
+            if not k.startswith(NESTED) or not base.get(t):
+                continue
+            for text in extra_text[:8]:
+                value = _nested_value(k, text)
+                out.append(Input(f"{t}.{c} holds {text!r}", {**base, t: [{**base[t][0], c: value}] + base[t][1:]}))
+    return out
+
+
+_PARAMS_TABLE = "fw_query_params"
+
+
+def _parameter_matches(schema, sqls, dialect: str | None) -> list[tuple[str, str, str, str | None]]:
+    """(table, column, parameter, date format) for `col = @p` and `col = FORMAT_DATE(fmt, @p)` conditions."""
+    from sqlglot import exp
+    import sqlglot
+    if _PARAMS_TABLE not in schema:
+        return []
+    out: list = []
+    for sql in sqls or ():
+        try:
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+        except Exception:
+            continue
+        for eq in tree.find_all(exp.EQ):
+            for col, other in ((eq.this, eq.expression), (eq.expression, eq.this)):
+                if not isinstance(col, exp.Column):
+                    continue
+                fmt = None
+                if isinstance(other, exp.TimeToStr):
+                    fmt, other = other.text("format"), other.this
+                while isinstance(other, (exp.Cast, exp.TsOrDsToDate, exp.Paren)):
+                    other = other.this
+                if isinstance(other, exp.Parameter):
+                    param = other.name
+                elif isinstance(other, exp.Subquery) and any(t.name == _PARAMS_TABLE for t in other.find_all(exp.Table)):
+                    param = next((c.name for c in other.find_all(exp.Column)), None)
+                else:
+                    continue
+                if param not in schema[_PARAMS_TABLE]:
+                    continue
+                for t, cols in schema.items():
+                    name = next((c for c in cols if c.lower() == col.name.lower()), None)
+                    if name and t != _PARAMS_TABLE and (t, name, param, fmt) not in out:
+                        out.append((t, name, param, fmt))
+    return out
+
+
+def _match_parameters(tables, matches):
+    """The rows with the matched columns set from one parameter row, so that those conditions can hold."""
+    if not matches or not tables.get(_PARAMS_TABLE):
+        return tables
+    params = dict(tables[_PARAMS_TABLE][0])
+    out = {**tables, _PARAMS_TABLE: [params]}
+    for t, c, p, fmt in matches:
+        value = params.get(p)
+        if fmt and value is not None:
+            try:
+                value = _dt.datetime.fromisoformat(str(value)).strftime(fmt)
+            except ValueError:
+                continue
+        out[t] = [{**r, c: value} for r in out.get(t, [])]
+    return out
+
+
+_MAX_COUNT_ROWS = 1000
+
+
+def _large_count_inputs(schema, base, pools, extra_text, agg_thresholds) -> list[Input]:
+    """A count threshold too large for the small tables: that many equal rows, or array elements, in one group.
+    COUNT thresholds up to 12 are covered by _agg_threshold_inputs."""
+    lits = sorted({int(v) for f, _, _, v in (agg_thresholds or []) if f == "count" and 12 < v <= _MAX_COUNT_ROWS})[:3]
+    out: list[Input] = []
+    texts = [None] + list(extra_text[:3])
+    for lit in lits:
+        for t, cols in schema.items():
+            if not base.get(t):
+                continue
+            arrays = [(c, k) for c, k in cols.items() if k.startswith(NESTED) and k.rstrip().endswith("]")]
+            for n in (lit, lit - 1):
+                out.append(Input(f"{t}: {n} equal rows (count boundary)", {**base, t: [dict(base[t][0]) for _ in range(n)]}))
+                for c, k in arrays:
+                    for text in texts:
+                        element = _nested_value(k, "a" if text is None else text)[0]
+                        row = {**base[t][0], c: [element] * n}
+                        out.append(Input(f"{t}.{c}: {n} elements {text!r} (count boundary)", {**base, t: [row]}))
+    return out
 
 
 def sanitize_name(parts: list[str]) -> str:
@@ -609,6 +720,13 @@ def harvest_agg_thresholds(*sqls: str, dialect: str | None = None, limit: int = 
                     if isinstance(sel, exp.Select) and len(sel.expressions) == 1:
                         e = sel.expressions[0]
                         target = unwrap(e.this if isinstance(e, exp.Alias) else e)
+                if isinstance(target, exp.Column) and not target.table:
+                    # `COUNT(*) AS n ... HAVING n >= 500`: the name stands for the aggregate
+                    sel = node.find_ancestor(exp.Select)
+                    named = [e.this for e in (sel.expressions if sel is not None else [])
+                             if isinstance(e, exp.Alias) and e.alias.lower() == target.name.lower()]
+                    if named and node.find_ancestor(exp.Having) is not None:
+                        target = unwrap(named[0])
                 agg_name = next((name for cls, name in agg_types.items() if isinstance(target, cls)), None)
                 if agg_name is None:
                     continue
@@ -963,7 +1081,7 @@ def regex_example(pattern: str) -> str | None:
             if n == "LITERAL":
                 cands.append(chr(v))
             elif n == "RANGE":
-                cands.append(chr(v[0]))
+                cands.append(chr(v[0] or min(1, v[1])))   # not NUL: text columns cannot hold it everywhere
             elif n == "CATEGORY":
                 cands.append({"CATEGORY_DIGIT": "0", "CATEGORY_WORD": "a", "CATEGORY_SPACE": " ",
                               "CATEGORY_NOT_DIGIT": "a", "CATEGORY_NOT_WORD": "-", "CATEGORY_NOT_SPACE": "a"}.get(str(v), "a"))
@@ -1001,7 +1119,8 @@ def harvest_strings(*sqls: str, dialect: str | None = None, limit: int = 40) -> 
             import sqlglot
             from sqlglot import exp
             trees = [sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)]
-            found = [n.this for t in trees for n in t.find_all(exp.Literal) if n.is_string]
+            found = [n.this for t in trees for n in t.find_all(exp.Literal, exp.RawString)
+                     if isinstance(n, exp.RawString) or n.is_string]
         except Exception:
             found = re.findall(r"'((?:[^']|'')*)'", sql)
         per_sql.append(found)
@@ -1716,6 +1835,15 @@ def generate_inputs(schema: dict[str, dict[str, str]], seed: int = 1337, max_inp
             extra.append(inp)
             if not planner and len(extra) >= 40:
                 break
+    # appended on their own, after everything above, so no earlier input is displaced
+    tail = _nested_literal_inputs(schema, base, pools, extra_text) + _large_count_inputs(schema, base, pools, extra_text, agg_thresholds)
+    matches = _parameter_matches(schema, witness_sqls, witness_dialect) if tail else []
+    for inp in tail:
+        inp = Input(inp.label, _match_parameters(inp.tables, matches))
+        key = json.dumps(inp.tables, sort_keys=True, default=str)
+        if key not in existing:
+            existing.add(key)
+            extra.append(inp)
     # witness rows (see fixwitness.witness): every filter of each query true at once on rows sharing the join key, appended last
     if witness_sqls:
         from fixwitness.witness import witness_inputs
@@ -1874,7 +2002,10 @@ def _run_engine(sql: str, dialect: str | None, schema, tables: dict[str, list[di
     except TimeBudgetExceeded:
         raise
     except Exception as exc:
-        return "error", f"{type(exc).__name__}: {exc}"[:300]
+        message = f"{type(exc).__name__}: {exc}"[:300]
+        if type(exc).__name__ == "InvalidInputException" and _CALLS_ERROR.search(sql):
+            message = _Raised(message)
+        return "error", message
 
 
 def _table_csv(t) -> str:
@@ -2033,6 +2164,17 @@ _COLUMNS_BY_NAME: contextvars.ContextVar[bool] = contextvars.ContextVar("_column
 _LAST_INPUTS: contextvars.ContextVar = contextvars.ContextVar("_last_inputs", default=None)
 
 
+class _Raised(str):
+    """The message of an error the query raised itself with ERROR(): part of what it computes."""
+
+    def parts(self):
+        # order-free: a list built without a total ORDER BY may come out in either order
+        return sorted(p.strip() for p in re.split(r"[,:\[\]{}()]", self)) if len(self) < 300 else []
+
+
+_CALLS_ERROR = re.compile(r"(?<![\w.])error\s*\(", re.I)
+
+
 def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | None:
     """None when the two runs agree (by the core's shared value rules), else a one-line difference."""
     from fixwitness.equiv import compare_tables
@@ -2042,6 +2184,8 @@ def compare(old, new, ordered: bool, columns_by_name: bool = False) -> str | Non
         side = "old" if old[0] == "error" else "new"
         return f"the {side} query fails on this input and the other does not"
     if old[0] == "error":
+        if isinstance(old[1], _Raised) and isinstance(new[1], _Raised) and old[1].parts() != new[1].parts():
+            return "both queries raise their own ERROR() on this input, with different messages"
         return None  # both fail: not a difference in results
     diffs = compare_tables(old[1], new[1], ordered, columns_by_name=columns_by_name or _COLUMNS_BY_NAME.get())
     return diffs[0].detail if diffs else None
