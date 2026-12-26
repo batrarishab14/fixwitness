@@ -249,6 +249,25 @@ def _takes_a_frame(*artifacts) -> bool:
     return True
 
 
+def _by_function_library(candidates: list, file: Path, func: str, otherwise: str | None = None) -> list:
+    """A module may import both pandas and Polars (dispatch libraries do). Put first the one the checked function itself
+    uses: `pl.` and no `pd.` means it takes Polars objects, whatever the module imports at the top. A function that
+    names neither keeps `otherwise` (the library picked for the other version of it)."""
+    if not {"pandas", "polars"} <= {a.name for a in candidates} or not func:
+        return candidates
+    import ast
+    try:
+        source = file.read_text(encoding="utf-8")
+        node = next((n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef) and n.name == func), None)
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return candidates
+    if node is None:
+        return candidates
+    used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+    want = "polars" if "pl" in used and "pd" not in used else "pandas" if "pd" in used else otherwise
+    return sorted(candidates, key=lambda a: a.name != want) if want else candidates
+
+
 def _inconclusive(reason: str, status: str = "UNSURE", **extra) -> dict:
     return {"verdict": "INCONCLUSIVE", "status": status, "reason": reason, **extra}
 
@@ -510,6 +529,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         candidates = [a for a in candidates if a.name == after_adapter_name]
     if not candidates:
         return _inconclusive("no registered adapter handles this file", path=path)
+    candidates = _by_function_library(candidates, after_file, (suffix or "").lstrip(":"))
     adapter = candidates[0]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -533,7 +553,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
 
         adapter_b = adapter
         if not after_adapter_name or before_adapter_name:
-            candidates_b = adapters_for(str(before_file))
+            candidates_b = _by_function_library(adapters_for(str(before_file)), before_file, (suffix_b or "").lstrip(":"), adapter.name)
             if before_adapter_name:
                 candidates_b = [a for a in candidates_b if a.name == before_adapter_name]
             if candidates_b:
@@ -595,6 +615,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             if hint:
                 sch = parse_schema(hint)
         schema_inferred = not sch
+        columns_as_args = False
+        if not sch and after_file.suffix.lower() == ".py" and getattr(art_a, "fn", None) is not None \
+                and getattr(art_b, "fn", None) is not None:
+            from .callargs import series_schema
+            sch = series_schema(art_a.fn, art_b.fn)   # the function takes columns: one generated column per parameter
+            columns_as_args = bool(sch)
         if not sch:
             if adapter_b is not adapter:
                 sch_a = parse_schema(adapter.infer_schema(art_a)) if hasattr(adapter, "infer_schema") else {}
@@ -791,6 +817,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         verdict = proof["verdict"].upper()
         if verdict == "PASS" and not before_out:
             return _inconclusive("no inputs were executed", path=path, adapter=pair_adapter_name)
+        if verdict == "PASS" and columns_as_args and crashed_before > len(kept):
+            # a column of the wrong type crashes the old code: agreeing on the few values left says nothing about the edit
+            return _inconclusive(f"the old code raised on {crashed_before} of {crashed_before + len(kept)} generated columns "
+                                 f"({first_crash}), so the {len(kept)} left say little about the edit. Fix: pass --schema "
+                                 "with the column types it is called with", path=path, adapter=pair_adapter_name)
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
         line_note = None
         if line_report is not None and verdict == "PASS":

@@ -699,7 +699,10 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
         if not branches:
             facts.problems.append(f"column {col.name} not found in set operation {n}")
             return []
-        keys = [_resolve_in(col, (n, b), b, facts, depth + 1) for b in branches]
+        # a set operation takes its column names from the first branch; the others line up by position
+        pos = None if sel.args.get("by_name") else _set_column_position(sel, col.name)
+        keys = [_resolve_in(col, (n, b), b, facts, depth + 1) if pos is None
+                else _resolve_at(pos, col, n, b, facts, depth + 1) for b in branches]
         for a, b in zip(keys, keys[1:]):
             facts.links.extend((x, y) for x in a[:1] for y in b[:1])   # branches line up by position: same kind
         return [k for ks in keys for k in ks]
@@ -751,6 +754,32 @@ def _unnest_names(u):
     if off:
         cols.append(off.name if isinstance(off, exp.Identifier) else "offset")
     return {c.lower() for c in cols}
+
+
+def _set_column_position(sel, name: str) -> int | None:
+    """Position of `name` in the first branch of a set operation, or None when positions cannot be trusted (a star)."""
+    from sqlglot import exp
+    while isinstance(sel, (exp.SetOperation, exp.Subquery)):
+        sel = sel.this
+    projections = getattr(sel, "expressions", [])
+    if any(isinstance(p, exp.Star) or (isinstance(p, exp.Column) and isinstance(p.this, exp.Star)) for p in projections):
+        return None
+    return next((i for i, p in enumerate(projections) if p.alias_or_name.lower() == name.lower()), None)
+
+
+def _resolve_at(pos: int, col, n: str, branch, facts: _Facts, depth: int):
+    """Resolve the column at `pos` of one set operation branch, which may be a set operation itself."""
+    from sqlglot import exp
+    sel = branch.expression
+    while isinstance(sel, exp.Subquery):
+        sel = sel.this
+    if isinstance(sel, exp.SetOperation):
+        return [k for b in _branch_scopes(branch) for k in _resolve_at(pos, col, n, b, facts, depth + 1)]
+    projections = getattr(sel, "expressions", [])
+    if pos >= len(projections) or any(isinstance(p, exp.Star) or (isinstance(p, exp.Column) and isinstance(p.this, exp.Star))
+                                      for p in projections[:pos + 1]):
+        return _resolve_in(col, (n, branch), branch, facts, depth)
+    return _resolve_projected_expr(projections[pos], branch, n, col.name, facts, depth)
 
 
 def _branch_scopes(scope) -> list:
@@ -1074,9 +1103,17 @@ def _vs(other, key, scope, facts: _Facts):
         return
     if isinstance(other, exp.Column):
         # a correlated column is listed by the outer scope too: take the scope that owns its alias
-        for sc in [scope, *facts.scopes]:
+        # A qualified name may belong to whichever scope defines its alias. A bare one can only come from this SELECT
+        # or an enclosing one: trying unrelated scopes attributed CTE columns to whichever source table came first.
+        candidates = [scope, *facts.scopes]
+        if not other.table:
+            candidates, outer = [scope], scope.parent
+            while outer is not None and scope.is_correlated_subquery:
+                candidates.append(outer)
+                outer = outer.parent
+        for sc in candidates:
             quiet = _Facts()
-            quiet.params = facts.params
+            quiet.params, quiet.declared = facts.params, facts.declared
             keys = _resolve(other, sc, quiet)
             if not quiet.problems:
                 facts.links.extend((key, k2) for k2 in keys)
@@ -1591,6 +1628,55 @@ def _table_key(tbl) -> str:
 
 def _normalize_queries(old_text: str, new_text: str, dialect: str | None):
     """(old_text, new_text, notes, unsure_reason). unsure_reason is a plain sentence when the pair cannot be compared as written."""
+    old_text, new_text, external = _replace_external_queries(old_text, new_text, dialect)
+    old_text, new_text, safe = _drop_safe_prefix(old_text, new_text, dialect)
+    external += safe
+    old_text, new_text, notes, why = _normalize_parsed(old_text, new_text, dialect)
+    return old_text, new_text, external + notes, why
+
+
+_EXTERNAL_QUERY = re.compile(
+    r"""\bEXTERNAL_QUERY\s*\(\s*(?P<conn>"[^"]*"|'[^']*')\s*,\s*""" + "(?P<q>\"\"\"|'''|\"|')" + r"""(?P<sql>.*?)(?P=q)\s*\)""",
+    re.I | re.S)
+
+
+def _replace_external_queries(old_text: str, new_text: str, dialect: str | None):
+    """BigQuery EXTERNAL_QUERY(connection, "sql") runs on another server. When both versions send the same text to the
+    same connection, what it returns is an input like any table, so it becomes one. A changed remote query is left as is."""
+    if (dialect or "").lower() != "bigquery":
+        return old_text, new_text, []
+    calls = [[(m["conn"][1:-1], " ".join(m["sql"].split())) for m in _EXTERNAL_QUERY.finditer(t)]
+             for t in (old_text, new_text)]
+    if not calls[0] or sorted(calls[0]) != sorted(calls[1]):
+        return old_text, new_text, []
+    names = {call: f"external_query_{i + 1}" for i, call in enumerate(dict.fromkeys(calls[0]))}
+    out = [_EXTERNAL_QUERY.sub(lambda m: names[(m["conn"][1:-1], " ".join(m["sql"].split()))], t)
+           for t in (old_text, new_text)]
+    return out[0], out[1], ["EXTERNAL_QUERY was not run: both versions send the same remote query, so its result is a "
+                            "generated input table (" + ", ".join(names.values()) + ")"]
+
+
+_SAFE_PREFIX = re.compile(r"\bSAFE\.(?=([A-Za-z_]\w*)\s*\()", re.I)
+
+
+def _drop_safe_prefix(old_text: str, new_text: str, dialect: str | None):
+    """BigQuery SAFE.fn(...) is fn(...) with errors turned into NULL, and it does not translate. It is dropped unless
+    one version calls a function with it and the other without: that difference is what SAFE is for, so it stays."""
+    if (dialect or "").lower() != "bigquery":
+        return old_text, new_text, []
+    safe = [{n.lower() for n in _SAFE_PREFIX.findall(t)} for t in (old_text, new_text)]
+    if not safe[0] | safe[1]:
+        return old_text, new_text, []
+    for mine, theirs, text in ((safe[0], safe[1], new_text), (safe[1], safe[0], old_text)):
+        for name in mine - theirs:
+            if re.search(rf"(?<!\.)\b{name}\s*\(", text, re.I):
+                return old_text, new_text, []
+    out = [_SAFE_PREFIX.sub("", t) for t in (old_text, new_text)]
+    return out[0], out[1], ["the SAFE. prefix was dropped from both versions: an input that makes BigQuery return NULL "
+                            "there is not reproduced"]
+
+
+def _normalize_parsed(old_text: str, new_text: str, dialect: str | None):
     try:
         import sqlglot
         from sqlglot import exp
