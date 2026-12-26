@@ -774,6 +774,10 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
             continue
         if proj.alias_or_name == col.name:
             return _resolve_projected_expr(proj, s, n, col.name, facts, depth)
+    # unquoted names are case-insensitive in SQL: `SELECT id AS id` is read back as `Id`
+    for proj in getattr(sel, "expressions", []):
+        if not isinstance(proj, exp.Star) and proj.alias_or_name.lower() == col.name.lower():
+            return _resolve_projected_expr(proj, s, n, col.name, facts, depth)
     if has_star:
         return _resolve(exp.column(col.name), s, facts, depth + 1)
     if star_tables:
