@@ -24,6 +24,7 @@ import contextlib
 import copy
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -31,7 +32,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from fixwitness import dbtimpact, dbtmode, dbtunit
+from fixwitness import dbtimpact, dbtmode, dbtoverrides, dbtunit
 
 MARKER = "<!-- fixwitness -->"
 ANSWER = {"SAME": "same", "DIFFERS": "different", "UNVERIFIED": "unverified"}
@@ -161,11 +162,104 @@ def render_as_run(project: Path, manifest: Path, target: Path, compile_cmd: str,
     return ""
 
 
+# the same compile, also noting what each warehouse-asking macro returned (argv[1]: where to write it)
+_COMPILE_AND_NOTE = """import atexit, json, sys, jinja2, dbt_common.clients.jinja as j
+out = sys.argv.pop(1)
+seen = {}
+call = j.BaseMacroGenerator.call_macro
+def call_macro(self, *args, **kwargs):
+    value = call(self, *args, **kwargs)
+    uid = ((self.context or {}).get("model") or {}).get("unique_id", "")
+    name = getattr(getattr(self, "macro", None), "name", None)
+    if name and uid.startswith("model.") and self.context.get("execute"):
+        try:
+            text = json.dumps(None if isinstance(value, jinja2.Undefined) else value)
+        except (TypeError, ValueError):
+            text = None
+        seen.setdefault(uid, {}).setdefault(name, set()).add(text)
+    return value
+j.BaseMacroGenerator.call_macro = call_macro
+def write():
+    with open(out, "w") as f:
+        json.dump({u: {n: json.loads(min(v)) for n, v in m.items() if len(v) == 1 and None not in v}
+                   for u, m in seen.items()}, f)
+atexit.register(write)
+""" + _COMPILE_AS_RUN
+
+
+def note_returns(project: Path, manifest: Path, target: Path, compile_cmd: str, env: dict, timeout: int = 900) -> None:
+    """For the models of a manifest we just compiled that call a warehouse-asking macro: compile them
+    once more and keep on each node what those macros returned, so a dbt unit test can override them with it. Nothing is
+    noted when that cannot be done: the unit test is then skipped with its reason, as before."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    asking = dbtoverrides.asking_macros(data)
+    steered = {}
+    for uid, n in (data.get("nodes") or {}).items():
+        if n.get("resource_type") == "model" and (n.get("compiled_code") or n.get("compiled_sql")):
+            try:
+                calls = dbtoverrides.tag_macros(n, data, asking) | dbtoverrides.asked(n, data, asking)
+            except dbtoverrides.CannotPlan:
+                continue
+            if calls:
+                steered[uid] = calls
+    cmd = shlex.split(compile_cmd)
+    python = _dbt_python(cmd[0]) if cmd and steered else None
+    if python is None:
+        return
+    noted = target.parent / f"{target.name}.json"
+    try:
+        _run([python, "-c", _COMPILE_AND_NOTE, str(noted), *cmd[1:], "--select",
+              *sorted(data["nodes"][u]["name"] for u in steered), "--target-path", str(target)], project, env,
+             f"dbt compile (noting macro values) in {project}", timeout)
+        found = json.loads(noted.read_text(encoding="utf-8"))
+    except (CheckError, OSError, ValueError):
+        return
+    for uid, calls in steered.items():
+        wanted = {c.split(".")[-1] for c in calls}
+        data["nodes"][uid][dbtoverrides.RETURNS_KEY] = {n: v for n, v in (found.get(uid) or {}).items() if n in wanted}
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+
 def _compile_only(manifest: dict) -> dict[str, dict]:
     """{name: node} of the models that branch on flags.WHICH and still hold `dbt compile` SQL."""
     return {n["name"]: n for n in (manifest.get("nodes") or {}).values()
             if n.get("resource_type") == "model" and _branches_on_command(n)
             and n.get(dbtmode.RUN_RENDERED_KEY) != "run"}
+
+
+_INCREMENTAL_BLOCK = re.compile(r"\{%-?\s*if\s+is_incremental\(\s*\)\s*-?%\}\s*([^{}]+?)\s*(?:\{\{|\{%)")
+
+
+def _took_incremental(node: dict) -> bool | None:
+    """Whether the compiled SQL holds the text of the model's `{% if is_incremental() %}` block; None when the model has
+    no such block or its own words cannot tell (they also stand elsewhere in the template)."""
+    raw = node.get("raw_code") or node.get("raw_sql") or ""
+    found = _INCREMENTAL_BLOCK.search(raw)
+    words = found.group(1).split() if found else []
+    if len("".join(words)) < 8:
+        return None
+    text = re.compile(r"\s+".join(map(re.escape, words)))
+    if len(text.findall(raw)) != 1:
+        return None
+    return bool(text.search(node.get("compiled_code") or node.get("compiled_sql") or ""))
+
+
+def _refuse_mixed_incremental(res: dict, m0: dict, m1: dict) -> None:
+    """One side compiled as an incremental run and the other as a full build (the model's table is there for one and not
+    the other): the two are different queries for a reason that is not the change, so there is no verdict."""
+    old, new = ({n["name"]: _took_incremental(n) for n in (m.get("nodes") or {}).values()
+                 if n.get("resource_type") == "model"} for m in (m0, m1))
+    mixed = {name for name, took in new.items() if took is not None and old.get(name) is not None and old[name] != took}
+    for r in res.get("models") or []:
+        if r["model"] in mixed:
+            for k in ("input_tables", "old_result", "new_result", "record_path", "replay", "evidence"):
+                r.pop(k, None)
+            r.update(status="UNVERIFIED", reason_code="UNSURE",
+                     reason="compiled as an incremental run on one side and as a full build on the other, so the two are "
+                            "not comparable. Not checked")
+    statuses = {r["status"] for r in res.get("models") or []}
+    if mixed and statuses:
+        res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
 
 
 def _refuse_compile_sql(res: dict, m0: dict, m1: dict, why: str) -> None:
@@ -247,6 +341,8 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
         tdp = Path(td)
         new_m = Path(manifest) if manifest else compile_project(project, tdp / "new", compile_cmd, env)
         unrendered = "" if manifest else render_as_run(project, new_m, tdp / "new_run", compile_cmd, env)
+        if unit_tests and not manifest:
+            note_returns(project, new_m, tdp / "new_noted", compile_cmd, env)
         if base_manifest:
             old_m = Path(base_manifest)
         elif state:
@@ -262,6 +358,8 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                     raise CheckError(f"the base revision {base or 'HEAD'} has no dbt project at {project}")
                 old_m = compile_project(old_project, tdp / "old", compile_cmd, env)
                 unrendered = render_as_run(old_project, old_m, tdp / "old_run", compile_cmd, env) or unrendered
+                if unit_tests:
+                    note_returns(old_project, old_m, tdp / "old_noted", compile_cmd, env)
         if real_types and manifest is None and new_catalog is None:
             found = column_types(project, tdp / "new", compile_cmd, env)
             old_catalog = new_catalog = found
@@ -273,8 +371,9 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                                         max_cases=max_cases, seed=seed, out_dir=str(tdp / records),
                                         old_catalog=cat0, new_catalog=cat1, planner=planner,
                                         warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local, only=only)
-            _refuse_compile_sql(found, *(json.loads(Path(p).read_text(encoding="utf-8")) for p in (old_m, new_m)),
-                                unrendered)
+            sides = [json.loads(Path(p).read_text(encoding="utf-8")) for p in (old_m, new_m)]
+            _refuse_compile_sql(found, *sides, unrendered)
+            _refuse_mixed_incremental(found, *sides)
             return found
 
         res = impact("records", local)

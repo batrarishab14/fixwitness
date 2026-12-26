@@ -233,20 +233,65 @@ def asked(node: dict, manifest: dict, bad: set[str], incremental: bool | None = 
 _ANY_CALL = re.compile(r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*\(")
 
 
-def _in_tags(node: dict, manifest: dict, bad: set[str]) -> str | None:
-    """The first call that asks the warehouse inside a {% ... %} tag: its value steers the template (a list to loop over, a
-    condition), is not in the compiled SQL as text, and so cannot be told."""
-    for t in _TAG.finditer(_code(node)[0]):
+# set on a manifest node by dbt-check: {macro name: what it returned while dbt compiled that model}
+RETURNS_KEY = "fixwitness_returns"
+_COLUMNS_INTO = re.compile(r"set\s+(\w+)\s*=\s*adapter\.get_columns_in_relation\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")
+
+
+def _asking_in(code: str, node: dict, manifest: dict, bad: set[str]) -> list[str]:
+    """The calls in one {% ... %} tag that ask the warehouse."""
+    out = []
+    for name in _ANY_CALL.findall(code):
+        if name.split(".")[-1] == INCREMENTAL or name in ("ref", "source", "var", "config", "env_var"):
+            continue
+        if (name in ("run_query", "statement", "adapter.get_columns_in_relation", "adapter.get_relation")
+                or _resolve(name, node, manifest) in bad):
+            out.append(name)
+    return out
+
+
+def tag_macros(node: dict, manifest: dict, bad: set[str]) -> set[str]:
+    """The warehouse-asking macros (not adapter methods) this model calls inside {% ... %} tags, as written."""
+    return {name for t in _TAG.finditer(_code(node)[0]) if t.group(2) is not None
+            for name in _asking_in(t.group(2), node, manifest, bad) if _resolve(name, node, manifest) in bad}
+
+
+def _given_to(var: str, raw: str, at: int) -> set[str] | None:
+    """The macro calls a column list held in `var` is handed to; None when the template also uses it any other way (a
+    loop, a condition, plain text), where no override could stand in for it. at: where the `set` tag starts."""
+    calls: set[str] = set()
+    for t in _TAG.finditer(raw):
+        code = t.group(1) if t.group(1) is not None else t.group(2)
+        if t.start() == at or code is None or not re.search(rf"(?<![\w.'\"]){re.escape(var)}(?![\w'\"]|\s*=[^=])", code):
+            continue
+        head = _CALL.match(code.strip())
+        if t.group(1) is None or not head or head.group(1) in ("ref", "source", "var", "return", "log"):
+            return None
+        calls.add(head.group(1))
+    return calls
+
+
+def _in_tags(node: dict, manifest: dict, bad: set[str], returned: dict) -> tuple[dict, set[str]]:
+    """What the {% ... %} tags take from the warehouse, when an override can still stand in for it:
+    ({macro call: the value it returned while compiling}, the macro calls a column list is handed to). Raises
+    CannotPlan when a value steers the template and cannot be told."""
+    raw = _code(node)[0]
+    values: dict = {}
+    handed: set[str] = set()
+    for t in _TAG.finditer(raw):
         if t.group(2) is None:
             continue
-        for name in _ANY_CALL.findall(t.group(2)):
-            if name.split(".")[-1] == INCREMENTAL or name in ("ref", "source", "var", "config", "env_var"):
-                continue
-            if name in ("run_query", "statement", "adapter.get_columns_in_relation", "adapter.get_relation"):
-                return name
-            if _resolve(name, node, manifest) in bad:
-                return name
-    return None
+        code = t.group(2).strip()
+        for name in _asking_in(code, node, manifest, bad):
+            columns = _COLUMNS_INTO.fullmatch(code) if name == "adapter.get_columns_in_relation" else None
+            calls = _given_to(columns.group(1), raw, t.start()) if columns else None
+            if calls is not None:
+                handed |= calls
+            elif _resolve(name, node, manifest) in bad and name.split(".")[-1] in returned:
+                values[name] = returned[name.split(".")[-1]]
+            else:
+                raise CannotPlan(f"{name} decides there what SQL is written")
+    return values, handed
 
 
 def plans(old: dict, new: dict, old_manifest: dict, new_manifest: dict, relations: set[str],
@@ -255,15 +300,26 @@ def plans(old: dict, new: dict, old_manifest: dict, new_manifest: dict, relation
     relations: quoted relation names of the project; a macro text that reads one of them cannot be pinned, because the
     test would then read the warehouse's table instead of the rows it is given. Raises CannotPlan."""
     sides = []
+    values: dict = {}
     for node, manifest in ((old, old_manifest), (new, new_manifest)):
         raw, compiled = _code(node)
-        steering = _in_tags(node, manifest, asking_macros(manifest))
-        if steering:
-            raise CannotPlan(f"{steering} decides there what SQL is written")
-        want = asked(node, manifest, asking_macros(manifest), incremental) - {INCREMENTAL}
-        sides.append((compiled, spans(raw, compiled, want, incremental) if want else {}))
+        returned = node.get(RETURNS_KEY) or {}
+        found, handed = _in_tags(node, manifest, asking_macros(manifest), returned)
+        want = (asked(node, manifest, asking_macros(manifest), incremental) | handed) - {INCREMENTAL}
+        try:
+            at = spans(raw, compiled, want, incremental) if want else {}
+        except CannotPlan:   # not to be told from the compiled SQL: what each macro returned while compiling says it
+            if not all(n.split(".")[-1] in returned for n in want):
+                raise
+            at = {}
+            found.update({n: returned[n.split(".")[-1]] for n in want})
+        for name, value in found.items():
+            if name in values and values[name] != value:
+                raise CannotPlan(f"{name} returned something else for the old model than for the new one")
+            values[name] = value
+        sides.append((compiled, at))
     if not sides[0][1] and not sides[1][1]:
-        return []
+        return [Plan(values, sides[0][0], sides[1][0], False)] if values else []
     texts = []
     for compiled, found in sides:
         t: dict[str, str] = {}
@@ -284,7 +340,7 @@ def plans(old: dict, new: dict, old_manifest: dict, new_manifest: dict, relation
     out = []
     for first, second in ((texts[1], texts[0]), (texts[0], texts[1])):
         pinned = {**second, **first}
-        out.append(Plan(pinned, _apply(sides[0], pinned), _apply(sides[1], pinned), bool(differ)))
+        out.append(Plan({**values, **pinned}, _apply(sides[0], pinned), _apply(sides[1], pinned), bool(differ)))
         if not differ:
             break
     return out

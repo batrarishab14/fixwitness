@@ -7,6 +7,9 @@
   `dbt compile` shows it, so it is no longer reported different for code a run never executes, and a change inside the
   run branch is no longer missed. Where that SQL cannot be rendered the model is unverified, and no unit test is written
   for such a model. Unit tests also fit 32-bit float columns, and Postgres column types of parent models computed by the check.
+- dbt unit tests are now written for more models whose template is steered by a macro that reads the warehouse (a
+  column list looped over, an `{% if %}` on whether a table exists, `dbt_utils.star` inside a block): `dbt-check` notes
+  what those macros returned while it compiled, on both sides, and overrides them with it.
 - A check stopped at its time limit now stops using CPU and memory, and checks of very wide models no longer run out of memory.
 - `fixwitness check`: every changed file, checked the way that fits it (dbt, SQL, pandas, Polars, PySpark, scripts).
 - `fixwitness verify`, `sql-equiv` and `equiv`: old against new, with the smallest input where they differ.

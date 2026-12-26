@@ -249,3 +249,19 @@ def test_numbers_are_written_as_postgres_loaded_them(monkeypatch):
     monkeypatch.setattr(pgrun, "column_type", lambda t, c, k: {"a": "NUMERIC", "b": "numeric(10,2)", "s": "TEXT"}[c])
     rec = {"schema": {"t": {"a": "number", "b": "number", "s": "text"}}}
     assert dbtunit._as_loaded(rec, "t", "a,b,s\n1.0,1.0,1.0\n1e-05,2.5,\n") == "a,b,s\n1,1.0,1.0\n0.00001,2.5,\n"
+
+
+def test_a_value_recorded_while_compiling_steers_the_template():
+    from fixwitness import dbtoverrides
+    macro = "{% macro cols() %}{{ return(run_query('select 1')) }}{% endmacro %}"
+    manifest = {"macros": {"macro.p.cols": {"macro_sql": macro, "depends_on": {"macros": []}}},
+                "metadata": {"project_name": "p", "adapter_type": "duckdb"}}
+    node = {"package_name": "p", "raw_code": "{% set c = cols() %}select {% for x in c %}{{ x }}, {% endfor %}1 as one",
+            "compiled_code": "select a, 1 as one"}
+    with pytest.raises(dbtoverrides.CannotPlan):
+        dbtoverrides.plans(node, node, manifest, manifest, set())
+    noted = dict(node, fixwitness_returns={"cols": ["a"]})
+    assert dbtoverrides.plans(noted, noted, manifest, manifest, set())[0].macros == {"cols": ["a"]}
+    other = dict(node, fixwitness_returns={"cols": ["b"]})
+    with pytest.raises(dbtoverrides.CannotPlan):
+        dbtoverrides.plans(noted, other, manifest, manifest, set())

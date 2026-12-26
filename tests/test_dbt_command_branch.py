@@ -82,3 +82,15 @@ def test_dbt_check_reads_the_sql_dbt_run_builds(tmp_path):
     res = dbtcheck.check(tmp_path, real_types=False)
     assert res["answer"] == "different", res
     assert "flags.WHICH" in res["models"][0]["unit_test_skipped"]
+
+
+def test_one_side_incremental_and_the_other_not_gives_no_verdict():
+    raw = "select * from t\n{% if is_incremental() %}\n  where created_on >= {{ lookback() }}\n{% endif %}"
+    old = _manifest(dict(_node("a", raw), compiled_code="select * from t"))
+    new = _manifest(dict(_node("a", raw, checksum="2"), compiled_code="select * from t\n  where created_on >= '2020'"))
+    res = {"status": "DIFFERS", "models": [_row("a", "DIFFERS")]}
+    dbtcheck._refuse_mixed_incremental(res, old, new)
+    assert res["models"][0]["status"] == "UNVERIFIED" and res["status"] == "UNVERIFIED"
+    res = {"status": "DIFFERS", "models": [_row("a", "DIFFERS")]}
+    dbtcheck._refuse_mixed_incremental(res, new, new)
+    assert res["models"][0]["status"] == "DIFFERS"
