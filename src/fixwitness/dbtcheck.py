@@ -10,7 +10,7 @@ and types only, no rows; --no-column-types skips it), runs dbt-impact on the two
 results, writes a dbt unit test that fails on the edit (fixwitness.dbtunit). Never runs a model against your warehouse
 data: the inputs are generated.
 
-A model that gets no answer with its upstream models inlined (too deep, a type that cannot be inferred) is checked a
+A model that gets no answer with its upstream models inlined (too deep, too slow, a type that cannot be inferred) is checked a
 second time on its own, as dbt compiled it, against the tables it reads directly (`dbt-impact --local`). The answer says
 so; --no-direct turns this off. A Postgres project needs --postgres-url (a throwaway database) to run as written.
 
@@ -45,7 +45,7 @@ MEANING = ("**different**: on the rows shown, the edited project gives other res
 
 # reasons for no answer that checking the model on its own can settle: the others (dialect, render, a difference that
 # needs an undeclared key or breaks the project's tests) would be the same, or would hide what the first pass found
-RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE", "UPSTREAM_MISSING_RELATION")
+RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE", "UPSTREAM_MISSING_RELATION", "TIMEOUT")
 DIRECT_NOTE = "checked on the rows of the tables it reads directly (upstream models not applied)"
 POSTGRES_HINT = (" To run it on Postgres itself: --postgres-url postgres://USER@HOST:PORT/DB (use a throwaway database; "
                  "generated rows go into temporary tables).")
