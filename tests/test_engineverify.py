@@ -102,6 +102,20 @@ class Text(unittest.TestCase):
         self.assertEqual(len(engineverify.split_script("SELECT 1; SELECT 2\nGO\nSELECT 3", "sqlserver")), 2)
 
 
+class Hints(unittest.TestCase):
+    def test_values_that_pass_ranges_and_shifted_columns(self):
+        wanted, _ = engineverify.column_hints("SELECT 2003 - a.born AS age FROM c a WHERE a.cust_id BETWEEN 10 AND 20 AND age > 30")
+        self.assertIn(1973, wanted["born"])
+        self.assertTrue({10, 15, 20} <= set(wanted["cust_id"]))
+        wanted, _ = engineverify.column_hints("SELECT id_new + 1000 AS id FROM t WHERE flag = 1")
+        self.assertNotIn("id_new", wanted)
+
+    def test_views_in_the_schema_are_followed_to_their_tables(self):
+        schema = ["CREATE TABLE c (a int)", "CREATE VIEW v AS SELECT a FROM c", "CREATE VIEW w AS SELECT a FROM v"]
+        self.assertEqual(sorted(engineverify.views_used(schema, "SELECT * FROM w")), ["v", "w"])
+        self.assertEqual(engineverify.views_used(schema, "SELECT * FROM c"), {})
+
+
 class Definitions(unittest.TestCase):
     def test_oracle_statements_and_blocks(self):
         script = "CREATE TABLE x (a int);\nBEGIN\n  NULL;\nEND;\n/\nSELECT a / 2, ';' FROM x;\n/\n"
@@ -109,7 +123,7 @@ class Definitions(unittest.TestCase):
                          ["CREATE TABLE x (a int)", "BEGIN\n  NULL;\nEND;", "SELECT a / 2, ';' FROM x"])
 
     def test_sqlplus_lines_are_left_out(self):
-        script = "rem note\nSET echo ON\nUPDATE t\nSET a = 1;\nPROMPT done"
+        script = "rem note\nSET echo ON\nset line 120\ncol attr format a30\nUPDATE t\nSET a = 1;\nPROMPT done"
         self.assertEqual(engineverify.without_sqlplus(script).split(), ["UPDATE", "t", "SET", "a", "=", "1;"])
 
     def test_definition_changes_are_seen(self):
@@ -141,6 +155,14 @@ class RealSqlServer(unittest.TestCase):
         self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
         rec = self.run_check(base.format(w="WHERE amount > 2"), base.format(w="WHERE NOT amount <= 2"))
         self.assertEqual(rec["status"], "PASS", rec)
+
+    def test_rows_respect_keys_and_foreign_keys(self):
+        schema = ("CREATE TABLE p (id int PRIMARY KEY);\n"
+                  "CREATE TABLE c (id int PRIMARY KEY, p_id int NOT NULL REFERENCES p(id), amount int);")
+        query = "SELECT c.id FROM c JOIN p ON p.id = c.p_id WHERE c.amount {} 2"
+        rec = engineverify.verify_engine(query.format(">"), query.format(">="), "sqlserver", schema,
+                                         url=os.environ["FIXWITNESS_ENGINE_URL"])
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
 
     def test_a_view_from_one_run_does_not_break_the_next(self):
         script = "CREATE VIEW v AS SELECT a FROM t WHERE a > {}"

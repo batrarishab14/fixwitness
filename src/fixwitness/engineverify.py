@@ -93,8 +93,8 @@ def conditionals(text: str) -> str:
     return text
 
 
-_SQLPLUS = re.compile(r"(?im)^[ \t]*(?:(?:rem|remark|prompt|spool|whenever|accept)\b[^\n]*|column[ \t]+\S+[ \t]+(?:format|heading)\b[^\n]*|"
-                      r"set[ \t]+(?:serveroutput|echo|pages|pagesize|linesize|lines|feedback|trimspool|trimout|long|"
+_SQLPLUS = re.compile(r"(?im)^[ \t]*(?:(?:rem|remark|prompt|spool|whenever|accept)\b[^\n]*|col(?:umn)?[ \t]+\S+[ \t]+(?:format|for|heading|noprint|wrap(?:ped)?|clear)\b[^\n]*|"
+                      r"set[ \t]+(?:serveroutput|echo|pages|pagesize|linesize|lines|line|lin|feedback|trimspool|trimout|long|"
                       r"longchunksize|numwidth|tab|define|verify|heading|sqlblanklines|termout|timing)\b[^\n]*)$")
 
 
@@ -234,6 +234,24 @@ def definitions_of(text: str) -> list[str]:
     return found
 
 
+def views_used(definitions: list[str], used: str) -> dict[str, str]:
+    """{name: text} of the views in --schema that `used` reads, directly or through another view."""
+    views = {}
+    for statement in definitions:
+        m = re.search(r"(?i)\bcreate\s+(?:or\s+(?:replace|alter)\s+)?(?:force\s+)?view\s+([\w.#\[\]\"`]+)", statement)
+        if m:
+            views[m.group(1).split(".")[-1].strip('[]"`').lower()] = statement[m.end():]
+    found: dict[str, str] = {}
+    texts = [_NOISE.sub(" ", used).lower()]
+    while texts:
+        text = texts.pop()
+        for name, body in views.items():
+            if name not in found and re.search(r"(?<![\w#@])" + re.escape(name) + r"(?!\w)", text):
+                found[name] = body
+                texts.append(_NOISE.sub(" ", body).lower())
+    return found
+
+
 def plain(text: str) -> str:
     """The script without comments, spacing or letter case outside string literals."""
     out, last = [], 0
@@ -273,6 +291,26 @@ def column_hints(text: str) -> tuple[dict, dict]:
         for lit in re.findall(r"'((?:[^']|'')*)'|(-?\d+(?:\.\d+)?)", listed):
             value = lit[0].replace("''", "'") if lit[1] == "" else float(lit[1]) if "." in lit[1] else int(lit[1])
             wanted.setdefault(groups.get(column, column), []).append(value)
+    for column, low, high in re.findall(r"(?i)" + _NAME + r"\s+between\s+(-?\d+)\s+and\s+(-?\d+)", bare):
+        lo, hi = int(low), int(high)
+        inside = [v for v in (lo, hi, lo + 1, hi - 1, (lo + hi) // 2) if lo <= v <= hi]
+        wanted.setdefault(groups.get(column.lower(), column.lower()), []).extend(inside)
+    # a column shifted by a constant before it is compared (`2003 - born`, `price + 5`): the values that land on the
+    # other numbers in the text
+    literals = list(dict.fromkeys(int(n) for n in re.findall(r"(?<![\w.@])\d{1,9}(?![\w.])", bare)))[:12]
+    # only where the shifted value is compared, directly or under the name it is given
+    compared = {m[0].lower() for m in _COMPARED.findall(bare)} | {m[0].lower() for m in re.findall(
+        r"(?i)" + _NAME + r"\s+between\b", bare)}
+    tail = r"(?![\w.])(?=\s*(?P<op>[<>=!]|between\b)|\s+(?:as\s+)?(?P<alias>\w+))"
+    shifted = [(m["col"], int(m["k"]), -1) for m in re.finditer(
+        r"(?i)(?<![\w.])(?P<k>\d+)\s*-\s*(?:\w+\.)?(?P<col>[a-z_]\w*)" + tail, bare)
+        if m["op"] or m["alias"].lower() in compared]
+    shifted += [(m["col"], int(m["k"]) * (-1 if m["sign"] == "+" else 1), 1) for m in re.finditer(
+        r"(?i)(?<![\w.])(?:\w+\.)?(?P<col>[a-z_]\w*)\s*(?P<sign>[+-])\s*(?P<k>\d+)" + tail, bare)
+        if m["op"] or m["alias"].lower() in compared]
+    for column, k, sign in shifted:
+        name = groups.get(column.lower(), column.lower())
+        wanted.setdefault(name, []).extend(k + sign * n + step for n in literals if n != abs(k) for step in (-1, 0, 1))
     return wanted, groups
 
 
@@ -479,6 +517,7 @@ class Runner:
         self.fresh = False               # the scripts define or alter objects, so each run needs a new space
         self._setup: list = []           # the calls that build a space, to repeat in a new one
         self._runs = 0
+        self.constrained = False         # --schema has keys, foreign keys or checks that random rows can break
 
     def renew(self) -> None:
         """Leave behind everything the last run defined: views, routines, indexes, altered columns."""
@@ -536,34 +575,70 @@ class Runner:
         self.tables[table] = e.columns(cur, table)
         con.close()
 
-    def read_tables(self, used: str) -> dict:
-        """The created tables a script names, with their columns."""
+    def read_tables(self, used: str, views: dict[str, str] | None = None) -> dict:
+        """The created tables a script names, with their columns. A view is filled through the tables it reads."""
+        views = views or {}
+        used = "\n".join([used, *views.values()])
         con = self.engine.connect()
         cur = con.cursor()
         bare = _NOISE.sub(" ", used).lower()
         for t in self.engine.tables(cur):
-            if re.search(r"(?<![\w#@])" + re.escape(t.split(".")[-1].lower()) + r"(?!\w)", bare):
+            if t.split(".")[-1].lower() not in views and re.search(r"(?<![\w#@])" + re.escape(t.split(".")[-1].lower()) + r"(?!\w)", bare):
                 self.tables[t] = self.engine.columns(cur, t)
         con.close()
         return self.tables
 
-    def load(self, data: dict) -> None:
+    def load(self, data: dict) -> dict:
+        """Put these rows in the input tables and return the ones the server took. A row that breaks a constraint of
+        --schema (key, unique, foreign key, check) is left out: real data could not hold it either."""
         con = self.engine.connect()
         cur = con.cursor()
         e = self.engine
+        tables = list(data)
+        while tables:                     # a parent cannot be emptied before its children
+            stuck, why = [], None
+            for table in tables:
+                try:
+                    cur.execute(f"DELETE FROM {e.quote(table)}")
+                except Exception as exc:
+                    stuck.append(table)
+                    why = exc
+            if len(stuck) == len(tables):
+                raise why
+            tables = stuck
+        took: dict = {table: [] for table in data}
+        pending = []                      # (table, row) still to be put in
         for table, rows in data.items():
-            cur.execute(f"DELETE FROM {e.quote(table)}")
             if not rows:
                 continue
             names = ", ".join(e.quote(c[0]) for c in self.tables[table])
             marks = ", ".join(e.mark.format(i + 1) for i in range(len(self.tables[table])))
             sql = f"INSERT INTO {e.quote(table)} ({names}) VALUES ({marks})"
-            if e.name == "db2":
-                for row in rows:
-                    cur.execute(sql, row)
+            if not self.constrained:
+                if e.name == "db2":
+                    for row in rows:
+                        cur.execute(sql, row)
+                else:
+                    cur.executemany(sql, rows)
+                took[table] = list(rows)
             else:
-                cur.executemany(sql, rows)
+                pending += [(table, sql, i, row) for i, row in enumerate(rows)]
+        kept = []
+        while pending:                    # again after a parent row arrives
+            rejected = []
+            for item in pending:
+                try:
+                    cur.execute(item[1], item[3])
+                    kept.append(item)
+                except Exception:
+                    rejected.append(item)
+            if len(rejected) == len(pending):
+                break
+            pending = rejected
+        for table, _, _, row in sorted(kept, key=lambda item: item[2]):
+            took[table].append(row)
         con.close()
+        return took
 
     def run(self, pieces: list[str], data: dict) -> tuple:
         """("ok", [(label, columns, rows)]) or ("err", message), leaving the database as it was."""
@@ -802,10 +877,12 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     deadline = time.monotonic() + budget_s
     engine = runner.engine
     definitions = split_script(schema_text, engine.name)
+    runner.constrained = bool(re.search(r"(?i)\b((references|primary\s+key|unique)\b|check\s*\()", _NOISE.sub(" ", schema_text)))
     runner.fresh = any(not d.lower().startswith("create table") for d in definitions_of(old) + definitions_of(new))
     old_p, new_p = split_script(old, engine.name), split_script(new, engine.name)
     runner.create(definitions, _creates(old) & _creates(new))
-    tables = runner.read_tables(old + "\n" + new)
+    views = views_used(definitions, old + "\n" + new)
+    tables = runner.read_tables(old + "\n" + new, views)
     if engine.name in ("sqlserver", "mysql"):
         # a temporary table from an earlier step cannot outlive a connection, so it becomes an ordinary one
         # (`#name` is T-SQL; in MySQL `#` starts a comment)
@@ -819,7 +896,8 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     if not tables and not (_creates(old) | _creates(new)):
         return _result("unverified", "NEEDS_SCHEMA", "nothing was run: --schema defines none of the tables the scripts name")
     runner.temporary = sorted(n for n in _creates(old) | _creates(new) if n.startswith("#") and not n.startswith("##"))
-    values = Values(old, new, dialect, seed)
+    behind = "".join("\n;\n" + re.split(r"(?i)\bas\b", body, maxsplit=1)[-1] for body in views.values())   # joins, literals
+    values = Values(old + behind, new + behind, dialect, seed)
     ran_ok, seen, failures, types, unstable, total, load_errors = 0, set(), {}, set(), 0, 0, ""
     outputs: list = []
     filled: dict = {}                    # (output, column) -> whether it ever held a value
@@ -827,9 +905,18 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     def pair(data):
         return runner.run(old_p, data), runner.run(new_p, data)
 
+    def accepted(data):
+        if runner.constrained:
+            try:
+                return runner.load(data)
+            except Exception:
+                pass                      # run() reports why the rows cannot be loaded
+        return data
+
     for label, data in datasets(tables, values, max_inputs if tables else 1):
         if time.monotonic() > deadline:
             break
+        data = accepted(data)
         a, b = pair(data)
         if "load" in (a[0], b[0]):
             load_errors = a[1] if a[0] == "load" else b[1]
@@ -855,7 +942,7 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
                 x, y = pair(d)
                 return "load" not in (x[0], y[0]) and x[0] == a[0] and y[0] == b[0] and _values_only(x) != _values_only(y)
 
-            small = _shrink(differs, data)
+            small = accepted(_shrink(differs, data))
             x, y = pair(small)
             if "load" in (x[0], y[0]) or _values_only(x) == _values_only(y):
                 small = data                     # a difference that does not survive fewer rows: show it on all of them
@@ -889,7 +976,7 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
                 for i, c in enumerate(cols):
                     filled[label, c[0]] = filled.get((label, c[0]), False) or any(r[i] != "NULL" for r in rows)
             types.update(_type_changes(a, b))
-    if not ran_ok:
+    if not ran_ok and not unstable:
         why = max(failures, key=failures.get) if failures else load_errors or "no input could be loaded"
         if re.search(r"invalid object name|doesn't exist|does not exist|is an undefined name|ORA-00942", why, re.I):
             return _result("unverified", "NEEDS_SCHEMA", f"neither script ran: {why} Add the definition (or the script "
