@@ -6,7 +6,7 @@ then replayed twice: in the tree at the base revision and in the edited tree, ea
 runs with its own helpers. Each process reduces the result, and the arguments after the call, to plain values, and
 those are compared.
 
-A `SAME` here needs every changed line to have run on a compared call, and no call skipped as uncomparable.
+Recorded calls can show that two versions differ. They never show that they are the same, so this never answers `SAME`.
 
 This module is the driver (`check`), the pytest plugin that records (`pytest_configure`) and the replayer (`__main__`).
 """
@@ -706,6 +706,10 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
                 out = _unverified(f"no difference on {out['calls']} calls your tests make, but they cannot tell: breaking "
                                   f"{'; '.join(blind[:3])}{' and more' if len(blind) > 3 else ''} changes no result",
                                   blind=blind)
+            else:   # tests show what they pass: an edit for other values looks exactly like no edit
+                return _unverified(f"no difference on {out['calls']} calls your tests make, and every changed line ran; that does not "
+                                   "show the versions are the same, since your tests may never pass a value they treat differently",
+                                   calls=out["calls"])
     if out["status"] == "UNVERIFIED":
         out["narrow"] = narrow
     return out

@@ -53,8 +53,8 @@ def test_same_rewrite_of_a_function_that_takes_an_object(tmp_path):
     target = _repo(tmp_path, OLD.replace("    out = 0\n    for p in basket.prices:\n        out += p\n    return out * rate",
                                          "    return sum(basket.prices) * rate"))
     res = _check(target)
-    assert res["status"] == "SAME", res
-    assert "4 calls your tests make" in res["reason"]
+    assert res["status"] == "UNVERIFIED", res   # agreement on test calls is not proof
+    assert "no difference on 4 calls your tests make" in res["reason"]
 
 
 def test_a_changed_result_is_reported_with_the_call(tmp_path):
@@ -123,7 +123,7 @@ def test_the_whole_suite_runs_when_the_files_naming_the_function_do_not_call_it(
                    extra={"tests/test_bill.py": ("from shop.money import Basket, bill\n\n\ndef test_bill():\n"
                                                  "    for n in range(4):\n        bill(Basket([n, 1]))\n",) * 2})
     res = _check(target)
-    assert res["status"] == "SAME", res
+    assert res["status"] == "UNVERIFIED" and "no difference on" in res["reason"], res
 
 
 def test_an_object_built_by_the_new_code_is_not_replayed_on_the_old(tmp_path):
@@ -158,7 +158,7 @@ def test_a_test_file_that_was_deleted_but_is_still_tracked_is_skipped(tmp_path):
                    extra={"tests/test_gone.py": ("", "")})
     (tmp_path / "tests" / "test_gone.py").unlink()
     res = _check(target)
-    assert res["status"] == "SAME", res
+    assert res["status"] == "UNVERIFIED" and "no difference on" in res["reason"], res
 
 
 def test_two_level_indexes_can_be_compared():

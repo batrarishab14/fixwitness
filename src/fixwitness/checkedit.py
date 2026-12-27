@@ -401,9 +401,6 @@ def _with_tests(res: dict, path: str, base: str, tests: str) -> dict:
         out = _result("DIFFERS", reason=real["reason"], inputs=real["calls"],
                       input_tables={"arguments": real["arguments"]}, old_result=real["old"], new_result=real["new"])
         return out
-    if res["status"] == "UNVERIFIED" and real["status"] == "SAME":
-        return _result("SAME", reason=real["reason"], proved=False, inputs=real["calls"],
-                       evidence="sampled on the calls your tests make")
     if res["status"] == "UNVERIFIED":
         return {**res, "reason": f"{res['reason']}; from your tests: {real['reason']}"}
     return res
