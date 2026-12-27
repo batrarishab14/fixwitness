@@ -6,6 +6,8 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- The check for untested conditions now runs inside nested queries (a `WITH` on a subquery, as in models inlined by
+  `dbt-check`). It was skipped there, so a change that no generated row exercised could be called the same.
 - `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
   processes (`FIXWITNESS_WORKERS=1` turns this off), the same loaded rows serve the old and the new query, and the
   check for untested conditions stops as soon as its answer is settled. Answers are unchanged.

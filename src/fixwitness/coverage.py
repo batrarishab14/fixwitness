@@ -134,13 +134,44 @@ def _is_tautology(e) -> bool:
     return False
 
 
+def _visible_withs(select) -> list:
+    """[(CTEs, recursive)] of every WITH the SELECT can see, innermost first: its own, then those of each query around it.
+    A SELECT inside a CTE body sees only the CTEs written before that one."""
+    from sqlglot import exp
+    path = []
+    node = select
+    while node is not None:
+        path.append(node)
+        node = node.parent
+    above = {id(n) for n in path}
+    levels = []
+    for node in path:
+        w = node.args.get("with_") or node.args.get("with")
+        if not isinstance(w, exp.With):
+            continue
+        ctes = list(w.expressions)
+        recursive = bool(w.args.get("recursive"))
+        inside = next((i for i, c in enumerate(ctes) if id(c) in above), None)
+        if inside is not None:
+            name = ctes[inside].alias_or_name.lower()
+            if recursive and any(t.name.lower() == name and not t.db for t in ctes[inside].this.find_all(exp.Table)):
+                raise ValueError("inside a recursive CTE")
+            ctes = ctes[:inside]
+        if ctes:
+            levels.append((ctes, recursive))
+    return levels
+
+
 def _with_ctes(tree, select, probe):
-    """Give a probe the CTEs its SELECT can see (a SELECT that reads a CTE cannot run without them)."""
-    try:
-        from fixwitness.covgate import _attach_with
-        return _attach_with(tree, select, probe)
-    except Exception:
-        return probe
+    """Give a probe the CTEs its SELECT can see (a SELECT that reads a CTE cannot run without them). Each WITH stays on
+    its own level, so a name defined twice resolves as it does in the query."""
+    from sqlglot import exp
+    from fixwitness.covgate import _set_arg
+    for i, (ctes, recursive) in enumerate(_visible_withs(select)):
+        if i:
+            probe = exp.select("*").from_(probe.subquery(f"fw_w{i}"))
+        _set_arg(probe, "with", exp.With(expressions=[c.copy() for c in ctes], recursive=recursive))
+    return probe
 
 
 def _selects(tree):
@@ -245,10 +276,13 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
             label = f"{side} query, QUALIFY {q.this.sql(dialect=dialect)}"
             try:
                 from sqlglot import exp
-                bare = sel.copy()
+                from fixwitness.covgate import _clear_with
+                full = sel.copy()
+                _clear_with(full)   # _with_ctes puts it back outside; a second copy would apply a shadowing CTE twice
+                bare = full.copy()
                 bare.set("qualify", None)
                 sqls = []
-                for part in (bare, sel.copy()):
+                for part in (bare, full):
                     probe = exp.select(exp.alias_(exp.Count(this=exp.Star()), "n")).from_(part.subquery("fw_q"))
                     sqls.append(_with_ctes(tree, sel, probe).sql(dialect=dialect))
             except Exception as exc:
