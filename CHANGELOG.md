@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
+- `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
+  table's columns.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
 - First try on a dbt project: words in a Jinja comment are no longer read as table names, and `dbt-check` with no
   `profiles.yml` prints the lines to save for a DuckDB project.
