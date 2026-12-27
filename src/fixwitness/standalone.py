@@ -3053,6 +3053,12 @@ def verify_command(args) -> int:
     import sys
     from pathlib import Path
     old, new = Path(args.old), Path(args.new)
+    targets = {}
+    for side, given in (("old", old), ("new", new)):   # FILE.py:FUNCTION names one function of a file
+        file, sep, func = str(given).rpartition(":")
+        if sep and file.lower().endswith(".py"):
+            targets[side] = ":" + func
+            old, new = (Path(file), new) if side == "old" else (old, Path(file))
     for p in (old, new):
         if not p.is_file():
             print(f"fixwitness verify: {p} is not a file", file=sys.stderr)
@@ -3158,7 +3164,8 @@ def verify_command(args) -> int:
             if isinstance(_spec, str) and _spec.startswith("pandera:"):
                 from fixwitness.equiv.pyconstraints import from_pandera
                 _spec = from_pandera(_spec)
-            res = verify_change(str(new), None, str(old), _spec, None, 3, args.ordered, None)
+            res = verify_change(str(new) + targets.get("new", ""), None, str(old) + targets.get("old", ""), _spec, None, 3,
+                                args.ordered, None)
         except EquivError as exc:
             print(f"fixwitness verify: {exc}", file=sys.stderr)
             return 2

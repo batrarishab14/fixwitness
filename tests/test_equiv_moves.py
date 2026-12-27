@@ -1,0 +1,67 @@
+"""Checks between pandas and Polars versions of a function that takes something other than one table."""
+import inspect
+
+import pytest
+
+from fixwitness.equiv import moves
+from fixwitness.equiv.engine import verify_change
+
+
+def rows(candles, nodes, error: "np.ndarray", threshold, when: "pd.Timestamp", items: "list[dict]", df):
+    frame = pd.DataFrame.from_records(candles)
+    for node in nodes:
+        node["parent"]
+    if threshold > 0:
+        return df.columns
+
+
+def test_kinds_are_read_from_annotations_and_use():
+    assert moves.read_shapes(rows) == {"candles": "records", "nodes": "records", "error": "array", "threshold": "float",
+                                       "when": "timestamp", "items": "records"}
+
+
+def test_a_table_parameter_has_no_kind():
+    def f(df, data: "pd.DataFrame", table):
+        return df["a"], data, table.groupby("a")
+    assert moves.read_shapes(f) == {}
+
+
+def test_dict_results_have_one_spelling():
+    assert moves.result_text({"a": -0.0, "b": float("nan")}) == moves.result_text({"a": 0.0, "b": None})
+
+
+def _run(tmp_path, old, new, func="f"):
+    pytest.importorskip("pandas")
+    pytest.importorskip("polars")
+    (tmp_path / "old.py").write_text("import pandas as pd\nimport numpy as np\n" + old + "\n")
+    (tmp_path / "new.py").write_text("import polars as pl\nimport numpy as np\n" + new + "\n")
+    return verify_change(f"{tmp_path / 'new.py'}:{func}", None, f"{tmp_path / 'old.py'}:{func}", None, None, 3, False, None)
+
+
+@pytest.mark.parametrize("old,new,changed", [
+    ('def f(nodes):\n    return pd.DataFrame({"parent": [n["parent"] for n in nodes]})',
+     'def f(nodes):\n    return pl.DataFrame({"parent": [n["parent"] for n in nodes]})',
+     'def f(nodes):\n    return pl.DataFrame({"parent": [n["parent"] for n in nodes if n["parent"]]})'),
+    ('def f(error: np.ndarray, weight: np.ndarray):\n    return pd.Series(error * weight).mean()',
+     'def f(error: np.ndarray, weight: np.ndarray):\n    return pl.Series(values=error * weight, nan_to_null=True).mean()',
+     'def f(error: np.ndarray, weight: np.ndarray):\n    return pl.Series(values=error * weight, nan_to_null=True).median()'),
+    ('def f(df, threshold):\n    if threshold > 0:\n        return df[df["amount"] > threshold]\n    return df',
+     'def f(df, threshold):\n    if threshold > 0:\n        return df.filter(pl.col("amount") > threshold)\n    return df',
+     'def f(df, threshold):\n    return df.filter(pl.col("amount") >= threshold)'),
+    ('def f(df):\n    return df.groupby("city", dropna=False)[["amount"]].sum()',
+     'def f(df):\n    return df.group_by("city").agg(pl.col("amount").sum())',
+     'def f(df):\n    return df.group_by("city").agg(pl.col("amount").max())'),
+], ids=["records", "arrays", "scalar", "group keys"])
+def test_a_faithful_move_passes_and_a_changed_one_fails(tmp_path, old, new, changed):
+    assert _run(tmp_path, old, new)["status"] == "PASS"
+    assert _run(tmp_path, old, changed)["status"] == "FAIL_DIVERGENCE"
+
+
+def test_verify_takes_a_function_name(tmp_path, capsys):
+    pytest.importorskip("pandas")
+    pytest.importorskip("polars")
+    from fixwitness.cli import main
+    (tmp_path / "old.py").write_text('import pandas as pd\ndef _total(df):\n    return df["x"].sum()\ndef other(df):\n    return df\n')
+    (tmp_path / "new.py").write_text('import polars as pl\ndef _total(df):\n    return df["x"].sum()\ndef other(df):\n    return df\n')
+    code = main(["verify", f"{tmp_path / 'old.py'}:_total", f"{tmp_path / 'new.py'}:_total"])
+    assert code == 0, capsys.readouterr().out

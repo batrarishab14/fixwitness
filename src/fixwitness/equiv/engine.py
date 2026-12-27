@@ -411,7 +411,7 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
     Constraints declared in SCHEMA (not_null / unique / min, see pyconstraints) keep generated frames legal. A FAIL that
     only appears without them is returned as status ILLEGAL_INPUT (verdict ILLEGAL_INPUT), never PASS."""
-    from . import callargs, declared
+    from . import callargs, declared, moves
     callargs.set_planner(planner)
     try:
         res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
@@ -429,6 +429,7 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
                                  inputs_checked=res.get("inputs_checked"))
         return res
     finally:
+        moves.set_shapes({})
         declared.set_filter(None, None)   # the legality filter never leaks into the next check
         callargs.set_arg_override(None)   # nor an argument variant
         callargs.set_planner(False)
@@ -661,6 +662,8 @@ def _richer_tables(adapter_b, art_b, adapter, art_a, sch, ordered, changed, seen
     code cannot run is left out, except when a method is given fewer columns and raised on a line the edit changed."""
     literals = tuple(getattr(adapter, "_literals", ()))
     tables = hardsame.rich_tables(sch, literals, getattr(adapter, "_str_literals", ()), unnamed)
+    if adapter_b is not adapter:   # Polars column names are strings: two-level and date names exist only in pandas
+        tables = [t for t in tables if all(isinstance(c, str) for c in t.columns)]
     runs = [(t, None) for t in tables]
     methods = [a.fn for a in (art_b, art_a) if getattr(a.fn, "__fw_can_drop__", False)]
     if len(methods) == 2:   # fitted on every column, then given one column less
@@ -830,6 +833,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         except Exception as exc:
             return _inconclusive(f"could not load code: {exc}", path=path, adapter=pair_adapter_name)
 
+        from . import moves
+        cross = adapter_b is not adapter
+        moves.set_shapes(moves.read_shapes(art_b.fn) if cross and getattr(art_b, "fn", None) is not None else {})
         sample = read_sample(sample_path) if sample_path else None
         from . import declared
         decl = None
@@ -877,8 +883,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         generic_schema, bare = False, None
         if _FORCE_GENERIC.get():
             sch = {}
-        if (not sch and sample is None and os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1"
-                and adapter.name in ("pandas", "polars") and _takes_a_frame(art_a, art_b)):
+        if (not sch and sample is None and (cross or os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1")
+                and adapter.name in ("pandas", "polars") and (moves.shapes() or _takes_a_frame(art_a, art_b))):
             # the code never names a column, so it treats any frame alike: a few generic columns exercise it
             sch, generic_schema = dict(GENERIC_SCHEMA), True
         if not sch:

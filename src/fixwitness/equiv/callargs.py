@@ -16,7 +16,7 @@ import textwrap
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from . import parseable
+from . import moves, parseable
 from .adapter import Table, Unrepresentable
 
 FRAMES_DERIVED_LIMIT = "frames after the first are derived from the first (shifted and duplicated keys), not independent data"
@@ -102,7 +102,7 @@ def series_schema(fn_old, fn_new) -> dict:
 
 
 def frame_params(fn) -> list[str]:
-    ps = list(inspect.signature(fn).parameters.values())
+    ps = [p for p in inspect.signature(fn).parameters.values() if p.name not in moves.shapes()]
     named = [p.name for p in ps if any(w in _ann(p) for w in _FRAME_WORDS)]
     return named or ([ps[0].name] if ps else [])
 
@@ -437,6 +437,9 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
             continue
         if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
             continue
+        if p.name in moves.shapes():
+            kwargs[p.name] = moves.build(p.name, moves.shapes()[p.name], table, schema)
+            continue
         a = _ann(p)
         if p.name in schema and schema[p.name] in ("int", "float", "str"):  # a value of the same-named column's kind
             kwargs[p.name] = {"int": 2, "float": 0.5, "str": "a"}[schema[p.name]]
@@ -618,6 +621,8 @@ def _frame_variants(fn, tables: list[Table], schema: dict | None = None, force_c
     fp = frame_params(fn)
     k = len(fp)
     out = []
+    if not k:   # no parameter takes a table
+        return out
     if k > 1:
         out.append([tables[0]] + [Table(tables[0].columns, []) for _ in fp[1:]])
         if all("optional" in _ann(ps[n]) or "none" in _ann(ps[n]) or ps[n].default is None for n in fp[1:] if n in ps):
