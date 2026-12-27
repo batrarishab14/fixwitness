@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `airflow`: `hook.insert_rows` with a written-out table and columns is read as the INSERT it runs, so switching it for the same SQL is not a new statement.
 - `airflow`: no longer reports "no difference" when rows differ but change between runs, such as rows with the current time; statements only added or only removed are listed instead of compared.
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.

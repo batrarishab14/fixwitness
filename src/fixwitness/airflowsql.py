@@ -244,6 +244,24 @@ def _is_message(node, parent) -> bool:
     return False
 
 
+def _insert_rows(node, fold, assumed: set) -> str | None:
+    """The INSERT a hook's insert_rows(table, rows, target_fields) runs, when the table and the columns are written out."""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "insert_rows"):
+        return None
+    given = dict(zip(("table", "rows", "target_fields"), node.args))
+    given.update((k.arg, k.value) for k in node.keywords if k.arg)
+    replace = given.get("replace")
+    if replace is not None and not (isinstance(replace, ast.Constant) and not replace.value):
+        return None   # an upsert, not a plain insert
+    table, columns = fold(given.get("table"), assumed), given.get("target_fields")
+    if isinstance(columns, ast.Name):
+        columns = fold.scopes.value(columns)
+    if table is None or not isinstance(columns, (ast.List, ast.Tuple)) \
+            or not all(isinstance(c, ast.Constant) and isinstance(c.value, str) for c in columns.elts) or not columns.elts:
+        return None
+    return f"INSERT INTO {table} ({', '.join(c.value for c in columns.elts)}) VALUES ({', '.join(['%s'] * len(columns.elts))})"
+
+
 def statements(source: str) -> list[Statement]:
     """Every SQL string in the file, in file order. Raises SyntaxError when the file is not Python 3."""
     tree = ast.parse(source)
@@ -258,7 +276,7 @@ def statements(source: str) -> list[Statement]:
         if node in inner or node in docs or not isinstance(node, (ast.Constant, ast.JoinedStr, ast.BinOp, ast.Call)):
             continue
         assumed: set = set()
-        text = fold(node, assumed)
+        text = _insert_rows(node, fold, assumed) or fold(node, assumed)
         if text is None:
             continue
         shell = [a or b for a, b in _SHELL.findall(text)]

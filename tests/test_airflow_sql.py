@@ -201,3 +201,11 @@ def test_an_added_write_is_listed_not_compared():
 def test_rows_that_change_between_runs_are_never_called_the_same(postgres, old, new):
     got = airflowrun.check(f'q = "{old}"', f'q = "{new}"')
     assert got.status != airflowrun.NO_DIFFERENCE, got.detail
+
+
+def test_insert_rows_is_read_as_an_insert():
+    old = 'cols = ["a", "b"]\nhook.insert_rows(table="t", rows=data, target_fields=cols)'
+    new = 'cur.executemany("INSERT INTO t (a, b) VALUES (%s, %s)", data)'
+    assert [s.text for s in airflowsql.statements(old)] == [s.text for s in airflowsql.statements(new)]
+    assert airflowsql.statements('hook.insert_rows("t", data)') == []
+    assert airflowsql.statements('hook.insert_rows("t", data, ["a"], replace=True)') == []
