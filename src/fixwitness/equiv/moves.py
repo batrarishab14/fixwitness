@@ -24,12 +24,28 @@ _FRAME_ATTRS = {"columns", "dtypes", "schema", "select", "with_columns", "groupb
                 "to_dict", "to_dicts", "height", "width", "melt", "pivot", "agg", "describe", "values", "to_numpy"}
 
 
+_RENAMED: contextvars.ContextVar[dict] = contextvars.ContextVar("fixwitness_move_renamed", default={})
+
+
 def shapes() -> dict:
     return _SHAPES.get()
 
 
-def set_shapes(found: dict) -> None:
+def set_shapes(found: dict, renamed: dict | None = None) -> None:
     _SHAPES.set(dict(found))
+    _RENAMED.set(dict(renamed or {}))
+
+
+def read_sides(old, new) -> tuple[dict, dict]:
+    """(kinds by parameter name of either side, {new name: old name}). A parameter renamed in the new function is
+    matched by its position and takes the old one's kind and value."""
+    found = read_shapes(old)
+    try:
+        before, after = list(inspect.signature(old).parameters), list(inspect.signature(new).parameters)
+    except (TypeError, ValueError):
+        return found, {}
+    renamed = {b: a for a, b in zip(before, after) if a != b and a in found and b not in before and a not in after}
+    return {**found, **{b: found[a] for b, a in renamed.items()}}, renamed
 
 
 def _annotation(p: inspect.Parameter) -> str:
@@ -146,7 +162,9 @@ def _pick_column(schema: dict, kinds: tuple, index: int = 0):
 
 def build(name: str, kind: str, frame, schema: dict):
     """The value of one shaped parameter. `frame` is this side's frame of the generated input."""
-    same_kind = [p for p, k in shapes().items() if k == kind]
+    renamed = _RENAMED.get()
+    name = renamed.get(name, name)
+    same_kind = [p for p, k in shapes().items() if k == kind and p not in renamed]
     index = same_kind.index(name) if name in same_kind else 0
     source = _SOURCE.get()
     present = [c for c in (source.columns if source is not None else []) if c in schema]

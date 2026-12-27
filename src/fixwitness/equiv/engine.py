@@ -421,6 +421,11 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             res = _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
             res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
+        kind = _guessed_type_error(res)
+        if kind:
+            return _inconclusive(f"the new code raises {kind} on columns whose types fixwitness guessed, so the real "
+                                 "data may never reach it. Fix: pass --schema", path=path, adapter=res.get("adapter"),
+                                 limits=res.get("limits", []), inputs_checked=res.get("inputs_checked"))
         if res.get("verdict") == "PASS" and res.get("gaps"):
             # a SAME that never ran some input the code takes proves nothing about it: say UNSURE and why
             return _inconclusive("no difference on the inputs that could be built, but some inputs cannot be: "
@@ -433,6 +438,18 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         declared.set_filter(None, None)   # the legality filter never leaks into the next check
         callargs.set_arg_override(None)   # nor an argument variant
         callargs.set_planner(False)
+
+
+_TYPE_ERROR = re.compile(r"new code raises an error: (SchemaError|ComputeError|InvalidOperationError)\b")
+
+
+def _guessed_type_error(res) -> str | None:
+    """The Polars type error behind a pandas-to-Polars difference found on guessed column types, else None."""
+    if res.get("verdict") != "FAIL" or "pandas->polars" != res.get("adapter") \
+            or not any("guessed from the code" in limit for limit in res.get("limits", [])):
+        return None
+    found = _TYPE_ERROR.search(summary_text(res))
+    return found.group(1) if found else None
 
 
 def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
@@ -835,7 +852,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
 
         from . import moves
         cross = adapter_b is not adapter
-        moves.set_shapes(moves.read_shapes(art_b.fn) if cross and getattr(art_b, "fn", None) is not None else {})
+        sided = cross and getattr(art_b, "fn", None) is not None and getattr(art_a, "fn", None) is not None
+        moves.set_shapes(*(moves.read_sides(art_b.fn, art_a.fn) if sided else ({},)))
         sample = read_sample(sample_path) if sample_path else None
         from . import declared
         decl = None
@@ -883,8 +901,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         generic_schema, bare = False, None
         if _FORCE_GENERIC.get():
             sch = {}
-        if (not sch and sample is None and (cross or os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1")
-                and adapter.name in ("pandas", "polars") and (moves.shapes() or _takes_a_frame(art_a, art_b))):
+        if not sch and sample is None and adapter.name in ("pandas", "polars") and (
+                moves.shapes() or (os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1" and _takes_a_frame(art_a, art_b))):
             # the code never names a column, so it treats any frame alike: a few generic columns exercise it
             sch, generic_schema = dict(GENERIC_SCHEMA), True
         if not sch:

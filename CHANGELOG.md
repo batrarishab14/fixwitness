@@ -2,7 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
-- A pandas function moved to Polars can now take lists of records, arrays, single values and points in time, `verify` accepts `FILE.py:FUNCTION`, and two false differences are gone (-0.0 against 0.0, and group keys that pandas holds in the index).
+- A pandas function moved to Polars can now take lists of records, arrays, single values and points in time, `verify` accepts `FILE.py:FUNCTION`, two false differences are gone (-0.0 against 0.0, and group keys that pandas holds in the index), and a Polars type error on guessed column types is now inconclusive.
 - `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
   tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.
   Some harmless rewrites that were answered PASS are now inconclusive for that reason.

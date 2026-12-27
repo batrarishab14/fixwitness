@@ -65,3 +65,16 @@ def test_verify_takes_a_function_name(tmp_path, capsys):
     (tmp_path / "new.py").write_text('import polars as pl\ndef _total(df):\n    return df["x"].sum()\ndef other(df):\n    return df\n')
     code = main(["verify", f"{tmp_path / 'old.py'}:_total", f"{tmp_path / 'new.py'}:_total"])
     assert code == 0, capsys.readouterr().out
+
+
+def test_a_renamed_argument_keeps_its_kind(tmp_path):
+    res = _run(tmp_path, 'def f(series: pd.Series):\n    return len(series.dropna())',
+               'def f(col: pl.Series):\n    return len(col.drop_nulls())')
+    assert res["status"] == "PASS"
+
+
+def test_a_type_error_on_guessed_columns_is_not_a_difference(tmp_path):
+    res = _run(tmp_path, 'def f(df):\n    return df[["score"]]',
+               'def f(df):\n    return df.select(pl.col("score").str.strip_chars())')
+    assert res["verdict"] not in ("PASS", "FAIL")
+    assert "--schema" in res["reason"]
