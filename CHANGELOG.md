@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
+  processes (`FIXWITNESS_WORKERS=1` turns this off), the same loaded rows serve the old and the new query, and the
+  check for untested conditions stops as soon as its answer is settled. Answers are unchanged.
 - `dbt-check` / `dbt-impact`: when every changed model gives the same result with the same columns and types, the models
   downstream take that answer without being run.
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
@@ -14,6 +17,7 @@
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify --engine`: rows respect the keys, unique, foreign key and check constraints of `--schema` (such schemas used to get no answer); tables behind a view in `--schema` are filled; values are chosen that pass `BETWEEN` and shifted columns; more SQL*Plus lines are left out.
 - `verify --engine`: a changed default, constraint, index, view or routine is no longer called the same when the rows match; views, routines and altered columns from one run no longer break the next; scripts that create their own tables need no `--schema`; Oracle scripts with SQL*Plus lines and mixed SQL and PL/SQL run; on MySQL the current time is held fixed for both scripts.
 - `verify`: when table definitions are missing and the two queries name different output columns, that is reported as a difference, and a change of only spacing or comments as no difference (both read from the SQL).
 - First try on a dbt project: words in a Jinja comment are no longer read as table names, and `dbt-check` with no

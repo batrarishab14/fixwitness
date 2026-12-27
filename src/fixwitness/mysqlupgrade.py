@@ -332,7 +332,7 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         return ev._result("unverified", "UNSURE", why, changes=changes)
     return ev._result("equivalent", "PASS", f"no difference between {name} {before} and {after} on {total} generated "
                       "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
-                      "missed up to half of them", inputs_run=total, changes=changes)
+                      "missed as many as 6 in 10", inputs_run=total, changes=changes)
 
 
 def _held(runner: ev.Runner, data: dict):

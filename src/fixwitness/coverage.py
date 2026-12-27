@@ -181,12 +181,16 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     r = _run(probe_sql, dialect, schema, inp.tables)
                     if r[0] != "ok":
                         err = r[1]
+                        if str(err).startswith(("BinderException", "CatalogException")):
+                            break   # the probe names something that is not there: no row changes that
                         continue
                     ran += 1
                     row = r[1].rows[0] if r[1].rows else (0, 0, 0)
                     rows += int(row[0] or 0)
                     true_n += int(row[1] or 0)
                     false_n += int(row[2] or 0)
+                    if rows and true_n and false_n:   # later inputs cannot turn this into a gap
+                        break
                 if ran == 0:
                     not_analysed.append(f"{label}: probe failed ({err})")
                     continue
@@ -208,12 +212,14 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                         for inp in inputs:
                             r = _run(rp_sql, dialect, schema, inp.tables)
                             if r[0] != "ok":
-                                continue
+                                break   # the answer below needs every input to run
                             r_ran += 1
                             row = r[1].rows[0] if r[1].rows else (0, 0, 0)
                             r_rows += int(row[0] or 0)
                             r_true += int(row[1] or 0)
                             r_false += int(row[2] or 0)
+                            if r_true and r_false:
+                                break
                         if r_ran == len(inputs) and r_rows and r_false == 0 and r_true:
                             # the term was never what decided a row: every row that passed the other terms passed this one too, so
                             # a query that adds, drops or changes it returns the same rows on these inputs

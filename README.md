@@ -112,8 +112,8 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | pandas to Polars rewrite (`--profile migration`) | works; tried on a small set written by the author |
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
 | Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 6 of 8 documented release-note changes caught, 2 more reported as loud (the API was removed, so the code crashes after the upgrade) and 0 of 6 controls flagged; see [measured results](docs/RESULTS.md); PostgreSQL only run with the same version on both sides here |
-| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9 of 10 and then 5 of 10 documented breaks caught on two unseen sets, 0 of 20 safe queries flagged; no difference found does not mean safe; see [measured results](docs/RESULTS.md) |
-| PostgreSQL upgrade by image (`fixwitness upgrade postgres QUERY.sql --schema schema.sql --from 11 --to 17`, needs Docker) | early: 5 to 7 of 10 documented breaks caught on each of five unseen sets, 0 of 50 safe queries flagged; a PASS is weak evidence; see [measured results](docs/RESULTS.md) |
+| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9, 5 and 4 of 10 documented breaks caught on three unseen sets, 0 of 30 safe queries flagged; no difference found does not mean safe; see [measured results](docs/RESULTS.md) |
+| PostgreSQL upgrade by image (`fixwitness upgrade postgres QUERY.sql --schema schema.sql --from 11 --to 17`, needs Docker) | early: 5 to 7 of 10 documented breaks caught on each of six unseen sets, 0 of 60 safe queries flagged; a PASS is weak evidence; see [measured results](docs/RESULTS.md) |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works |
 
 **Numbers:** see [measured results](docs/RESULTS.md), with who wrote the cases and whether the tool was tuned on them.
@@ -744,8 +744,8 @@ are created with `utf8mb4_general_ci` on both sides; a column collation you decl
 real query log against real data, use Percona's `pt-upgrade`.
 
 **No difference found does not mean the upgrade is safe.** The exit code is 0, but the generated rows may never have
-reached the value that breaks: on two sets of documented breaking changes it had not seen, the check caught 9 of 10 and
-then 5 of 10. Trust a reported difference, which comes with rows that show it.
+reached the value that breaks: on three sets of documented breaking changes it had not seen, the check caught 9, 5 and
+4 of 10. Trust a reported difference, which comes with rows that show it.
 
 ## Upgrading PostgreSQL by image (`fixwitness upgrade postgres --from --to`)
 
@@ -755,7 +755,8 @@ fixwitness upgrade postgres report.sql --schema schema.sql --from 11 --to 17
 
 Both versions start in throwaway Docker containers with the same schema, the C.UTF-8 locale and UTC. A reported
 difference comes with the rows and a script that reproduces it. A PASS only says the generated rows showed nothing: on
-five sets of documented behaviour changes it had not seen, it caught 5 to 7 of 10. Collation changes from the image's
+six sets of documented behaviour changes it had not seen, it caught 5 to 7 of 10. It also tries the values that the
+release notes say behave differently, and lists such changes it could not reproduce. Collation changes from the image's
 libraries, planner changes and server settings are not checked.
 
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
