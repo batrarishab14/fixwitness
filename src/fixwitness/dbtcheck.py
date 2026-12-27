@@ -214,8 +214,13 @@ WHICH_REASON = ("this model branches on the dbt command (flags.WHICH), so `dbt c
                 "builds, and its run SQL could not be rendered here ({}). Not checked")
 
 
-def _branches_on_command(node: dict | None) -> bool:
-    return bool(node) and "flags.WHICH" in (node.get("raw_code") or node.get("raw_sql") or "")
+def _branches_on_command(node: dict | None, macros: dict) -> bool:
+    """The model, or a project or package macro it calls, renders differently under `dbt run` than `dbt compile`."""
+    if not node:
+        return False
+    if (node.get("config") or {}).get("materialized") == "ephemeral":   # has no run SQL of its own
+        return "flags.WHICH" in (node.get("raw_code") or node.get("raw_sql") or "")
+    return bool(dbtmode.command_dependent_source(node, macros))
 
 
 def _dbt_python(command: str) -> str | None:
@@ -237,7 +242,7 @@ def render_as_run(project: Path, manifest: Path, target: Path, compile_cmd: str,
     Returns "" or why that could not be done; the models then stay unmarked and are reported as not checked."""
     data = json.loads(manifest.read_text(encoding="utf-8"))
     names = sorted(n["name"] for n in (data.get("nodes") or {}).values() if n.get("resource_type") == "model"
-                   and _branches_on_command(n) and (n.get("compiled_code") or n.get("compiled_sql")))
+                   and _branches_on_command(n, data.get("macros") or {}) and (n.get("compiled_code") or n.get("compiled_sql")))
     if not names:
         return ""
     cmd = shlex.split(compile_cmd)
@@ -314,7 +319,7 @@ def note_returns(project: Path, manifest: Path, target: Path, compile_cmd: str, 
 def _compile_only(manifest: dict) -> dict[str, dict]:
     """{name: node} of the models that branch on flags.WHICH and still hold `dbt compile` SQL."""
     return {n["name"]: n for n in (manifest.get("nodes") or {}).values()
-            if n.get("resource_type") == "model" and _branches_on_command(n)
+            if n.get("resource_type") == "model" and _branches_on_command(n, manifest.get("macros") or {})
             and n.get(dbtmode.RUN_RENDERED_KEY) != "run"}
 
 
@@ -388,6 +393,70 @@ def _refuse_compile_sql(res: dict, m0: dict, m1: dict, why: str) -> None:
         res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
 
 
+def _changed_models(old_manifest: Path, new_manifest: Path) -> tuple[list[str], list[str]]:
+    """Models of both manifests whose file or compiled SQL differs, and those of them that no other one reads,
+    directly or through other models."""
+    def models(path: Path) -> tuple[dict, dict]:
+        nodes = json.loads(path.read_text(encoding="utf-8")).get("nodes") or {}
+        return nodes, {n["name"]: ((n.get("checksum") or {}).get("checksum"),
+                                   n.get("compiled_code") or n.get("compiled_sql"))
+                       for n in nodes.values() if n.get("resource_type") == "model"}
+
+    old = models(old_manifest)[1]
+    nodes, new = models(new_manifest)
+    changed = sorted(m for m in new if m in old and old[m] != new[m])
+    read: set[str] = set()
+    seen: set[str] = set()
+    todo = [u for u, n in nodes.items() if n.get("resource_type") == "model" and n.get("name") in changed]
+    while todo:
+        for parent in (nodes.get(todo.pop()) or {}).get("depends_on", {}).get("nodes") or []:
+            if parent not in seen:
+                seen.add(parent)
+                todo.append(parent)
+                read.add((nodes.get(parent) or {}).get("name"))
+    return changed, [m for m in changed if m not in read]
+
+
+def build_parents(project: Path, old_manifest: Path, new_manifest: Path, compile_cmd: str, env: dict,
+                  target: Path, timeout: int = 1800) -> list[str]:
+    """`dbt run` the models that the changed models read, so that macros which read a table's columns while
+    compiling find the table. The last changed model of each chain is not built. Writes to the profile's target.
+    Returns the changed models."""
+    cmd = shlex.split(compile_cmd)
+    if not cmd or Path(cmd[0]).name != "dbt" or "compile" not in cmd[1:]:
+        raise CheckError("--build-upstream needs a compile command of the form `dbt compile ...`")
+    cmd[cmd.index("compile", 1)] = "run"
+    changed, last = _changed_models(old_manifest, new_manifest)
+    if changed:
+        _run([*cmd, "--select", *(f"+{m}" for m in changed), "--exclude", *last, "--target-path", str(target)],
+             project, env, f"dbt run of the upstream models in {project}", timeout)
+    return changed
+
+
+def _hint_build_upstream(res: dict, manifest: Path) -> None:
+    """A model that got no answer and reads a model compiled with columns set to NULL: its source tables were
+    probably not built when dbt compiled it."""
+    nodes = json.loads(manifest.read_text(encoding="utf-8")).get("nodes") or {}
+    by_name = {n["name"]: n for n in nodes.values() if n.get("resource_type") == "model"}
+
+    def nulled(name: str, seen: set) -> bool:
+        for uid in (by_name.get(name, {}).get("depends_on") or {}).get("nodes") or []:
+            parent = nodes.get(uid) or {}
+            if parent.get("resource_type") != "model" or uid in seen:
+                continue
+            seen.add(uid)
+            sql = (parent.get("compiled_code") or parent.get("compiled_sql") or "").lower()
+            if len(re.findall(r"cast\(\s*null\s+as", sql)) >= 3 or nulled(parent["name"], seen):
+                return True
+        return False
+
+    for r in res.get("models") or []:
+        if r.get("status") == "UNVERIFIED" and nulled(r["model"], set()):
+            r["reason"] = (r.get("reason") or "").rstrip(". ") + (
+                ". An upstream model was compiled with columns set to NULL, which happens when the tables it reads "
+                "are not built: build them, or rerun with --build-upstream on a development target")
+
+
 @contextlib.contextmanager
 def _base_worktree(project: Path, rev: str):
     """The project folder as it is at git revision REV, in a temporary worktree (removed afterwards)."""
@@ -418,7 +487,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
           schema_text: str | None = None, dialect: str | None = None, max_cases: int = 200, seed: int = 1337,
           planner: bool = False, warehouse_rules: bool = False, local: bool = False,
           catalog: str | Path | None = None, postgres_url: str | None = None, direct: bool = True,
-          real_types: bool = True) -> dict:
+          real_types: bool = True, build_upstream: bool = False) -> dict:
     """The dbt-impact result for the project against its base, with "answer" on the result and on each model row,
     and `unit_test` / `unit_test_skipped` on each different model. Raises CheckError on a setup problem."""
     project = Path(project_dir)
@@ -431,6 +500,18 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
     with tempfile.TemporaryDirectory(prefix="fixwitness_dbt_") as td:
         tdp = Path(td)
         moved: dict = {}
+        built: list[str] = []
+        if build_upstream:
+            if manifest:
+                raise CheckError("--build-upstream compiles the project: it cannot be combined with --manifest")
+            probe = compile_project(project, tdp / "probe_new", compile_cmd, env)
+            if base_manifest or state:
+                probe_old = Path(base_manifest) if base_manifest else Path(state) / "manifest.json"
+                built = build_parents(project, probe_old, probe, compile_cmd, env, tdp / "probe_run")
+            else:
+                with _base_worktree(project, base or "HEAD") as old_project:
+                    probe_old = compile_project(old_project, tdp / "probe_old", compile_cmd, env)
+                    built = build_parents(project, probe_old, probe, compile_cmd, env, tdp / "probe_run")
         new_m = Path(manifest) if manifest else compile_project(project, tdp / "new", compile_cmd, env)
         unrendered = "" if manifest else render_as_run(project, new_m, tdp / "new_run", compile_cmd, env)
         if unit_tests and not manifest:
@@ -488,6 +569,12 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
             _merge_direct(res, impact("records_direct", True))
             dbtimpact.carry_same(res)
         _hint_postgres(res, postgres_url)
+        if not build_upstream:
+            _hint_build_upstream(res, new_m)
+        if built:
+            res["not_checked"] = [*(res.get("not_checked") or []),
+                                  "--build-upstream: the models that the changed ones read were built with the new "
+                                  "code, and both versions were compiled against them"]
         if unit_tests:
             m0, m1 = (json.loads(p.read_text(encoding="utf-8")) for p in (old_m, new_m))
 
@@ -525,10 +612,10 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                 cmd = shlex.join([*shlex.split(compile_cmd), "--select", *names])
                 return compile_project(copied, target, cmd, env)
 
-            built = tdp / "new" / "catalog.json"   # the incremental inputs are built models: use their types too
+            types_file = tdp / "new" / "catalog.json"   # the incremental inputs are built models: use their types too
 
             def compare_incremental(a: Path, b: Path) -> dict:
-                types = (built, built) if built.is_file() else (old_catalog, new_catalog)
+                types = (types_file, types_file) if types_file.is_file() else (old_catalog, new_catalog)
                 return dbtimpact.dbt_impact.__wrapped__(str(a), str(b), schema_text=schema_text, dialect=dialect,
                                             max_cases=max_cases, seed=seed, out_dir=str(tdp / "records_inc"),
                                             old_catalog=types[0], new_catalog=types[1], planner=planner,
@@ -537,7 +624,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
             with _base_worktree(project, base or "HEAD") as old_project:
                 incremental.check_incremental(res, project, old_project, old_m, new_m, tdp,
                                               compile_incremental, compare_incremental,
-                                              catalog=built)
+                                              catalog=types_file)
         for r in res.get("models") or []:   # the proof records lived in the temporary folder
             r.pop("record_path", None)
             r.pop("replay", None)
@@ -707,6 +794,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="where to write dbt unit tests for different models (default .fixwitness/unit_tests; '' for none)")
     p.add_argument("--catalog", default=None, metavar="FILE", help="a catalog.json (dbt docs generate) with your real "
                    "column types, for both sides; --state DIR uses DIR/catalog.json when present")
+    p.add_argument("--build-upstream", action="store_true", help="first `dbt run` the models the changed ones read, "
+                   "so macros that read a table's columns find it. Writes to your profile's target: use a development "
+                   "or throwaway one")
     p.add_argument("--no-column-types", action="store_true", help="do not run `dbt docs generate` to read the column "
                    "types of your sources and seeds")
     p.add_argument("--schema", default=None, help="optional CREATE TABLE file for the source tables")
@@ -734,7 +824,7 @@ def main(argv: list[str] | None = None) -> int:
                     dialect=a.dialect, max_cases=a.max_cases, seed=a.seed, planner=a.planner,
                     warehouse_rules=a.warehouse_rules, local=a.local, catalog=a.catalog,
                     postgres_url=a.postgres_url or os.environ.get("FIXWITNESS_POSTGRES_URL") or None,
-                    direct=not a.no_direct, real_types=not a.no_column_types)
+                    direct=not a.no_direct, real_types=not a.no_column_types, build_upstream=a.build_upstream)
     except CheckError as exc:
         print(f"fixwitness dbt-check: {exc}", file=sys.stderr)
         return 2
