@@ -78,3 +78,30 @@ def test_a_type_error_on_guessed_columns_is_not_a_difference(tmp_path):
                'def f(df):\n    return df.select(pl.col("score").str.strip_chars())')
     assert res["verdict"] not in ("PASS", "FAIL")
     assert "--schema" in res["reason"]
+
+
+FRAMES = 'def f(tree: list, loops: bool = False):\n    return pd.DataFrame([{"q": r} for r in tree])'
+
+
+def test_the_same_frame_from_plain_values_is_not_a_difference(tmp_path):
+    res = _run(tmp_path, FRAMES, 'def f(tree: list, loops: bool = False):\n    return pl.DataFrame([{"q": r} for r in tree])')
+    assert res["status"] == "PASS"
+
+
+def test_a_lost_row_from_plain_values_is_a_difference(tmp_path):
+    res = _run(tmp_path, FRAMES, 'def f(tree: list, loops: bool = False):\n    return pl.DataFrame([{"q": r} for r in tree[1:]])')
+    assert res["status"] == "FAIL_DIVERGENCE"
+
+
+def test_two_failures_of_different_kinds_are_not_a_difference(tmp_path):
+    res = _run(tmp_path, 'def f(ticks: list):\n    return ticks[0]', 'def f(ticks: list):\n    if not ticks:\n'
+               '        raise ValueError("empty")\n    return ticks[0]')
+    assert res["status"] == "PASS"
+
+
+def test_a_column_the_guess_missed_is_added(tmp_path):
+    body = ('def f(comments: {lib}.DataFrame, other: {lib}.DataFrame):\n    ids = set(other["cid"].{ids})\n    out = {{}}\n'
+            '    for {row}:\n        if row["cid"] in ids:\n            out[str(row["cid"])] = row["comment-body"]\n    return out')
+    res = _run(tmp_path, body.format(lib="pd", ids="values", row="_, row in comments.iterrows()"),
+               body.format(lib="pl", ids="to_list()", row="row in comments.iter_rows(named=True)"))
+    assert "KeyError" not in str(res)

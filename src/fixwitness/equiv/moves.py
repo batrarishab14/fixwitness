@@ -215,12 +215,17 @@ def _plain(v, depth: int):
         return [_plain(x, depth + 1) for x in v]
     library = type(v).__module__.split(".")[0]
     if library in ("pandas", "polars") and type(v).__name__ in ("DataFrame", "LazyFrame", "Series"):
-        if library == "pandas":
-            from .pandas_adapter import to_table
+        if type(v).__name__ == "LazyFrame":
+            v = v.collect()
+        if type(v).__name__ == "Series":
+            v = v.to_frame(name="value")
+        if library == "polars":
+            rows = v.rows()
         else:
-            from .polars_adapter import to_table
-        table = to_table(v, True)
-        return {"columns": table.columns, "rows": [_plain(list(r), depth + 1) for r in table.rows]}
+            if all(n is not None and n not in v.columns for n in v.index.names):
+                v = v.reset_index()   # a named index (group keys) is data
+            rows = v.astype(object).values.tolist()
+        return {"columns": [str(c) for c in v.columns], "rows": [_plain(list(r), depth + 1) for r in rows]}
     if type(v).__name__ in ("NAType", "NaTType"):
         return None
     if hasattr(v, "tolist") and not isinstance(v, (str, bytes)):

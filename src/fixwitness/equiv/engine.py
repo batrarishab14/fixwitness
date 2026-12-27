@@ -421,6 +421,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             res = _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
             res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
+        if not schema and not sample_path:
+            res = _moved_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         kind = _guessed_type_error(res)
         if kind:
             return _inconclusive(f"the new code raises {kind} on columns whose types fixwitness guessed, so the real "
@@ -438,6 +440,32 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         declared.set_filter(None, None)   # the legality filter never leaks into the next check
         callargs.set_arg_override(None)   # nor an argument variant
         callargs.set_planner(False)
+
+
+_NEW_MISSING = re.compile(r"new code raises an error: (?:KeyError|ColumnNotFoundError): "
+                          r"(?:unable to find column )?['\"]([^'\"\n]{1,60})['\"]")
+
+
+def _moved_column_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """The Polars code asked for a column the pandas code also names but the guess left out (`row["order-id"]` reached
+    only for some rows): add it and run again, a few times over."""
+    if not before_path:
+        return res
+    old_source = Path(split_target(before_path)[0]).read_text(encoding="utf-8")
+    added: list = []
+    while len(added) < 6 and res.get("verdict") == "FAIL" and res.get("adapter") == "pandas->polars":
+        found = _NEW_MISSING.search(summary_text(res))
+        name = found.group(1) if found else None
+        if not name or name in added or f'"{name}"' not in old_source and f"'{name}'" not in old_source:
+            break
+        added.append(name)
+        token = _EXTRA_COLUMNS.set(tuple(added))
+        try:
+            res = _verify_with_constraints(path, base, before_path, None, None, n, ordered, adapter_name, use_constraints,
+                                           planner=planner)
+        finally:
+            _EXTRA_COLUMNS.reset(token)
+    return res
 
 
 _TYPE_ERROR = re.compile(r"new code raises an error: (SchemaError|ComputeError|InvalidOperationError)\b")
@@ -620,7 +648,8 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
                     fns.append(getattr(mod, func))
             except Exception as exc:
                 return _inconclusive(f"could not load code: {exc}", **where)
-        result = {**values.compare(fns[0], fns[1], kinds, n), **where}
+        moved = _imports(before_file, "pandas") and _imports(after_file, "polars") and not _imports(after_file, "pandas")
+        result = {**values.compare(fns[0], fns[1], kinds, n, across=moved), **where}
         if str(result.get("reason", "")).startswith("both versions raised on every"):
             return None   # these are not the values it takes (`df: Any` is a frame, say): let the usual path try
         if func.endswith(".__init__") and result.get("verdict") != "FAIL":
@@ -631,6 +660,10 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
         if func.endswith(".__init__"):
             result["limits"] = [f"built {func.split('.')[0]}() with default arguments and compared its attributes"]
         return result
+
+
+def _imports(file: Path, library: str) -> bool:
+    return bool(re.search(rf"^\s*(?:from|import)\s+{library}\b", file.read_text(encoding="utf-8"), re.M))
 
 
 def _read_member(cls, attr: str):
