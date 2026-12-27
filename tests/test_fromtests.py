@@ -201,3 +201,23 @@ def test_a_new_argument_the_calls_do_not_exercise_is_not_same(tmp_path):
     old = OLD.replace("return out * rate", "return sorted([out * rate])[0]")
     res = _check(_repo(tmp_path, old.replace("[out * rate])", "[out * rate], reverse=True)"), old=old))
     assert res["status"] == "UNVERIFIED" and "reverse" in res["reason"], res
+
+
+def test_a_decorator_that_does_not_say_what_it_wraps_is_seen_through(tmp_path):
+    old = ("def logged(func):\n    def wrapper(*args):\n        return func(*args)\n    return wrapper\n\n\n"
+           + OLD.replace("def total", "@logged\ndef total"))
+    res = _check(_repo(tmp_path, old.replace("return out * rate", "return out * rate + 1"), old=old))
+    assert res["status"] == "DIFFERS", res
+
+
+def test_an_object_that_holds_nothing_is_compared_by_its_class():
+    class A:
+        pass
+
+    class B:
+        pass
+
+    assert fromtests.canon(A()) == fromtests.canon(A())
+    assert fromtests.canon(A()) != fromtests.canon(B())
+    with pytest.raises(fromtests.Incomparable):
+        fromtests.canon(object())

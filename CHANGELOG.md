@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold
+  nothing; the old copy of the tree now gets the working tree's built extension modules when the edit leaves their
+  sources alone.
 - `equiv` / `check-edit`: a function of `returns` or `prices` now gets inputs without a schema: a series with one row per
   day, and on every second input a table of two.
 - A newly passed argument is now one of the parts broken on purpose, and `--from-tests` does not answer "same" when a

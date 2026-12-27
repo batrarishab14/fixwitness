@@ -148,6 +148,8 @@ def canon(v, path: tuple = ()):
                 state[slot] = getattr(v, slot)
     if state:
         return (name, rec(state))
+    if getattr(v, "__dict__", None) == {} and type(v).__repr__ is object.__repr__:
+        return (name,)   # an object of a Python class that holds nothing: its class is all there is to compare
     shown = repr(v)
     if " at 0x" in shown or " object at " in shown:
         raise Incomparable(f"cannot compare two {type(v).__name__} values")
@@ -175,6 +177,27 @@ def _code(code: types.CodeType):
 
 # --- finding the function ----------------------------------------------------------------------------------------------
 
+def _inner(obj, name: str):
+    """The function called `name` behind any decorators. One that does not say what it wraps (no functools.wraps)
+    still holds it in its closure; only a single match is trusted."""
+    obj = inspect.unwrap(obj)
+    seen, todo, found = set(), [obj], []
+    while todo and len(seen) < 50:
+        fn = todo.pop(0)
+        if not isinstance(fn, types.FunctionType) or fn in seen:
+            continue
+        seen.add(fn)
+        if fn.__code__.co_name == name:
+            found.append(fn)
+            continue
+        for cell in fn.__closure__ or ():
+            try:
+                todo.append(inspect.unwrap(cell.cell_contents) if callable(cell.cell_contents) else None)
+            except ValueError:   # an empty cell
+                pass
+    return found[0] if len(found) == 1 else obj
+
+
 def _resolve(module: str, function: str, tree: Path):
     """(owner, the plain function) for module:function, loaded from `tree`."""
     mod = importlib.import_module(module)
@@ -186,7 +209,7 @@ def _resolve(module: str, function: str, tree: Path):
     for part in parts[:-1]:
         owner = getattr(owner, part)
     raw = inspect.getattr_static(owner, parts[-1])
-    target = inspect.unwrap(raw.__func__ if isinstance(raw, (staticmethod, classmethod)) else raw)
+    target = _inner(raw.__func__ if isinstance(raw, (staticmethod, classmethod)) else raw, parts[-1])
     if not isinstance(target, types.FunctionType) or target.__code__.co_name != parts[-1]:
         raise RuntimeError(f"{function} is not a plain function or method (a decorator replaced it)")
     return owner, target
@@ -289,7 +312,7 @@ def pytest_runtest_setup(item):
     target = module
     for part in cfg["function"].split("."):
         target = getattr(target, part, None)
-    target = inspect.unwrap(getattr(target, "__func__", target)) if callable(target) else None
+    target = _inner(getattr(target, "__func__", target), cfg["function"].split(".")[-1]) if callable(target) else None
     if isinstance(target, types.FunctionType) and "__fixwitness_record__" not in target.__code__.co_names:
         try:
             _install(cfg)
