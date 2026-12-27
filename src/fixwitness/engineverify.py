@@ -22,6 +22,11 @@ _REFUSED = re.compile(r"\b(xp_cmdshell|sp_configure|openrowset|opendatasource|op
                       r"load_file|into\s+outfile|into\s+dumpfile|load\s+data|utl_http|utl_file|utl_tcp|dbms_scheduler|"
                       r"create\s+(database|server|login|user)|drop\s+(database|server|login|user)|backup|restore\s+database|"
                       r"sp_addlinkedserver|external\s+name)\b", re.I)
+_USE = re.compile(r"(?im)(?:^|(?<=;))[ \t]*use[ \t]+(?!(?:index|key)\b)[\[`\"]?\w+[\]`\"]?[ \t]*(?:;|$)")   # leaves the test database
+_SCHEMA_DB = re.compile(r"(?i)\b(create|drop)\s+schema\b")                                  # in MySQL, a database
+# statements of --schema that act on the server rather than the test database
+_SERVER = re.compile(r"(?im)(?:^|(?<=;))[ \t]*(?:(?:create|drop|alter)\s+(?:database|server|login|user)|shutdown|backup|"
+                     r"restore|load\s+data|exec(?:ute)?\s+(?:xp_cmdshell|sp_configure|sp_addlinkedserver))\b")
 _CHANGING = re.compile(r"\b(getdate|getutcdate|sysdatetime|sysutcdatetime|sysdatetimeoffset|current_timestamp|"
                        r"current_date|current_time|sysdate|systimestamp|curdate|curtime|utc_timestamp|utc_date|"
                        r"newid|newsequentialid|sys_guid|uuid|uuid_short|rand|dbms_random|crypt_gen_random)\b|"
@@ -146,12 +151,59 @@ def missing_parameters(text: str, engine: str) -> list[str]:
     return sorted(set(found))
 
 
+_MYSQL = re.compile(r"""(?i:^[ \t]*delimiter[ \t][^\n]*)|'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`|(?:\#|--(?=\s|$))[^\n]*|/\*.*?\*/""", re.S | re.M)
+
+
+def mysql_text(text: str) -> str:
+    """A MySQL script in the form the rest of this module reads: comments dropped, the body of a `/*! */` comment kept
+    (the server runs it), and every string in single quotes with a quote written as two."""
+    def one(m):
+        token = m.group(0)
+        if token.lstrip()[:9].lower() == "delimiter":
+            return token
+        if token[0] in "'\"":
+            def inner(c):                       # `''` is one quote in '...' and two characters in "..."
+                pair = c.group(0)
+                if pair == "''":
+                    return "''" if token[0] == "'" else "''''"
+                if pair == '""':
+                    return '"' if token[0] == '"' else '""'
+                return {"\\'": "''", '\\"': '"', "'": "''"}.get(pair, pair)
+            body = re.sub(r"\\.|''|\"\"|'", inner, token[1:-1], flags=re.S)
+            return f"'{body}'"
+        if token[0] == "`" or token.startswith("/*+"):
+            return token
+        if token.startswith("/*!"):
+            return " " + _MYSQL.sub(one, re.sub(r"^/\*!\d*|\*/$", "", token)) + " "
+        return " "
+    return _MYSQL.sub(one, text)
+
+
+def _split_mysql(text: str) -> list[str]:
+    """Statements end at `;`, or at whatever the last `DELIMITER` line names."""
+    parts, start, at, end = [], 0, 0, ";"
+    while True:
+        m = re.compile(r"""(?P<set>^[ \t]*delimiter[ \t]+(?P<new>\S+)[^\n]*$)|'(?:[^']|'')*'|`[^`]*`|(?P<end>""" +
+                       re.escape(end) + ")", re.I | re.M).search(text, at)
+        if not m:
+            break
+        at = m.end()
+        if m.group("set") or m.group("end"):
+            parts.append(text[start:m.start()])
+            start = at
+            end = m.group("new") or end
+    parts.append(text[start:])
+    return [p.strip() for p in parts if p.strip()]
+
+
 def split_script(text: str, engine: str) -> list[str]:
     """The pieces the server is sent one at a time: T-SQL batches (`GO`), otherwise single statements."""
     if engine == "sqlserver":
         return [p.strip() for p in re.split(r"(?im)^[ \t]*GO[ \t]*;?[ \t]*$", text) if p.strip()]
     if engine == "oracle":
         return _split_oracle(text)
+    if engine == "mysql":
+        return _split_mysql(text)
     parts, start = [], 0
     for m in re.finditer(r"'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|--[^\n]*|/\*.*?\*/|;", text, re.S):
         if m.group(0) == ";":
@@ -187,11 +239,16 @@ def _split_oracle(text: str) -> list[str]:
 def check_text(text: str, engine: str = "") -> None:
     bare = _NOISE.sub(" ", text)
     bad = _REFUSED.search(bare)
+    if engine in ("mysql", "sqlserver"):
+        bad = bad or _USE.search(bare) or (engine == "mysql" and _SCHEMA_DB.search(bare))
     if bad:
         raise Refused(f"the script holds {bad.group(0).upper()}, which is not run")
     changing = _CHANGING.search(_CLOCK.sub(" ", bare) if engine == "mysql" else bare)
     if changing:
         raise Refused(f"{changing.group(0).rstrip('( ')}: the result changes between runs")
+
+
+_TEXT_DEFAULT = re.compile(r"(?i)(\b(?:(?:tiny|medium|long)?(?:text|blob)|json)\b[^,\n]*?)\s+default\s+'(?:[^']|'')*'")
 
 
 def _creates(text: str) -> set[str]:
@@ -460,7 +517,8 @@ def _guessed_type(column: str) -> str:
     return "int" if re.search(r"count|year|month|number|age|value", name) else "varchar(50)"
 
 
-def learn_tables(runner, old_pieces: list[str], new_pieces: list[str], attempts: int = 40) -> dict:
+def learn_tables(runner, old_pieces: list[str], new_pieces: list[str], declared: set[str] = frozenset(),
+                 attempts: int = 40) -> dict:
     """Create the tables the scripts read that nothing defines (a temporary table an earlier step leaves behind),
     taking their names and columns from the server's own errors. Returns {table: [columns]} as guessed."""
     guessed: dict[str, list[str]] = {}
@@ -473,7 +531,8 @@ def learn_tables(runner, old_pieces: list[str], new_pieces: list[str], attempts:
             table, column = _NO_TABLE.search(result[1]), _NO_COLUMN.search(result[1])
             if table:
                 name = next(g for g in table.groups() if g).split(".")[-1]
-                if name.lower() in {t.lower() for t in runner.tables}:
+                # a table --schema declares but the server refused is not replaced by a guess at its columns
+                if name.lower() in declared | {t.lower() for t in runner.tables}:
                     break
                 runner.define(name, [("fw_row", "int")])
                 guessed[name] = []
@@ -537,10 +596,19 @@ class Runner:
         self._setup.append(("create", (schema_statements, made_by_script)))
         con = self.engine.connect()
         cur = con.cursor()
+        mysql = self.engine.name == "mysql"
+        if mysql:                     # a schema file may name a parent table after its child
+            cur.execute("SET foreign_key_checks = 0")
         for batch in schema_statements:
+            # everything goes into the test database, and nothing outside it is touched
+            if self.engine.name in ("mysql", "sqlserver"):
+                batch = _USE.sub("", batch)
+            bare = _NOISE.sub(" ", batch)
+            if not bare.strip() or (mysql and _SCHEMA_DB.search(bare)):
+                continue
             # T-SQL needs no semicolons, so a batch is sent whole and split only when the server rejects it
             made = _creates(batch)
-            if not (made & made_by_script):
+            if not (made & made_by_script) and not _SERVER.search(bare):
                 try:
                     cur.execute(batch)
                     while getattr(cur, "nextset", None) and self.engine.name == "sqlserver" and cur.nextset():
@@ -548,15 +616,20 @@ class Runner:
                     continue
                 except Exception:
                     pass
-            for statement in split_script(batch, "statements"):
+            for statement in [batch] if mysql else split_script(batch, "statements"):
                 if self.engine.name == "sqlserver":   # CREATE TABLE x AS SELECT, which other databases accept
                     statement = re.sub(r"(?is)^((?:\s|--[^\n]*\n)*)create\s+table\s+([\w.\[\]]+)\s+as\s+(select\b.*)$",
                                        r"\1SELECT * INTO \2 FROM (\3) AS fw_ctas", statement)
                 made = _creates(statement)
-                if made and made <= made_by_script:
+                if made and made <= made_by_script or _SERVER.search(_NOISE.sub(" ", statement)):
                     continue
                 try:
-                    cur.execute(statement)
+                    try:
+                        cur.execute(statement)
+                    except Exception as exc:
+                        if not (mysql and "can't have a default value" in str(exc)):
+                            raise
+                        cur.execute(_TEXT_DEFAULT.sub(r"\1", statement))    # MariaDB allows these defaults
                 except Exception as exc:
                     if re.match(r"\s*create\s+(or\s+replace\s+)?table", _NOISE.sub(" ", statement), re.I) \
                             and "already" not in str(exc).lower():
@@ -581,7 +654,8 @@ class Runner:
         used = "\n".join([used, *views.values()])
         con = self.engine.connect()
         cur = con.cursor()
-        bare = _NOISE.sub(" ", used).lower()
+        # MySQL scripts often name a table only inside a string they PREPARE; their comments are already gone
+        bare = (used if self.engine.name == "mysql" else _NOISE.sub(" ", used)).lower()
         for t in self.engine.tables(cur):
             if t.split(".")[-1].lower() not in views and re.search(r"(?<![\w#@])" + re.escape(t.split(".")[-1].lower()) + r"(?!\w)", bare):
                 self.tables[t] = self.engine.columns(cur, t)
@@ -637,6 +711,14 @@ class Runner:
             pending = rejected
         for table, _, _, row in sorted(kept, key=lambda item: item[2]):
             took[table].append(row)
+        if e.name == "mysql":
+            # DELETE leaves the counter where the last run took it, so new ids would differ from run to run
+            cur.execute("SELECT table_name FROM information_schema.columns WHERE table_schema = database() "
+                        "AND extra LIKE '%auto_increment%'")
+            counted = {r[0] for r in cur.fetchall()}
+            for table in data:
+                if table in counted:
+                    cur.execute(f"ALTER TABLE {e.quote(table)} AUTO_INCREMENT = 1")   # the next id after those loaded
         con.close()
         return took
 
@@ -817,6 +899,9 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
         old, new = (fill(t, dict(variables or {})) for t in (old_text, new_text))
         if engine_name == "oracle":
             old, new = without_sqlplus(old), without_sqlplus(new)
+        schema = fill(schema_text or "", dict(variables or {}))
+        if engine_name == "mysql":
+            old, new, schema = mysql_text(old), mysql_text(new), mysql_text(schema)
         if plain(old) == plain(new) and not moved:
             filled = " with these --var values" if variables else ""
             return _result("equivalent", "PASS", f"the scripts are identical{filled}, apart from comments, layout and the "
@@ -833,7 +918,7 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
                            "(--schema FILE with CREATE TABLE statements)")
         dialect = {"sqlserver": "tsql", "mysql": "mysql", "oracle": "oracle"}.get(engine_name)
         with serverdb.server(engine_name, url) as engine:
-            rec = _check(engine, old, new, fill(schema_text or "", dict(variables or {})), dialect, max_inputs, seed,
+            rec = _check(engine, old, new, schema, dialect, max_inputs, seed,
                          ordered, budget_s)
         if moved and rec["verdict"] == "equivalent":
             rec.update(verdict="unverified", status="UNSURE", detail="the scripts now name a different schema, which one "
@@ -891,7 +976,7 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
             if engine.name == "sqlserver" else set()
         for n in borrowed:
             old_p, new_p = ([re.sub(rf"#{n}\b", f"fw_temp_{n}", p) for p in ps] for ps in (old_p, new_p))
-        guessed.update(learn_tables(runner, old_p, new_p))
+        guessed.update(learn_tables(runner, old_p, new_p, _creates(schema_text)))
         tables = runner.tables
     if not tables and not (_creates(old) | _creates(new)):
         return _result("unverified", "NEEDS_SCHEMA", "nothing was run: --schema defines none of the tables the scripts name")
