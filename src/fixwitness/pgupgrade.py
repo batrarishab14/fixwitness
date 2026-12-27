@@ -253,6 +253,15 @@ def _number(value):
 
 
 class PgRunner(ev.Runner):
+    def pg_create(self, statements: list[str]) -> None:
+        self._setup.append(("pg_create", (statements,)))      # renew() repeats it in a fresh database
+        con = self.engine.connect()
+        try:
+            for statement in statements:
+                con.execute(statement)
+        finally:
+            con.close()
+
     def _rows(self, rows) -> list:
         out = [tuple(_number(v) for v in r) for r in rows]
         return out if self.ordered else sorted(out)
@@ -368,14 +377,12 @@ class Flavor(core.Flavor):
 
     def create(self, runner, schema_text, script, version):
         self.schema = schema_text
-        con = runner.engine.connect()
+        # a function, aggregate or view the script leaves behind would make its next run fail
+        runner.fresh = bool(re.search(r"(?i)\b(create|alter|drop)\b", ev._NOISE.sub(" ", script)))
         try:
-            for statement in split_statements(schema_text):
-                con.execute(statement)
+            runner.pg_create(split_statements(schema_text))
         except Exception as exc:
             raise core._Stop("NEEDS_SCHEMA", f"--schema cannot be run on PostgreSQL {version}: {ev._short(exc)}") from exc
-        finally:
-            con.close()
 
     def keys(self, runner):
         con = runner.engine.connect()
