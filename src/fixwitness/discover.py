@@ -37,6 +37,7 @@ def _bare(name: str) -> str:
 
 def query_tables(sql: str) -> list[str]:
     """The tables a query reads (names after FROM and JOIN, without CTEs), last part of qualified names."""
+    sql = re.sub(r"\{#.*?#\}", " ", sql, flags=re.DOTALL)  # Jinja comments are prose, not tables
     refs = [m.group(2) or m.group(1) for m in _REF.finditer(sql)] + [m.group(1) for m in _SOURCE.finditer(sql)]
     text = _REF.sub(lambda m: m.group(2) or m.group(1), sql)
     text = _SOURCE.sub(lambda m: m.group(1), text)
