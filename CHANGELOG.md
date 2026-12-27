@@ -3,6 +3,7 @@
 ## 0.6.0 (not yet published to PyPI)
 
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify`: when table definitions are missing and the two queries name different output columns, that is reported as a difference, and a change of only spacing or comments as no difference (both read from the SQL).
 - `dbt-check` / `dbt-impact`: a query that differs only in comments, spacing or an optional `outer` or `inner` join keyword is the same without running it.
 - `dbt-check` / `dbt-impact --unit-tests`: the dbt unit tests now work for models whose macros read the warehouse's columns (`overrides: macros:`), incremental and ephemeral models, new or changed parents, and edits that only add or remove columns; given rows carry their types. When dbt cannot run such a test, none is written and the reason is given. On 60 real commits not used for the fixes, the test passes on the old model and goes red on the new one for 34 of 45 different models on DuckDB and 38 of 52 on Postgres.
 - `dbt-check`: a model that branches on the dbt command (`flags.WHICH`) is now read as `dbt run` builds it, not as
