@@ -14,11 +14,13 @@ import warnings
 
 from fixwitness import engineverify as ev
 from fixwitness import serverdb
+from fixwitness import upgradehints
 
 CHARSET, COLLATION = "utf8mb4", "utf8mb4_general_ci"
 CLOCK = 1735689600                   # both servers see the same NOW()
 _UNREPEATABLE = re.compile(r"(?i)\b(rand|uuid|uuid_short|sysdate)\s*\(")
-_INFRASTRUCTURE = re.compile(r"^\(?(20\d\d|1205|3024)\b|timed out|Lost connection|gone away", re.I)
+_INFRASTRUCTURE = re.compile(r"^\(?(20\d\d|1205|3024)\b|timed out|Lost connection|gone away|statement timeout|"
+                             r"server closed the connection", re.I)
 _WIDTH = re.compile(r"\b(tinyint|smallint|mediumint|int|bigint)\(\d+\)")
 _PLAIN = ("a", "b", "A", " a", "1", "")          # the shared generator's filler strings
 _WIDE = ("é", "Zoë", "ß", "日本", "ñu")            # characters that are longer than one byte
@@ -144,25 +146,67 @@ class _Stop(Exception):
         self.status, self.detail = status, detail
 
 
-def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, before: str, after: str,
-            max_inputs: int = 40, seed: int = 1337, budget_s: int = 900) -> dict:
-    """The verdict for one script. `old` and `new` are ordered Runners on the two servers."""
-    deadline = time.monotonic() + budget_s
-    definitions = ev.split_script(schema_text, "mysql")
-    pieces = ev.split_script(script, "mysql")
-    for runner, version in ((old, before), (new, after)):
-        runner.create(definitions, ev._creates(script))
+class Flavor:
+    """What compare() needs to know about one kind of server."""
+
+    name = "MySQL"
+    dialect = "mysql"
+
+    def split(self, script: str) -> list[str]:
+        return ev.split_script(script, self.dialect)
+
+    def create(self, runner: ev.Runner, schema_text: str, script: str, version: str) -> None:
+        runner.create(ev.split_script(schema_text, self.dialect), ev._creates(script))
         if runner.failed:
-            raise _Stop("NEEDS_SCHEMA", f"a table in --schema cannot be created on MySQL {version}: {runner.failed[0]}")
+            raise _Stop("NEEDS_SCHEMA",
+                        f"a table in --schema cannot be created on {self.name} {version}: {runner.failed[0]}")
+
+    def keys(self, runner: ev.Runner) -> dict:
+        return unique_keys(runner)
+
+    def order_shape(self, script: str) -> tuple[list[str] | None, bool]:
+        return order_shape(script)
+
+    def version(self, runner) -> tuple[int, ...]:
+        con = runner.engine.connect()
+        cur = con.cursor()
+        cur.execute("SELECT VERSION()")
+        found = upgradehints.version_tuple(str(cur.fetchone()[0]))
+        con.close()
+        return found
+
+    def datasets(self, tables, values, count):
+        return ev.datasets(tables, values, count)
+
+    def values(self, script: str, seed: int, runner: ev.Runner) -> ev.Values:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)    # a script's REGEXP literal is tried as a Python pattern
+            return Values(script, script, self.dialect, seed)
+
+    def steady(self, runners: tuple, pair, data: dict, result: tuple) -> bool:
+        """Whether the two answers hold up under another way of running the same statement."""
+        return True
+
+    def repro(self, runner: ev.Runner, data: dict, script: str, schema_text: str, before: str, after: str) -> str:
+        return _repro(runner, data, script, before, after)
+
+
+def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, before: str, after: str,
+            max_inputs: int = 40, seed: int = 1337, budget_s: int = 900, flavor: Flavor | None = None) -> dict:
+    """The verdict for one script. `old` and `new` are ordered Runners on the two servers."""
+    flavor = flavor or Flavor()
+    name = flavor.name
+    deadline = time.monotonic() + budget_s
+    pieces = flavor.split(script)
+    for runner, version in ((old, before), (new, after)):
+        flavor.create(runner, schema_text, script, version)
         runner.read_tables(script)
     if not old.tables or set(old.tables) != set(new.tables):
         raise _Stop("NEEDS_SCHEMA", "--schema does not define the tables the script reads, on both versions")
     tables = old.tables
-    keys = unique_keys(old)
-    ordered_by, grouped = order_shape(script)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", FutureWarning)        # a script's REGEXP literal is tried as a Python pattern
-        values = Values(script, script, "mysql", seed)
+    keys = flavor.keys(old)
+    ordered_by, grouped = flavor.order_shape(script)
+    values = flavor.values(script, seed, old)
 
     def once(runner, data):
         result = runner.run(pieces, data)
@@ -183,8 +227,46 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
             return "order" if ordered_by and _order_keys(a, ordered_by) != _order_keys(b, ordered_by) else None
         return "order" if grouped else None
 
+    def stable(data, a, b, found):
+        """The difference is still there on a second run, with the rows reversed and under other query plans."""
+        back = {t: r[::-1] for t, r in data.items()}
+        again, reverse = pair(data), pair(back)[0]
+        survives = _unordered(reverse) == _unordered(a) if found == "values" else kind(a, reverse) is None
+        return again == (a, b) and survives and flavor.steady((old, new), pair, data, (a, b))
+
+    def report(label, data, a, b, found, total, note=""):
+        def differs(d):
+            d = respect_keys(d, keys, tables)
+            x, y = pair(d)
+            return "load" not in (x[0], y[0]) and x[0] == a[0] and y[0] == b[0] and kind(x, y) == found
+
+        small = respect_keys(ev._shrink(differs, data), keys, tables)
+        x, y = pair(small)
+        if kind(x, y) != found:
+            small, (x, y) = data, (a, b)
+        if a[0] == "err":
+            detail = f"the script fails on {name} {before} and runs on {after}: {a[1]}"
+        elif b[0] == "err":
+            detail = f"the script fails on {name} {after}: {b[1]}"
+        elif found == "order":
+            detail = f"{name} {after} returns the same rows in a different order"
+            if grouped and ordered_by is None:
+                detail += " (GROUP BY without ORDER BY no longer sorts)"
+        else:
+            detail = f"{name} {after} returns different rows"
+        if note:
+            detail += f" ({note})"
+        shown = {t: (", ".join(c[0] for c in tables[t]) + "\n" +
+                     ("\n".join(", ".join(ev.cell(v) for v in r) for r in small[t][:12]) or "(no rows)"))
+                 for t in small}
+        return ev._result("different", "FAIL_DIVERGENCE", detail, inputs_run=total,
+                          counterexample={"label": label, "tables": shown, "old_result": _show(x),
+                                          "new_result": _show(y)},
+                          repro_sql=flavor.repro(old, small, script, schema_text, before, after))
+
     ran_ok, total, seen, failures, load_error, unstable = 0, 0, set(), {}, "", 0
-    for label, raw in ev.datasets(tables, values, max_inputs):
+    bases: dict = {}                    # inputs that gave output, a small and a larger one, to put listed values in
+    for label, raw in flavor.datasets(tables, values, max_inputs):
         if time.monotonic() > deadline:
             break
         data = respect_keys(raw, keys, tables)
@@ -202,53 +284,68 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
             continue
         found = kind(a, b)
         if found:
-            back = {t: r[::-1] for t, r in data.items()}
-            again, reverse = pair(data), pair(back)[0]
-            survives = _unordered(reverse) == _unordered(a) if found == "values" else kind(a, reverse) is None
-            if again != (a, b) or not survives:
+            if not stable(data, a, b, found):
                 unstable += 1
                 continue
-
-            def differs(d):
-                d = respect_keys(d, keys, tables)
-                x, y = pair(d)
-                return "load" not in (x[0], y[0]) and x[0] == a[0] and y[0] == b[0] and kind(x, y) == found
-
-            small = respect_keys(ev._shrink(differs, data), keys, tables)
-            x, y = pair(small)
-            if kind(x, y) != found:
-                small, (x, y) = data, (a, b)
-            if a[0] == "err":
-                detail = f"the script fails on MySQL {before} and runs on {after}: {a[1]}"
-            elif b[0] == "err":
-                detail = f"the script fails on MySQL {after}: {b[1]}"
-            elif found == "order":
-                detail = f"MySQL {after} returns the same rows in a different order"
-                if grouped and ordered_by is None:
-                    detail += " (GROUP BY without ORDER BY no longer sorts)"
-            else:
-                detail = f"MySQL {after} returns different rows"
-            shown = {t: (", ".join(c[0] for c in tables[t]) + "\n" +
-                         ("\n".join(", ".join(ev.cell(v) for v in r) for r in small[t][:12]) or "(no rows)"))
-                     for t in small}
-            return ev._result("different", "FAIL_DIVERGENCE", detail, inputs_run=total,
-                              counterexample={"label": label, "tables": shown, "old_result": _show(x),
-                                              "new_result": _show(y)},
-                              repro_sql=_repro(old, small, script, before, after))
+            return report(label, data, a, b, found, total)
         if a[0] == "ok":
             ran_ok += 1
             seen.add(repr(_unordered(a)))
+            sizes = sorted(len(r) for r in data.values())
+            if sizes and sizes[0] and any(rows for _, _, rows in a[1]):
+                size = "small" if sizes[-1] <= 5 else "large"
+                bases.setdefault(size, data)
+
+    if not bases:                       # nothing gave output: listed values may be what makes the script reach a row
+        bases = {n: respect_keys(d, keys, tables)
+                 for n, (_, d) in enumerate(ev.datasets(tables, values, 12)[-2:])}
+    touched = upgradehints.touched(upgradehints.load(flavor.dialect), script, tables, keys,
+                                   flavor.version(old), flavor.version(new))
+    tried = 0
+    for change, note, raw in upgradehints.inputs(touched, tables, list(bases.values())):
+        if time.monotonic() > deadline:
+            break
+        data = respect_keys(raw, keys, tables)
+        held = _held(old, data)
+        if held is None or held != _held(new, data):    # both servers must hold the same rows, or nothing is compared
+            continue
+        a, b = pair(data)
+        if "load" in (a[0], b[0]) or (a[0] == "err" and b[0] == "err"):
+            continue
+        tried += 1
+        found = kind(a, b)
+        if found and stable(data, a, b, found):
+            return report(f"{change.id}: {change.what}", data, a, b, found, total + tried, note)
+
+    changes = upgradehints.listed(touched)
+    total += tried
+    why = None
     if not ran_ok:
-        why = max(failures, key=failures.get) if failures else load_error or "no input could be loaded"
-        raise _Stop("UNSURE", f"the script ran on neither version: {why}")
-    if unstable:
-        raise _Stop("UNSURE", "a difference appeared that depends on the order rows are stored in, so it proves nothing")
-    if ran_ok < ev.MIN_BOTH_OK or len(seen) < ev.MIN_DISTINCT:
-        raise _Stop("UNSURE", f"the generated rows did not reach enough of the script ({ran_ok} runs, {len(seen)} "
-                              "different outputs)")
-    return ev._result("equivalent", "PASS", f"no difference between MySQL {before} and {after} on {total} generated "
+        reason = max(failures, key=failures.get) if failures else load_error or "no input could be loaded"
+        why = f"the script ran on neither version: {reason}"
+    elif unstable:
+        why = "a difference appeared that depends on the order rows are stored in, so it proves nothing"
+    elif ran_ok < ev.MIN_BOTH_OK or len(seen) < ev.MIN_DISTINCT:
+        why = (f"the generated rows did not reach enough of the script ({ran_ok} runs, {len(seen)} "
+               "different outputs)")
+    if why:
+        return ev._result("unverified", "UNSURE", why, changes=changes)
+    return ev._result("equivalent", "PASS", f"no difference between {name} {before} and {after} on {total} generated "
                       "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
-                      "missed up to half of them", inputs_run=total)
+                      "missed up to half of them", inputs_run=total, changes=changes)
+
+
+def _held(runner: ev.Runner, data: dict):
+    """The rows the server holds after loading `data`, or None when it refuses them."""
+    try:
+        runner.load(data)
+        con = runner.engine.connect()
+        cur = con.cursor()
+        rows = {t: runner._snapshot(cur, t)[1] for t in runner.tables}  # types are spelled per version
+        con.close()
+    except Exception:
+        return None
+    return rows
 
 
 def _show(result: tuple) -> str:
@@ -298,13 +395,19 @@ def check(script: str, schema_text: str, before: str = "5.7", after: str = "8.4"
 EXIT = {"equivalent": 0, "different": 1, "unverified": 2, "error": 2}
 
 
-def render(res: dict, before: str, after: str) -> str:
-    word = {"equivalent": "NO DIFFERENCE FOUND", "different": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[res["verdict"]]
-    lines = [f"fixwitness upgrade mysql {before} -> {after}: {word}", res["detail"]]
+def render(res: dict, before: str, after: str, stack: str = "mysql", name: str = "MySQL") -> str:
+    word = {"equivalent": "NO DIFFERENCE FOUND", "different": "FAIL", "unverified": "UNVERIFIED",
+            "error": "ERROR"}[res["verdict"]]
+    lines = [f"fixwitness upgrade {stack} {before} -> {after}: {word}", res["detail"]]
+    if res.get("changes"):
+        lines += ["", "Changed between these versions in what the script uses, and not shown by the rows tried:"]
+        lines += [f"  {c['version']}: {c['description']}" for c in res["changes"][:8]]
+        if len(res["changes"]) > 8:
+            lines.append(f"  and {len(res['changes']) - 8} more")
     example = res.get("counterexample")
     if example:
         for table, body in example["tables"].items():
             lines += ["", f"table {table}:", *("  " + line for line in body.splitlines())]
-        for title, key in ((f"MySQL {before}:", "old_result"), (f"MySQL {after}:", "new_result")):
+        for title, key in ((f"{name} {before}:", "old_result"), (f"{name} {after}:", "new_result")):
             lines += ["", title, *("  " + line for line in example[key].splitlines())]
     return "\n".join(lines)
