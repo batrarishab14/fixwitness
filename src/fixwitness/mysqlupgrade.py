@@ -248,7 +248,7 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
                               "different outputs)")
     return ev._result("equivalent", "PASS", f"no difference between MySQL {before} and {after} on {total} generated "
                       "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
-                      "missed up to half of them", inputs_run=total)
+                      "missed as many as 6 in 10", inputs_run=total)
 
 
 def _show(result: tuple) -> str:
