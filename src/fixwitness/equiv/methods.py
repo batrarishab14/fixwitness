@@ -46,7 +46,16 @@ def method_target(mod, name: str):
             import pandas as pd
             args = [pd.Series([i % 3 for i in range(len(df))], index=df.index, dtype="int64")]
         if fit is not None:
-            obj.fit(df.copy(), *args)
+            try:
+                obj.fit(df.copy(), *args)
+            except ValueError as exc:
+                if args or "target" not in str(exc):   # a supervised class whose y has a default still needs one
+                    raise
+                import pandas as pd
+                obj.fit(df.copy(), pd.Series([i % 3 for i in range(len(df))], index=df.index, dtype="int64"))
+            drop = call.__fw_drop__
+            if drop is not None:   # the method is given less than it was fitted on
+                return getattr(obj, method)(df.drop(columns=df.columns[drop]))
             return getattr(obj, method)(df)
         return getattr(obj, method)(df, *args)
 
@@ -57,6 +66,8 @@ def method_target(mod, name: str):
             return f"raises {type(exc).__name__}"
 
     built = f"{cls_name}({', '.join(f'{k}={v!r}' for k, v in kwargs.items())})"
+    call.__fw_drop__ = None
+    call.__fw_can_drop__ = fit is not None and not one_column and series_args is None
     call.__fw_lines__ = inspect.unwrap(getattr(cls, method))   # whose changed lines a PASS must have run
     call.__name__ = method
     call.__module__ = mod.__name__

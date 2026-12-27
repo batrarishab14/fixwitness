@@ -97,7 +97,7 @@ NULLABLE_INT_AS_FLOAT = False   # set only by the engine's Int64 check: build in
 
 
 def _to_frame(table, schema, index_mode, pd):
-    df = pd.DataFrame(list(table.rows), columns=list(table.columns))
+    df = pd.DataFrame(list(table.rows), columns=[tuple(c) if isinstance(c, list) else c for c in table.columns])
     for c, kind in (schema or {}).items():
         if c not in df.columns:
             continue
@@ -259,6 +259,10 @@ _OPTION_KWARG = re.compile(r"\b(?!(?:%s)\s*=)[A-Za-z_]\w*\s*=\s*(?:\"[^\"]*\"|'[
 _SUFFIXES = re.compile(r"\bsuffixes\s*=\s*\([^)]*\)?")  # suffixes=("_x", "_y"): the call regex stops at its first ")"
 
 
+# name=("column", function): the function is a string, a lambda or a name
+_NAMED_AGG = re.compile(r"\b([A-Za-z_]\w*)\s*=\s*\(\s*[\"']([A-Za-z_]\w*)[\"']\s*,\s*(?:[\"']([a-z]+)[\"']|lambda\b|[A-Za-z_][\w.]*\s*\))")
+
+
 def guess_schema(source: str) -> dict:
     cols: dict[str, str] = {}
     keys = set()
@@ -273,6 +277,13 @@ def guess_schema(source: str) -> dict:
                     keys.add(name)
     for c in cols:
         cols[c] = _kind_for(c, c in keys)
+    # agg(total=("amount", "sum")): "amount" is read from the input, "total" is made by the code
+    for out, col, fn in _NAMED_AGG.findall(source):
+        if out in _COLUMN_KWARGS or out == "suffixes":
+            continue
+        cols.setdefault(col, _kind_for(col) if fn in ("first", "last", "nunique", "count", "size") else "float")
+        if out != col and not re.search(r"\[\s*[\"']%s[\"']\s*\](?!\s*=)" % out, source):
+            cols.pop(out, None)
     return cols
 
 

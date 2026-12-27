@@ -715,7 +715,8 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--expect", default=None, help="expected change description when --intent change")
     ce.add_argument("--from-tests", nargs="?", const="", default=None, metavar="TESTS",
                     help="Python only: also run your tests (with pytest) and compare old and new on every argument they pass "
-                         "to the function. TESTS: a test file or folder; default: the files that name the function")
+                         "to the function. It can show a difference, never that there is none. TESTS: a test file or folder; default: "
+                         "the files that name the function")
     ce.add_argument("--json", action="store_true")
     ce.set_defaults(func=cmd_check_edit)
     cs = sub.add_parser("check-edits", help="after a multi-file edit: which edited models, and which models that read them, now give different output?")

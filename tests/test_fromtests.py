@@ -53,8 +53,8 @@ def test_same_rewrite_of_a_function_that_takes_an_object(tmp_path):
     target = _repo(tmp_path, OLD.replace("    out = 0\n    for p in basket.prices:\n        out += p\n    return out * rate",
                                          "    return sum(basket.prices) * rate"))
     res = _check(target)
-    assert res["status"] == "SAME", res
-    assert "4 calls your tests make" in res["reason"]
+    assert res["status"] == "UNVERIFIED", res   # agreement on test calls is not proof
+    assert "no difference on 4 calls your tests make" in res["reason"]
 
 
 def test_a_changed_result_is_reported_with_the_call(tmp_path):
@@ -123,7 +123,7 @@ def test_the_whole_suite_runs_when_the_files_naming_the_function_do_not_call_it(
                    extra={"tests/test_bill.py": ("from shop.money import Basket, bill\n\n\ndef test_bill():\n"
                                                  "    for n in range(4):\n        bill(Basket([n, 1]))\n",) * 2})
     res = _check(target)
-    assert res["status"] == "SAME", res
+    assert res["status"] == "UNVERIFIED" and "no difference on" in res["reason"], res
 
 
 def test_an_object_built_by_the_new_code_is_not_replayed_on_the_old(tmp_path):
@@ -144,3 +144,80 @@ def test_a_replay_cut_short_is_not_called_same(tmp_path):
     target = _repo(tmp_path, new, old, tests)
     res = fromtests.check(target, "HEAD", timeout=8)
     assert res["status"] == "UNVERIFIED" and "calls left" in res["reason"], res
+
+
+def test_a_change_the_recorded_calls_cannot_see_is_not_same(tmp_path):
+    # every test uses a positive rate, so the new guard runs and never matters
+    res = _check(_repo(tmp_path, OLD.replace("return out * rate", "return out * max(rate, 0)")))
+    assert res["status"] == "UNVERIFIED", res
+    assert "cannot tell" in res["reason"]
+
+
+def test_a_test_file_that_was_deleted_but_is_still_tracked_is_skipped(tmp_path):
+    target = _repo(tmp_path, OLD.replace("    out = 0\n    for p in basket.prices:\n        out += p\n", "    out = sum(basket.prices)\n"),
+                   extra={"tests/test_gone.py": ("", "")})
+    (tmp_path / "tests" / "test_gone.py").unlink()
+    res = _check(target)
+    assert res["status"] == "UNVERIFIED" and "no difference on" in res["reason"], res
+
+
+def test_two_level_indexes_can_be_compared():
+    pd = pytest.importorskip("pandas")
+    a = pd.MultiIndex.from_tuples([(1, "a"), (2, "b")])
+    assert fromtests.canon(a) == fromtests.canon(a.copy())
+    assert fromtests.canon(a) != fromtests.canon(a[::-1])
+
+
+def test_an_argument_that_loads_differently_on_each_side_is_not_a_difference(tmp_path):
+    # the basket holds a function of the edited module, so each side has its own copy of it
+    old = OLD.replace("self.prices = prices", "self.prices = prices\n        self.label = label") + "\n\ndef label():\n    return 'a'\n"
+    new = old.replace("return 'a'", "return 'b'").replace("    out = 0\n", "    out = 0  # start\n    out += 0\n")
+    res = _check(_repo(tmp_path, new, old=old))
+    assert res["status"] != "DIFFERS", res
+
+
+def test_a_zip_result_is_compared_by_its_items(tmp_path):
+    old = OLD.replace("return out * rate", "return zip(basket.prices, [out * rate] * len(basket.prices))")
+    res = _check(_repo(tmp_path, old.replace("[out * rate]", "[out + rate]"), old=old))
+    assert res["status"] == "DIFFERS", res
+
+
+def test_random_state_is_compared_by_its_state():
+    np = pytest.importorskip("numpy")
+    for make in (np.random.RandomState, np.random.default_rng):
+        assert fromtests.canon(make(1)) == fromtests.canon(make(1))
+        assert fromtests.canon(make(1)) != fromtests.canon(make(2))
+
+
+def test_a_moved_statement_is_not_same(tmp_path):
+    # every basket has prices, so the guard always passes and the move never shows
+    old = OLD.replace("    out = 0\n", "    share = rate / len(basket.prices or [1])\n    if rate < 0:\n        raise ValueError\n    out = 0\n")
+    new = OLD.replace("    out = 0\n", "    if rate < 0:\n        raise ValueError\n    share = rate / len(basket.prices or [1])\n    out = 0\n")
+    res = _check(_repo(tmp_path, new, old=old))
+    assert res["status"] == "UNVERIFIED" and "moved" in res["reason"], res
+
+
+def test_a_new_argument_the_calls_do_not_exercise_is_not_same(tmp_path):
+    old = OLD.replace("return out * rate", "return sorted([out * rate])[0]")
+    res = _check(_repo(tmp_path, old.replace("[out * rate])", "[out * rate], reverse=True)"), old=old))
+    assert res["status"] == "UNVERIFIED" and "reverse" in res["reason"], res
+
+
+def test_a_decorator_that_does_not_say_what_it_wraps_is_seen_through(tmp_path):
+    old = ("def logged(func):\n    def wrapper(*args):\n        return func(*args)\n    return wrapper\n\n\n"
+           + OLD.replace("def total", "@logged\ndef total"))
+    res = _check(_repo(tmp_path, old.replace("return out * rate", "return out * rate + 1"), old=old))
+    assert res["status"] == "DIFFERS", res
+
+
+def test_an_object_that_holds_nothing_is_compared_by_its_class():
+    class A:
+        pass
+
+    class B:
+        pass
+
+    assert fromtests.canon(A()) == fromtests.canon(A())
+    assert fromtests.canon(A()) != fromtests.canon(B())
+    with pytest.raises(fromtests.Incomparable):
+        fromtests.canon(object())
