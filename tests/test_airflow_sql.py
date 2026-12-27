@@ -87,7 +87,7 @@ def test_shows_the_row_an_edit_changes(postgres):
     result = airflowrun.check(OLD, OLD.replace("dt >= '{{ ds }}'::date GROUP", "dt > '{{ ds }}'::date GROUP"))
     assert result.status == airflowrun.DIFFERENT
     rows = result.witness["input"]['"counts"."raw"']["rows"]
-    assert len(rows) == 1 and rows[0][1] == "2024-01-05 00:00"
+    assert len(rows) == 1 and rows[0][1].startswith("2024-01-05")   # midnight, with or without the time
     assert result.witness["new"]['"counts"."daily"'] == []
 
 
@@ -155,3 +155,35 @@ def test_a_changed_call_to_an_unknown_function_is_reported_as_statements(old, ne
 def test_an_edit_beside_an_unknown_function_shows_rows(old, new):
     got = _check(old, new)
     assert got.status == airflowrun.DIFFERENT, got.detail
+
+
+def _filled(sql):
+    return f'def f(yr, a, b, p0, p1):\n    hook.run(f"""{sql}""")\n'
+
+
+def _rows(old, new):
+    try:
+        with pglocal.cluster():
+            pass
+    except pglocal.Unavailable as why:
+        pytest.skip(str(why))
+    return airflowrun.check(_filled(old), _filled(new))
+
+
+@pytest.mark.parametrize("old,new", [
+    ("INSERT INTO o (id, y) SELECT id, {a} AS y FROM s WHERE v > 1",
+     "INSERT INTO o (id, y) SELECT id, {a} AS y FROM s WHERE v >= 1"),
+    ("INSERT INTO o (x, y) SELECT {a}, {b} FROM s", "INSERT INTO o (x, y) SELECT {b}, {a} FROM s"),
+    ("INSERT INTO o (id) SELECT id FROM s WHERE d < to_date(({yr}+1)::text, 'yyyy')",
+     "INSERT INTO o (id) SELECT id FROM s WHERE d <= to_date(({yr}+1)::text, 'yyyy')"),
+    ("UPDATE c SET seen = true WHERE uid = :uid AND n > 1", "UPDATE c SET seen = true WHERE uid = :uid AND n >= 1"),
+], ids=["selected value", "values swapped", "year boundary", "named parameter"])
+def test_values_filled_in_while_the_file_runs_are_given(old, new):
+    got = _rows(old, new)
+    assert got.status == airflowrun.DIFFERENT, got.detail
+    assert any("filled" in a or "fill in" in a for a in got.assumed)
+
+
+def test_another_run_time_value_is_not_compared_by_rows():
+    got = _rows("INSERT INTO o (x) SELECT {a} FROM s", "INSERT INTO o (x) SELECT {b} FROM s")
+    assert got.status == airflowrun.STATEMENTS

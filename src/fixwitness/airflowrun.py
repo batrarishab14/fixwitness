@@ -25,8 +25,9 @@ _TYPES = ["integer", "timestamp", "date", "numeric", "boolean", "text", "integer
 _POOL = {
     "text": ["a", "b", "1"], "integer": ["1", "2", "3"], "bigint": ["1", "2", "3"], "numeric": ["0.5", "1", "10"],
     "double precision": ["0.5", "1", "10"], "boolean": ["true", "false"],
-    "date": ["2024-01-04", "2024-01-05", "2024-01-06", "2023-12-31"],
-    "timestamp": ["2024-01-04 23:30", "2024-01-05 00:00", "2024-01-05 12:00", "2024-01-06 00:00"],
+    "date": ["2024-01-04", "2024-01-05", "2024-01-06", "2023-12-31", "2024-01-01", "2025-01-01"],
+    "timestamp": ["2024-01-04 23:30", "2024-01-05 00:00", "2024-01-05 12:00", "2024-01-06 00:00", "2024-01-01 00:00",
+                  "2025-01-01 00:00"],
     "timestamptz": ["2024-01-04 23:30+00", "2024-01-05 00:00+00", "2024-01-05 12:00+00", "2024-01-06 00:00+00"],
     "integer[]": ["{1,2}", "{3}"], "text[]": ["{a}", "{b,1}"], "jsonb": ['{"a": 1}', '{"a": 2}'],
     "geometry": ["SRID=4326;POINT(-97.74 30.27)", "SRID=4326;POINT(-97.75 30.28)", "SRID=4326;LINESTRING(-97.74 30.27,-97.75 30.28)"],
@@ -116,6 +117,8 @@ class _World:
         self.written: set = set()
         self.schemas: set = set()
         self.stubs: dict = {}
+        self.names = list(dict.fromkeys(n.lower() for q in queries for n in re.findall(r"\bfwx_\w+", q)))
+        self.filled: dict = {}   # run-time name -> the literal it was given
         self.banned: set = set()
         shared = lambda part: {m.lower() for q in part for m in re.findall(r'([\w.]+)\s*\(', q.replace('"', ""))}
         self.both = shared(queries[:split]) & shared(queries[split:])
@@ -219,6 +222,38 @@ def _changed_calls(old: list[str], new: list[str], names) -> list[str]:
     return sorted(n for n in names if _calls(old, n) != _calls(new, n))
 
 
+_QUOTED = r"""('(?:[^']|'')*'|"[^"]*"|--[^\n]*|/\*.*?\*/|\$(\w*)\$.*?\$\2\$)"""
+
+
+def _outside_quotes(sql: str, pattern: str, replace) -> str:
+    """re.sub that leaves string literals, quoted names and comments as they are."""
+    return re.sub(rf"(?s){_QUOTED}|{pattern}", lambda m: m[0] if m[1] else replace(m), sql)
+
+
+def _runtime_value(name: str, names: list[str], sql: str) -> str:
+    """A literal for a value the file fills in while it runs. Different names get different values, so an edit that
+    swaps two of them shows."""
+    place = names.index(name)
+    words = name.removeprefix("fwx_")
+    if re.search(r"geom|point|polygon", words) or re.search(
+            rf"(?i)\bst_\w+\s*\((?:[^()']|'[^']*'(?:::\w+)?|\([^()]*\))*?\b{name}\b", sql):
+        return f"'SRID=4326;POINT(-97.7{4 + place % 5} 30.2{7 + place % 3})'::geometry"
+    if re.search(r"(^|_)(yr|year)", words):
+        return f"'{2024 - place % 3}'"
+    if re.search(r"date|time|(^|_)(ds|ts|day|month|start|end|since|until|from|to|after|before|at)($|_)", words):
+        return f"'2024-01-0{5 + place % 4}'"
+    return f"'{place + 1}'"
+
+
+def _fill(sql: str, name: str, literal: str) -> str | None:
+    """`sql` with the run-time name replaced where it stands for a value, or None when it is also used as a name."""
+    bare = sql.replace('"', "")
+    if re.search(rf"(?i)(\bas\s+|\.){name}\b|\b{name}\s*[.(]|\binsert\s+into\s+[\w.]+\s*\([^)]*\b{name}\b", bare):
+        return None
+    out = _outside_quotes(sql, rf"(?<![\w.$]){name}(?![\w.(])", lambda m: literal)
+    return out if out != sql else None
+
+
 def _stub(name: str, arguments: str, kind: str) -> str:
     """A stand-in for a function that is not in the file: the same arguments always give the same value."""
     full = ".".join(_q(part) for part in name.split("."))
@@ -252,7 +287,10 @@ class _Bench:
         for sql in self.world.ddl():
             cur.execute(sql, prepare=False)
         for key, table in rows.items():
-            if table:
+            if table and not self.world.tables[key]:   # no column is named, but its rows still count
+                for _ in table:
+                    cur.execute(f"INSERT INTO {_name(key)} DEFAULT VALUES")
+            elif table:
                 marks = ", ".join(["%s"] * len(self.world.tables[key]))
                 cur.executemany(f"INSERT INTO {_name(key)} VALUES ({marks})", table)
 
@@ -333,6 +371,20 @@ class _Bench:
                     world.banned.add((key, m[1]))
                     return True
             return False
+        if code == "42601" and 'at or near ":"' in message:   # :name parameters
+            named = _outside_quotes(sql, r"(?<![:\w]):([A-Za-z_]\w*)", lambda m: "fwx_" + m[3].lower())
+            if named != sql and sql in queries:
+                world.names += [n for n in re.findall(r"\bfwx_\w+", named) if n not in world.names]
+                queries[queries.index(sql)] = named
+                return True
+        if code == "42703" and (m := re.search(r'column "(fwx_\w+)" does not exist', message)) and m[1] in world.names \
+                and sql in queries:
+            literal = _runtime_value(m[1], world.names, sql)
+            filled = _fill(sql, m[1], literal)
+            if filled is not None:
+                world.filled[m[1]] = literal
+                queries[queries.index(sql)] = filled
+                return True
         if code == "42883":
             m = re.match(r"(?:ERROR:\s*)?function ([\w.]+)\((.*)\) does not exist", message)
             if m and m[1] in world.both and "unknown" not in m[2] \
@@ -396,8 +448,10 @@ class _Bench:
                     world.tables[key][column] = kind
                     got = self.run(queries, {})
                     state = repr(world.tables)
+                    # a missing column or table is reported after the types, wherever it stands in the statement
                     if got[0] == "OK" or got[2] > done or (got[3] == sql and _first_line(got[1]) != message and state not in seen
-                                                           and int(got[1].diag.statement_position or 0) >= position):
+                                                           and (got[1].sqlstate in ("42703", "42P01")
+                                                                or int(got[1].diag.statement_position or 0) >= position)):
                         seen.add(state)
                         return True
                 world.tables[key][column] = before
@@ -435,7 +489,7 @@ class _Bench:
                 if clean and columns and tuple(row) in table:
                     continue
                 table.append(tuple(row))
-            out[key] = table if columns else []
+            out[key] = table
         return out
 
 
@@ -623,6 +677,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         definitions = _definitions(setup, a + b)
         declared = {**_project_tables(setup, a + b + definitions), **declared}
         spatial = spatial or any(re.search(r"(?i)\bst_\w+\s*\(|\bgeometry\b", d) for d in definitions)
+    originals = list(a), list(b)
     deadline = time.monotonic() + budget_s
     try:
         with pglocal.cluster(("postgis",) if spatial else ()) as con:
@@ -648,6 +703,14 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         notes.append("stand-ins for functions that are not in the file: " + ", ".join(sorted({n for n, _ in world.stubs})))
     if any(k not in world.fixed for k in world.tables):
         notes.append("column types that were not given were inferred")
+    if world.filled:
+        notes.append("values the files fill in while they run were given: "
+                     + ", ".join(f"{n.removeprefix('fwx_')}={v}" for n, v in sorted(world.filled.items())))
+        used = [{n for q in side for n in world.filled if re.search(rf"(?i)\b{n}\b|:{n.removeprefix('fwx_')}\b", q)}
+                for side in originals]
+        if used[0] != used[1]:   # a made-up value for one name says nothing about what another name holds
+            return Result(STATEMENTS, "the edit changes which run-time values the statements use, so their rows cannot be "
+                          "compared", tables=tables, inputs=ran, removed=listed["removed"], added=listed["added"], assumed=notes)
     listed["assumed"] = notes
     unknown = _changed_calls(a, b, {n for n, _ in world.stubs})
     if unknown:   # what a stand-in gives for other arguments says nothing about what the real function does
