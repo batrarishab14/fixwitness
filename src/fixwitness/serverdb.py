@@ -224,6 +224,10 @@ class Db2(Engine):
     def drop_space(self):
         con = self.connect()
         cur = con.cursor()
+        cur.execute("SELECT viewname FROM syscat.views WHERE viewschema = ?", (self.space.upper(),))
+        for (view,) in cur.fetchall():
+            with contextlib.suppress(Exception):
+                cur.execute(f"DROP VIEW {self.quote(view)}")
         for t in self.tables(cur):
             self.drop_table(cur, t)
         self.database = None
