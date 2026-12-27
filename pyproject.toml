@@ -31,7 +31,11 @@ duckdb = ["duckdb>=1.5,<1.6"]
 dbt-render = ["jinja2>=3.1,<4", "pyyaml>=6,<7"]  # dbt render step (--project) without dbt itself
 dbt = ["dbt-core", "dbt-duckdb", "jinja2>=3.1,<4", "pyyaml>=6,<7"]     # dbt projects compiled by dbt itself
 dialects = ["sqlglot"]               # Snowflake, BigQuery, Postgres, T-SQL ... translated for the check
-postgres = ["psycopg[binary]>=3.1,<4"]  # --postgres-url: run a Postgres project's SQL on a throwaway server
+postgres = ["psycopg[binary]>=3.1,<4"]
+sqlserver = ["pymssql"]              # verify --engine sqlserver (the server runs in a Docker container)
+mysql = ["pymysql"]                  # verify --engine mysql
+oracle = ["oracledb"]                # verify --engine oracle
+db2 = ["ibm_db"]                     # verify --engine db2  # --postgres-url: run a Postgres project's SQL on a throwaway server
 pandas = ["pandas"]
 polars = ["polars"]
 pyspark = ["pyspark"]
