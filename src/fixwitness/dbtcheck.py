@@ -470,6 +470,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                                   "nodes that do not compile on this warehouse and were left out: " + ", ".join(left_out)]
         if direct and not local and any(_retry(r) for r in res.get("models") or []):
             _merge_direct(res, impact("records_direct", True))
+            dbtimpact.carry_same(res)
         _hint_postgres(res, postgres_url)
         if unit_tests:
             m0, m1 = (json.loads(p.read_text(encoding="utf-8")) for p in (old_m, new_m))

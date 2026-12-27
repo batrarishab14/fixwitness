@@ -215,6 +215,20 @@ def _fitter(declared: str):
     return None
 
 
+def output_columns(sql: str, schema: dict[str, dict[str, str]]) -> list[tuple[str, str]]:
+    """(name, Postgres type) of each column `sql` returns, over empty TEMP tables of this schema."""
+    con = _ACTIVE.get()["con"]
+    try:
+        with con.cursor() as cur:
+            for t, cols in schema.items():
+                defs = ", ".join(f"{_qi(c)} {column_type(t, c, k)}" for c, k in cols.items())
+                cur.execute(f"CREATE TEMP TABLE {_qi(t)} ({defs}) ON COMMIT DROP")
+            cur.execute(sql)
+            return [(d[0].lower(), f"{_type_name(con, d.type_code)}({d.precision},{d.scale})") for d in cur.description]
+    finally:
+        con.rollback()
+
+
 def execute(sql: str, schema: dict[str, dict[str, str]], tables: dict[str, list[tuple]]) -> Table:
     """Load `tables` into TEMP tables named as in `schema`, run `sql` as written, roll everything back."""
     st = _ACTIVE.get()
