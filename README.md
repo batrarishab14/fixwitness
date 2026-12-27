@@ -239,14 +239,14 @@ fixwitness verify old.py new.py --schema 'id=int,customer=str,amount=float' --pr
 ```
 
 ```text
-fixwitness verify [FAIL_DIVERGENCE]: FAIL: new.py vs None on 79 generated inputs (pandas)
+fixwitness verify [FAIL_DIVERGENCE]: FAIL: new.py vs None on 82 generated inputs (pandas)
 smallest differing input (1 rows): columns ['id', 'customer', 'amount']
   [0, '', None]
 only when the data can hold a null: needs a null in column amount (if that column is never null, this difference cannot happen)
 difference: value differs in column amount: 0.0 -> nan
 ```
 
-(`vs None` is how the current version prints a pair of files; it is not a git base.) The same file against itself prints `fixwitness verify [PASS]: PASS: old.py vs None on 79 generated inputs (pandas)` and a `proof digest`, exit code 0.
+(`vs None` is how the current version prints a pair of files; it is not a git base.) The same file against itself prints `fixwitness verify [PASS]: PASS: old.py vs None on 82 generated inputs (pandas)` and a `proof digest`, exit code 0.
 
 ### What each outcome means
 

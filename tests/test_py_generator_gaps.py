@@ -34,6 +34,11 @@ class _Base(unittest.TestCase):
             p.write_text(textwrap.dedent(body), encoding="utf-8")
             files.append(str(p))
         res = verify_change(files[1], None, files[0])
+        if expect == "NEVER_DIFFERENT":   # harmless, but no input can prove every changed part matters
+            self.assertIn(res["status"], ("PASS", "UNSURE"), res)
+            if res["status"] != "PASS":
+                self.assertIn("cannot tell", res["reason"])
+            return
         self.assertEqual(res["status"], expect, res)
 
 
@@ -91,7 +96,7 @@ class PandasGaps(_Base):
                 s = df.get("amount")
                 return 0 if s is None else int(s.fillna(0).sum())
         """
-        self.check(old, new, "PASS")
+        self.check(old, new, "NEVER_DIFFERENT")
 
     def test_second_frame_sign_flip_caught(self):
         self.check(PD_DELTA.format(a="PTS_end", b="PTS_start"), PD_DELTA.format(a="PTS_start", b="PTS_end"), "FAIL_DIVERGENCE")

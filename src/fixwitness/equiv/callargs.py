@@ -34,6 +34,7 @@ def _ann(p: inspect.Parameter) -> str:
     return (a if isinstance(a, str) else a.__name__ if isinstance(a, type) else str(a)).lower()
 
 
+_SERIES_NAMES = {"returns", "prices", "series"}   # an unannotated parameter with such a name holds numbers in a row
 _SERIES_ATTRS = {"dtype", "str", "dt", "cat", "cast"}
 _FRAME_ATTRS = {"columns", "dtypes", "schema", "select", "with_columns", "groupby", "group_by", "merge", "join", "iterrows",
                 "withColumn", "sparkSession", "lazy", "collect"}
@@ -67,7 +68,7 @@ def series_params(fn) -> list[str]:
             out.append(p.name)
         elif not a and p.name not in ("df", "data", "frame", "self", "cls", "ldf", "lf") and p.name not in by_name:
             used = attrs.get(p.name, set())
-            if used & _SERIES_ATTRS and not used & _FRAME_ATTRS:
+            if (used & _SERIES_ATTRS or p.name in _SERIES_NAMES) and not used & _FRAME_ATTRS:
                 out.append(p.name)
     return out
 
@@ -186,7 +187,34 @@ def set_planner(on: bool) -> None:
 OPTIONAL_AS_NONE: list[str] = []   # optional parameters of an unknown type that were left as None in this check
 
 
+GUESSED_BY_NAME: list[str] = []   # unannotated parameters filled from what their name says they hold
+
+
+def _by_name(name: str, table, cols: list, numeric: list) -> tuple | None:
+    """(value,) for an unannotated parameter whose name says what it holds, else None. Both sides get the same value,
+    and a wrong guess makes the old code raise, which is reported, never read as "same"."""
+    low = name.lower()
+    words = set(low.split("_"))
+    if words & {"columns", "cols", "features", "variables"}:
+        return ((numeric or cols)[:2],)
+    if words & {"column", "col", "on", "by", "key"}:
+        pool = cols if _is_key_name(name) or not numeric else numeric
+        return (pool[0],) if pool else None
+    if words & {"window", "period", "periods", "lag", "degree", "n", "k", "size", "bins", "horizon", "span"} \
+            or words & {"quantile", "quantiles"}:
+        return (2,)
+    if words & {"limit", "threshold", "alpha", "fraction", "ratio"}:
+        return (0.5,)
+    if words & {"ratios", "values", "returns", "weights", "prices", "series"} and numeric and table is not None:
+        if numeric[0] in getattr(table, "columns", ()):
+            return (table[numeric[0]],)
+    if words & {"positions", "transactions", "factors", "trades"} and table is not None:
+        return (table,)
+    return None
+
+
 def reset_dict_args() -> None:
+    GUESSED_BY_NAME.clear()
     _DICT_ARGS.clear()
     OPTIONAL_AS_NONE.clear()
 
@@ -375,6 +403,18 @@ def invoke(fn, kwargs: dict):
     return fn(**kwargs)
 
 
+def _dated(series):
+    """One day per row, since returns and prices are read by date. Such code usually takes one asset or several, so
+    every second input is a table of two."""
+    import pandas as pd
+    out = series.copy()
+    out.index = pd.date_range("2024-01-01", periods=len(out))
+    if len(out) % 2:
+        other = out * 2 if len(out) % 4 == 1 else out[::-1].to_numpy()   # moving together, or not
+        out = pd.DataFrame({"a": out, "b": other}, index=out.index)
+    return out
+
+
 def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     """Keyword arguments for fn: the frames, then a value for every other parameter without a default.
     `extra` (an adapter's own values, e.g. callables) is used for a parameter after the user's FIXWITNESS_ARGS."""
@@ -386,6 +426,9 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     if table is not None and series and all(name in getattr(table, "columns", ()) for name in series):
         fp = []   # every column parameter gets its own column of the one generated table
         kwargs = {name: table[name] for name in series}
+        for name in kwargs:
+            if name in ("returns", "prices") and hasattr(kwargs[name], "index"):
+                kwargs[name] = _dated(kwargs[name])
         chosen = _categorical_param(fn, series)
         if chosen is not None and hasattr(kwargs[chosen], "astype"):
             kwargs[chosen] = kwargs[chosen].astype("category")   # the code branches on it: a plain column never gets in
@@ -446,6 +489,10 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
             kwargs[p.name] = None
             if p.name not in OPTIONAL_AS_NONE:
                 OPTIONAL_AS_NONE.append(p.name)
+        elif not a and (guess := _by_name(p.name, table, cols, numeric)) is not None:
+            kwargs[p.name] = guess[0]
+            if p.name not in GUESSED_BY_NAME:
+                GUESSED_BY_NAME.append(p.name)
         else:
             raise Unrepresentable(f"parameter {p.name!r} ({a or 'no annotation'}) needs a value the generator cannot invent: "
                                   f"add FIXWITNESS_ARGS = {{{p.name!r}: ...}} to the module")

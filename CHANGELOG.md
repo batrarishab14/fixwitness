@@ -7,6 +7,21 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold
+  nothing; the old copy of the tree now gets the working tree's built extension modules when the edit leaves their
+  sources alone.
+- `equiv` / `check-edit`: a function of `returns` or `prices` now gets inputs without a schema: a series with one row per
+  day, and on every second input a table of two.
+- A newly passed argument is now one of the parts broken on purpose.
+- `check-edit --from-tests`: `zip`, `map` and similar results are compared by their items, random generators by their
+  state, and deeply nested values no longer count as uncomparable.
+- `check-edit --from-tests` no longer answers "same". Test calls can show a difference, but an edit for values the
+  tests never pass looks exactly like no edit, so agreement is now unverified; the answer names any changed part that no
+  call notices. Two-level indexes can be compared, a tracked but deleted test file no longer crashes the run, and an unverified
+  Python answer mentions the flag.
+- `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
+  tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.
+  Some harmless rewrites that were answered PASS are now inconclusive for that reason.
 - The check for untested conditions now runs inside nested queries (a `WITH` on a subquery, as in models inlined by
   `dbt-check`). It was skipped there, so a change that no generated row exercised could be called the same.
 - `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
@@ -17,6 +32,7 @@
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
+- `upgrade mysql` compares a query that reads only `information_schema`, instead of saying table definitions are missing.
 - `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
   does not show the upgrade is safe.
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on

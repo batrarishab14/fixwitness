@@ -18,8 +18,10 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
+from . import hardsame
 from .callargs import FRAMES_DERIVED_LIMIT as FRAMES_DERIVED, FRAMES_INFERRED_LIMIT as FRAMES_INFERRED, set_arg_override
 from .declared import frames_of as declared_frames
 from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for
@@ -415,6 +417,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
                                        planner=planner)
         res = _integer_variant(res, path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner)
+        if not schema and not sample_path:
+            res = _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
             res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if res.get("verdict") == "PASS" and res.get("gaps"):
@@ -444,6 +448,27 @@ def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_nam
     finally:
         _FORCE_GENERIC.reset(token)
     return again if again.get("verdict") in ("PASS", "FAIL") else res
+
+
+_MISSING_KEY = re.compile(r"old code crashed on all \d+ generated inputs \(KeyError: ['\"]([^'\"\[\]\n]{1,60})['\"]\)")
+_EXTRA_COLUMNS: contextvars.ContextVar[tuple] = contextvars.ContextVar("fixwitness_extra_columns", default=())
+
+
+def _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """The old code asked for a column the guess left out: add it and run again, a few times over."""
+    asked: list = []
+    while len(asked) < 6:
+        found = _MISSING_KEY.search(str(res.get("reason", "")))
+        if not found or found.group(1) in asked:
+            break
+        asked.append(found.group(1))
+        token = _EXTRA_COLUMNS.set(tuple(asked))
+        try:
+            res = _verify_with_constraints(path, base, before_path, None, None, n, ordered, adapter_name, use_constraints,
+                                           planner=planner)
+        finally:
+            _EXTRA_COLUMNS.reset(token)
+    return res
 
 
 _FORCE_GENERIC: contextvars.ContextVar[bool] = contextvars.ContextVar("fixwitness_generic_columns", default=False)
@@ -627,6 +652,91 @@ def _vacuous(crashed_before: int, first_crash, kept: list, before_out: list, aft
     return None
 
 
+def _run_side(adapter, artifact, inp):
+    return adapter.run(artifact, declared_frames(inp))
+
+
+def _richer_tables(adapter_b, art_b, adapter, art_a, sch, ordered, changed, seen: list, unnamed: bool):
+    """The first (input, old output, new output, dropped column) that differs on richer tables, else None. An input the old
+    code cannot run is left out, except when a method is given fewer columns and raised on a line the edit changed."""
+    literals = tuple(getattr(adapter, "_literals", ()))
+    tables = hardsame.rich_tables(sch, literals, getattr(adapter, "_str_literals", ()), unnamed)
+    runs = [(t, None) for t in tables]
+    methods = [a.fn for a in (art_b, art_a) if getattr(a.fn, "__fw_can_drop__", False)]
+    if len(methods) == 2:   # fitted on every column, then given one column less
+        runs += [(t, i) for t in tables[:20] for i in range(min(len(sch), 6))]
+    started = time.monotonic()
+    try:
+        for t, drop in runs:
+            if time.monotonic() - started > hardsame.BUDGET:
+                break
+            for fn in methods:
+                fn.__fw_drop__ = drop
+            try:
+                b = _run_side(adapter_b, art_b, t)
+            except Unrepresentable:
+                continue
+            except Exception as exc:
+                if drop is None or changed is None or not _raised_on(exc, changed[0]):
+                    continue
+                try:
+                    a = _run_side(adapter, art_a, t)
+                except Exception:
+                    continue
+                return t, Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)]), a, _dropped(sch, drop)
+            try:
+                a = _run_side(adapter, art_a, t)
+            except Unrepresentable:
+                continue
+            except Exception as exc:
+                a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
+            # row order alone is not reported from these tables: with repeated sort keys it is not fixed by the code
+            if compare_tables(b, a, ordered) and compare_tables(b, a, False):
+                return t, b, a, _dropped(sch, drop)
+            if drop is None:
+                seen.append((t, None, b, a))
+    finally:
+        for fn in methods:
+            fn.__fw_drop__ = None
+    return None
+
+
+def _dropped(sch, drop):
+    return None if drop is None else list(sch)[drop]
+
+
+def _agree_on_tidy(adapter_b, art_b, adapter, art_a, sch, ordered, unnamed: bool) -> bool:
+    ran = 0
+    for t in hardsame.tidy_tables(sch, unnamed):
+        try:
+            b, a = _run_side(adapter_b, art_b, t), _run_side(adapter, art_a, t)
+        except Exception:
+            continue
+        ran += 1
+        if compare_tables(b, a, ordered):
+            return False
+    return ran >= 20
+
+
+def _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered) -> list:
+    from .callargs import set_arg_override
+    runs = [(inp, arg_of.get(i), before_out[i], after_out[i]) for i, inp in enumerate(kept)] + tables_seen
+    ran = lambda out: None if out.columns == ["__error__"] else out
+
+    def runner(side_adapter, artifact):
+        def run(i):
+            set_arg_override(runs[i][1])
+            return _run_side(side_adapter, artifact, runs[i][0])
+        return run
+
+    try:
+        blind, _ = hardsame.blind_parts(art_b.fn, art_a.fn, runner(adapter_b, art_b), runner(adapter, art_a),
+                                        [ran(r[2]) for r in runs], [ran(r[3]) for r in runs], ordered)
+    finally:
+        set_arg_override(None)
+    return blind
+
+
 def _verify_change(path, base, before_path, schema, sample_path, n, ordered, adapter_name, use_constraints,
                    planner: bool = False) -> dict:
     load_builtin_adapters()
@@ -762,6 +872,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                     sch = parse_schema(adapter_b.infer_schema(art_b))
         if not sch and sample is not None:
             sch = {c: "str" for c in sample.columns}
+        for column in _EXTRA_COLUMNS.get():
+            sch.setdefault(column, "str" if column.lower().endswith(("id", "name", "key", "code")) else "float")
         generic_schema, bare = False, None
         if _FORCE_GENERIC.get():
             sch = {}
@@ -946,6 +1058,25 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             _tr.__exit__()
             line_report = linecov.report(_tr, _chg)
 
+        tables_seen: list = []   # (input, argument variant, old output, new output) of the richer tables
+        rich_note = None
+        probe = (after_file.suffix.lower() == ".py" and decl is None and not cons and sample is None and bool(kept)
+                 and not any(diffs) and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None)
+        if probe:
+            unnamed = schema_inferred and not (getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None))
+            found = _richer_tables(adapter_b, art_b, adapter, art_a, sch, ordered, _chg, tables_seen, unnamed)
+            if found is not None:
+                inp, b, a, drop = found
+                kept.append(inp)
+                before_out.append(b)
+                after_out.append(a)
+                diffs.append(compare_tables(b, a, ordered))
+                if drop is not None:
+                    rich_note = f"the difference appears when the method is given the data without column {drop!r}"
+                elif _agree_on_tidy(adapter_b, art_b, adapter, art_a, sch, ordered, unnamed):
+                    rich_note = ("the difference needs unusual data (empty, zero, negative or repeated values, or a missing or "
+                                 "unusual column): on tidy tables both versions agree")
+
         if fixed_crashes and not any(diffs):
             # the old code raised while running a line the edit changed, and the new code returns on the same input:
             # the edit changed that behaviour, so it is not "no difference"
@@ -997,7 +1128,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             nullable_int_only = _only_nullable_int(art_b, art_a, adapter_b, adapter, inputs, diffs, sch, ordered)
             if nullable_int_only:
                 status = "UNSURE"
+        blind: list = []
+        if probe and verdict == "PASS" and not vacuous:
+            blind = _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered)
         limits = [line_note] if line_note else []
+        if rich_note and verdict == "FAIL":
+            limits.append(rich_note)
         built = dict.fromkeys(n for n in (getattr(getattr(a, "fn", None), "__fw_note__", None) for a in (art_b, art_a)) if n)
         limits += [f"class method: {n}" for n in built]
         if after_file.suffix.lower() == ".py":
@@ -1009,7 +1145,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if new_ok_after_crash:
             limits.append(f"the old code raised on {crashed_before} generated inputs ({first_new_ok}); on {new_ok_after_crash} of the first "
                           f"{crash_probed} of them the new code returns a result: the behaviour changed there (an error became output)")
-        from .callargs import OPTIONAL_AS_NONE
+        from .callargs import GUESSED_BY_NAME, OPTIONAL_AS_NONE
+        if GUESSED_BY_NAME:
+            limits.append("arguments guessed from their names: " + ", ".join(GUESSED_BY_NAME)
+                          + " (set FIXWITNESS_ARGS to the values you pass)")
         if OPTIONAL_AS_NONE:
             limits.append("optional parameter(s) of a type the generator cannot build were passed as None: "
                           + ", ".join(OPTIONAL_AS_NONE) + " (the None path only; add FIXWITNESS_ARGS to cover the others)")
@@ -1061,6 +1200,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 result["limits"].append("arguments varied from literals in your code: " + ", ".join(arg_params))
         if vacuous and result["verdict"] == "PASS":
             return _inconclusive(vacuous, path=path, adapter=pair_adapter_name)
+        if blind and result["verdict"] == "PASS" and not gaps:   # an argument that cannot be built is the better reason
+            return _inconclusive(f"no difference on {len(inputs) + len(tables_seen)} inputs, but they cannot tell: breaking "
+                                 f"{'; '.join(blind[:3])}{' and more' if len(blind) > 3 else ''} changes no result, so a "
+                                 "real difference there would not be seen either. Fix: pass --schema or --sample with data "
+                                 "that reaches it", path=path, adapter=pair_adapter_name, blind=blind, limits=limits,
+                                 inputs_checked=len(inputs))
         if result["verdict"] == "FAIL":
             _k = next((i for i, d in enumerate(diffs) if d), None)
             set_arg_override(arg_of.get(_k))   # shrink and re-run under the argument variant that differed
@@ -1077,7 +1222,11 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 a = adapter.run(art_a, [small])
             except Exception as exc:
                 a = Table(["__error__"], [(f"{type(exc).__name__}: {str(exc)[:120]}",)])
-            d0 = compare_tables(b, a, ordered)[0]
+            found = compare_tables(b, a, ordered)
+            if not found:   # it does not reproduce alone (a method given fewer columns, unfixed tie order): show the run that differed
+                small, b, a = declared_frames(inputs[k])[0], before_out[k], after_out[k]
+                found = diffs[k]
+            d0 = found[0]
             # the divergence may sit in a generated variant of the input (NaN, empty, zero, index): then the counterexample
             # names that variant's input, so the reproducer runs the same data that differs
             vin = _variant_input(b, a, adapter)
