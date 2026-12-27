@@ -187,3 +187,17 @@ def test_values_filled_in_while_the_file_runs_are_given(old, new):
 def test_another_run_time_value_is_not_compared_by_rows():
     got = _rows("INSERT INTO o (x) SELECT {a} FROM s", "INSERT INTO o (x) SELECT {b} FROM s")
     assert got.status == airflowrun.STATEMENTS
+
+
+def test_an_added_write_is_listed_not_compared():
+    got = airflowrun.check('q = "SELECT a FROM t"', 'q = "SELECT a FROM t"\nr = "INSERT INTO log (at) SELECT now() FROM t"')
+    assert got.status == airflowrun.STATEMENTS
+
+
+@pytest.mark.parametrize("old,new", [
+    ("INSERT INTO log (a, at) SELECT a, now() FROM t WHERE a > 0", "INSERT INTO log (a, at) SELECT a, now() FROM t WHERE a > 5"),
+    ("SELECT a, clock_timestamp() AS at FROM t", "SELECT a, clock_timestamp() AS at FROM t WHERE a > 5"),
+])
+def test_rows_that_change_between_runs_are_never_called_the_same(postgres, old, new):
+    got = airflowrun.check(f'q = "{old}"', f'q = "{new}"')
+    assert got.status != airflowrun.NO_DIFFERENCE, got.detail

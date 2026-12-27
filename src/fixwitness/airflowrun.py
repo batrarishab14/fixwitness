@@ -557,6 +557,7 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
     if old:
         bench.learn(old, deadline)   # the new statements may have changed a type the old ones need
     ran = returned = 0
+    unsteady = False
     rng = random.Random(seed)
     error = ""
     for i in range(inputs):
@@ -571,12 +572,18 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
             continue
         ran += 1
         returned += bool(a[1] and a[1][0][1] or any(a[2].values()) or b[1] and b[1][0][1] or any(b[2].values()))
-        if different and _repeatable(bench, old, new, rows):
+        if different:
+            if not _repeatable(bench, old, new, rows):
+                unsteady = True
+                continue
             rows = _shrink(bench, old, new, rows, deadline + 20)
             _, a, b = _differs(bench, old, new, rows)
             return _witness(bench, rows, a, b), ran, world, clean
     if not ran:
         raise _No(f"no generated input ran on both versions: {error}")
+    if unsteady:
+        raise _No("the old and new rows differ, but they also change between runs or with the order of the input rows "
+                  "(the current time does this), so no verdict is given")
     if not returned:
         raise _No(f"the statements returned and wrote no rows on any of {ran} inputs, so nothing was compared")
     return None, ran, world, True
@@ -655,18 +662,12 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
 
     a, b = runnable(gone), runnable(came)
     others = len(every) - len(a) - len(b)
-    reads = re.compile(r"(?i)^\(*\s*(select|with)\b")
-    writes = re.compile(r"(?i)\b(insert\s+into|update\b.+\bset|delete\s+from|truncate|create\s|merge\s+into|drop\s+table)")
-
-    def only_reads(queries):
-        return all(reads.match(airflowsql._strip_comments(q)) and not writes.search(q) for q in queries)
-
     if not a and not b:
         return Result(STATEMENTS, "the statements the file runs changed; none of them can be compared by its rows", **listed)
     if any(re.search(r"(?i)\b(pg_catalog|information_schema)\b|\bpg_(class|description|namespace|tables|views|attribute|matviews|stat\w*)\b", q) for q in a + b):
         return Result(UNVERIFIED, "a changed statement reads the database's own catalog, which the test database cannot stand in for", **listed)
-    if (not a and only_reads(b)) or (not b and only_reads(a)):
-        return Result(STATEMENTS, "queries were only added or only removed, so there is no old result to compare with", **listed)
+    if not a or not b:   # the other side may run these in a way that is not read, such as a .sql file or a hook method
+        return Result(STATEMENTS, "statements were only added or only removed, so there is no old result to compare with", **listed)
     declared = {}
     if schema_text:
         from fixwitness.pgverify import _declared_types
