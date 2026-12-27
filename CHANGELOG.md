@@ -18,6 +18,24 @@
 - `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
   tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.
   Some harmless rewrites that were answered PASS are now inconclusive for that reason.
+- `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
+  processes (`FIXWITNESS_WORKERS=1` turns this off), the same loaded rows serve the old and the new query, and the
+  check for untested conditions stops as soon as its answer is settled. Answers are unchanged.
+- `dbt-check` / `dbt-impact`: when every changed model gives the same result with the same columns and types, the models
+  downstream take that answer without being run.
+- `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
+- `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
+  table's columns.
+- `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
+  does not show the upgrade is safe.
+- `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
+  the same generated rows: a failure, different rows or a different row order is reported.
+- `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify --engine`: rows respect the keys, unique, foreign key and check constraints of `--schema` (such schemas used to get no answer); tables behind a view in `--schema` are filled; values are chosen that pass `BETWEEN` and shifted columns; more SQL*Plus lines are left out.
+- `verify --engine`: a changed default, constraint, index, view or routine is no longer called the same when the rows match; views, routines and altered columns from one run no longer break the next; scripts that create their own tables need no `--schema`; Oracle scripts with SQL*Plus lines and mixed SQL and PL/SQL run; on MySQL the current time is held fixed for both scripts.
+- `verify`: when table definitions are missing and the two queries name different output columns, that is reported as a difference, and a change of only spacing or comments as no difference (both read from the SQL).
+- First try on a dbt project: words in a Jinja comment are no longer read as table names, and `dbt-check` with no
+  `profiles.yml` prints the lines to save for a DuckDB project.
 - `dbt-check` / `dbt-impact`: a query that differs only in comments, spacing or an optional `outer` or `inner` join keyword is the same without running it.
 - `dbt-check` / `dbt-impact --unit-tests`: the dbt unit tests now work for models whose macros read the warehouse's columns (`overrides: macros:`), incremental and ephemeral models, new or changed parents, and edits that only add or remove columns; given rows carry their types. When dbt cannot run such a test, none is written and the reason is given. On 60 real commits not used for the fixes, the test passes on the old model and goes red on the new one for 34 of 45 different models on DuckDB and 38 of 52 on Postgres.
 - `dbt-check`: a model that branches on the dbt command (`flags.WHICH`) is now read as `dbt run` builds it, not as

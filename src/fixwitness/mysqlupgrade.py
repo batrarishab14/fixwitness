@@ -1,0 +1,310 @@
+"""`fixwitness upgrade mysql`: the same script on an old and a new MySQL server, on the same generated rows.
+
+Two throwaway servers are started, both get the tables in `--schema` with one character set and collation (an upgrade
+keeps the collation of existing tables), each keeps its own default sql_mode, and every input is loaded on both.
+A difference is reported only when each server repeats its own answer and the old one does not depend on the order
+the rows were stored in. "Same" needs enough inputs on which the old output varied; anything less is no verdict.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+import time
+import warnings
+
+from fixwitness import engineverify as ev
+from fixwitness import serverdb
+
+CHARSET, COLLATION = "utf8mb4", "utf8mb4_general_ci"
+CLOCK = 1735689600                   # both servers see the same NOW()
+_UNREPEATABLE = re.compile(r"(?i)\b(rand|uuid|uuid_short|sysdate)\s*\(")
+_INFRASTRUCTURE = re.compile(r"^\(?(20\d\d|1205|3024)\b|timed out|Lost connection|gone away", re.I)
+_WIDTH = re.compile(r"\b(tinyint|smallint|mediumint|int|bigint)\(\d+\)")
+_PLAIN = ("a", "b", "A", " a", "1", "")          # the shared generator's filler strings
+_WIDE = ("é", "Zoë", "ß", "日本", "ñu")            # characters that are longer than one byte
+_RANGE = {"tinyint": 127, "smallint": 32767, "mediumint": 8388607, "int": 2147483647, "bigint": 2 ** 62}
+
+
+class MySqlSide(serverdb.MySql):
+    """MySql with the character set, collation and clock pinned, and integer display widths dropped."""
+
+    def connect(self):
+        con = super().connect()
+        cur = con.cursor()
+        cur.execute(f"SET NAMES {CHARSET} COLLATE {COLLATION}")
+        cur.execute(f"SET timestamp = {CLOCK}")
+        return con
+
+    def create_space(self):
+        con = serverdb.MySql.connect(self)
+        con.cursor().execute(f"CREATE DATABASE {self.space} CHARACTER SET {CHARSET} COLLATE {COLLATION}")
+        con.close()
+        self.database = self.space
+
+    def columns(self, cur, table):
+        return [(n, _WIDTH.sub(r"\1", t), null, size) for n, t, null, size in super().columns(cur, table)]
+
+
+class Values(ev.Values):
+    """Also respects the column types MySQL enforces: signed ranges, UNSIGNED, ENUM, SET and JSON."""
+
+    def make(self, column, kind, nullable, length):
+        base = kind.split("(")[0].split()[0]
+        if base in ("enum", "set", "json"):
+            if nullable and self.rnd.random() < (0.02 if self.dense else self.nulls):
+                return None
+            if base == "json":
+                return self.rnd.choice(['{"a": 1}', '{"a": "b"}', "[1, 2]", "[]", "{}"])
+            return self.rnd.choice(re.findall(r"'((?:[^']|'')*)'", kind)).replace("''", "'")
+        unsigned = " unsigned" in kind
+        value = super().make(column, kind.replace(" unsigned", "").replace(" zerofill", ""), nullable, length)
+        if isinstance(value, str) and value in _PLAIN and self.rnd.random() < 0.3:
+            value = self.rnd.choice(_WIDE)[: length if length and length > 0 else None]
+        if isinstance(value, (int, float)):
+            top = _RANGE.get(base)
+            if top is not None:
+                value = max(min(value, top), -top)
+            if unsigned:
+                value = abs(value)
+        return value
+
+
+def unique_keys(runner: ev.Runner) -> dict[str, list[list[int]]]:
+    """{table: column positions of each primary or unique key}."""
+    con = runner.engine.connect()
+    cur = con.cursor()
+    keys: dict[str, list[list[int]]] = {}
+    for table, cols in runner.tables.items():
+        cur.execute("SELECT index_name, column_name FROM information_schema.statistics WHERE table_schema = database() "
+                    "AND table_name = %s AND non_unique = 0 ORDER BY index_name, seq_in_index", (table,))
+        found: dict[str, list[int]] = {}
+        names = [c[0] for c in cols]
+        for index, column in cur.fetchall():
+            found.setdefault(index, []).append(names.index(column))
+        keys[table] = list(found.values())
+    con.close()
+    return keys
+
+
+def respect_keys(data: dict, keys: dict, tables: dict) -> dict:
+    """Rows a primary or unique key would accept: a one-column integer key counts up, other repeats are dropped."""
+    out = {}
+    for table, rows in data.items():
+        rows = [list(r) for r in rows]
+        for key in keys.get(table, []):
+            if len(key) == 1 and tables[table][key[0]][1].split()[0] in _RANGE:
+                for n, row in enumerate(rows):
+                    row[key[0]] = n + 1
+                continue
+            seen, kept = set(), []
+            for row in rows:
+                part = tuple(v.lower().rstrip() if isinstance(v, str) else v for v in (row[i] for i in key))
+                if None in part or part not in seen:
+                    seen.add(part)
+                    kept.append(row)
+            rows = kept
+        out[table] = [tuple(r) for r in rows]
+    return out
+
+
+def order_shape(script: str) -> tuple[list[str] | None, bool]:
+    """(names of the ORDER BY output columns of the last query, or None without ORDER BY; whether it groups)."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = [t for t in sqlglot.parse(script, read="mysql") if isinstance(t, exp.Query)][-1]
+    except Exception:
+        bare = ev._NOISE.sub(" ", script).lower()
+        return ([] if re.search(r"\border\s+by\b", bare) else None), bool(re.search(r"\bgroup\s+by\b", bare))
+    order = tree.args.get("order")
+    names = None
+    if order is not None:
+        names = [o.this.name.lower() for o in order.expressions if isinstance(o.this, exp.Column)]
+    return names, any(s.args.get("group") for s in tree.find_all(exp.Select))
+
+
+def _unordered(result: tuple):
+    if result[0] != "ok":
+        return result[0]
+    return [(label, [c[0] for c in cols], sorted(rows)) for label, cols, rows in result[1]]
+
+
+def _order_keys(result: tuple, names: list[str]):
+    """The sequence of ORDER BY values, which a change in the order of ties leaves alone."""
+    out = []
+    for _, cols, rows in result[1]:
+        at = [i for name in names for i, c in enumerate(cols) if c[0] == name]
+        out.append([tuple(r[i] for i in at) for r in rows])
+    return out
+
+
+class _Stop(Exception):
+    def __init__(self, status: str, detail: str):
+        super().__init__(detail)
+        self.status, self.detail = status, detail
+
+
+def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, before: str, after: str,
+            max_inputs: int = 40, seed: int = 1337, budget_s: int = 900) -> dict:
+    """The verdict for one script. `old` and `new` are ordered Runners on the two servers."""
+    deadline = time.monotonic() + budget_s
+    definitions = ev.split_script(schema_text, "mysql")
+    pieces = ev.split_script(script, "mysql")
+    for runner, version in ((old, before), (new, after)):
+        runner.create(definitions, ev._creates(script))
+        if runner.failed:
+            raise _Stop("NEEDS_SCHEMA", f"a table in --schema cannot be created on MySQL {version}: {runner.failed[0]}")
+        runner.read_tables(script)
+    if not old.tables or set(old.tables) != set(new.tables):
+        raise _Stop("NEEDS_SCHEMA", "--schema does not define the tables the script reads, on both versions")
+    tables = old.tables
+    keys = unique_keys(old)
+    ordered_by, grouped = order_shape(script)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)        # a script's REGEXP literal is tried as a Python pattern
+        values = Values(script, script, "mysql", seed)
+
+    def once(runner, data):
+        result = runner.run(pieces, data)
+        if result[0] == "err" and _INFRASTRUCTURE.search(result[1]):
+            raise _Stop("UNSURE", f"a server did not answer: {result[1]}")
+        return result
+
+    def pair(data):
+        return once(old, data), once(new, data)
+
+    def kind(a, b):
+        """None, "values" or "order"."""
+        if _unordered(a) != _unordered(b):
+            return "values"
+        if a[0] != "ok" or ev._values_only(a) == ev._values_only(b):
+            return None
+        if ordered_by is not None:
+            return "order" if ordered_by and _order_keys(a, ordered_by) != _order_keys(b, ordered_by) else None
+        return "order" if grouped else None
+
+    ran_ok, total, seen, failures, load_error, unstable = 0, 0, set(), {}, "", 0
+    for label, raw in ev.datasets(tables, values, max_inputs):
+        if time.monotonic() > deadline:
+            break
+        data = respect_keys(raw, keys, tables)
+        a, b = pair(data)
+        if "load" in (a[0], b[0]):
+            if a[0] != b[0]:
+                raise _Stop("UNSURE", f"the same rows load on one version only: {(a if a[0] == 'load' else b)[1]}")
+            load_error = a[1]
+            continue
+        total += 1
+        if a[0] == "err" and b[0] == "err":
+            failures[a[1]] = failures.get(a[1], 0) + 1
+            if total >= 6 and not ran_ok:
+                break
+            continue
+        found = kind(a, b)
+        if found:
+            back = {t: r[::-1] for t, r in data.items()}
+            again, reverse = pair(data), pair(back)[0]
+            survives = _unordered(reverse) == _unordered(a) if found == "values" else kind(a, reverse) is None
+            if again != (a, b) or not survives:
+                unstable += 1
+                continue
+
+            def differs(d):
+                d = respect_keys(d, keys, tables)
+                x, y = pair(d)
+                return "load" not in (x[0], y[0]) and x[0] == a[0] and y[0] == b[0] and kind(x, y) == found
+
+            small = respect_keys(ev._shrink(differs, data), keys, tables)
+            x, y = pair(small)
+            if kind(x, y) != found:
+                small, (x, y) = data, (a, b)
+            if a[0] == "err":
+                detail = f"the script fails on MySQL {before} and runs on {after}: {a[1]}"
+            elif b[0] == "err":
+                detail = f"the script fails on MySQL {after}: {b[1]}"
+            elif found == "order":
+                detail = f"MySQL {after} returns the same rows in a different order"
+                if grouped and ordered_by is None:
+                    detail += " (GROUP BY without ORDER BY no longer sorts)"
+            else:
+                detail = f"MySQL {after} returns different rows"
+            shown = {t: (", ".join(c[0] for c in tables[t]) + "\n" +
+                         ("\n".join(", ".join(ev.cell(v) for v in r) for r in small[t][:12]) or "(no rows)"))
+                     for t in small}
+            return ev._result("different", "FAIL_DIVERGENCE", detail, inputs_run=total,
+                              counterexample={"label": label, "tables": shown, "old_result": _show(x),
+                                              "new_result": _show(y)},
+                              repro_sql=_repro(old, small, script, before, after))
+        if a[0] == "ok":
+            ran_ok += 1
+            seen.add(repr(_unordered(a)))
+    if not ran_ok:
+        why = max(failures, key=failures.get) if failures else load_error or "no input could be loaded"
+        raise _Stop("UNSURE", f"the script ran on neither version: {why}")
+    if unstable:
+        raise _Stop("UNSURE", "a difference appeared that depends on the order rows are stored in, so it proves nothing")
+    if ran_ok < ev.MIN_BOTH_OK or len(seen) < ev.MIN_DISTINCT:
+        raise _Stop("UNSURE", f"the generated rows did not reach enough of the script ({ran_ok} runs, {len(seen)} "
+                              "different outputs)")
+    return ev._result("equivalent", "PASS", f"no difference between MySQL {before} and {after} on {total} generated "
+                      "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
+                      "missed up to half of them", inputs_run=total)
+
+
+def _show(result: tuple) -> str:
+    if result[0] == "err":
+        return "error: " + result[1]
+    return "\n".join(f"{', '.join(c[0] for c in cols)}\n" + ("\n".join(", ".join(r) for r in rows[:12]) or "(no rows)")
+                     for _, cols, rows in result[1])
+
+
+def _repro(runner: ev.Runner, data: dict, script: str, before: str, after: str) -> str:
+    lines = [f"-- fixwitness: run on an empty database of MySQL {before} and of {after}",
+             f"SET NAMES {CHARSET} COLLATE {COLLATION};", f"SET timestamp = {CLOCK};"]
+    for table, cols in runner.tables.items():
+        defs = ", ".join(f"`{c}` {k}{'' if null else ' NOT NULL'}" for c, k, null, _ in cols)
+        lines.append(f"CREATE TABLE `{table}` ({defs}) CHARACTER SET {CHARSET} COLLATE {COLLATION};")
+        for row in data.get(table, []):
+            lines.append(f"INSERT INTO `{table}` VALUES ({', '.join(_literal(v) for v in row)});")
+    return "\n".join(lines + ["", script.strip(), ""])
+
+
+def _literal(value) -> str:
+    if isinstance(value, str):
+        value = value.replace("\\", "\\\\")
+    return ev._literal(value.isoformat(" ") if isinstance(value, dt.datetime) else value, "mysql")
+
+
+def check(script: str, schema_text: str, before: str = "5.7", after: str = "8.4", max_inputs: int = 40,
+          seed: int = 1337, urls: tuple[str | None, str | None] = (None, None)) -> dict:
+    """Start the two servers, compare, remove them. A server given by URL must be a throwaway one."""
+    try:
+        refused = ev._REFUSED.search(ev._NOISE.sub(" ", script + "\n" + schema_text))
+        if refused:
+            return ev._result("unverified", "UNSURE", f"nothing was run: {refused.group(0).upper()} is not run")
+        random_call = _UNREPEATABLE.search(ev._NOISE.sub(" ", script))
+        if random_call:
+            return ev._result("unverified", "UNSURE", f"nothing was run: {random_call.group(1)}() changes between runs")
+        with serverdb.server("mysql", urls[0], cls=MySqlSide, image=f"mysql:{before}") as first, \
+                serverdb.server("mysql", urls[1], cls=MySqlSide, image=f"mysql:{after}") as second:
+            return compare(ev.Runner(first, True), ev.Runner(second, True), script, schema_text, before, after,
+                           max_inputs, seed)
+    except _Stop as stop:
+        return ev._result("unverified", stop.status, stop.detail)
+    except serverdb.Unavailable as exc:
+        return ev._result("error", "UNSURE", f"nothing was run: {exc}")
+
+
+EXIT = {"equivalent": 0, "different": 1, "unverified": 2, "error": 2}
+
+
+def render(res: dict, before: str, after: str) -> str:
+    word = {"equivalent": "NO DIFFERENCE FOUND", "different": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[res["verdict"]]
+    lines = [f"fixwitness upgrade mysql {before} -> {after}: {word}", res["detail"]]
+    example = res.get("counterexample")
+    if example:
+        for table, body in example["tables"].items():
+            lines += ["", f"table {table}:", *("  " + line for line in body.splitlines())]
+        for title, key in ((f"MySQL {before}:", "old_result"), (f"MySQL {after}:", "new_result")):
+            lines += ["", title, *("  " + line for line in example[key].splitlines())]
+    return "\n".join(lines)

@@ -88,26 +88,61 @@ def _plain_select(query: str) -> bool:
     return bool(_PLAIN.match(query)) and ";" not in query.strip().rstrip(";")
 
 
-def _take_connection(reuse: bool):
+_SELECTS: dict = {}
+
+
+def _one_select(con, query: str) -> bool:
+    """DuckDB reads the query as one SELECT, so running it cannot change the tables it reads."""
+    hit = _SELECTS.get(query)
+    if hit is None:
+        import duckdb
+        try:
+            found = con.extract_statements(query)
+            hit = len(found) == 1 and found[0].type == duckdb.StatementType.SELECT
+        except Exception:
+            hit = False
+        if len(_SELECTS) >= 256:
+            _SELECTS.clear()
+        _SELECTS[query] = hit
+    return hit
+
+
+def _drop_tables(con) -> None:
+    for (name,) in con.execute("SELECT table_name FROM duckdb_tables()").fetchall():
+        con.execute(f'DROP TABLE "{name}"')
+    if con.execute("SELECT count(*) FROM duckdb_tables()").fetchone()[0]:
+        raise RuntimeError("tables left")
+
+
+def _take_connection(reuse: bool, loaded: str | None = None):
+    """A connection, and whether it already holds the tables `loaded` describes."""
     pooled = getattr(_pool, "con", None) if getattr(_pool, "pid", None) == os.getpid() else None
-    _pool.con = None
+    held = getattr(_pool, "loaded", None)
+    _pool.con = _pool.loaded = None
     if reuse and pooled is not None:
-        return pooled
+        if loaded is not None and held == loaded:
+            return pooled, True
+        try:
+            if held is not None:
+                _drop_tables(pooled)
+            return pooled, False
+        except Exception:
+            pass
     if pooled is not None:
         pooled.close()
     con = _connect("duckdb")
     con.execute("set threads=1")   # a few rows per table: handing work between threads costs more than the query
-    return con
+    return con, False
 
 
-def _give_back(con, reuse: bool, ok: bool) -> None:
+def _give_back(con, reuse: bool, ok: bool, loaded: str | None = None) -> None:
+    """Keep the connection for the next run: with its tables when `loaded` describes them (the other query usually
+    reads the same rows next), else emptied."""
     if reuse and ok:
         try:
-            for (name,) in con.execute("SELECT table_name FROM duckdb_tables()").fetchall():
-                con.execute(f'DROP TABLE "{name}"')
-            if con.execute("SELECT count(*) FROM duckdb_tables()").fetchone()[0]:
-                raise RuntimeError("tables left")
-            _pool.con, _pool.pid = con, os.getpid()
+            if loaded is None:
+                _drop_tables(con)
+            _pool.con, _pool.pid, _pool.loaded = con, os.getpid(), loaded
             return
         except Exception:
             pass
@@ -205,18 +240,29 @@ def _execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], t
     from fixwitness import whrules
     query = whrules.rewrite(query)   # no-op unless dbt-impact --warehouse-rules is checking a Snowflake/BigQuery model
     reuse = _plain_select(query)
-    con = _take_connection(reuse)
+    # what the tables hold, exactly: columns in order with their types, and every row with its value types (1 is not True).
+    # Not kept under a time budget: a late interrupt could reach the next query.
+    key = None
+    if reuse and budget_left() is None:
+        key = repr((integers, [(t, list(cols.items()), tables.get(t, [])) for t, cols in schema.items()]))
+    con, held = _take_connection(reuse, key)
+    if key is not None and not _one_select(con, query):
+        key = None
+        if held:
+            _drop_tables(con)
+            held = False
     ok = False
     try:
-        load_tables(con, "duckdb", texts, types)
-        for (t, c), k in nested.items():
+        if not held:
+            load_tables(con, "duckdb", texts, types)
+        for (t, c), k in ({} if held else nested).items():
             con.execute(f'ALTER TABLE "{t}" ALTER "{c}" SET DATA TYPE {k[len("nested:"):]}')
             ci = list(schema[t]).index(c)
             for i, row in enumerate(tables.get(t, [])):
                 con.execute(f'UPDATE "{t}" SET "{c}" = ? WHERE rowid = ?', [row[ci], i])
-        for t, cols in schema.items():
-            for c, k in cols.items():
-                if k in ("text", "str", "string"):
+        for t, cols in ({} if held else schema).items():
+            for i, (c, k) in enumerate(cols.items()):
+                if k in ("text", "str", "string") and any(row[i] == "" for row in tables.get(t, [])):
                     con.execute(f'UPDATE "{t}" SET "{c}" = \'\' WHERE "{c}" = \'{_EMPTY}\'')
         left = budget_left()
         if left is not None and left <= 0:
@@ -243,7 +289,24 @@ def _execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], t
         ok = True
         return result
     finally:
-        _give_back(con, reuse, ok)
+        _give_back(con, reuse, ok, key)
+
+
+def output_columns(sql: str, dialect: str | None, schema: dict[str, dict[str, str]]) -> list[tuple[str, str]]:
+    """(name, DuckDB type) of each column the query returns, in order, over empty tables of this schema."""
+    flat = {t: {c: ("text" if k.startswith("nested:") else k) for c, k in cols.items()} for t, cols in schema.items()}
+    con = _connect("duckdb")
+    try:
+        load_tables(con, "duckdb", {t: ",".join(f'"{c.replace(chr(34), chr(34) * 2)}"' for c in cols) + "\n"
+                                    for t, cols in flat.items()}, flat)
+        for t, cols in schema.items():
+            for c, k in cols.items():
+                if k.startswith("nested:"):
+                    con.execute(f'ALTER TABLE "{t}" ALTER "{c}" SET DATA TYPE {k[len("nested:"):]}')
+        query = _prepared(sql, dialect, schema, None)
+        return [(r[0].lower(), r[1]) for r in con.execute("DESCRIBE " + query.strip().rstrip(";")).fetchall()]
+    finally:
+        con.close()
 
 
 def source_tables(sql: str, dialect: str | None) -> dict[str, None]:

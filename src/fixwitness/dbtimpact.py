@@ -1014,131 +1014,211 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
                    pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
                    unseen: dict[str, str] | None = None) -> None:
+    from fixwitness import dbtworker
+    changed_now = [m for m in targets if targets[m] != "downstream"]
+    started = len(results)
+    check = dict(bare0=bare0, bare1=bare1, adapter=adapter, user_schema=user_schema, manifest_schema=manifest_schema,
+                 all_constraints=all_constraints, max_cases=max_cases, seed=seed, out_dir=out_dir,
+                 on_postgres=on_postgres, warehouse_rules=warehouse_rules, pin_known=pin_known, planner=planner,
+                 require_coverage=require_coverage, local=local, model_timeout=model_timeout)
+    alone = not (on_postgres or warehouse_rules)
+    # the changed models first: a model downstream may take its answer from theirs
+    for downstream in (False, True):
+        todo = []
+        for m in sorted(name for name in targets if (targets[name] == "downstream") == downstream):
+            row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
+            if local:
+                row["mode"] = "local"
+                row["reads"] = []
+            results.append(row)
+            if m in failed_closure:
+                reason = failed_map.get(m) or "upstream model failed to render"
+                row.update(status="UNVERIFIED", reason_code="RENDER_FAILED", reason=reason)
+                continue
+            if targets[m] == "downstream" and not local and not failed_map and not (unseen and m in unseen):
+                carried = _carried_row([r for r in results if r["model"] in changed_now or r.get("role") == "deleted"],
+                                       changed_now)
+                if carried:
+                    row.update(carried)
+                    continue
+            if unseen and m in unseen:
+                src_model = unseen[m]
+                row.update(status="UNVERIFIED", reason_code="MISSING_RELATION" if src_model == m else "UPSTREAM_MISSING_RELATION",
+                           reason=(f"one version of {src_model} compiled to an empty `select ... limit 0` and the other did "
+                                   "not: a macro did not find its table in the database dbt compiled against (for example a "
+                                   "schema or source setting that differs between the two versions). Build both versions' "
+                                   "sources there, or pass --state with a saved target/ folder of the base."))
+                continue
+            todo.append((row, m, targets[m]))
+        dbtworker.run(_check_one, todo, check, alone)
+    results[started:] = sorted(results[started:], key=lambda r: r["model"])
+
+
+def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapter: str, user_schema: dict,
+               manifest_schema: dict, all_constraints, max_cases: int, seed: int, out_dir, on_postgres: bool,
+               warehouse_rules: bool, pin_known: bool, planner: bool, require_coverage: bool, local: bool,
+               model_timeout: float) -> dict:
+    """Compare one model's old and new SQL and write the answer into `row`."""
     from fixwitness import whrules
-    for m in sorted(targets):
-        row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
+    try:
         if local:
-            row["mode"] = "local"
-            row["reads"] = []
-        results.append(row)
-        if m in failed_closure:
-            reason = failed_map.get(m) or "upstream model failed to render"
-            row.update(status="UNVERIFIED", reason_code="RENDER_FAILED", reason=reason)
-            continue
-        if unseen and m in unseen:
-            src_model = unseen[m]
-            row.update(status="UNVERIFIED", reason_code="MISSING_RELATION" if src_model == m else "UPSTREAM_MISSING_RELATION",
-                       reason=(f"one version of {src_model} compiled to an empty `select ... limit 0` and the other did "
-                               "not: a macro did not find its table in the database dbt compiled against (for example a "
-                               "schema or source setting that differs between the two versions). Build both versions' "
-                               "sources there, or pass --state with a saved target/ folder of the base."))
-            continue
+            o = bare0[m]
+            n = bare1[m]
+            needed = checkedits._reads(o, adapter) | checkedits._reads(n, adapter)
+            row["reads"] = sorted(needed)
+        else:
+            try:
+                o = checkedits._inline(bare0[m], bare0, adapter, (m,))
+                n = checkedits._inline(bare1[m], bare1, adapter, (m,))
+            except ValueError as exc:
+                msg = str(exc)
+                row.update(status="UNVERIFIED", reason_code="TOO_DEEP" if ("deeper than" in msg or "cycle" in msg) else "UNSURE",
+                           reason=msg)
+                return row
+        if " ".join(o.split()) == " ".join(n.split()):
+            row["same_columns"] = True
+            same_reason = "identical compiled SQL" if local else "identical after inlining upstream models"
+            row.update(status="SAME", reason=same_reason, proved=True, inputs=0,
+                       evidence="identical statement")
+            return row
+        tokens = _statement_tokens(o, adapter)
+        if tokens is not None and tokens == _statement_tokens(n, adapter):
+            row["same_columns"] = True
+            row.update(status="SAME", proved=True, inputs=0, evidence="identical statement",
+                       reason="the same query: only comments, spacing or an optional join keyword differ")
+            return row
         try:
             if local:
-                o = bare0[m]
-                n = bare1[m]
-                needed = checkedits._reads(o, adapter) | checkedits._reads(n, adapter)
-                row["reads"] = sorted(needed)
+                u_schema, m_schema = _prune_for_queries([o, n], needed, user_schema, manifest_schema, adapter)
             else:
-                try:
-                    o = checkedits._inline(bare0[m], bare0, adapter, (m,))
-                    n = checkedits._inline(bare1[m], bare1, adapter, (m,))
-                except ValueError as exc:
-                    msg = str(exc)
-                    row.update(status="UNVERIFIED", reason_code="TOO_DEEP" if ("deeper than" in msg or "cycle" in msg) else "UNSURE",
-                               reason=msg)
-                    continue
-            if " ".join(o.split()) == " ".join(n.split()):
-                same_reason = "identical compiled SQL" if local else "identical after inlining upstream models"
-                row.update(status="SAME", reason=same_reason, proved=True, inputs=0,
-                           evidence="identical statement")
-                continue
-            tokens = _statement_tokens(o, adapter)
-            if tokens is not None and tokens == _statement_tokens(n, adapter):
-                row.update(status="SAME", proved=True, inputs=0, evidence="identical statement",
-                           reason="the same query: only comments, spacing or an optional join keyword differ")
-                continue
+                u_schema, m_schema = user_schema, manifest_schema
             try:
-                if local:
-                    u_schema, m_schema = _prune_for_queries([o, n], needed, user_schema, manifest_schema, adapter)
-                else:
-                    u_schema, m_schema = user_schema, manifest_schema
-                try:
-                    schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
-                except standalone.InferenceError as exc:
-                    if "is not deterministic" not in str(exc) or (_freeze_clock(o) == o and _freeze_clock(n) == n):
-                        raise
-                    o, n = _freeze_clock(o), _freeze_clock(n)   # the same moment for both: only the edit differs
-                    schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
-                    notes = [*notes, f"the clock (now(), current_date) was fixed at {_FROZEN_NOW} for both versions"]
-                constraints = _with_upstream_not_null(all_constraints, set(schema), bare0, bare1, schema, adapter) \
-                    if local else all_constraints
+                schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
             except standalone.InferenceError as exc:
-                row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
-                continue
-            rules = None
-            if adapter != "duckdb" and not on_postgres:   # on_postgres: run on Postgres itself, nothing to transfer
-                reasons = standalone.dialect_gate([o, n], adapter, schema)
-                if reasons and warehouse_rules and whrules.applies(adapter) and \
-                        all(whrules.liftable(str(r), adapter) for r in reasons):
-                    variants = standalone._null_order_variants(o, n, adapter)
-                    if variants:
-                        o, n = variants[0][1], variants[0][2]   # the warehouse's own NULL position written on every key
-                        rules = adapter
-                    elif standalone._NULL_ORDER_REASON not in reasons:
-                        rules = adapter                          # NULL positions already written by the user
-                if reasons and rules is None:
-                    row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
-                    continue
-            with whrules.emulating(rules) if rules else contextlib.nullcontext():
-                res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
-                                          planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
-                if rules and whrules.tie_sensitive([o, n], adapter):
-                    rec_f = res.get("record")
-                    with whrules.reversed_rows():
-                        back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
-                                          planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
-                    res = whrules.judge_two_orders(res, back)
-                    if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
-                        res["record"] = rec_f
-                if rules and res.get("status") == "SAME" and not res.get("proved"):
-                    changed_type = whrules.exact_float_change(o, n, schema, adapter, seed)
-                    if changed_type:
-                        res = {"status": "DIFFERS", "reason": changed_type, "inputs_source": src,
-                               "inputs": res.get("inputs", 0)}
-                if rules and res.get("status") in ("SAME", "DIFFERS"):
-                    res["warehouse_rules"] = (f"{adapter} rules emulated on DuckDB: NULL position of every ORDER BY key, "
-                                              "zero divisor raises an error" + (", INT64 SUM overflow raises an error"
-                                                                                if adapter == "bigquery" else "")
-                                              + ("; ties checked with rows as generated and reversed"
-                                                 if res.get("tie_order_runs") else ""))
-                if res["status"] == "DIFFERS":
-                    key = _needs_undeclared_key(o, n, schema, res, all_constraints, adapter)
-                    if key:
-                        res.update(status="UNVERIFIED", reason_code="UNDECLARED_KEY",
-                                   reason=f"the difference needs duplicate values in {key}, which no schema or dbt test declares "
-                                          "unique. If that column is a key in your real table this is not a change; declare it "
-                                          "(--schema with PRIMARY KEY/UNIQUE, or a dbt unique test) to settle it. First difference: "
-                                          + res["reason"])
-            rec = res.pop("record", None)
-            row.update(res)
-            if rec is not None and (res["status"] == "DIFFERS" or res.get("reason_code") == "ILLEGAL_INPUT") and out_dir:
-                d = Path(out_dir)
-                d.mkdir(parents=True, exist_ok=True)
-                rp = d / f"dbt-impact-{m}.json"
-                from fixwitness.proofenvelope import add
-                rp.write_text(json.dumps(add(rec, proof_path=rp), indent=2, default=repr), encoding="utf-8")
-                row["record_path"] = str(rp)
-                row["replay"] = f"fixwitness sql-equiv --replay {rp}"
-        except Exception as exc:
-            row.update(status="UNVERIFIED", reason_code="UNSURE", reason=f"{type(exc).__name__}: {exc}")
-        if on_postgres and row.get("status") in ("SAME", "DIFFERS") and not row.get("proved"):
-            row["engine"] = "postgres"
-            note = "run on Postgres (--postgres-url), not translated to DuckDB"
-            if row.get("evidence"):
-                row["evidence"] += "; " + note
-            else:
-                row["engine_note"] = note
+                if "is not deterministic" not in str(exc) or (_freeze_clock(o) == o and _freeze_clock(n) == n):
+                    raise
+                o, n = _freeze_clock(o), _freeze_clock(n)   # the same moment for both: only the edit differs
+                schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                notes = [*notes, f"the clock (now(), current_date) was fixed at {_FROZEN_NOW} for both versions"]
+            constraints = _with_upstream_not_null(all_constraints, set(schema), bare0, bare1, schema, adapter) \
+                if local else all_constraints
+        except standalone.InferenceError as exc:
+            row.update(status="UNVERIFIED", reason_code="NEEDS_SCHEMA", reason=str(exc))
+            return row
+        rules = None
+        if adapter != "duckdb" and not on_postgres:   # on_postgres: run on Postgres itself, nothing to transfer
+            reasons = standalone.dialect_gate([o, n], adapter, schema)
+            if reasons and warehouse_rules and whrules.applies(adapter) and \
+                    all(whrules.liftable(str(r), adapter) for r in reasons):
+                variants = standalone._null_order_variants(o, n, adapter)
+                if variants:
+                    o, n = variants[0][1], variants[0][2]   # the warehouse's own NULL position written on every key
+                    rules = adapter
+                elif standalone._NULL_ORDER_REASON not in reasons:
+                    rules = adapter                          # NULL positions already written by the user
+            if reasons and rules is None:
+                row.update(status="UNVERIFIED", reason_code="DIALECT", reason="; ".join(dict.fromkeys(map(str, reasons))))
+                return row
+        with whrules.emulating(rules) if rules else contextlib.nullcontext():
+            res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
+                                      planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
+            if rules and whrules.tie_sensitive([o, n], adapter):
+                rec_f = res.get("record")
+                with whrules.reversed_rows():
+                    back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
+                                      planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
+                res = whrules.judge_two_orders(res, back)
+                if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
+                    res["record"] = rec_f
+            if rules and res.get("status") == "SAME" and not res.get("proved"):
+                changed_type = whrules.exact_float_change(o, n, schema, adapter, seed)
+                if changed_type:
+                    res = {"status": "DIFFERS", "reason": changed_type, "inputs_source": src,
+                           "inputs": res.get("inputs", 0)}
+            if rules and res.get("status") in ("SAME", "DIFFERS"):
+                res["warehouse_rules"] = (f"{adapter} rules emulated on DuckDB: NULL position of every ORDER BY key, "
+                                          "zero divisor raises an error" + (", INT64 SUM overflow raises an error"
+                                                                            if adapter == "bigquery" else "")
+                                          + ("; ties checked with rows as generated and reversed"
+                                             if res.get("tie_order_runs") else ""))
+            if res["status"] == "DIFFERS":
+                key = _needs_undeclared_key(o, n, schema, res, all_constraints, adapter)
+                if key:
+                    res.update(status="UNVERIFIED", reason_code="UNDECLARED_KEY",
+                               reason=f"the difference needs duplicate values in {key}, which no schema or dbt test declares "
+                                      "unique. If that column is a key in your real table this is not a change; declare it "
+                                      "(--schema with PRIMARY KEY/UNIQUE, or a dbt unique test) to settle it. First difference: "
+                                      + res["reason"])
+        rec = res.pop("record", None)
+        row.update(res)
+        if res["status"] == "SAME" and role != "downstream":
+            row["same_columns"] = _same_columns(o, n, schema, adapter, on_postgres)
+        if rec is not None and (res["status"] == "DIFFERS" or res.get("reason_code") == "ILLEGAL_INPUT") and out_dir:
+            d = Path(out_dir)
+            d.mkdir(parents=True, exist_ok=True)
+            rp = d / f"dbt-impact-{m}.json"
+            from fixwitness.proofenvelope import add
+            rp.write_text(json.dumps(add(rec, proof_path=rp), indent=2, default=repr), encoding="utf-8")
+            row["record_path"] = str(rp)
+            row["replay"] = f"fixwitness sql-equiv --replay {rp}"
+    except Exception as exc:
+        row.update(status="UNVERIFIED", reason_code="UNSURE", reason=f"{type(exc).__name__}: {exc}")
+    if on_postgres and row.get("status") in ("SAME", "DIFFERS") and not row.get("proved"):
+        row["engine"] = "postgres"
+        note = "run on Postgres (--postgres-url), not translated to DuckDB"
+        if row.get("evidence"):
+            row["evidence"] += "; " + note
+        else:
+            row["engine_note"] = note
+    return row
+
+
+CARRIED_REASON = ("not run: every changed model ({}) gives the same result with the same columns and types, so the "
+                  "models that read them read the same rows")
+
+
+def _same_columns(old_sql: str, new_sql: str, schema: dict, adapter: str, on_postgres: bool) -> bool:
+    """Both queries return the same column names, types and order. A model that reads them can depend on all three."""
+    try:
+        if on_postgres:
+            from fixwitness import pgrun
+            return pgrun.output_columns(old_sql, schema) == pgrun.output_columns(new_sql, schema)
+        from fixwitness.equiv.sql_adapter import output_columns
+        return output_columns(old_sql, adapter, schema) == output_columns(new_sql, adapter, schema)
+    except Exception:
+        return False
+
+
+def _carried_row(edited: list, changed: list) -> dict | None:
+    """The answer for a model downstream of the change when it follows from the changed models' own: all of them SAME
+    with the same columns. None when it has to be run."""
+    if not changed or {r["model"] for r in edited} != set(changed) \
+            or not all(r.get("status") == "SAME" and r.get("same_columns") for r in edited):
+        return None
+    reason = CARRIED_REASON.format(", ".join(sorted(changed)))
+    proved = all(r.get("proved") for r in edited)
+    out = {"status": "SAME", "reason": reason, "evidence": reason, "proved": proved, "inputs": 0, "carried": True}
+    caveats = [r["caveat"] for r in edited if r.get("caveat")]
+    if caveats:
+        out["caveat"] = "; ".join(caveats)
+    return out
+
+
+def carry_same(res: dict) -> None:
+    """After a changed model got its answer from a second check: give the same answer to the models downstream that
+    got none."""
+    rows = res.get("models") or []
+    edited = [r for r in rows if r.get("role") != "downstream"]
+    carried = _carried_row(edited, [r["model"] for r in edited])
+    if not carried:
+        return
+    for r in rows:
+        if r.get("role") == "downstream" and r.get("status") == "UNVERIFIED" \
+                and r.get("reason_code") in ("UNSURE", "TIMEOUT", "NEEDS_SCHEMA", "DIALECT", "TOO_DEEP"):
+            r.pop("reason_code")
+            r.update(carried)
+    statuses = {r["status"] for r in rows}
+    res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
 
 
 def _summarise(results: list, g0: dbtmode.Graph, g1: dbtmode.Graph, changed, local: bool = False) -> dict:
