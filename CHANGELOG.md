@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- The check for untested conditions now runs inside nested queries (a `WITH` on a subquery, as in models inlined by
+  `dbt-check`). It was skipped there, so a change that no generated row exercised could be called the same.
 - `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
   processes (`FIXWITNESS_WORKERS=1` turns this off), the same loaded rows serve the old and the new query, and the
   check for untested conditions stops as soon as its answer is settled. Answers are unchanged.
@@ -10,6 +12,7 @@
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
+- `upgrade mysql` compares a query that reads only `information_schema`, instead of saying table definitions are missing.
 - `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
   does not show the upgrade is safe.
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on

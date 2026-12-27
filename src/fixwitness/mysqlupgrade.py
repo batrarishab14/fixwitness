@@ -129,6 +129,17 @@ def _unordered(result: tuple):
     return [(label, [c[0] for c in cols], sorted(rows)) for label, cols, rows in result[1]]
 
 
+_CATALOG = re.compile(r"(?i)\b(information_schema|performance_schema)\b")
+
+
+def _same_database(result: tuple, name: str) -> tuple:
+    """Each server's throwaway database has its own name, which a catalog query can return."""
+    if result[0] != "ok":
+        return result
+    return "ok", [(label, cols, [tuple(c.replace(name, "db") for c in row) for row in rows])
+                  for label, cols, rows in result[1]]
+
+
 def _order_keys(result: tuple, names: list[str]):
     """The sequence of ORDER BY values, which a change in the order of ties leaves alone."""
     out = []
@@ -155,6 +166,11 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         if runner.failed:
             raise _Stop("NEEDS_SCHEMA", f"a table in --schema cannot be created on MySQL {version}: {runner.failed[0]}")
         runner.read_tables(script)
+    # a query on the catalog names no table, yet what it returns comes from the tables --schema creates
+    catalog = not old.tables and bool(_CATALOG.search(ev._NOISE.sub(" ", script)))
+    if catalog:
+        for runner in (old, new):
+            runner.read_tables(schema_text)
     if not old.tables or set(old.tables) != set(new.tables):
         raise _Stop("NEEDS_SCHEMA", "--schema does not define the tables the script reads, on both versions")
     tables = old.tables
@@ -168,7 +184,7 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         result = runner.run(pieces, data)
         if result[0] == "err" and _INFRASTRUCTURE.search(result[1]):
             raise _Stop("UNSURE", f"a server did not answer: {result[1]}")
-        return result
+        return _same_database(result, runner.engine.space) if catalog else result
 
     def pair(data):
         return once(old, data), once(new, data)
@@ -243,12 +259,12 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         raise _Stop("UNSURE", f"the script ran on neither version: {why}")
     if unstable:
         raise _Stop("UNSURE", "a difference appeared that depends on the order rows are stored in, so it proves nothing")
-    if ran_ok < ev.MIN_BOTH_OK or len(seen) < ev.MIN_DISTINCT:
+    if not catalog and (ran_ok < ev.MIN_BOTH_OK or len(seen) < ev.MIN_DISTINCT):   # rows do not change the catalog
         raise _Stop("UNSURE", f"the generated rows did not reach enough of the script ({ran_ok} runs, {len(seen)} "
                               "different outputs)")
     return ev._result("equivalent", "PASS", f"no difference between MySQL {before} and {after} on {total} generated "
                       "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
-                      "missed up to half of them", inputs_run=total)
+                      "missed as many as 6 in 10", inputs_run=total)
 
 
 def _show(result: tuple) -> str:

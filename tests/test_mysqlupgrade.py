@@ -37,3 +37,9 @@ def test_ties_in_order_by_are_not_a_difference():
 def test_a_refused_script_is_not_run():
     res = m.check("select load_file('/etc/passwd')", "create table t (a int)")
     assert res["status"] == "UNSURE" and "nothing was run" in res["detail"]
+
+
+def test_the_throwaway_database_name_is_not_a_difference():
+    a = ("ok", [("result 1", [("d", "253")], [("'fw_1a'",)])])
+    b = ("ok", [("result 1", [("d", "253")], [("'fw_2b'",)])])
+    assert m._same_database(a, "fw_1a") == m._same_database(b, "fw_2b")
