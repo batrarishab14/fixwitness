@@ -174,3 +174,16 @@ def test_an_argument_that_loads_differently_on_each_side_is_not_a_difference(tmp
     new = old.replace("return 'a'", "return 'b'").replace("    out = 0\n", "    out = 0  # start\n    out += 0\n")
     res = _check(_repo(tmp_path, new, old=old))
     assert res["status"] != "DIFFERS", res
+
+
+def test_a_zip_result_is_compared_by_its_items(tmp_path):
+    old = OLD.replace("return out * rate", "return zip(basket.prices, [out * rate] * len(basket.prices))")
+    res = _check(_repo(tmp_path, old.replace("[out * rate]", "[out + rate]"), old=old))
+    assert res["status"] == "DIFFERS", res
+
+
+def test_random_state_is_compared_by_its_state():
+    np = pytest.importorskip("numpy")
+    for make in (np.random.RandomState, np.random.default_rng):
+        assert fromtests.canon(make(1)) == fromtests.canon(make(1))
+        assert fromtests.canon(make(1)) != fromtests.canon(make(2))

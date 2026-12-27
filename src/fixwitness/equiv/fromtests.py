@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import itertools
 import difflib
 import importlib
 import importlib.util
@@ -28,11 +29,13 @@ import tempfile
 import threading
 import time
 import types
+import weakref
 from pathlib import Path
 
 ENV = "FIXWITNESS_RECORD"
 MIN_CALLS = 3
 _CALL_CAP = 200   # distinct calls recorded per run
+_ITEM_CAP = 100_000
 _RERUNS = 4   # extra runs of each side before a difference is believed: row order can change from process to process
 
 
@@ -40,6 +43,24 @@ _RERUNS = 4   # extra runs of each side before a difference is believed: row ord
 
 class Incomparable(Exception):
     pass
+
+
+_BOOKKEEPING = (weakref.finalize, weakref.ref, type(threading.Lock()), type(threading.RLock()))
+
+
+def _drained(value):
+    """A one-pass result as the items it yields, so that two of them can be compared."""
+    if isinstance(value, (zip, map, filter, enumerate, reversed)):
+        items = list(itertools.islice(value, _ITEM_CAP + 1))
+        if len(items) > _ITEM_CAP:
+            raise Incomparable(f"the result yields more than {_ITEM_CAP} items")
+        return _Drained(type(value).__name__, items)
+    return value
+
+
+class _Drained(tuple):
+    def __new__(cls, kind, items):
+        return super().__new__(cls, (kind, *items))
 
 
 def canon(v, path: tuple = ()):
@@ -50,7 +71,7 @@ def canon(v, path: tuple = ()):
         return (type(v).__name__, repr(v))
     if id(v) in path:
         return ("cycle", path.index(id(v)))
-    if len(path) > 20:
+    if len(path) > 100:   # expression trees are deep; cycles are caught above
         raise Incomparable("nested too deeply")
     path = (*path, id(v))
 
@@ -67,6 +88,12 @@ def canon(v, path: tuple = ()):
             return (name, str(v.dtype), rec(v.item()) if v.dtype.kind not in "Mm" else str(v))
         if isinstance(v, np.dtype):
             return (name, str(v))
+    if mod == "numpy":   # a generator is its state: the same draws follow from the same one
+        import numpy as np
+        if isinstance(v, np.random.RandomState):
+            return (name, rec(v.get_state()))
+        if isinstance(v, np.random.Generator):
+            return (name, rec(v.bit_generator.state))
     if mod == "pandas":
         import pandas as pd
         if isinstance(v, pd.DataFrame):
@@ -96,6 +123,8 @@ def canon(v, path: tuple = ()):
         return (name, tuple((rec(k), rec(x)) for k, x in v.items()))
     if isinstance(v, (set, frozenset)):
         return (name, tuple(sorted((rec(x) for x in v), key=repr)))
+    if isinstance(v, _BOOKKEEPING):   # holds no data
+        return (name,)
     if isinstance(v, BaseException):
         return (name, str(v))
     if isinstance(v, functools.partial):
@@ -345,8 +374,10 @@ def _replay(cfg: dict) -> None:
                 ran.clear()
                 sys.settrace(trace)
                 try:
-                    value = fn(*args, **kwargs)
+                    value = _drained(fn(*args, **kwargs))
                     outcome = None
+                except Incomparable:
+                    raise
                 except Exception as exc:
                     outcome = ("raised", type(exc).__name__)
                 finally:
@@ -373,7 +404,7 @@ def _blind(fn, function: str, other_file: str, blobs: list) -> list[str]:
 
     def run(blob):
         args, kwargs = pickle.loads(blob)
-        value = fn(*args, **kwargs)
+        value = _drained(fn(*args, **kwargs))
         return canon(value), canon((args, kwargs))
 
     base = []

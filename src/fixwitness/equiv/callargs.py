@@ -34,6 +34,7 @@ def _ann(p: inspect.Parameter) -> str:
     return (a if isinstance(a, str) else a.__name__ if isinstance(a, type) else str(a)).lower()
 
 
+_SERIES_NAMES = {"returns", "prices", "series"}   # an unannotated parameter with such a name holds numbers in a row
 _SERIES_ATTRS = {"dtype", "str", "dt", "cat", "cast"}
 _FRAME_ATTRS = {"columns", "dtypes", "schema", "select", "with_columns", "groupby", "group_by", "merge", "join", "iterrows",
                 "withColumn", "sparkSession", "lazy", "collect"}
@@ -67,7 +68,7 @@ def series_params(fn) -> list[str]:
             out.append(p.name)
         elif not a and p.name not in ("df", "data", "frame", "self", "cls", "ldf", "lf") and p.name not in by_name:
             used = attrs.get(p.name, set())
-            if used & _SERIES_ATTRS and not used & _FRAME_ATTRS:
+            if (used & _SERIES_ATTRS or p.name in _SERIES_NAMES) and not used & _FRAME_ATTRS:
                 out.append(p.name)
     return out
 
@@ -402,6 +403,18 @@ def invoke(fn, kwargs: dict):
     return fn(**kwargs)
 
 
+def _dated(series):
+    """One day per row, since returns and prices are read by date. Such code usually takes one asset or several, so
+    every second input is a table of two."""
+    import pandas as pd
+    out = series.copy()
+    out.index = pd.date_range("2024-01-01", periods=len(out))
+    if len(out) % 2:
+        other = out * 2 if len(out) % 4 == 1 else out[::-1].to_numpy()   # moving together, or not
+        out = pd.DataFrame({"a": out, "b": other}, index=out.index)
+    return out
+
+
 def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     """Keyword arguments for fn: the frames, then a value for every other parameter without a default.
     `extra` (an adapter's own values, e.g. callables) is used for a parameter after the user's FIXWITNESS_ARGS."""
@@ -413,6 +426,9 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     if table is not None and series and all(name in getattr(table, "columns", ()) for name in series):
         fp = []   # every column parameter gets its own column of the one generated table
         kwargs = {name: table[name] for name in series}
+        for name in kwargs:
+            if name in ("returns", "prices") and hasattr(kwargs[name], "index"):
+                kwargs[name] = _dated(kwargs[name])
         chosen = _categorical_param(fn, series)
         if chosen is not None and hasattr(kwargs[chosen], "astype"):
             kwargs[chosen] = kwargs[chosen].astype("category")   # the code branches on it: a plain column never gets in

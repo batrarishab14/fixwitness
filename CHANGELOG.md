@@ -2,6 +2,10 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv` / `check-edit`: a function of `returns` or `prices` now gets inputs without a schema: a series with one row per
+  day, and on every second input a table of two.
+- `check-edit --from-tests`: `zip`, `map` and similar results are compared by their items, random generators by their
+  state, and deeply nested values no longer count as uncomparable.
 - `check-edit --from-tests`: "same" now needs test calls that could have shown a difference. Each changed part is
   broken on purpose and the recorded calls are replayed; if none notices, the answer is unverified and names the part.
   Two-level indexes can be compared, a tracked but deleted test file no longer crashes the run, and an unverified
