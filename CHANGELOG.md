@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- A change inside one branch of an `OR` (or under `NOT`) is called the same only when some generated row reaches that
+  branch and the changed condition decides the result both ways. Such a change could be called the same before.
 - Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold
   nothing; the old copy of the tree now gets the working tree's built extension modules when the edit leaves their
   sources alone.
