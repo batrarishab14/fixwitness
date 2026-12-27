@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .adapter import Table, Unrepresentable, register
-from .observe import reach_tables, snapshot, with_parts
+from .observe import _changed, reach_tables, snapshot, with_parts
 from .generate import (
     _parse_iso_temporal,
     date_cutoff_tables,
@@ -440,6 +440,7 @@ class PandasAdapter:
     def __init__(self, perturb_after: str | None = None):
         self._schema_hint = None
         self.perturb_after = perturb_after
+        self._edited: set = set()   # arguments changed in place where that is not compared (pandas to Polars)
         self.schema: dict = {}
         self.cross_framework = False  # set by the engine for pandas<->polars pairs
         self.index_variant = True
@@ -527,6 +528,10 @@ class PandasAdapter:
             snaps = {} if self.perturb_after else snapshot(kwargs)
             result = invoke(artifact.fn, kwargs)
             out = to_table(result, self.cross_framework)
+            if self.cross_framework and type(result).__name__ in ("DataFrame", "Series"):
+                # Polars returns a new frame where pandas edited the caller's: the returned value carries the work
+                self._edited.update(name for name, was in snaps.items() if _changed(was, kwargs[name]))
+                snaps = {}
             return with_parts(out, result, kwargs, snaps, lambda v: to_table(v, self.cross_framework))
 
         outs = [once(tables, artifact.index_mode)]

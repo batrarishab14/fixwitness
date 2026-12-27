@@ -107,10 +107,24 @@ def test_a_column_the_guess_missed_is_added(tmp_path):
     assert "KeyError" not in str(res)
 
 
-@pytest.mark.parametrize("shift,verdict", [("1", "INCONCLUSIVE"), ("2", "FAIL")])
+@pytest.mark.parametrize("shift,verdict", [("1", "PASS"), ("2", "FAIL")])
 def test_an_in_place_edit_alone_is_not_called_a_difference(tmp_path, shift, verdict):
     res = _run(tmp_path, 'def f(df):\n    df["y"] = df["x"] + 1\n    return df',
                f'def f(df):\n    return df.with_columns((pl.col("x") + {shift}).alias("y"))')
     assert res["verdict"] == verdict, res.get("reason")
-    if verdict == "INCONCLUSIVE":
-        assert "changes its argument df in place" in res["reason"]
+    assert any("changes its argument df in place" in x for x in res["limits"])
+
+
+def test_rounding_in_the_last_digit_does_not_pair_the_wrong_rows():
+    from fixwitness.equiv.types import Table, compare_tables
+    old, new = Table(["v"], [(200.0,), (20.0,)]), Table(["v"], [(199.99999999999997,), (20.0,)])
+    assert compare_tables(old, new) == []
+
+
+def test_an_old_file_without_a_pandas_import_still_runs_on_pandas(tmp_path):
+    pytest.importorskip("pandas")
+    pytest.importorskip("polars")
+    (tmp_path / "old.py").write_text('def f(df):\n    return df.where(df["x"] > 0)\n')
+    (tmp_path / "new.py").write_text('import polars as pl\ndef f(df):\n    return df.filter(pl.col("x") > 0)\n')
+    res = verify_change(f"{tmp_path / 'new.py'}:f", None, f"{tmp_path / 'old.py'}:f", None, None, 3, False, None)
+    assert res["adapter"] == "pandas->polars", res.get("reason")

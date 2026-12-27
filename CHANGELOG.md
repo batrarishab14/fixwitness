@@ -2,7 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
-- A pandas function that edits its argument in place, moved to Polars, is no longer reported as different for that alone: the answer is inconclusive and says which argument.
+- pandas to Polars: an old file that does not import pandas by name is still run on pandas, and a plain text or number parameter is not given a table.
+- `equiv` / `verify`: two numbers that differ only in the last digits no longer pair the wrong rows and report a difference.
+- A pandas function that edits its argument in place, moved to Polars, and returns the frame is no longer reported as different for that alone: the returned values are compared and the edit is noted.
 - A pandas function moved to Polars can now take lists of records, arrays, single values and points in time, `verify` accepts `FILE.py:FUNCTION`, two false differences are gone (-0.0 against 0.0, and group keys that pandas holds in the index), a Polars type error on guessed column types is now inconclusive, and frames returned from plain values are compared by their data.
 - `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
   tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.

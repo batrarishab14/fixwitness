@@ -24,7 +24,7 @@ from pathlib import Path
 from . import hardsame
 from .callargs import FRAMES_DERIVED_LIMIT as FRAMES_DERIVED, FRAMES_INFERRED_LIMIT as FRAMES_INFERRED, set_arg_override
 from .declared import frames_of as declared_frames
-from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for
+from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for, _REGISTRY
 from .generate import generate_inputs
 from .proof import build_proof, replay_matches, verify_digest
 from .repro import check_purity, repro_py
@@ -600,6 +600,10 @@ def _packed_column_change(before: Table, after: Table) -> str | None:
     old, new = shapes(before), shapes(after)
     for run in sorted(set(old) & set(new)):
         if old[run] != new[run]:
+            where = f"in run {run + 1} of this input (the same rows with another index, order or argument)"
+            failed = [side for side, got in (("old", old[run]), ("new", new[run])) if "__error__" in got]
+            if len(failed) == 1:
+                return f"{where} the {failed[0]} code raises an error and the other returns a result"
             return (f"in run {run + 1} of this input (the same rows with another index, order or argument) the old result "
                     f"has columns {old[run]} and the new one {new[run]}")
     return None
@@ -843,6 +847,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             candidates_b = _by_function_library(adapters_for(str(before_file)), before_file, (suffix_b or "").lstrip(":"), adapter.name)
             if before_adapter_name:
                 candidates_b = [a for a in candidates_b if a.name == before_adapter_name]
+            elif adapter.name == "polars" and not re.search(r"\bpolars\b|\bpl\.", before_file.read_text(encoding="utf-8", errors="replace")):
+                # an old file that never names Polars was not written for it, even when it does not import pandas by name
+                candidates_b = [a for a in _REGISTRY if a.name == "pandas"] or candidates_b
             if candidates_b:
                 adapter_b = candidates_b[0]
             elif before_adapter_name:
@@ -851,6 +858,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         for _a in (adapter, adapter_b):  # a Series name is metadata; a numpy result has none (pandas<->polars pairs only)
             if hasattr(_a, "cross_framework"):
                 _a.cross_framework = adapter_b is not adapter
+            if hasattr(_a, "_edited"):
+                _a._edited = set()
 
         pair_adapter_name = adapter.name if adapter_b is adapter else f"{adapter_b.name}->{adapter.name}"
 
@@ -1166,15 +1175,6 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             return _inconclusive(f"the old code raised on {crashed_before} of {crashed_before + len(kept)} generated columns "
                                  f"({first_crash}), so the {len(kept)} left say little about the edit. Fix: pass --schema "
                                  "with the column types it is called with", path=path, adapter=pair_adapter_name)
-        if verdict == "FAIL" and adapter_b is not adapter and not vacuous:
-            # a Polars port returns a new frame where pandas edited the caller's: say so, rather than call the outputs different
-            found = [x for d in diffs for x in d]
-            if found and all(x.kind == "part" and x.detail.startswith("only the old code changes argument ") for x in found):
-                edited = ", ".join(dict.fromkeys(x.detail.rsplit(" ", 1)[1] for x in found))
-                return _inconclusive(f"the old code changes its argument {edited} in place and the new code does not; what they "
-                                     f"return matched on {len(kept)} generated inputs, which does not prove it always does. It "
-                                     "matters only if a caller relies on the argument being changed", path=path,
-                                     adapter=pair_adapter_name, inputs_checked=len(kept))
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
         line_note = None
         if line_report is not None and verdict == "PASS":
@@ -1198,6 +1198,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if probe and verdict == "PASS" and not vacuous:
             blind = _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered)
         limits = [line_note] if line_note else []
+        if adapter_b is not adapter and getattr(adapter_b, "_edited", None):
+            limits.append(f"the old code also changes its argument {', '.join(sorted(adapter_b._edited))} in place; that is not "
+                          "compared, so check that no caller relies on it")
         if rich_note and verdict == "FAIL":
             limits.append(rich_note)
         built = dict.fromkeys(n for n in (getattr(getattr(a, "fn", None), "__fw_note__", None) for a in (art_b, art_a)) if n)

@@ -105,6 +105,8 @@ def series_schema(fn_old, fn_new) -> dict:
 def frame_params(fn) -> list[str]:
     ps = [p for p in inspect.signature(fn).parameters.values() if p.name not in moves.shapes()]
     named = [p.name for p in ps if any(w in _ann(p) for w in _FRAME_WORDS)]
+    if not named and moves.shapes():   # the table is already built as records or arrays: a plain value is not a second one
+        ps = [p for p in ps if not re.search(r"\b(str|int|float|bool)\b", _ann(p), re.I)]
     return named or ([ps[0].name] if ps else [])
 
 
