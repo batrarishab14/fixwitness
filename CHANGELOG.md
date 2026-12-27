@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check` / `dbt-impact`: when every changed model gives the same result with the same columns and types, the models
+  downstream take that answer without being run.
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
