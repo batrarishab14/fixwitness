@@ -125,6 +125,8 @@ _OPPOSITE = {"first": "last", "last": "first", "left": "inner", "inner": "left",
 _ORDER_ONLY = {"sort", "sort_values", "sort_index"}   # unobservable when row order is not compared
 _NO_EFFECT = {"lazy", "collect", "copy"}   # leaving these out changes speed or aliasing, not values
 
+# built-ins that wrap a value: passing the value through unwrapped is a broken version
+_WRAPPERS = {"abs", "bool", "float", "int", "list", "max", "min", "round", "set", "sorted", "str", "tuple"}
 _QUIET_CALLS = {"warn", "print", "debug", "info", "warning", "error", "exception", "log"}
 
 
@@ -220,6 +222,9 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr not in _NO_EFFECT \
                 and not (not ordered and n.func.attr in _ORDER_ONLY) and id(n) not in summed:
             add(f"`{text}` skipped", i, lambda t: t.func.value)
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _WRAPPERS and n.args \
+                and not (not ordered and n.func.id == "sorted") and not isinstance(n.args[0], ast.Starred):
+            add(f"`{text}` reduced to its first argument", i, lambda t: t.args[0])
         elif isinstance(n, ast.BinOp):
             # x + 0, x * 1: dropping the neutral side changes nothing by construction
             neutral = 0 if isinstance(n.op, (ast.Add, ast.Sub)) else 1 if isinstance(n.op, (ast.Mult, ast.Div)) else None

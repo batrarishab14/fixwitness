@@ -58,8 +58,9 @@ fixwitness check-edit pkg/module.py:function --from-tests tests/x.py # or the on
 ```
 
 This runs your tests with pytest, records the arguments every call passes, and replays them on the old and the new
-code, each in its own copy of the tree. `SAME` needs every changed line to have run. It runs your test code, so use it
-only on a repository whose tests you would run yourself.
+code, each in its own copy of the tree. `SAME` needs every changed line to have run, and the recorded calls must be
+able to tell: each changed part is broken on purpose, and if no call notices, the answer is `UNVERIFIED` and names the
+part. It runs your test code, so use it only on a repository whose tests you would run yourself.
 
 ## Example: the agent's own wrong edit, caught
 

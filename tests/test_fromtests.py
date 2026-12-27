@@ -144,3 +144,25 @@ def test_a_replay_cut_short_is_not_called_same(tmp_path):
     target = _repo(tmp_path, new, old, tests)
     res = fromtests.check(target, "HEAD", timeout=8)
     assert res["status"] == "UNVERIFIED" and "calls left" in res["reason"], res
+
+
+def test_a_change_the_recorded_calls_cannot_see_is_not_same(tmp_path):
+    # every test uses a positive rate, so the new guard runs and never matters
+    res = _check(_repo(tmp_path, OLD.replace("return out * rate", "return out * max(rate, 0)")))
+    assert res["status"] == "UNVERIFIED", res
+    assert "cannot tell" in res["reason"]
+
+
+def test_a_test_file_that_was_deleted_but_is_still_tracked_is_skipped(tmp_path):
+    target = _repo(tmp_path, OLD.replace("    out = 0\n    for p in basket.prices:\n        out += p\n", "    out = sum(basket.prices)\n"),
+                   extra={"tests/test_gone.py": ("", "")})
+    (tmp_path / "tests" / "test_gone.py").unlink()
+    res = _check(target)
+    assert res["status"] == "SAME", res
+
+
+def test_two_level_indexes_can_be_compared():
+    pd = pytest.importorskip("pandas")
+    a = pd.MultiIndex.from_tuples([(1, "a"), (2, "b")])
+    assert fromtests.canon(a) == fromtests.canon(a.copy())
+    assert fromtests.canon(a) != fromtests.canon(a[::-1])

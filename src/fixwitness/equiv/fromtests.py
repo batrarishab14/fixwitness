@@ -71,6 +71,9 @@ def canon(v, path: tuple = ()):
         import pandas as pd
         if isinstance(v, pd.DataFrame):
             return (name, rec(v.columns), rec(v.index), tuple(rec(v.iloc[:, i]) for i in range(v.shape[1])), rec(dict(v.attrs)))
+        if isinstance(v, pd.MultiIndex):   # it has no single backing array
+            return (name, tuple(rec(x) for x in v.tolist()), tuple(rec(x) for x in v.names),
+                    tuple(str(level.dtype) for level in v.levels))
         if isinstance(v, (pd.Series, pd.Index)):
             values = tuple(rec(x) for x in v.array.tolist()) if hasattr(v.array, "tolist") else tuple(rec(x) for x in v)
             labels = (rec(v.index), rec(v.name)) if isinstance(v, pd.Series) else tuple(rec(x) for x in v.names)
@@ -305,6 +308,10 @@ def _foreign_state(values: tuple, tree: str, added: set[str]) -> str | None:
 
 def _replay(cfg: dict) -> None:
     _, fn = _resolve(cfg["module"], cfg["function"], Path(cfg["tree"]))
+    if cfg.get("other"):
+        blobs = pickle.loads(Path(cfg["calls"]).read_bytes())
+        Path(cfg["out"]).write_bytes(pickle.dumps(_blind(fn, cfg["function"], cfg["other"], blobs)))
+        return
     file = fn.__code__.co_filename
     watch, ran = set(cfg["lines"]), set()
 
@@ -353,6 +360,54 @@ def _replay(cfg: dict) -> None:
             entry = {"skip": "not_comparable", "why": f"{type(exc).__name__}: {exc}"[:300]}
         results.append(entry)
         Path(cfg["out"]).write_bytes(pickle.dumps(results))
+
+
+def _blind(fn, function: str, other_file: str, blobs: list) -> list[str]:
+    """Changed parts of `fn` that no recorded call can see: broken on purpose, every call still gives the same
+    result and leaves its arguments the same. A broken version that raises on every call says nothing either way."""
+    from . import hardsame
+    parsed = hardsame._parsed(fn)
+    other = _find_node(ast.parse(Path(other_file).read_text(encoding="utf-8")), function.split("."))
+    if parsed is None or other is None:
+        return ["the changed code could not be read back"]
+
+    def run(blob):
+        args, kwargs = pickle.loads(blob)
+        value = fn(*args, **kwargs)
+        return canon(value), canon((args, kwargs))
+
+    base = []
+    for blob in blobs:
+        try:
+            base.append((blob, run(blob)))
+        except Exception:
+            pass
+    blind, original, started = [], fn.__code__, time.monotonic()
+    for label, index, make in hardsame._mutations(parsed[1], other, True)[:hardsame.MUTANTS]:
+        code = hardsame._mutant_code(parsed, fn, index, make)
+        if code is None:
+            continue
+        if time.monotonic() - started > hardsame.BUDGET:
+            blind.append(f"{label} (not tested within the time limit)")
+            break
+        fn.__code__ = code
+        ran = raised = False
+        try:
+            for blob, expected in base:
+                try:
+                    got = run(blob)
+                except Exception:
+                    raised = True
+                    continue
+                ran = True
+                if got != expected:
+                    break
+            else:
+                if ran and not raised:
+                    blind.append(label)
+        finally:
+            fn.__code__ = original
+    return blind
 
 
 def _short(value) -> str:
@@ -431,7 +486,7 @@ def _unverified(reason: str, **extra) -> dict:
 
 
 def _all_test_files(root: Path) -> list[str]:
-    return [f for f in _git(root, "ls-files", "*.py").splitlines() if _is_test_file(f) and Path(f).name != "conftest.py"]
+    return [f for f in _git(root, "ls-files", "*.py").splitlines() if _is_test_file(f) and Path(f).name != "conftest.py" and (root / f).is_file()]
 
 
 def _test_dirs(files: list[str], target: str) -> list[str]:
@@ -574,7 +629,23 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
             stats["not_comparable"] += cut
             stats["why"] = f"the replay hit the time limit with {cut} calls left"
         stats.update(changed=len(old_lines) + len(new_lines), not_copyable=record["not_copyable"], why=record["why"] or stats["why"])
-    out = verdict(stats, timed_out)
+        out = verdict(stats, timed_out)
+        if out["status"] == "SAME":   # the changed lines ran; could these calls have shown a difference?
+            blind = []
+            for tree, other, tag in ((root, old_root / rel, "new"), (old_root, root / rel, "old")):
+                result = Path(tmp, f"blind_{tag}.pkl")
+                job = {"module": module, "function": function, "tree": str(tree), "newer": str(root), "calls": str(calls),
+                       "other": str(other), "out": str(result)}
+                try:
+                    subprocess.run([sys.executable, "-m", "fixwitness.equiv.fromtests", json.dumps(job)], cwd=tree,
+                                   env=env_for(tree), capture_output=True, text=True, timeout=left())
+                    blind += [f"{label} ({tag} code)" for label in pickle.loads(result.read_bytes())]
+                except (subprocess.TimeoutExpired, OSError, pickle.PickleError, EOFError):
+                    blind.append(f"the {tag} code could not be tested within the time limit")
+            if blind:
+                out = _unverified(f"no difference on {out['calls']} calls your tests make, but they cannot tell: breaking "
+                                  f"{'; '.join(blind[:3])}{' and more' if len(blind) > 3 else ''} changes no result",
+                                  blind=blind)
     if out["status"] == "UNVERIFIED":
         out["narrow"] = narrow
     return out

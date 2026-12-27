@@ -2,6 +2,10 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `check-edit --from-tests`: "same" now needs test calls that could have shown a difference. Each changed part is
+  broken on purpose and the recorded calls are replayed; if none notices, the answer is unverified and names the part.
+  Two-level indexes can be compared, a tracked but deleted test file no longer crashes the run, and an unverified
+  Python answer mentions the flag.
 - `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
   tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.
   Some harmless rewrites that were answered PASS are now inconclusive for that reason.

@@ -485,6 +485,9 @@ def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema:
         if from_tests is not None and before is None and res["status"] != "DIFFERS" and not res.get("static") \
                 and "functions" not in res:
             res = _with_tests(res, path, base, from_tests)
+        elif from_tests is None and before is None and res["status"] == "UNVERIFIED" and ":" in split_target(path)[1]:
+            res = {**res, "reason": f"{res['reason']}; --from-tests tries the arguments your repository's tests pass "
+                                    "(it runs those tests)"}
     else:
         res = _result("UNVERIFIED", reason=f"no checker for {p.suffix or 'this file type'} files yet (SQL, SQL inside Python "
                       "and pandas/Polars .py are supported)", fix="check the SQL or Python function that produces the data instead")
