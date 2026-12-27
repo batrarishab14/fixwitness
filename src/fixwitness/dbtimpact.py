@@ -1015,7 +1015,9 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                    pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
                    unseen: dict[str, str] | None = None) -> None:
     from fixwitness import whrules
-    for m in sorted(targets):
+    changed_now = [m for m in targets if targets[m] != "downstream"]
+    started = len(results)
+    for m in sorted(targets, key=lambda name: (targets[name] == "downstream", name)):
         row: dict = {"model": m, "path": g1.paths.get(m) or g0.paths.get(m) or "", "role": targets[m]}
         if local:
             row["mode"] = "local"
@@ -1025,6 +1027,12 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
             reason = failed_map.get(m) or "upstream model failed to render"
             row.update(status="UNVERIFIED", reason_code="RENDER_FAILED", reason=reason)
             continue
+        if targets[m] == "downstream" and not local and not failed_map and not (unseen and m in unseen):
+            carried = _carried_row([r for r in results if r["model"] in changed_now or r.get("role") == "deleted"],
+                                   changed_now)
+            if carried:
+                row.update(carried)
+                continue
         if unseen and m in unseen:
             src_model = unseen[m]
             row.update(status="UNVERIFIED", reason_code="MISSING_RELATION" if src_model == m else "UPSTREAM_MISSING_RELATION",
@@ -1049,12 +1057,14 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                                reason=msg)
                     continue
             if " ".join(o.split()) == " ".join(n.split()):
+                row["same_columns"] = True
                 same_reason = "identical compiled SQL" if local else "identical after inlining upstream models"
                 row.update(status="SAME", reason=same_reason, proved=True, inputs=0,
                            evidence="identical statement")
                 continue
             tokens = _statement_tokens(o, adapter)
             if tokens is not None and tokens == _statement_tokens(n, adapter):
+                row["same_columns"] = True
                 row.update(status="SAME", proved=True, inputs=0, evidence="identical statement",
                            reason="the same query: only comments, spacing or an optional join keyword differ")
                 continue
@@ -1122,6 +1132,8 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                                           + res["reason"])
             rec = res.pop("record", None)
             row.update(res)
+            if res["status"] == "SAME" and targets[m] != "downstream":
+                row["same_columns"] = _same_columns(o, n, schema, adapter, on_postgres)
             if rec is not None and (res["status"] == "DIFFERS" or res.get("reason_code") == "ILLEGAL_INPUT") and out_dir:
                 d = Path(out_dir)
                 d.mkdir(parents=True, exist_ok=True)
@@ -1139,6 +1151,55 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                 row["evidence"] += "; " + note
             else:
                 row["engine_note"] = note
+    results[started:] = sorted(results[started:], key=lambda r: r["model"])
+
+
+CARRIED_REASON = ("not run: every changed model ({}) gives the same result with the same columns and types, so the "
+                  "models that read them read the same rows")
+
+
+def _same_columns(old_sql: str, new_sql: str, schema: dict, adapter: str, on_postgres: bool) -> bool:
+    """Both queries return the same column names, types and order. A model that reads them can depend on all three."""
+    try:
+        if on_postgres:
+            from fixwitness import pgrun
+            return pgrun.output_columns(old_sql, schema) == pgrun.output_columns(new_sql, schema)
+        from fixwitness.equiv.sql_adapter import output_columns
+        return output_columns(old_sql, adapter, schema) == output_columns(new_sql, adapter, schema)
+    except Exception:
+        return False
+
+
+def _carried_row(edited: list, changed: list) -> dict | None:
+    """The answer for a model downstream of the change when it follows from the changed models' own: all of them SAME
+    with the same columns. None when it has to be run."""
+    if not changed or {r["model"] for r in edited} != set(changed) \
+            or not all(r.get("status") == "SAME" and r.get("same_columns") for r in edited):
+        return None
+    reason = CARRIED_REASON.format(", ".join(sorted(changed)))
+    proved = all(r.get("proved") for r in edited)
+    out = {"status": "SAME", "reason": reason, "evidence": reason, "proved": proved, "inputs": 0, "carried": True}
+    caveats = [r["caveat"] for r in edited if r.get("caveat")]
+    if caveats:
+        out["caveat"] = "; ".join(caveats)
+    return out
+
+
+def carry_same(res: dict) -> None:
+    """After a changed model got its answer from a second check: give the same answer to the models downstream that
+    got none."""
+    rows = res.get("models") or []
+    edited = [r for r in rows if r.get("role") != "downstream"]
+    carried = _carried_row(edited, [r["model"] for r in edited])
+    if not carried:
+        return
+    for r in rows:
+        if r.get("role") == "downstream" and r.get("status") == "UNVERIFIED" \
+                and r.get("reason_code") in ("UNSURE", "TIMEOUT", "NEEDS_SCHEMA", "DIALECT", "TOO_DEEP"):
+            r.pop("reason_code")
+            r.update(carried)
+    statuses = {r["status"] for r in rows}
+    res["status"] = "DIFFERS" if "DIFFERS" in statuses else ("UNVERIFIED" if "UNVERIFIED" in statuses else "SAME")
 
 
 def _summarise(results: list, g0: dbtmode.Graph, g1: dbtmode.Graph, changed, local: bool = False) -> dict:

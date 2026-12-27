@@ -308,7 +308,7 @@ class Values(core.Values):
             asked = any("infinity" in s.lower() for s in self.strings)
             if (asked and rnd.random() < 0.3) or (self.to_numeric and rnd.random() < 0.08):
                 return rnd.choice(["infinity", "infinity", "-infinity"])
-        special = base in ("boolean", "uuid", "interval", "json", "jsonb", "bytea", "point", "box", "circle") \
+        special = base in ("boolean", "uuid", "interval", "json", "jsonb", "bytea", "point", "box", "circle", "line") \
             or kind.endswith("[]")
         if base.startswith(("date", "timestamp")) and not kind.endswith("[]") and "infinity" in \
                 " ".join(self.strings).lower() and rnd.random() < 0.25:
@@ -329,6 +329,8 @@ class Values(core.Values):
             return f"00000000-0000-0000-0000-00000000000{rnd.randint(1, 4)}"
         if base == "interval":
             return rnd.choice(["1 day", "2 hours", "1 month", "1 year 2 months", "90 minutes", "-1 day"])
+        if base == "line":
+            return "{%d,%d,%d}" % (rnd.choice([1, 2, -1, 3]), rnd.choice([1, -1, 2, 0]), rnd.choice([0, 1, -5, 10]))
         if base in ("point", "box", "circle"):
             x, y = rnd.choice([0, 1, 5, 10, 20, -1]), rnd.choice([0, 1, 5, 10, 20, -1])
             return {"point": f"({x},{y})", "box": f"(({x},{y}),({x + 5},{y + 5}))", "circle": f"<({x},{y}),5>"}[base]
@@ -415,6 +417,8 @@ class Flavor(core.Flavor):
 
     def values(self, script, seed, runner):
         values = Values(script, script, "postgres", seed)
+        for column, wanted in ev.column_hints(self.schema)[0].items():       # CHECK constraints name values too
+            values.wanted.setdefault(column, []).extend(wanted)
         for column, shaped in text_shapes(self.schema, values.rnd).items():
             values.shapes.setdefault(column, []).extend(shaped)
         return values

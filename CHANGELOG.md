@@ -2,14 +2,19 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check` / `dbt-impact`: when every changed model gives the same result with the same columns and types, the models
+  downstream take that answer without being run.
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
+- `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
+  does not show the upgrade is safe.
 - `fixwitness upgrade postgres QUERY.sql --schema S --from 11 --to 17`: the same query on two `postgres` images, on the
   same generated rows. On new cases it misses about 4 in 10 documented behaviour changes, so a PASS is weak evidence.
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify --engine`: a changed default, constraint, index, view or routine is no longer called the same when the rows match; views, routines and altered columns from one run no longer break the next; scripts that create their own tables need no `--schema`; Oracle scripts with SQL*Plus lines and mixed SQL and PL/SQL run; on MySQL the current time is held fixed for both scripts.
 - `verify`: when table definitions are missing and the two queries name different output columns, that is reported as a difference, and a change of only spacing or comments as no difference (both read from the SQL).
 - First try on a dbt project: words in a Jinja comment are no longer read as table names, and `dbt-check` with no
   `profiles.yml` prints the lines to save for a DuckDB project.
