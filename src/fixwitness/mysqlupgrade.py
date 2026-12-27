@@ -247,7 +247,8 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         raise _Stop("UNSURE", f"the generated rows did not reach enough of the script ({ran_ok} runs, {len(seen)} "
                               "different outputs)")
     return ev._result("equivalent", "PASS", f"no difference between MySQL {before} and {after} on {total} generated "
-                      "inputs (evidence, not a proof)", inputs_run=total)
+                      "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
+                      "missed as many as 6 in 10", inputs_run=total)
 
 
 def _show(result: tuple) -> str:
@@ -298,7 +299,7 @@ EXIT = {"equivalent": 0, "different": 1, "unverified": 2, "error": 2}
 
 
 def render(res: dict, before: str, after: str) -> str:
-    word = {"equivalent": "PASS", "different": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[res["verdict"]]
+    word = {"equivalent": "NO DIFFERENCE FOUND", "different": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[res["verdict"]]
     lines = [f"fixwitness upgrade mysql {before} -> {after}: {word}", res["detail"]]
     example = res.get("counterexample")
     if example:
