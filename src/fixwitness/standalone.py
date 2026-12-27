@@ -2470,6 +2470,14 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
         rec["status"] = "NEEDS_SCHEMA"
         rec["detail"] = f"nothing was run: {ctx['star_unresolved_msg']}"
+    if rec.get("status") == "NEEDS_SCHEMA" and not (project_old or project_new or manifest_old or manifest_new):
+        from fixwitness.outcolumns import changed_columns, only_layout_changed
+        renamed = changed_columns(old_text, new_text, dialect)
+        if only_layout_changed(old_text, new_text, dialect):
+            rec.update(verdict="equivalent", status="PASS",
+                       detail="only spacing or comments changed (read from the SQL; nothing was run)")
+        elif renamed:
+            rec.update(verdict="different", status="FAIL_DIVERGENCE", detail=renamed)
     return rec
 
 

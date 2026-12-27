@@ -294,6 +294,8 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     before, after = args.from_version, args.to_version
     if kind == "postgres":
         before, after = args.from_bin, args.to_bin
+    if kind == "mysql":
+        return _upgrade_mysql(args, before or "5.7", after or "8.4")
     if not (before and after):
         what = "--from-bin and --to-bin (the bin folders of the two PostgreSQL installs)" if kind == "postgres" else "--from and --to (versions)"
         print(f"fixwitness upgrade {kind}: give {what}", file=sys.stderr)
@@ -315,6 +317,17 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
                                    strict_warnings=args.strict_warnings)
     print(json.dumps(res, indent=2, default=repr) if args.json else upgradecheck.render(res))
     return upgradecheck.EXIT[res["verdict"]]
+
+
+def _upgrade_mysql(args: argparse.Namespace, before: str, after: str) -> int:
+    from fixwitness import mysqlupgrade
+    if not args.schema:
+        print("fixwitness upgrade mysql: give --schema FILE with the CREATE TABLE statements", file=sys.stderr)
+        return 2
+    res = mysqlupgrade.check(Path(args.path).read_text(encoding="utf-8"), Path(args.schema).read_text(encoding="utf-8"),
+                             before, after, seed=args.seed)
+    print(json.dumps(res, indent=2, default=repr) if args.json else mysqlupgrade.render(res, before, after))
+    return mysqlupgrade.EXIT[res["verdict"]]
 
 
 def cmd_accept(args: argparse.Namespace) -> int:
@@ -741,11 +754,11 @@ def build_parser() -> argparse.ArgumentParser:
     vd.add_argument("--ordered", action="store_true")
     vd.add_argument("--json", action="store_true")
     vd.set_defaults(func=cmd_version_diff)
-    up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, numpy, duckdb, postgres)",
+    up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, numpy, duckdb, postgres, mysql)",
                         description="Run unedited code under an old and a new version of the library or engine, on generated inputs. "
                                     "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch.")
-    up.add_argument("stack", choices=("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres"))
-    up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame, or taking no parameters (it builds its own data; called once per version); duckdb: QUERY.sql, or FILE.py:function with no parameters that calls duckdb; postgres: QUERY.sql")
+    up.add_argument("stack", choices=("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres", "mysql"))
+    up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame, or taking no parameters (it builds its own data; called once per version); duckdb: QUERY.sql, or FILE.py:function with no parameters that calls duckdb; postgres and mysql: QUERY.sql")
     up.add_argument("--from", dest="from_version", metavar="VERSION", help="version you run today, e.g. 1.5.3")
     up.add_argument("--to", dest="to_version", metavar="VERSION", help="version you are moving to, e.g. 2.2.3")
     up.add_argument("--from-bin", help="postgres: bin folder of the install you run today (holds initdb, pg_ctl)")

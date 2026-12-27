@@ -41,3 +41,11 @@ upstream models may never produce. `--no-direct` turns this off.
 ## In a coding agent
 The MCP server's `check_edit` sends a Jinja model of a dbt project through this same check. Set
 `FIXWITNESS_POSTGRES_URL` for Postgres projects.
+
+## Macros that read a table while compiling
+
+Some packages ask the database for a table's columns while compiling (`adapter.get_columns_in_relation`). If that
+table is not built, the macro renders each column as `cast(null as ...)` and the check has nothing to compare.
+
+`fixwitness dbt-check --build-upstream` first runs `dbt run` on the models that the changed models read, then
+compiles. This writes to your profile's target, so use a development or throwaway one. It is off by default.

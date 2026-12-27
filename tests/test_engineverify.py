@@ -102,6 +102,34 @@ class Text(unittest.TestCase):
         self.assertEqual(len(engineverify.split_script("SELECT 1; SELECT 2\nGO\nSELECT 3", "sqlserver")), 2)
 
 
+class Definitions(unittest.TestCase):
+    def test_oracle_statements_and_blocks(self):
+        script = "CREATE TABLE x (a int);\nBEGIN\n  NULL;\nEND;\n/\nSELECT a / 2, ';' FROM x;\n/\n"
+        self.assertEqual(engineverify.split_script(script, "oracle"),
+                         ["CREATE TABLE x (a int)", "BEGIN\n  NULL;\nEND;", "SELECT a / 2, ';' FROM x"])
+
+    def test_sqlplus_lines_are_left_out(self):
+        script = "rem note\nSET echo ON\nUPDATE t\nSET a = 1;\nPROMPT done"
+        self.assertEqual(engineverify.without_sqlplus(script).split(), ["UPDATE", "t", "SET", "a", "=", "1;"])
+
+    def test_definition_changes_are_seen(self):
+        self.assertNotEqual(engineverify.definitions_of("CREATE TABLE x (a int DEFAULT 1);"), engineverify.definitions_of("CREATE TABLE x (a int DEFAULT 2);"))
+        self.assertNotEqual(engineverify.definitions_of("CREATE TABLE x (a int)"), engineverify.definitions_of("CREATE TABLE x (a int, UNIQUE (a))"))
+        self.assertNotEqual(engineverify.definitions_of("CREATE VIEW v AS SELECT a FROM t"), engineverify.definitions_of("CREATE VIEW v AS SELECT b FROM t"))
+        self.assertEqual(engineverify.definitions_of("CREATE TABLE x AS SELECT a FROM t"), [])
+        self.assertNotEqual(engineverify.definitions_of("COMMENT ON COLUMN x.a IS 'old; one'"),
+                            engineverify.definitions_of("COMMENT ON COLUMN x.a IS 'old; two'"))
+        self.assertEqual(engineverify.definitions_of("CREATE TABLE x (a int); SELECT 1"), engineverify.definitions_of("CREATE TABLE x (a int); SELECT 2"))
+
+    def test_the_clock_outside_column_defaults(self):
+        self.assertFalse(engineverify.reads_clock("CREATE TABLE x (at datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)"))
+        self.assertTrue(engineverify.reads_clock("SELECT a FROM t WHERE d < NOW()"))
+        engineverify.check_text("SELECT NOW()", "mysql")
+        for text, engine in (("SELECT NOW()", "oracle"), ("SELECT UUID()", "mysql"), ("SELECT SYSDATE()", "mysql")):
+            with self.assertRaises(engineverify.Refused):
+                engineverify.check_text(text, engine)
+
+
 @unittest.skipUnless(os.environ.get("FIXWITNESS_ENGINE_URL"), "no SQL Server given")
 class RealSqlServer(unittest.TestCase):
     def run_check(self, old, new):
@@ -113,6 +141,13 @@ class RealSqlServer(unittest.TestCase):
         self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
         rec = self.run_check(base.format(w="WHERE amount > 2"), base.format(w="WHERE NOT amount <= 2"))
         self.assertEqual(rec["status"], "PASS", rec)
+
+    def test_a_view_from_one_run_does_not_break_the_next(self):
+        script = "CREATE VIEW v AS SELECT a FROM t WHERE a > {}"
+        rec = engineverify.verify_engine(script.format(1), script.format(1) + " AND a IS NOT NULL", "sqlserver",
+                                         "CREATE TABLE t (a int)", url=os.environ["FIXWITNESS_ENGINE_URL"])
+        self.assertNotIn("new script fails", rec["detail"])
+        self.assertNotEqual(rec["status"], "FAIL_DIVERGENCE", rec)
 
     def test_a_temporary_table_left_behind_is_compared(self):
         base = "CREATE TABLE #kept (id {kind}); INSERT INTO #kept SELECT order_id FROM orders"

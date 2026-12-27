@@ -224,6 +224,10 @@ class Db2(Engine):
     def drop_space(self):
         con = self.connect()
         cur = con.cursor()
+        cur.execute("SELECT viewname FROM syscat.views WHERE viewschema = ?", (self.space.upper(),))
+        for (view,) in cur.fetchall():
+            with contextlib.suppress(Exception):
+                cur.execute(f"DROP VIEW {self.quote(view)}")
         for t in self.tables(cur):
             self.drop_table(cur, t)
         self.database = None
@@ -273,9 +277,10 @@ def _docker(*args: str, timeout: int = 900) -> str:
 
 
 @contextlib.contextmanager
-def server(name: str, url: str | None = None, start_timeout: int = 600):
+def server(name: str, url: str | None = None, start_timeout: int = 600, cls: type[Engine] | None = None,
+           image: str | None = None):
     """Yield an Engine inside a new database on the server at `url`, or on a new throwaway container."""
-    cls = ENGINES[name]
+    cls = cls or ENGINES[name]
     try:
         __import__(cls.driver)
     except ImportError as exc:
@@ -293,7 +298,7 @@ def server(name: str, url: str | None = None, start_timeout: int = 600):
             container = "fixwitness-" + secrets.token_hex(6)
             env = [a for k, v in cls.server_env(password).items() for a in ("-e", f"{k}={v}")]
             _docker("run", "-d", "--rm", "--name", container, "-p", f"127.0.0.1:{port}:{cls.port}",
-                    *cls.run_flags, *env, cls.image)
+                    *cls.run_flags, *env, image or cls.image)
         engine = cls(host, port, user, password)
         deadline = time.monotonic() + (start_timeout if container else 20)
         while True:

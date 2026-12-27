@@ -215,8 +215,8 @@ def _execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], t
             for i, row in enumerate(tables.get(t, [])):
                 con.execute(f'UPDATE "{t}" SET "{c}" = ? WHERE rowid = ?', [row[ci], i])
         for t, cols in schema.items():
-            for c, k in cols.items():
-                if k in ("text", "str", "string"):
+            for i, (c, k) in enumerate(cols.items()):
+                if k in ("text", "str", "string") and any(row[i] == "" for row in tables.get(t, [])):
                     con.execute(f'UPDATE "{t}" SET "{c}" = \'\' WHERE "{c}" = \'{_EMPTY}\'')
         left = budget_left()
         if left is not None and left <= 0:
@@ -244,6 +244,23 @@ def _execute(sql: str, dialect: str | None, schema: dict[str, dict[str, str]], t
         return result
     finally:
         _give_back(con, reuse, ok)
+
+
+def output_columns(sql: str, dialect: str | None, schema: dict[str, dict[str, str]]) -> list[tuple[str, str]]:
+    """(name, DuckDB type) of each column the query returns, in order, over empty tables of this schema."""
+    flat = {t: {c: ("text" if k.startswith("nested:") else k) for c, k in cols.items()} for t, cols in schema.items()}
+    con = _connect("duckdb")
+    try:
+        load_tables(con, "duckdb", {t: ",".join(f'"{c.replace(chr(34), chr(34) * 2)}"' for c in cols) + "\n"
+                                    for t, cols in flat.items()}, flat)
+        for t, cols in schema.items():
+            for c, k in cols.items():
+                if k.startswith("nested:"):
+                    con.execute(f'ALTER TABLE "{t}" ALTER "{c}" SET DATA TYPE {k[len("nested:"):]}')
+        query = _prepared(sql, dialect, schema, None)
+        return [(r[0].lower(), r[1]) for r in con.execute("DESCRIBE " + query.strip().rstrip(";")).fetchall()]
+    finally:
+        con.close()
 
 
 def source_tables(sql: str, dialect: str | None) -> dict[str, None]:
