@@ -333,7 +333,7 @@ def _replay(cfg: dict) -> None:
         entry: dict = {}
         try:
             args, kwargs = pickle.loads(blob)
-            canon((args, kwargs))
+            before = canon((args, kwargs))
             foreign = _foreign_state((*args, *kwargs.values()), cfg["tree"], added)
             if foreign:
                 raise Incomparable(f"a recorded object has state this version of the code does not have: {foreign}")
@@ -353,7 +353,7 @@ def _replay(cfg: dict) -> None:
                     sys.settrace(None)
                 lines = sorted(ran)
                 entry = {"raised": outcome is not None, "lines": lines,
-                         "result": outcome or canon(value), "after": canon((args, kwargs)),
+                         "result": outcome or canon(value), "after": _changed_to(before, canon((args, kwargs))),
                          "shown": _short(value) if outcome is None else f"raised {outcome[1]}",
                          "call": _show(*pickle.loads(blob))}
         except Exception as exc:
@@ -408,6 +408,12 @@ def _blind(fn, function: str, other_file: str, blobs: list) -> list[str]:
         finally:
             fn.__code__ = original
     return blind
+
+
+def _changed_to(before, after):
+    """What a call turned its arguments into, or None when it left them alone. The two sides can load one recorded
+    argument differently (an object that holds functions has each side's own), which is not something the call did."""
+    return None if after == before else after
 
 
 def _short(value) -> str:

@@ -166,3 +166,11 @@ def test_two_level_indexes_can_be_compared():
     a = pd.MultiIndex.from_tuples([(1, "a"), (2, "b")])
     assert fromtests.canon(a) == fromtests.canon(a.copy())
     assert fromtests.canon(a) != fromtests.canon(a[::-1])
+
+
+def test_an_argument_that_loads_differently_on_each_side_is_not_a_difference(tmp_path):
+    # the basket holds a function of the edited module, so each side has its own copy of it
+    old = OLD.replace("self.prices = prices", "self.prices = prices\n        self.label = label") + "\n\ndef label():\n    return 'a'\n"
+    new = old.replace("return 'a'", "return 'b'").replace("    out = 0\n", "    out = 0  # start\n    out += 0\n")
+    res = _check(_repo(tmp_path, new, old=old))
+    assert res["status"] != "DIFFERS", res
