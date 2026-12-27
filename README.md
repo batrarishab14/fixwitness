@@ -112,6 +112,7 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | pandas to Polars rewrite (`--profile migration`) | works; tried on a small set written by the author |
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
 | Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 6 of 8 documented release-note changes caught, 2 more reported as loud (the API was removed, so the code crashes after the upgrade) and 0 of 6 controls flagged; see [measured results](docs/RESULTS.md); PostgreSQL only run with the same version on both sides here |
+| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | 9 of 10 documented breaks caught and 0 of 10 safe queries flagged on the first run; see [measured results](docs/RESULTS.md) |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works |
 
 **Numbers:** see [measured results](docs/RESULTS.md), with who wrote the cases and whether the tool was tuned on them.
@@ -727,6 +728,19 @@ The environment running fixwitness also needs `duckdb` installed (`pip install d
 
 An example project is in [`examples/dbt_upgrade`](examples/dbt_upgrade): between `duckdb` 1.1.3 and 2.0.1,
 `date_trunc` on a date changes from returning a `DATE` to a `TIMESTAMP`, and the check reports it.
+
+## Upgrading MySQL (`fixwitness upgrade mysql`)
+
+```bash
+pip install pymysql cryptography        # and Docker
+fixwitness upgrade mysql report.sql --schema schema.sql --from 5.7 --to 8.4
+```
+
+fixwitness starts both versions in throwaway containers, loads the same generated rows into each and runs the query
+as written. It reports a query that fails on the new version, different rows, or a different row order (`GROUP BY` no
+longer sorts in MySQL 8), with the smallest rows that show it. It needs no production data and no query log. Tables
+are created with `utf8mb4_general_ci` on both sides; a column collation you declare in `--schema` is kept. To replay a
+real query log against real data, use Percona's `pt-upgrade`.
 
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
 
