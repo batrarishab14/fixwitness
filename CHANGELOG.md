@@ -27,6 +27,8 @@
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
+- `upgrade mysql` and `upgrade postgres` no longer exit 0 when they find no difference: the result is `UNVERIFIED`
+  ("could not confirm", exit 2).
 - `upgrade mysql` compares a query that reads only `information_schema`, instead of saying table definitions are missing.
 - `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
   does not show the upgrade is safe.

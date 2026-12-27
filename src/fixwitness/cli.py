@@ -752,7 +752,7 @@ def build_parser() -> argparse.ArgumentParser:
     vd.set_defaults(func=cmd_version_diff)
     up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, numpy, duckdb, postgres, mysql)",
                         description="Run unedited code under an old and a new version of the library or engine, on generated inputs. "
-                                    "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch.")
+                                    "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch; mysql and postgres never exit 0.")
     up.add_argument("stack", choices=("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres", "mysql"))
     up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame, or taking no parameters (it builds its own data; called once per version); duckdb: QUERY.sql, or FILE.py:function with no parameters that calls duckdb; postgres and mysql: QUERY.sql")
     up.add_argument("--from", dest="from_version", metavar="VERSION", help="version you run today, e.g. 1.5.3")

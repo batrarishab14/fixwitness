@@ -112,7 +112,7 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | pandas to Polars rewrite (`--profile migration`) | works; tried on a small set written by the author |
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
 | Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 6 of 8 documented release-note changes caught, 2 more reported as loud (the API was removed, so the code crashes after the upgrade) and 0 of 6 controls flagged; see [measured results](docs/RESULTS.md); PostgreSQL only run with the same version on both sides here |
-| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9, 5 and 4 of 10 documented breaks caught on three unseen sets, 0 of 30 safe queries flagged; no difference found does not mean safe; see [measured results](docs/RESULTS.md) |
+| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9, 5 and 4 of 10 documented breaks caught on three unseen sets, 0 of 30 safe queries flagged; it never reports success (no difference exits 2); see [measured results](docs/RESULTS.md) |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works |
 
 **Numbers:** see [measured results](docs/RESULTS.md), with who wrote the cases and whether the tool was tuned on them.
@@ -742,9 +742,10 @@ longer sorts in MySQL 8), with the smallest rows that show it. It needs no produ
 are created with `utf8mb4_general_ci` on both sides; a column collation you declare in `--schema` is kept. To replay a
 real query log against real data, use Percona's `pt-upgrade`.
 
-**No difference found does not mean the upgrade is safe.** The exit code is 0, but the generated rows may never have
-reached the value that breaks: on three sets of documented breaking changes it had not seen, the check caught 9, 5 and
-4 of 10. Trust a reported difference, which comes with rows that show it.
+**The check never reports success.** When it finds no difference it says `UNVERIFIED` and exits 2 ("could not
+confirm"), because the generated rows may never have reached the value that breaks: on three sets of documented breaking
+changes it had not seen, the check caught 9, 5 and 4 of 10. Trust a reported difference, which comes with rows that show
+it. `upgrade postgres` does the same.
 
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
 
@@ -760,7 +761,8 @@ fixwitness upgrade postgres models/revenue.sql --schema schema.sql --from-bin /u
 
 The answer is `PASS` (exit 0, no difference on N inputs, evidence not proof), `FAIL` (exit 1, the smallest input and both
 outputs), `UNVERIFIED` (exit 2, nothing differed but a construct was dropped when the SQL was read, so it cannot be called safe) or
-`ERROR` (exit 2, the check could not run, and why). The MCP tool is `check_upgrade`. A query with a top-level `ORDER BY`
+`ERROR` (exit 2, the check could not run, and why). For `postgres` there is no `PASS`: when nothing differs the answer is
+`UNVERIFIED` (exit 2, could not confirm). The MCP tool is `check_upgrade`. A query with a top-level `ORDER BY`
 is compared in order. There is no proof stage in this mode. Old versions are installed as prebuilt wheels only (needs network); if one has no
 wheel for your Python, the error says to add `--python 3.11` (needs `uv`). PostgreSQL needs two installs of the server (the `bin` folders)
 and `pip install 'psycopg[binary]'`; each side runs in a throwaway local cluster.

@@ -148,13 +148,14 @@ class UpgradeMcpTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_SQL and HAVE_PSYCOPG and _pg_bin(), "needs duckdb, sqlglot, psycopg and a local PostgreSQL install")
 class PostgresControlTests(unittest.TestCase):
-    def test_same_install_both_sides_passes_and_proof_stage_is_off(self):
+    def test_same_install_both_sides_is_not_a_success(self):
         with tempfile.TemporaryDirectory() as d:
             q, s = Path(d) / "q.sql", Path(d) / "s.sql"
             q.write_text("select g, sum(x) as s, count(*) as n from t group by g")
             s.write_text("create table t (g text, x double precision);")
             res = upgradecheck.run_upgrade("postgres", str(q), before=_pg_bin(), after=_pg_bin(), schema=str(s), max_cases=15)
-            self.assertEqual(res["verdict"], "pass", res)
+            self.assertEqual(res["verdict"], "unverified", res)
+            self.assertIn("could not confirm", res["detail"])
             self.assertEqual(res["proof_stage"], "off")
             self.assertEqual(res["versions"]["before"], res["versions"]["after"])
 
