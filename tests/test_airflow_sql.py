@@ -118,3 +118,40 @@ def test_a_run_time_value_is_not_taken_for_a_column():
 def test_select_star_over_unknown_columns_makes_no_column_claim(postgres):
     result = airflowrun.check('q = "SELECT * FROM t WHERE a = 1"', 'q = "SELECT a FROM t WHERE a = 1 AND b = b"')
     assert result.status == airflowrun.UNVERIFIED
+
+
+def _dag(sql):
+    return f'hook.run("""{sql}""")\n'
+
+
+def _check(old, new):
+    try:
+        with pglocal.cluster():
+            pass
+    except pglocal.Unavailable as why:
+        pytest.skip(str(why))
+    return airflowrun.check(_dag(old), _dag(new))
+
+
+@pytest.mark.parametrize("old,new", [
+    ("SELECT eco.daily_counts_insert(2023)", "SELECT eco.daily_counts_insert(2024)"),
+    ("INSERT INTO o (id, v) SELECT id, clean_name(v) FROM s", "INSERT INTO o (id, v) SELECT id, lower(v) FROM s"),
+    ("UPDATE c SET loc = find_location(lat) WHERE loc IS NULL",
+     "UPDATE c SET loc = find_location(lat) WHERE loc IS NULL AND NOT is_private(id)"),
+    ("INSERT INTO t (a) SELECT a FROM rep.build_rows(5)", "INSERT INTO t (a) SELECT a FROM rep.build_rows(6)"),
+], ids=["another argument", "function replaced", "call added", "table function argument"])
+def test_a_changed_call_to_an_unknown_function_is_reported_as_statements(old, new):
+    got = _check(old, new)
+    assert got.status == airflowrun.STATEMENTS
+    assert "--setup" in got.detail
+
+
+@pytest.mark.parametrize("old,new", [
+    ("INSERT INTO rep.t (a, b) SELECT a, b FROM rep.build_rows(5) WHERE a > 0",
+     "INSERT INTO rep.t (a, b) SELECT a, b FROM rep.build_rows(5) WHERE a >= 0"),
+    ("INSERT INTO o (id, v) SELECT id, v FROM gaps(start_date => '2024-01-01'::date) WHERE v > 1",
+     "INSERT INTO o (id, v) SELECT id, v FROM gaps(start_date => '2024-01-01'::date) WHERE v >= 1"),
+], ids=["table function", "named argument"])
+def test_an_edit_beside_an_unknown_function_shows_rows(old, new):
+    got = _check(old, new)
+    assert got.status == airflowrun.DIFFERENT, got.detail

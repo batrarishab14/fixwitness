@@ -136,6 +136,8 @@ class _World:
         for sql in queries:
             for name, literal in re.findall(r"""(\w+)"?\)?\s*(?:=|<>|!=|>=|<=|>|<|\bI?LIKE\b)\s*'([^']*)'""", sql, re.I):
                 self.literals[name.lower()].add(literal.replace("%", "a"))
+            for name, number in re.findall(r"""(\w+)"?\)?\s*(?:=|<>|!=|>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\b""", sql):
+                self.literals[name.lower()].add(number)   # the values at a boundary the statement names
             for name, group in re.findall(r"""(\w+)"?\)?\s+(?:NOT\s+)?IN\s*\(([^()]*)\)""", sql, re.I):
                 self.literals[name.lower()].update(re.findall(r"'([^']*)'", group))
             try:
@@ -196,14 +198,41 @@ class _World:
 _STUB_TYPES = ["integer", "text", "boolean", "timestamp", "date", "numeric"]
 
 
+_TABLE = "fwx_rows_of_"   # the made-up table behind a stand-in for a function used in FROM
+
+
+def _calls(queries: list[str], name: str) -> collections.Counter:
+    """The argument lists `name` is called with, spacing and case aside."""
+    found = collections.Counter()
+    for sql in queries:
+        text = airflowsql._strip_comments(sql)
+        for m in re.finditer(rf'(?i)(?<![\w."]){re.escape(name)}\s*\(', text.replace('"', "")):
+            plain, depth, end = text.replace('"', ""), 1, m.end()
+            while end < len(plain) and depth:
+                depth += {"(": 1, ")": -1}.get(plain[end], 0)
+                end += 1
+            found[_normal(plain[m.end():end - 1])] += 1
+    return found
+
+
+def _changed_calls(old: list[str], new: list[str], names) -> list[str]:
+    return sorted(n for n in names if _calls(old, n) != _calls(new, n))
+
+
 def _stub(name: str, arguments: str, kind: str) -> str:
     """A stand-in for a function that is not in the file: the same arguments always give the same value."""
+    full = ".".join(_q(part) for part in name.split("."))
+    arguments = re.sub(r"(\w+) => ", r'"\1" ', arguments)   # called with named arguments
+    if kind.startswith(_TABLE):   # used in FROM: it returns the rows of its own made-up table, whatever it is given
+        schema = name.rpartition(".")[0]
+        table = _name((schema, kind))
+        return (f"CREATE OR REPLACE FUNCTION {full}({arguments}) RETURNS SETOF {table} LANGUAGE sql "
+                f"AS $fw$ SELECT * FROM {table} $fw$")
     count = len(arguments.split(",")) if arguments else 0
     joined = "concat_ws('|', " + ", ".join(f"${i + 1}::text" for i in range(count)) + ")" if count else "''"
     number = f"(abs(hashtext({joined})::bigint) % 3)::integer"
     value = {"integer": f"{number} + 1", "numeric": f"{number} + 1", "boolean": f"{number} > 0", "text": joined,
              "date": f"DATE '2024-01-04' + {number}", "timestamp": f"TIMESTAMP '2024-01-05' + {number} * INTERVAL '1 day'"}[kind]
-    full = ".".join(_q(part) for part in name.split("."))
     return f"CREATE OR REPLACE FUNCTION {full}({arguments}) RETURNS {kind} LANGUAGE sql AS $fw$ SELECT ({value})::{kind} $fw$"
 
 
@@ -276,6 +305,7 @@ class _Bench:
         position = int(error.diag.statement_position or 0)
 
         def distance(word):
+            word = word.removeprefix(_TABLE)
             return min([abs(m.start() - position) for m in re.finditer(rf"(?i)\b{re.escape(word)}\b", sql)] or [10 ** 6])
 
         if code == "3F000":
@@ -305,12 +335,17 @@ class _Bench:
             return False
         if code == "42883":
             m = re.match(r"(?:ERROR:\s*)?function ([\w.]+)\((.*)\) does not exist", message)
-            if m and m[1] in world.both and "=>" not in m[2] and "unknown" not in m[2] \
+            if m and m[1] in world.both and "unknown" not in m[2] \
                     and not self._built_in(m[1].rpartition(".")[2]):
                 key = (m[1], m[2])
                 schema = m[1].rpartition(".")[0]
                 if schema:
                     world.schemas.add(schema)
+                if re.search(rf"(?i)\b(from|join)\s+{re.escape(m[1])}\s*\(", sql.replace('"', "")) and key not in world.stubs:
+                    table = _TABLE + m[1].rpartition(".")[2]
+                    world.tables.setdefault((schema, table), {})
+                    world.stubs[key] = table
+                    return True
                 for kind in _STUB_TYPES:
                     world.stubs[key] = kind
                     got = self.run(queries, {})
@@ -388,7 +423,7 @@ class _Bench:
                     pool = list(_POOL.get(base, _POOL["text"]))
                     if base == "text":
                         pool += sorted(self.world.literals.get(column.lower(), ()))
-                    elif base in ("integer", "numeric", "bigint", "date", "timestamp"):
+                    elif base in ("integer", "numeric", "bigint", "double precision", "date", "timestamp"):
                         pool += [v for v in sorted(self.world.literals.get(column.lower(), ()))
                                  if re.fullmatch(r"-?\d+" if base in ("integer", "bigint") else r"[\d.:\- ]+", v)]
                     if not clean and rng.random() < .12:
@@ -598,6 +633,10 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     except pglocal.Unavailable as why:
         return Result(UNVERIFIED, str(why), **listed)
     except _No as why:
+        missing = re.search(r"function ([\w.]+)\(.*\) does not exist", str(why))
+        if missing and _changed_calls(a, b, [missing[1]]):
+            return Result(STATEMENTS, f"the edit changes how {missing[1]}() is called; its code is not in the file, so no "
+                          "rows were compared (give it with --setup)", **listed)
         call = re.compile(r"(?is)^select\s+(\*\s+from\s+)?[\w.\"]+\s*\(.*\)\s*;?\s*$")
         if "does not exist" in str(why) and "function" in str(why) and all(call.match(airflowsql._strip_comments(q)) for q in a + b):
             return Result(STATEMENTS, "the file calls stored functions differently; their code is not in the file, "
@@ -610,6 +649,10 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     if any(k not in world.fixed for k in world.tables):
         notes.append("column types that were not given were inferred")
     listed["assumed"] = notes
+    unknown = _changed_calls(a, b, {n for n, _ in world.stubs})
+    if unknown:   # what a stand-in gives for other arguments says nothing about what the real function does
+        return Result(STATEMENTS, f"the edit changes how {', '.join(n + '()' for n in unknown)} is called; that code is not "
+                      "in the file, so its rows cannot be compared (give it with --setup)", tables=tables, inputs=ran, **listed)
     extra = f" ({others} other changed statements were not run)" if others else ""
     if witness:
         columns = _column_change(witness)
