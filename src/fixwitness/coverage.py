@@ -112,6 +112,135 @@ def _reached_probe(select, idx: int):
     return p
 
 
+def _leaves(expr, negated: bool = False) -> list:
+    """[(node, negated)]: the conditions joined by AND, OR and NOT in `expr` (not looking into subqueries)."""
+    from sqlglot import exp
+    if isinstance(expr, exp.Paren):
+        return _leaves(expr.this, negated)
+    if isinstance(expr, exp.Not):
+        return _leaves(expr.this, not negated)
+    if isinstance(expr, (exp.And, exp.Or)):
+        return _leaves(expr.this, negated) + _leaves(expr.expression, negated)
+    return [(expr, negated)]
+
+
+def _leaf_text(node) -> str:
+    """The condition as text, with `b = a` written like `a = b` and `a > b` like `b < a`: swapping sides is no change."""
+    from sqlglot import exp
+    c = _strip(node)
+    if isinstance(c, (exp.EQ, exp.NEQ)):
+        return " ".join([type(c).__name__] + sorted([c.this.sql(), c.expression.sql()])).lower()
+    if isinstance(c, (exp.GT, exp.GTE)):
+        c = (exp.LT if isinstance(c, exp.GT) else exp.LTE)(this=c.expression, expression=c.this)
+    return c.sql().lower()
+
+
+def _with_leaf(cond, text: str, value: bool):
+    """`cond` with every leaf written as `text` replaced by TRUE or FALSE."""
+    from sqlglot import exp
+    c = exp.Paren(this=cond.copy())
+    for node, _ in _leaves(c.this):
+        if _leaf_text(node) == text:
+            node.replace(exp.Boolean(this=value))
+    return c.this
+
+
+def _holds(cond):
+    """1 where `cond` is true, 0 where it is false or NULL."""
+    from sqlglot import exp
+    return exp.Case(ifs=[exp.If(this=cond.copy(), true=exp.Literal.number(1))], default=exp.Literal.number(0))
+
+
+def _deciding_probe(select, idx: int, text: str, leaf):
+    """Counts the rows on which the leaf decides atom `idx` (the atom gives a different answer with the leaf TRUE and
+    FALSE), and on how many of them the leaf is true. Only rows that reach the atom count: those passing the other
+    WHERE terms (or ON terms of the same join) and, for a CASE branch, not taken by an earlier branch."""
+    from sqlglot import exp
+    atoms = _atoms(select)
+    a = atoms[idx]
+    p = _probe(select, idx)
+    context = []
+    if a.kind == "on":
+        context = [x.expr for i, x in enumerate(atoms) if i != idx and x.kind == "on" and x.join_index == a.join_index]
+    elif a.kind == "where":
+        context = [x.expr for i, x in enumerate(atoms) if i != idx and x.kind == "where"]
+    else:
+        branch = a.expr.parent
+        case = branch.parent
+        for earlier in case.args.get("ifs") or []:
+            if earlier is branch:
+                break
+            when = earlier.this if case.this is None else exp.EQ(this=case.this.copy(), expression=earlier.this.copy())
+            context.append(exp.EQ(this=_holds(when), expression=exp.Literal.number(0)))
+        # a WHERE term that holds this CASE is not a filter the row passed before reaching it
+        context += [x.expr for x in atoms if x.kind == "where" and not any(n is case for n in x.expr.walk())]
+    decides = exp.NEQ(this=_holds(_with_leaf(a.expr, text, True)), expression=_holds(_with_leaf(a.expr, text, False)))
+    cond = decides
+    for c in context:
+        cond = exp.And(this=exp.Paren(this=c.copy()), expression=exp.Paren(this=cond) if isinstance(cond, exp.And) else cond)
+    p.set("where", exp.Where(this=cond))
+    p.set("expressions", [exp.alias_(exp.Count(this=exp.Star()), "n"), exp.alias_(exp.Sum(this=_holds(leaf)), "t")])
+    return p
+
+
+def _dead_case(atom) -> bool:
+    """The WHEN test of a CASE whose every branch and ELSE give the same expression."""
+    from sqlglot import exp
+    if atom.kind != "case" or not isinstance(atom.expr.parent.parent, exp.Case):
+        return False
+    case = atom.expr.parent.parent
+    outs = [i.args.get("true") for i in case.args.get("ifs") or []] + [case.args.get("default")]
+    return all(o is not None for o in outs) and len({o.sql() for o in outs}) == 1
+
+
+def _deciding_gap(tree, select, idx: int, other_leaves: set, dialect, schema, inputs):
+    """(gap or None, note for not_analysed or None) for the changed conditions inside a compound atom: a difference in
+    one of them can show only on a row where it decides the atom, both ways."""
+    from sqlglot import exp
+    from fixwitness.sqlequiv import _run
+    a = _atoms(select)[idx]
+    leaves = _leaves(a.expr)
+    if len(leaves) < 2 or _is_tautology(a.expr) or _dead_case(a):
+        return None, None
+    seen = set()
+    for leaf, negated in leaves:
+        text = _leaf_text(leaf)
+        if (text, negated) in other_leaves or (text, negated) in seen:
+            continue
+        seen.add((text, negated))
+        label = f"{a.kind.upper()} {leaf.sql(dialect=dialect)}"
+        try:
+            sql = _with_ctes(tree, select, _deciding_probe(select, idx, text, leaf)).sql(dialect=dialect)
+        except Exception as exc:
+            return None, f"{label}: {exc}"
+        rows = true_n = ran = 0
+        err = None
+        for inp in inputs:
+            r = _run(sql, dialect, schema, inp.tables)
+            if r[0] != "ok":
+                err = r[1]
+                if str(err).startswith(("BinderException", "CatalogException")):
+                    break
+                continue
+            ran += 1
+            row = r[1].rows[0] if r[1].rows else (0, 0)
+            rows += int(row[0] or 0)
+            true_n += int(row[1] or 0)
+            if true_n and rows > true_n:
+                break
+        if ran == 0:
+            return None, f"{label}: probe failed ({err})"
+        null_test = isinstance(leaf, exp.Is) and isinstance(leaf.expression, exp.Null)
+        if true_n and rows > true_n or null_test and rows:
+            continue   # a NULL guard the other terms already imply decides rows with one answer only
+        if not rows:
+            why = "never decided the condition it is part of on any generated row"
+        else:
+            why = f"{'never true' if not true_n else 'always true'} on the {rows} rows where it decides the condition"
+        return {"label": label, "reason": why, "rows": rows, "true": true_n, "false": rows - true_n}, None
+    return None, None
+
+
 def _is_tautology(e) -> bool:
     """`x IS NOT NULL OR x IS NULL`, TRUE, 1 = 1: a term that cannot be false, so "never false" says nothing about reach."""
     from sqlglot import exp
@@ -190,6 +319,8 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
         except Exception as exc:
             return {"changed": 0, "gaps": [], "not_analysed": [f"{side} query not read for coverage: {exc}"], "inputs": len(inputs)}
     texts = {s: {a.text for sel in _selects(t) for a in _atoms(sel)} for s, (t, _) in trees.items()}
+    leaves = {s: {(_leaf_text(n), neg) for sel in _selects(t) for a in _atoms(sel) for n, neg in _leaves(a.expr)}
+              for s, (t, _) in trees.items()}
     other = {"old": "new", "new": "old"}
     gaps, not_analysed, changed = [], [], 0
     for side, (tree, dialect) in trees.items():
@@ -264,6 +395,12 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                             rows, true_n, false_n = r_rows, 0, 0
                 if why:
                     gaps.append({"where": label, "reason": why, "rows": rows, "true": true_n, "false": false_n})
+                    continue
+                gap, note = _deciding_gap(tree, sel, idx, leaves[other[side]], dialect, schema, inputs)
+                if note:
+                    not_analysed.append(f"{side} query, {note}")
+                if gap:
+                    gaps.append({"where": f"{side} query, {gap.pop('label')}", **gap})
     # a QUALIFY that is new or different must have removed a row on some input; a dedupe nothing was duplicated for is untested
     q_texts = {s: {_strip(sel.args["qualify"].this).sql().lower() for sel in _selects(t) if sel.args.get("qualify") is not None}
                for s, (t, _) in trees.items()}

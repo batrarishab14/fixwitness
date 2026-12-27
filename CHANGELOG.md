@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- A change inside one branch of an `OR` (or under `NOT`) is called the same only when some generated row reaches that
+  branch and the changed condition decides the result both ways. Such a change could be called the same before.
 - The check for untested conditions now runs inside nested queries (a `WITH` on a subquery, as in models inlined by
   `dbt-check`). It was skipped there, so a change that no generated row exercised could be called the same.
 - `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
