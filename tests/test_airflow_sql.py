@@ -209,3 +209,28 @@ def test_insert_rows_is_read_as_an_insert():
     assert [s.text for s in airflowsql.statements(old)] == [s.text for s in airflowsql.statements(new)]
     assert airflowsql.statements('hook.insert_rows("t", data)') == []
     assert airflowsql.statements('hook.insert_rows("t", data, ["a"], replace=True)') == []
+
+
+def test_a_filled_in_date_is_quoted_and_rows_of_execute_values_are_listed():
+    got = [s.text for s in airflowsql.statements(
+        'q = f"SELECT a FROM t WHERE d >= {self.date_from}::date"\nr = "INSERT INTO t (a, b) VALUES %s"')]
+    assert got == ["SELECT a FROM t WHERE d >= '2024-01-05'::date", "INSERT INTO t (a, b) VALUES ('1', '1')"]
+
+
+def test_rows_stamped_with_the_current_time_are_compared(postgres):
+    old = 'q = "INSERT INTO log (a, at) SELECT a, now() FROM t WHERE a > 1"'
+    got = airflowrun.check(old, old.replace("a > 1", "a >= 1"))
+    assert got.status == airflowrun.DIFFERENT, got.detail
+
+
+def test_an_added_write_shows_the_rows_it_writes(postgres):
+    old = 'q = "SELECT a FROM t"'
+    got = airflowrun.check(old, old + '\nr = "INSERT INTO log (a, at) SELECT a, current_timestamp FROM t"')
+    assert got.status == airflowrun.STATEMENTS and got.witness["new"]['"log"'], got.detail
+    assert "New result" in airflowrun.render(got) and "Old result" not in airflowrun.render(got)
+
+
+def test_a_made_up_value_takes_the_column_type(postgres):
+    got = airflowrun.check('q = "SELECT 1 FROM t"', 'q = "SELECT 1 FROM t"\n'
+                           'a = "CREATE TABLE runs (at timestamp, ok boolean)"\nb = "INSERT INTO runs (at, ok) VALUES (%s, %s)"')
+    assert got.witness["new"], got.detail

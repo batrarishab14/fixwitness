@@ -35,9 +35,16 @@ _POOL = {
 }
 _QUIET = re.compile(r"(?i)^(set|begin|commit|rollback|vacuum|analy[sz]e|lock|grant|revoke|comment)\b")
 _ROWLESS = re.compile(r"(?i)^(refresh|drop\s+(index|function|type|sequence)|create\s+(unique\s+)?index|alter|call|do)\b")
-_RANDOM = re.compile(r"(?i)\b(random|gen_random_uuid|uuid_generate_v4|nextval|setval|clock_timestamp|timeofday|gen_random_bytes|gen_salt)\s*\(")
+_RANDOM = re.compile(r"(?i)\b(random|gen_random_uuid|uuid_generate_v4|nextval|setval|timeofday|gen_random_bytes|gen_salt)\s*\(")
 _STAR = re.compile(r"(?i)(\bselect\s+(distinct\s+)?|,\s*)(\w+\.)?\*")
 _OUTSIDE = re.compile(r"(?i)\b(dblink\w*|pg_sleep\w*|pg_read\w*|pg_ls\w*|pg_terminate\w*|pg_cancel\w*|lo_import|lo_export|set_config)\s*\(")
+
+
+_NOW = "2024-01-05 12:00:00"
+_CLOCK = [(r"\b(?:now|transaction_timestamp|statement_timestamp|clock_timestamp)\s*\(\s*\)", f"TIMESTAMPTZ '{_NOW}+00'"),
+          (r"\bcurrent_timestamp\b(?:\s*\(\s*\d\s*\))?", f"TIMESTAMPTZ '{_NOW}+00'"),
+          (r"\blocaltimestamp\b(?:\s*\(\s*\d\s*\))?", f"TIMESTAMP '{_NOW}'"),
+          (r"\bcurrent_date\b", f"DATE '{_NOW[:10]}'")]
 
 
 class _No(Exception):
@@ -230,6 +237,29 @@ def _outside_quotes(sql: str, pattern: str, replace) -> str:
     return re.sub(rf"(?s){_QUOTED}|{pattern}", lambda m: m[0] if m[1] else replace(m), sql)
 
 
+def _pin_clock(sql: str) -> str:
+    """The current time as one fixed value, so rows that carry it can be compared."""
+    for pattern, literal in _CLOCK:
+        sql = _outside_quotes(sql, f"(?i:{pattern})", lambda m, v=literal: v)
+    return sql
+
+
+_TYPED = {"boolean": "true", "json": "{}", "jsonb": "{}", "uuid": "00000000-0000-0000-0000-000000000001",
+          "date": _NOW[:10], "time": "12:00", "interval": "1 day"}
+
+
+def _typed_value(sql: str, message: str, position: int) -> str | None:
+    """`sql` with the made-up '1' that Postgres rejected for its column's type replaced by a value of that type."""
+    if 'malformed array literal: "1"' in message and position >= 1 and sql[position - 1:position + 2] == "'1'":
+        return f"{sql[:position - 1]}'{{}}'{sql[position + 2:]}"
+    m = re.search(r'invalid input (?:syntax for (?:type )?|value for enum )([\w ]+?): "1"', message)
+    if not m or position < 1 or sql[position - 1:position + 2] != "'1'":
+        return None
+    kind = m[1].strip()
+    value = _TYPED.get(kind) or (_NOW if kind.startswith("timestamp") else None)
+    return None if value is None else f"{sql[:position - 1]}'{value}'{sql[position + 2:]}"
+
+
 def _runtime_value(name: str, names: list[str], sql: str) -> str:
     """A literal for a value the file fills in while it runs. Different names get different values, so an edit that
     swaps two of them shows."""
@@ -332,10 +362,23 @@ class _Bench:
                 raise _No("ran out of time learning the table definitions")
             got = self.run(queries, {})
             if got[0] == "OK":
+                self._date_columns(queries)
                 return
             if not self._repair(queries, got[1], got[2], got[3], seen):
                 raise _No(f"Postgres could not run a changed statement: {_first_line(got[1])}")
         raise _No("could not learn the table definitions")
+
+    def _date_columns(self, queries: list[str]):
+        """A column read as a date (DATE(x), x::date) holds no other text, which empty tables do not show."""
+        read = {m.lower() for q in queries
+                for pair in re.findall(r"(?i)\bdate\s*\(\s*(?:\w+\.)?(\w+)\s*\)|\b(\w+)::(?:date|timestamp)\b", q)
+                for m in pair if m}
+        for key, columns in self.world.tables.items():
+            for name in [n for n, kind in columns.items() if kind == "text" and n.lower() in read]:
+                if key not in self.world.fixed:
+                    columns[name] = "timestamp"
+                    if self.run(queries, {})[0] != "OK":
+                        columns[name] = "text"
 
     def _repair(self, queries, error, done, sql, seen: set) -> bool:
         world = self.world
@@ -346,6 +389,13 @@ class _Bench:
             word = word.removeprefix(_TABLE)
             return min([abs(m.start() - position) for m in re.finditer(rf"(?i)\b{re.escape(word)}\b", sql)] or [10 ** 6])
 
+        if code in ("22P02", "22007") and sql in queries:
+            typed = _typed_value(sql, message, position)
+            if typed is not None:
+                for i, other in enumerate(queries):
+                    if other == sql:
+                        queries[i] = typed
+                return True
         if code == "3F000":
             m = re.search(r'schema "([^"]+)"', message)
             if m and m[1] not in world.schemas:
@@ -589,6 +639,29 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
     return None, ran, world, True
 
 
+def _written(con, queries: list[str], declared: dict, seed: int, deadline: float) -> tuple:
+    """(witness, inputs tried): input rows and what one version's statements alone write or return on them."""
+    world = _World(queries, declared, len(queries))
+    bench = _Bench(con, world)
+    bench.learn(queries, deadline)
+    rng = random.Random(seed)
+    for i in range(30):
+        if time.monotonic() > deadline:
+            break
+        rows = bench.rows(rng, True)
+        got, before = bench.run(queries, rows), bench.run([], rows)
+        if got[0] != "OK" or before[0] != "OK":
+            continue
+        changed_tables = {k: v for k, v in got[2].items() if v != before[2].get(k)}
+        if got[1] and got[1][0][1]:
+            changed_tables["returned"] = got[1][0]
+        if not changed_tables:
+            continue
+        return {"input": {_name(k): {"columns": list(world.tables[k]), "rows": [list(r) for r in v]} for k, v in rows.items()},
+                "rows": changed_tables}, i + 1
+    return None, 0
+
+
 def _column_change(witness: dict) -> str | None:
     """Set when the only difference is the column list of what is returned."""
     if set(witness["old"]) != {"returned"} or set(witness["new"]) != {"returned"}:
@@ -660,14 +733,14 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                 if not _ROWLESS.match(airflowsql._strip_comments(s.text))
                 and not re.match(r"(?is)^copy\b(?!\s*\()", airflowsql._strip_comments(s.text))]
 
-    a, b = runnable(gone), runnable(came)
+    a, b = [_pin_clock(q) for q in runnable(gone)], [_pin_clock(q) for q in runnable(came)]
+    if a + b != runnable(gone) + runnable(came):
+        listed["assumed"] = listed["assumed"] + [f"the current time fixed at {_NOW}"]
     others = len(every) - len(a) - len(b)
     if not a and not b:
         return Result(STATEMENTS, "the statements the file runs changed; none of them can be compared by its rows", **listed)
     if any(re.search(r"(?i)\b(pg_catalog|information_schema)\b|\bpg_(class|description|namespace|tables|views|attribute|matviews|stat\w*)\b", q) for q in a + b):
         return Result(UNVERIFIED, "a changed statement reads the database's own catalog, which the test database cannot stand in for", **listed)
-    if not a or not b:   # the other side may run these in a way that is not read, such as a .sql file or a hook method
-        return Result(STATEMENTS, "statements were only added or only removed, so there is no old result to compare with", **listed)
     declared = {}
     if schema_text:
         from fixwitness.pgverify import _declared_types
@@ -680,6 +753,21 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         spatial = spatial or any(re.search(r"(?i)\bst_\w+\s*\(|\bgeometry\b", d) for d in definitions)
     originals = list(a), list(b)
     deadline = time.monotonic() + budget_s
+    if not a or not b:   # the other side may run these in a way that is not read, such as a .sql file or a hook method
+        only = "statements were only added or only removed, so there is no old result to compare with"
+        side = "new" if b else "old"
+        try:
+            with pglocal.cluster(("postgis",) if spatial else ()) as con:
+                if definitions:
+                    pgsetup.install(con, definitions)
+                    con.execute("SET statement_timeout TO '10s'")
+                witness, ran = _written(con, a or b, declared, seed, deadline)
+        except (pglocal.Unavailable, _No):
+            witness, ran = None, 0
+        if not witness:
+            return Result(STATEMENTS, only, **listed)
+        return Result(STATEMENTS, f"{only}; the rows the {side} ones write or return are shown",
+                      witness={"input": witness["input"], side: witness["rows"]}, inputs=ran, **listed)
     try:
         with pglocal.cluster(("postgis",) if spatial else ()) as con:
             if definitions:
@@ -749,6 +837,8 @@ def render(result: Result, limit: int = 12) -> str:
             lines.append(f"  {name} ({', '.join(table['columns'])})")
             lines += [f"    {tuple(r)}" for r in table["rows"][:limit]] or ["    (empty)"]
         for side in ("old", "new"):
+            if side not in result.witness:
+                continue
             lines.append(f"\n{side.capitalize()} result:")
             for name, value in result.witness[side].items():
                 rows = value[1] if isinstance(value, tuple) else value

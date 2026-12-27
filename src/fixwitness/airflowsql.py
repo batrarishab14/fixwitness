@@ -194,6 +194,10 @@ def _templates(sql: str, assumed: set) -> str:
         assumed.add("query parameters given fixed values")
         dated = _DATEISH.search(m.group("name") or "") or re.search(r"(?i)(date|time|dt|day|month)\w*\W*(=|<|>|between|and|::)\W*$", before)
         value = f"'{DATE}'" if dated else "'1'"
+        head = re.sub(r"--[^\n]*|/\*.*?\*/", " ", sql[:m.start()], flags=re.S)
+        columns = re.search(r"(?is)\binsert\s+into\s+[\w.\"]+\s*\(([^()]*)\)\s*values\s*$", head)
+        if columns:   # execute_values: one placeholder stands for the whole list of rows
+            return "(" + ", ".join(["'1'"] * len(columns[1].split(","))) + ")"
         return value
 
     def brace(m):
@@ -209,6 +213,12 @@ def _templates(sql: str, assumed: set) -> str:
         return f"'{DATE}'" if dated else "fwx_" + (name or "value")
 
     sql = re.sub(r"(?<!\{)\{([A-Za-z_]\w*)?\}(?!\})", brace, sql)
+
+    def bare_date(m):
+        """A date filled in with no quotes around it is arithmetic to the database, so it is quoted."""
+        return m[0] if m.string[:m.start()].count("'") % 2 else f"'{m[0]}'"
+
+    sql = re.sub(rf"(?<![\w.'-]){DATE}(?![\w'-])", bare_date, sql)
 
     def value(m):
         """A stand-in that is compared with something is a value, not the name of a column."""
