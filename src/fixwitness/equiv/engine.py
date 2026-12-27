@@ -417,6 +417,8 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
         res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
                                        planner=planner)
         res = _integer_variant(res, path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner)
+        if not schema and not sample_path:
+            res = _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
             res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if res.get("verdict") == "PASS" and res.get("gaps"):
@@ -446,6 +448,27 @@ def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_nam
     finally:
         _FORCE_GENERIC.reset(token)
     return again if again.get("verdict") in ("PASS", "FAIL") else res
+
+
+_MISSING_KEY = re.compile(r"old code crashed on all \d+ generated inputs \(KeyError: ['\"]([^'\"\[\]\n]{1,60})['\"]\)")
+_EXTRA_COLUMNS: contextvars.ContextVar[tuple] = contextvars.ContextVar("fixwitness_extra_columns", default=())
+
+
+def _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """The old code asked for a column the guess left out: add it and run again, a few times over."""
+    asked: list = []
+    while len(asked) < 6:
+        found = _MISSING_KEY.search(str(res.get("reason", "")))
+        if not found or found.group(1) in asked:
+            break
+        asked.append(found.group(1))
+        token = _EXTRA_COLUMNS.set(tuple(asked))
+        try:
+            res = _verify_with_constraints(path, base, before_path, None, None, n, ordered, adapter_name, use_constraints,
+                                           planner=planner)
+        finally:
+            _EXTRA_COLUMNS.reset(token)
+    return res
 
 
 _FORCE_GENERIC: contextvars.ContextVar[bool] = contextvars.ContextVar("fixwitness_generic_columns", default=False)
@@ -849,6 +872,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                     sch = parse_schema(adapter_b.infer_schema(art_b))
         if not sch and sample is not None:
             sch = {c: "str" for c in sample.columns}
+        for column in _EXTRA_COLUMNS.get():
+            sch.setdefault(column, "str" if column.lower().endswith(("id", "name", "key", "code")) else "float")
         generic_schema, bare = False, None
         if _FORCE_GENERIC.get():
             sch = {}
@@ -1120,7 +1145,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if new_ok_after_crash:
             limits.append(f"the old code raised on {crashed_before} generated inputs ({first_new_ok}); on {new_ok_after_crash} of the first "
                           f"{crash_probed} of them the new code returns a result: the behaviour changed there (an error became output)")
-        from .callargs import OPTIONAL_AS_NONE
+        from .callargs import GUESSED_BY_NAME, OPTIONAL_AS_NONE
+        if GUESSED_BY_NAME:
+            limits.append("arguments guessed from their names: " + ", ".join(GUESSED_BY_NAME)
+                          + " (set FIXWITNESS_ARGS to the values you pass)")
         if OPTIONAL_AS_NONE:
             limits.append("optional parameter(s) of a type the generator cannot build were passed as None: "
                           + ", ".join(OPTIONAL_AS_NONE) + " (the None path only; add FIXWITNESS_ARGS to cover the others)")

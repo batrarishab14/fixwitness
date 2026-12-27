@@ -186,7 +186,34 @@ def set_planner(on: bool) -> None:
 OPTIONAL_AS_NONE: list[str] = []   # optional parameters of an unknown type that were left as None in this check
 
 
+GUESSED_BY_NAME: list[str] = []   # unannotated parameters filled from what their name says they hold
+
+
+def _by_name(name: str, table, cols: list, numeric: list) -> tuple | None:
+    """(value,) for an unannotated parameter whose name says what it holds, else None. Both sides get the same value,
+    and a wrong guess makes the old code raise, which is reported, never read as "same"."""
+    low = name.lower()
+    words = set(low.split("_"))
+    if words & {"columns", "cols", "features", "variables"}:
+        return ((numeric or cols)[:2],)
+    if words & {"column", "col", "on", "by", "key"}:
+        pool = cols if _is_key_name(name) or not numeric else numeric
+        return (pool[0],) if pool else None
+    if words & {"window", "period", "periods", "lag", "degree", "n", "k", "size", "bins", "horizon", "span"} \
+            or words & {"quantile", "quantiles"}:
+        return (2,)
+    if words & {"limit", "threshold", "alpha", "fraction", "ratio"}:
+        return (0.5,)
+    if words & {"ratios", "values", "returns", "weights", "prices", "series"} and numeric and table is not None:
+        if numeric[0] in getattr(table, "columns", ()):
+            return (table[numeric[0]],)
+    if words & {"positions", "transactions", "factors", "trades"} and table is not None:
+        return (table,)
+    return None
+
+
 def reset_dict_args() -> None:
+    GUESSED_BY_NAME.clear()
     _DICT_ARGS.clear()
     OPTIONAL_AS_NONE.clear()
 
@@ -446,6 +473,10 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
             kwargs[p.name] = None
             if p.name not in OPTIONAL_AS_NONE:
                 OPTIONAL_AS_NONE.append(p.name)
+        elif not a and (guess := _by_name(p.name, table, cols, numeric)) is not None:
+            kwargs[p.name] = guess[0]
+            if p.name not in GUESSED_BY_NAME:
+                GUESSED_BY_NAME.append(p.name)
         else:
             raise Unrepresentable(f"parameter {p.name!r} ({a or 'no annotation'}) needs a value the generator cannot invent: "
                                   f"add FIXWITNESS_ARGS = {{{p.name!r}: ...}} to the module")
