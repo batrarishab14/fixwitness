@@ -5,6 +5,8 @@
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
+- `fixwitness upgrade postgres QUERY.sql --schema S --from 11 --to 17`: the same query on two `postgres` images, on the
+  same generated rows. On new cases it misses about 4 in 10 documented behaviour changes, so a PASS is weak evidence.
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.

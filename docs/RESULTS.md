@@ -13,6 +13,7 @@ they are not part of this repository. Treat them as development results and expe
 | pandas and Polars changes, fresh mutations | 7 of 14 caught, 0 of 10 false alarms | Untuned (a later re-run, after changes, gave 11 of 14) | Claude |
 | Library upgrades (pandas, Polars, DuckDB; 14 cases) | 6 of 8 changes caught, 0 of 6 false alarms; the other 2 reported `unverified` | Tuned (first run: 6 of 8, 0 of 6) | Claude, from upstream release notes |
 | MySQL 5.7 to 8.4 (`upgrade mysql`; 10 documented breaks, 10 queries that behave the same) | 9 of 10 breaks caught, 0 of 10 flagged; the miss needed text with multi-byte characters and is caught since | Untuned for 9 of 10 (10 of 10 after the fix is tuned) | An AI model that did not write the feature, from MySQL documentation, checked on both servers |
+| PostgreSQL by image, 11-16 to 17 (`upgrade postgres --from --to`; five sets of 10 documented breaks and 10 queries that behave the same) | 5, 7, 7, 6 and 5 of 10 breaks caught, 0 of 50 flagged. After fixes, the first four sets gave 39 of 40 and 0 of 40 | Each set run once untuned; 39 of 40 is tuned | An AI model that did not write the feature, checked on both servers |
 | Fixes to failing data jobs (56 fixes, 35 wrong) | 29 of 35 wrong fixes caught, 0 of 21 correct ones rejected. A sample test caught 6 | Tuned | The tool's author |
 
 A PASS or a `same` is evidence on generated inputs, not a proof. See [Limits](../README.md#limits).
