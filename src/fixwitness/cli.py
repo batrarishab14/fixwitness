@@ -839,7 +839,7 @@ def build_parser() -> argparse.ArgumentParser:
     af.add_argument("old", help="the DAG file before the edit")
     af.add_argument("new", help="the DAG file after the edit")
     af.add_argument("--schema", help="a CREATE TABLE file (column types are inferred for tables it lacks)")
-    af.add_argument("--setup", action="append", metavar="PATH", help="a .sql file or folder whose CREATE FUNCTION/TYPE/DOMAIN statements are run on the test server first (repeatable)")
+    af.add_argument("--setup", action="append", metavar="PATH", help="a .sql file or folder, such as the project itself: its CREATE FUNCTION/TYPE/DOMAIN statements that the changed SQL uses are run on the test server, and its CREATE TABLE statements give column types (repeatable)")
     af.add_argument("--time-budget", type=float, default=90.0, metavar="SECONDS", help="stop after this many seconds (default 90)")
     af.add_argument("--seed", type=int, default=0)
     af.add_argument("--json", action="store_true")

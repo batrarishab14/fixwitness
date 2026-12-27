@@ -107,3 +107,14 @@ def test_a_function_that_is_not_in_the_file_gets_a_stand_in(postgres):
     result = airflowrun.check(old, 'q = "SELECT a FROM t WHERE geo.near(a) > 0 AND b <> 1"')
     assert result.status == airflowrun.DIFFERENT
     assert any("geo.near" in note for note in result.assumed)
+
+
+def test_a_run_time_value_is_not_taken_for_a_column():
+    assert _found('''
+        q = f"SELECT a FROM t WHERE year = {year}"
+    ''') == ["SELECT a FROM t WHERE year = '1'"]
+
+
+def test_select_star_over_unknown_columns_makes_no_column_claim(postgres):
+    result = airflowrun.check('q = "SELECT * FROM t WHERE a = 1"', 'q = "SELECT a FROM t WHERE a = 1 AND b = b"')
+    assert result.status == airflowrun.UNVERIFIED

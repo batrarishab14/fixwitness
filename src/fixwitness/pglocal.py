@@ -50,7 +50,7 @@ def _server_user() -> dict:
 
 
 @contextlib.contextmanager
-def cluster():
+def cluster(extensions: tuple = ()):
     """Yield an open psycopg connection, as the restricted role, to a new server that is deleted afterwards."""
     try:
         import psycopg
@@ -87,6 +87,10 @@ def cluster():
             admin.execute("INSERT INTO fw_marker.token VALUES (%s)", (token,))
             admin.execute(f"GRANT USAGE ON SCHEMA fw_marker TO {_ROLE}")
             admin.execute(f"GRANT SELECT ON fw_marker.token TO {_ROLE}")
+        with psycopg.connect(host=str(root), user=_ADMIN, dbname=_DB, autocommit=True) as admin:
+            for name in extensions:
+                if admin.execute("SELECT 1 FROM pg_available_extensions WHERE name = %s", (name,)).fetchone():
+                    admin.execute(f'CREATE EXTENSION IF NOT EXISTS "{name}"')
         con = psycopg.connect(host=str(root), user=_ROLE, dbname=_DB)
         try:
             if con.execute("SELECT t FROM fw_marker.token").fetchone() != (token,):

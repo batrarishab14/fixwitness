@@ -14,13 +14,14 @@ import random
 import re
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from fixwitness import airflowsql, pglocal, pgsetup
 
 DIFFERENT, STATEMENTS, NO_DIFFERENCE, UNVERIFIED = "DIFFERENT", "STATEMENTS", "NO_DIFFERENCE_FOUND", "UNVERIFIED"
 EXIT = {DIFFERENT: 1, STATEMENTS: 3, NO_DIFFERENCE: 3, UNVERIFIED: 3}
 _TYPES = ["integer", "timestamp", "date", "numeric", "boolean", "text", "integer[]", "text[]", "jsonb", "interval",
-          "time", "timestamptz", "bigint", "double precision"]
+          "time", "timestamptz", "bigint", "double precision", "geometry"]
 _POOL = {
     "text": ["a", "b", "1"], "integer": ["1", "2", "3"], "bigint": ["1", "2", "3"], "numeric": ["0.5", "1", "10"],
     "double precision": ["0.5", "1", "10"], "boolean": ["true", "false"],
@@ -28,11 +29,13 @@ _POOL = {
     "timestamp": ["2024-01-04 23:30", "2024-01-05 00:00", "2024-01-05 12:00", "2024-01-06 00:00"],
     "timestamptz": ["2024-01-04 23:30+00", "2024-01-05 00:00+00", "2024-01-05 12:00+00", "2024-01-06 00:00+00"],
     "integer[]": ["{1,2}", "{3}"], "text[]": ["{a}", "{b,1}"], "jsonb": ['{"a": 1}', '{"a": 2}'],
+    "geometry": ["SRID=4326;POINT(-97.74 30.27)", "SRID=4326;POINT(-97.75 30.28)", "SRID=4326;LINESTRING(-97.74 30.27,-97.75 30.28)"],
     "interval": ["1 hour", "1 day"], "time": ["00:00", "08:30", "23:59"],
 }
 _QUIET = re.compile(r"(?i)^(set|begin|commit|rollback|vacuum|analy[sz]e|lock|grant|revoke|comment)\b")
 _ROWLESS = re.compile(r"(?i)^(refresh|drop\s+(index|function|type|sequence)|create\s+(unique\s+)?index|alter|call|do)\b")
 _RANDOM = re.compile(r"(?i)\b(random|gen_random_uuid|uuid_generate_v4|nextval|setval|clock_timestamp|timeofday|gen_random_bytes|gen_salt)\s*\(")
+_STAR = re.compile(r"(?i)(\bselect\s+(distinct\s+)?|,\s*)(\w+\.)?\*")
 _OUTSIDE = re.compile(r"(?i)\b(dblink\w*|pg_sleep\w*|pg_read\w*|pg_ls\w*|pg_terminate\w*|pg_cancel\w*|lo_import|lo_export|set_config)\s*\(")
 
 
@@ -113,6 +116,7 @@ class _World:
         self.written: set = set()
         self.schemas: set = set()
         self.stubs: dict = {}
+        self.banned: set = set()
         shared = lambda part: {m.lower() for q in part for m in re.findall(r'([\w.]+)\s*\(', q.replace('"', ""))}
         self.both = shared(queries[:split]) & shared(queries[split:])
         self.literals = collections.defaultdict(set)
@@ -236,13 +240,13 @@ class _Bench:
                         returned.append((tuple(d[0] for d in cur.description), sorted(repr(tuple(r)) for r in cur.fetchall())))
                     done += 1
                 state = {}
-                for key in sorted(self.world.written):
-                    if key in self.world.tables:
+                for key in sorted(self.world.tables):   # a function may write a table that no statement names as target
                         cur.execute(f"SELECT * FROM {_name(key)}")
                         state[_name(key)] = sorted(repr(tuple(r)) for r in cur.fetchall())
                 cur.execute("SELECT n.nspname, c.relname, c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                             "WHERE n.nspname NOT LIKE 'pg\\_%' AND n.nspname NOT IN ('information_schema', 'fw_marker') "
-                            "AND c.relkind IN ('r', 'v', 'm')")
+                            "AND c.relkind IN ('r', 'v', 'm') "
+                            "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')")
                 made = {(s, t) for s, t, kind in cur.fetchall()} - {(k[0] or "public", k[1]) for k in self.world.tables}
                 for key in sorted(made):
                     cur.execute(f"SELECT * FROM {_name(key)}")
@@ -256,7 +260,7 @@ class _Bench:
     def learn(self, queries: list[str], deadline: float):
         """Change the table definitions until the statements run on empty tables, using Postgres's error messages."""
         seen: set = set()
-        for _ in range(120):
+        for _ in range(500):
             if time.monotonic() > deadline:
                 raise _No("ran out of time learning the table definitions")
             got = self.run(queries, {})
@@ -289,6 +293,16 @@ class _Bench:
                     columns[f"column{len(columns) + 1}"] = "text"
                     return True
             return False
+        if code == "42702":   # a learned column was given to two tables that are joined
+            m = re.search(r'column reference "(\w+)" is ambiguous', message)
+            if m:
+                homes = [k for k in world.tables if k not in world.fixed and m[1] in world.tables[k]]
+                if len(homes) > 1:
+                    key = max(homes, key=lambda k: (distance(k[1]), list(world.tables).index(k)))
+                    del world.tables[key][m[1]]
+                    world.banned.add((key, m[1]))
+                    return True
+            return False
         if code == "42883":
             m = re.match(r"(?:ERROR:\s*)?function ([\w.]+)\((.*)\) does not exist", message)
             if m and m[1] in world.both and "=>" not in m[2] and "unknown" not in m[2] \
@@ -319,7 +333,8 @@ class _Bench:
             if not m:
                 return False
             column = m[2]
-            homes = [k for k in world.tables if k not in world.fixed and column not in world.tables[k]]
+            homes = [k for k in world.tables if k not in world.fixed and column not in world.tables[k]
+                     and (k, column) not in world.banned]
             if not homes:
                 return False
             home = min(homes, key=lambda k: (k[1] != (m[1] or ""), distance(k[1])))
@@ -490,6 +505,38 @@ def _column_change(witness: dict) -> str | None:
     return "the columns returned changed (" + ("; ".join(parts) or "same names, new order") + ")"
 
 
+def _definitions(folders: list, queries: list[str]) -> list[str]:
+    """The function, type and domain definitions under `folders` that the queries use, directly or through each other."""
+    found = pgsetup.read_setup(folders)
+    wanted, words = [], set(re.findall(r"\w+", " ".join(queries).lower()))
+    left = list(found)
+    while True:
+        more = [d for d in left if (m := pgsetup._DEFINES.match(d))
+                and (m.group(1).lower() != "function" or m.group(2).replace('"', "").split(".")[-1].strip().lower() in words)]
+        if not more:
+            return wanted
+        wanted += more
+        left = [d for d in left if d not in more]
+        words |= set(re.findall(r"\w+", " ".join(more).lower()))
+
+
+def _project_tables(folders: list, queries: list[str]) -> dict:
+    """Column types of the tables the queries name, from CREATE TABLE statements under the folders."""
+    from fixwitness.pgverify import _declared_types
+    refs = [((m[1] or "").rstrip(".").lower(), m[2].lower()) for q in queries
+            for m in re.finditer(r'(?i)\b(?:from|join|into|update|table)\s+(\w+\.)?(\w+)', q.replace('"', ""))]
+    found = {}
+    for folder in folders:
+        if Path(folder).is_dir():
+            text = pgsetup.tables_for(folder, refs, ["public"])
+            if text:
+                try:
+                    found.update(_declared_types(text))
+                except Exception:
+                    continue
+    return found
+
+
 def check(old_source: str, new_source: str, schema_text: str | None = None, setup: list[str] | None = None,
           seed: int = 0, inputs: int = 90, budget_s: float = 90.0) -> Result:
     try:
@@ -535,11 +582,18 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     if schema_text:
         from fixwitness.pgverify import _declared_types
         declared = _declared_types(schema_text)
+    spatial = any(re.search(r"(?i)\bst_\w+\s*\(|\bgeometry\b|\bgeography\b", q) for q in a + b)
+    definitions, note = [], ""
+    if setup:
+        definitions = _definitions(setup, a + b)
+        declared = {**_project_tables(setup, a + b + definitions), **declared}
+        spatial = spatial or any(re.search(r"(?i)\bst_\w+\s*\(|\bgeometry\b", d) for d in definitions)
     deadline = time.monotonic() + budget_s
     try:
-        with pglocal.cluster() as con:
-            if setup:
-                pgsetup.install(con, pgsetup.read_setup(setup))
+        with pglocal.cluster(("postgis",) if spatial else ()) as con:
+            if definitions:
+                note = pgsetup.install(con, definitions)
+                con.execute("SET statement_timeout TO '10s'")
             witness, ran, world, clean = _execute(con, a, b, declared, seed, inputs, deadline)
     except pglocal.Unavailable as why:
         return Result(UNVERIFIED, str(why), **listed)
@@ -550,7 +604,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                           "so no rows were compared (give them with --setup)", **listed)
         return Result(UNVERIFIED, str(why), **listed)
     tables = {_name(k): dict(v) for k, v in world.tables.items()}
-    notes = list(listed["assumed"])
+    notes = list(listed["assumed"]) + ([note] if note else [])
     if world.stubs:
         notes.append("stand-ins for functions that are not in the file: " + ", ".join(sorted({n for n, _ in world.stubs})))
     if any(k not in world.fixed for k in world.tables):
@@ -559,6 +613,12 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     extra = f" ({others} other changed statements were not run)" if others else ""
     if witness:
         columns = _column_change(witness)
+        star = any(_STAR.search(q) for q in a + b) and any(k not in world.fixed for k in world.tables)
+        named = [n for side in ("old", "new") for n in witness[side].get("returned", ((), ()))[0]] if columns else []
+        if columns and (star or any(n.startswith("fwx_") for n in named)):
+            return Result(UNVERIFIED, "the column lists differ, but they depend on a SELECT * over a table whose columns are not "
+                          "known, or on a value filled in at run time (give the table definitions with --schema or --setup)",
+                          tables=tables, inputs=ran, **listed)
         how = "" if clean else " Seen only with NULLs or repeated rows in the input."
         what = columns or f"the old and new statements give different rows on the same input.{how}"
         return Result(DIFFERENT, f"{what}{extra}",

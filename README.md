@@ -285,7 +285,7 @@ fixwitness verify [UNSURE]: UNVERIFIED - nothing was run (dialect gate, no verdi
 fixwitness airflow old_dag.py new_dag.py
 ```
 
-Reads the SQL strings of both files without importing or running them, runs the changed statements on a throwaway Postgres (needs `initdb`, `pg_ctl` and `pip install 'psycopg[binary]'`), and prints the input rows on which old and new differ. Table definitions come from `--schema` or are inferred from Postgres's errors. Exit code 1: a difference. Exit code 3: no verdict, or only the list of statements that changed. It never answers "same": unchanged statements are not run, and finding no difference on generated rows proves nothing. Postgres SQL only.
+Reads the SQL strings of both files without importing or running them, runs the changed statements on a throwaway Postgres (needs `initdb`, `pg_ctl` and `pip install 'psycopg[binary]'`), and prints the input rows on which old and new differ. Table definitions come from `--schema` or are inferred from Postgres's errors. `--setup .` loads the functions and table definitions of your own project from its .sql files; PostGIS is used when it is installed and the SQL needs it. Exit code 1: a difference. Exit code 3: no verdict, or only the list of statements that changed. It never answers "same": unchanged statements are not run, and finding no difference on generated rows proves nothing. Postgres SQL only.
 
 ## One command for the whole change
 

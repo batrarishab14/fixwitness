@@ -209,6 +209,14 @@ def _templates(sql: str, assumed: set) -> str:
         return f"'{DATE}'" if dated else "fwx_" + (name or "value")
 
     sql = re.sub(r"(?<!\{)\{([A-Za-z_]\w*)?\}(?!\})", brace, sql)
+
+    def value(m):
+        """A stand-in that is compared with something is a value, not the name of a column."""
+        if m.string[:m.start()].count("'") % 2:
+            return m[0]
+        return m[1] + (f"'{DATE}'" if _DATEISH.search(m[2][4:]) else "'1'")
+
+    sql = re.sub(r"(?i)((?:=|<>|!=|<=|>=|<|>|\bin\s*\(|\bbetween\b|\blike\b|\blimit\b)\s*)(fwx_\w+)\b(?![.(])", value, sql)
     return re.sub(r"(?<!%)%(\((?P<name>\w+)\))?s", param, sql).replace("%%", "%")
 
 
