@@ -1,0 +1,109 @@
+import textwrap
+
+import pytest
+
+from fixwitness import airflowrun, airflowsql, pglocal
+
+
+def _found(source):
+    return [s.text for s in airflowsql.statements(textwrap.dedent(source))]
+
+
+def test_reads_strings_built_in_the_file_without_running_it():
+    got = _found('''
+        raise_if_run = 1 / 0
+        TABLE = "counts.daily"
+        def load(ds):
+            where = "WHERE dt = '{{ ds }}'"
+            hook.run(f"DELETE FROM {TABLE} " + where)
+            hook.run(sql.SQL("TRUNCATE {}").format(sql.Identifier("counts", "raw")))
+    ''')
+    assert got == ["DELETE FROM counts.daily WHERE dt = '2024-01-05'", 'TRUNCATE "counts"."raw"']
+
+
+def test_docstrings_and_log_messages_are_not_statements():
+    assert _found('''
+        def f():
+            """Update the table set aside for counts."""
+            LOGGER.info("delete from the queue")
+    ''') == []
+
+
+def test_sql_passed_to_psql_in_a_shell_command():
+    assert _found('''cmd = 'psql -h host -c "REFRESH MATERIALIZED VIEW a.b"' ''') == ["REFRESH MATERIALIZED VIEW a.b"]
+
+
+def test_names_bound_in_separate_functions_do_not_mix():
+    assert _found('''
+        def a():
+            t = "x"
+            run(f"DELETE FROM {t}")
+        def b():
+            t = "y"
+            run(f"DELETE FROM {t}")
+    ''') == ["DELETE FROM x", "DELETE FROM y"]
+
+
+def test_only_changed_statements_are_kept():
+    old = airflowsql.statements('a = "SELECT 1 FROM t"\nb = "select a from u"\n')
+    new = airflowsql.statements('a = "SELECT  1 FROM t;"\nb = "SELECT b FROM u"\n')
+    gone, came = airflowrun.changed(old, new)
+    assert [s.text for s in gone] == ["select a from u"] and [s.text for s in came] == ["SELECT b FROM u"]
+
+
+def test_same_sql_is_not_called_same():
+    result = airflowrun.check('q = "SELECT 1 FROM t"', 'q = "SELECT 1 FROM t"\nx = 2')
+    assert result.status == airflowrun.UNVERIFIED
+
+
+def test_added_query_has_nothing_to_compare_with():
+    result = airflowrun.check("x = 1", 'q = "SELECT a FROM t"')
+    assert result.status == airflowrun.STATEMENTS and result.added == ["SELECT a FROM t"]
+
+
+def test_functions_that_reach_outside_are_not_run():
+    result = airflowrun.check('q = "SELECT a FROM t"', "q = \"SELECT pg_read_file('x') FROM t\"")
+    assert result.status == airflowrun.UNVERIFIED
+
+
+@pytest.fixture(scope="module")
+def postgres():
+    pytest.importorskip("psycopg")
+    try:
+        with pglocal.cluster():
+            pass
+    except pglocal.Unavailable as why:
+        pytest.skip(str(why))
+
+
+OLD = '''
+def load(hook):
+    hook.run("DELETE FROM counts.daily WHERE dt >= '{{ ds }}'::date")
+    hook.run("INSERT INTO counts.daily SELECT site, dt, sum(n) FROM counts.raw WHERE dt >= '{{ ds }}'::date GROUP BY 1, 2")
+'''
+
+
+def test_shows_the_row_an_edit_changes(postgres):
+    result = airflowrun.check(OLD, OLD.replace("dt >= '{{ ds }}'::date GROUP", "dt > '{{ ds }}'::date GROUP"))
+    assert result.status == airflowrun.DIFFERENT
+    rows = result.witness["input"]['"counts"."raw"']["rows"]
+    assert len(rows) == 1 and rows[0][1] == "2024-01-05 00:00"
+    assert result.witness["new"]['"counts"."daily"'] == []
+
+
+def test_a_reordered_condition_shows_no_difference(postgres):
+    old = 'q = "SELECT a FROM t WHERE a > 1 AND b = 2"'
+    result = airflowrun.check(old, 'q = "SELECT a FROM t WHERE b = 2 AND a > 1"')
+    assert result.status == airflowrun.NO_DIFFERENCE
+
+
+def test_returned_columns_are_named(postgres):
+    result = airflowrun.check('q = "SELECT a, b FROM t"', 'q = "SELECT a FROM t"')
+    assert result.status == airflowrun.DIFFERENT and "no longer returned: b" in result.detail
+
+
+def test_a_function_that_is_not_in_the_file_gets_a_stand_in(postgres):
+    old = 'q = "SELECT a FROM t WHERE geo.near(a) > 0 AND b = 1"'
+    result = airflowrun.check(old, 'q = "SELECT a FROM t WHERE geo.near(a) > 0 AND b <> 1"')
+    assert result.status == airflowrun.DIFFERENT
+    assert any("geo.near" in note for note in result.assumed)

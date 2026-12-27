@@ -279,6 +279,14 @@ fixwitness verify [UNSURE]: UNVERIFIED - nothing was run (dialect gate, no verdi
 - **Replay.** `verify` has no `--replay` option. Replay a SQL proof with `fixwitness sql-equiv --replay proof.json` (for example: `reproduces: different (0 rows vs 1 rows)`, exit 0). Replay a Python record with `fixwitness equiv --replay pyproof/equiv-record.json` (for example: `reproduced`, exit 0); it takes the file, not the folder.
 - **Measured results:** [docs/RESULTS.md](docs/RESULTS.md).
 
+## Airflow files
+
+```bash
+fixwitness airflow old_dag.py new_dag.py
+```
+
+Reads the SQL strings of both files without importing or running them, runs the changed statements on a throwaway Postgres (needs `initdb`, `pg_ctl` and `pip install 'psycopg[binary]'`), and prints the input rows on which old and new differ. Table definitions come from `--schema` or are inferred from Postgres's errors. Exit code 1: a difference. Exit code 3: no verdict, or only the list of statements that changed. It never answers "same": unchanged statements are not run, and finding no difference on generated rows proves nothing. Postgres SQL only.
+
 ## One command for the whole change
 
 ```bash
