@@ -401,9 +401,6 @@ def _with_tests(res: dict, path: str, base: str, tests: str) -> dict:
         out = _result("DIFFERS", reason=real["reason"], inputs=real["calls"],
                       input_tables={"arguments": real["arguments"]}, old_result=real["old"], new_result=real["new"])
         return out
-    if res["status"] == "UNVERIFIED" and real["status"] == "SAME":
-        return _result("SAME", reason=real["reason"], proved=False, inputs=real["calls"],
-                       evidence="sampled on the calls your tests make")
     if res["status"] == "UNVERIFIED":
         return {**res, "reason": f"{res['reason']}; from your tests: {real['reason']}"}
     return res
@@ -485,6 +482,9 @@ def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema:
         if from_tests is not None and before is None and res["status"] != "DIFFERS" and not res.get("static") \
                 and "functions" not in res:
             res = _with_tests(res, path, base, from_tests)
+        elif from_tests is None and before is None and res["status"] == "UNVERIFIED" and ":" in split_target(path)[1]:
+            res = {**res, "reason": f"{res['reason']}; --from-tests tries the arguments your repository's tests pass "
+                                    "(it runs those tests)"}
     else:
         res = _result("UNVERIFIED", reason=f"no checker for {p.suffix or 'this file type'} files yet (SQL, SQL inside Python "
                       "and pandas/Polars .py are supported)", fix="check the SQL or Python function that produces the data instead")

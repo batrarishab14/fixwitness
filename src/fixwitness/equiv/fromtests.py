@@ -6,7 +6,7 @@ then replayed twice: in the tree at the base revision and in the edited tree, ea
 runs with its own helpers. Each process reduces the result, and the arguments after the call, to plain values, and
 those are compared.
 
-A `SAME` here needs every changed line to have run on a compared call, and no call skipped as uncomparable.
+Recorded calls can show that two versions differ. They never show that they are the same, so this never answers `SAME`.
 
 This module is the driver (`check`), the pytest plugin that records (`pytest_configure`) and the replayer (`__main__`).
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import itertools
 import difflib
 import importlib
 import importlib.util
@@ -28,11 +29,13 @@ import tempfile
 import threading
 import time
 import types
+import weakref
 from pathlib import Path
 
 ENV = "FIXWITNESS_RECORD"
 MIN_CALLS = 3
 _CALL_CAP = 200   # distinct calls recorded per run
+_ITEM_CAP = 100_000
 _RERUNS = 4   # extra runs of each side before a difference is believed: row order can change from process to process
 
 
@@ -40,6 +43,24 @@ _RERUNS = 4   # extra runs of each side before a difference is believed: row ord
 
 class Incomparable(Exception):
     pass
+
+
+_BOOKKEEPING = (weakref.finalize, weakref.ref, type(threading.Lock()), type(threading.RLock()))
+
+
+def _drained(value):
+    """A one-pass result as the items it yields, so that two of them can be compared."""
+    if isinstance(value, (zip, map, filter, enumerate, reversed)):
+        items = list(itertools.islice(value, _ITEM_CAP + 1))
+        if len(items) > _ITEM_CAP:
+            raise Incomparable(f"the result yields more than {_ITEM_CAP} items")
+        return _Drained(type(value).__name__, items)
+    return value
+
+
+class _Drained(tuple):
+    def __new__(cls, kind, items):
+        return super().__new__(cls, (kind, *items))
 
 
 def canon(v, path: tuple = ()):
@@ -50,7 +71,7 @@ def canon(v, path: tuple = ()):
         return (type(v).__name__, repr(v))
     if id(v) in path:
         return ("cycle", path.index(id(v)))
-    if len(path) > 20:
+    if len(path) > 100:   # expression trees are deep; cycles are caught above
         raise Incomparable("nested too deeply")
     path = (*path, id(v))
 
@@ -67,10 +88,19 @@ def canon(v, path: tuple = ()):
             return (name, str(v.dtype), rec(v.item()) if v.dtype.kind not in "Mm" else str(v))
         if isinstance(v, np.dtype):
             return (name, str(v))
+    if mod == "numpy":   # a generator is its state: the same draws follow from the same one
+        import numpy as np
+        if isinstance(v, np.random.RandomState):
+            return (name, rec(v.get_state()))
+        if isinstance(v, np.random.Generator):
+            return (name, rec(v.bit_generator.state))
     if mod == "pandas":
         import pandas as pd
         if isinstance(v, pd.DataFrame):
             return (name, rec(v.columns), rec(v.index), tuple(rec(v.iloc[:, i]) for i in range(v.shape[1])), rec(dict(v.attrs)))
+        if isinstance(v, pd.MultiIndex):   # it has no single backing array
+            return (name, tuple(rec(x) for x in v.tolist()), tuple(rec(x) for x in v.names),
+                    tuple(str(level.dtype) for level in v.levels))
         if isinstance(v, (pd.Series, pd.Index)):
             values = tuple(rec(x) for x in v.array.tolist()) if hasattr(v.array, "tolist") else tuple(rec(x) for x in v)
             labels = (rec(v.index), rec(v.name)) if isinstance(v, pd.Series) else tuple(rec(x) for x in v.names)
@@ -93,6 +123,8 @@ def canon(v, path: tuple = ()):
         return (name, tuple((rec(k), rec(x)) for k, x in v.items()))
     if isinstance(v, (set, frozenset)):
         return (name, tuple(sorted((rec(x) for x in v), key=repr)))
+    if isinstance(v, _BOOKKEEPING):   # holds no data
+        return (name,)
     if isinstance(v, BaseException):
         return (name, str(v))
     if isinstance(v, functools.partial):
@@ -116,6 +148,8 @@ def canon(v, path: tuple = ()):
                 state[slot] = getattr(v, slot)
     if state:
         return (name, rec(state))
+    if getattr(v, "__dict__", None) == {} and type(v).__repr__ is object.__repr__:
+        return (name,)   # an object of a Python class that holds nothing: its class is all there is to compare
     shown = repr(v)
     if " at 0x" in shown or " object at " in shown:
         raise Incomparable(f"cannot compare two {type(v).__name__} values")
@@ -143,6 +177,27 @@ def _code(code: types.CodeType):
 
 # --- finding the function ----------------------------------------------------------------------------------------------
 
+def _inner(obj, name: str):
+    """The function called `name` behind any decorators. One that does not say what it wraps (no functools.wraps)
+    still holds it in its closure; only a single match is trusted."""
+    obj = inspect.unwrap(obj)
+    seen, todo, found = set(), [obj], []
+    while todo and len(seen) < 50:
+        fn = todo.pop(0)
+        if not isinstance(fn, types.FunctionType) or fn in seen:
+            continue
+        seen.add(fn)
+        if fn.__code__.co_name == name:
+            found.append(fn)
+            continue
+        for cell in fn.__closure__ or ():
+            try:
+                todo.append(inspect.unwrap(cell.cell_contents) if callable(cell.cell_contents) else None)
+            except ValueError:   # an empty cell
+                pass
+    return found[0] if len(found) == 1 else obj
+
+
 def _resolve(module: str, function: str, tree: Path):
     """(owner, the plain function) for module:function, loaded from `tree`."""
     mod = importlib.import_module(module)
@@ -154,7 +209,7 @@ def _resolve(module: str, function: str, tree: Path):
     for part in parts[:-1]:
         owner = getattr(owner, part)
     raw = inspect.getattr_static(owner, parts[-1])
-    target = inspect.unwrap(raw.__func__ if isinstance(raw, (staticmethod, classmethod)) else raw)
+    target = _inner(raw.__func__ if isinstance(raw, (staticmethod, classmethod)) else raw, parts[-1])
     if not isinstance(target, types.FunctionType) or target.__code__.co_name != parts[-1]:
         raise RuntimeError(f"{function} is not a plain function or method (a decorator replaced it)")
     return owner, target
@@ -257,7 +312,7 @@ def pytest_runtest_setup(item):
     target = module
     for part in cfg["function"].split("."):
         target = getattr(target, part, None)
-    target = inspect.unwrap(getattr(target, "__func__", target)) if callable(target) else None
+    target = _inner(getattr(target, "__func__", target), cfg["function"].split(".")[-1]) if callable(target) else None
     if isinstance(target, types.FunctionType) and "__fixwitness_record__" not in target.__code__.co_names:
         try:
             _install(cfg)
@@ -305,6 +360,10 @@ def _foreign_state(values: tuple, tree: str, added: set[str]) -> str | None:
 
 def _replay(cfg: dict) -> None:
     _, fn = _resolve(cfg["module"], cfg["function"], Path(cfg["tree"]))
+    if cfg.get("other"):
+        blobs = pickle.loads(Path(cfg["calls"]).read_bytes())
+        Path(cfg["out"]).write_bytes(pickle.dumps(_blind(fn, cfg["function"], cfg["other"], blobs)))
+        return
     file = fn.__code__.co_filename
     watch, ran = set(cfg["lines"]), set()
 
@@ -326,7 +385,7 @@ def _replay(cfg: dict) -> None:
         entry: dict = {}
         try:
             args, kwargs = pickle.loads(blob)
-            canon((args, kwargs))
+            before = canon((args, kwargs))
             foreign = _foreign_state((*args, *kwargs.values()), cfg["tree"], added)
             if foreign:
                 raise Incomparable(f"a recorded object has state this version of the code does not have: {foreign}")
@@ -338,21 +397,77 @@ def _replay(cfg: dict) -> None:
                 ran.clear()
                 sys.settrace(trace)
                 try:
-                    value = fn(*args, **kwargs)
+                    value = _drained(fn(*args, **kwargs))
                     outcome = None
+                except Incomparable:
+                    raise
                 except Exception as exc:
                     outcome = ("raised", type(exc).__name__)
                 finally:
                     sys.settrace(None)
                 lines = sorted(ran)
                 entry = {"raised": outcome is not None, "lines": lines,
-                         "result": outcome or canon(value), "after": canon((args, kwargs)),
+                         "result": outcome or canon(value), "after": _changed_to(before, canon((args, kwargs))),
                          "shown": _short(value) if outcome is None else f"raised {outcome[1]}",
                          "call": _show(*pickle.loads(blob))}
         except Exception as exc:
             entry = {"skip": "not_comparable", "why": f"{type(exc).__name__}: {exc}"[:300]}
         results.append(entry)
         Path(cfg["out"]).write_bytes(pickle.dumps(results))
+
+
+def _blind(fn, function: str, other_file: str, blobs: list) -> list[str]:
+    """Changed parts of `fn` that no recorded call can see: broken on purpose, every call still gives the same
+    result and leaves its arguments the same. A broken version that raises on every call says nothing either way."""
+    from . import hardsame
+    parsed = hardsame._parsed(fn)
+    other = _find_node(ast.parse(Path(other_file).read_text(encoding="utf-8")), function.split("."))
+    if parsed is None or other is None:
+        return ["the changed code could not be read back"]
+
+    def run(blob):
+        args, kwargs = pickle.loads(blob)
+        value = _drained(fn(*args, **kwargs))
+        return canon(value), canon((args, kwargs))
+
+    base = []
+    for blob in blobs:
+        try:
+            base.append((blob, run(blob)))
+        except Exception:
+            pass
+    blind, original, started = hardsame.moved(parsed[1], other), fn.__code__, time.monotonic()
+    for label, index, make in hardsame._mutations(parsed[1], other, True)[:hardsame.MUTANTS]:
+        code = hardsame._mutant_code(parsed, fn, index, make)
+        if code is None:
+            continue
+        if time.monotonic() - started > hardsame.BUDGET:
+            blind.append(f"{label} (not tested within the time limit)")
+            break
+        fn.__code__ = code
+        ran = raised = False
+        try:
+            for blob, expected in base:
+                try:
+                    got = run(blob)
+                except Exception:
+                    raised = True
+                    continue
+                ran = True
+                if got != expected:
+                    break
+            else:
+                if ran and not raised:
+                    blind.append(label)
+        finally:
+            fn.__code__ = original
+    return blind
+
+
+def _changed_to(before, after):
+    """What a call turned its arguments into, or None when it left them alone. The two sides can load one recorded
+    argument differently (an object that holds functions has each side's own), which is not something the call did."""
+    return None if after == before else after
 
 
 def _short(value) -> str:
@@ -431,7 +546,7 @@ def _unverified(reason: str, **extra) -> dict:
 
 
 def _all_test_files(root: Path) -> list[str]:
-    return [f for f in _git(root, "ls-files", "*.py").splitlines() if _is_test_file(f) and Path(f).name != "conftest.py"]
+    return [f for f in _git(root, "ls-files", "*.py").splitlines() if _is_test_file(f) and Path(f).name != "conftest.py" and (root / f).is_file()]
 
 
 def _test_dirs(files: list[str], target: str) -> list[str]:
@@ -574,7 +689,27 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
             stats["not_comparable"] += cut
             stats["why"] = f"the replay hit the time limit with {cut} calls left"
         stats.update(changed=len(old_lines) + len(new_lines), not_copyable=record["not_copyable"], why=record["why"] or stats["why"])
-    out = verdict(stats, timed_out)
+        out = verdict(stats, timed_out)
+        if out["status"] == "SAME":   # the changed lines ran; could these calls have shown a difference?
+            blind = []
+            for tree, other, tag in ((root, old_root / rel, "new"), (old_root, root / rel, "old")):
+                result = Path(tmp, f"blind_{tag}.pkl")
+                job = {"module": module, "function": function, "tree": str(tree), "newer": str(root), "calls": str(calls),
+                       "other": str(other), "out": str(result)}
+                try:
+                    subprocess.run([sys.executable, "-m", "fixwitness.equiv.fromtests", json.dumps(job)], cwd=tree,
+                                   env=env_for(tree), capture_output=True, text=True, timeout=left())
+                    blind += [f"{label} ({tag} code)" for label in pickle.loads(result.read_bytes())]
+                except (subprocess.TimeoutExpired, OSError, pickle.PickleError, EOFError):
+                    blind.append(f"the {tag} code could not be tested within the time limit")
+            if blind:
+                out = _unverified(f"no difference on {out['calls']} calls your tests make, but they cannot tell: breaking "
+                                  f"{'; '.join(blind[:3])}{' and more' if len(blind) > 3 else ''} changes no result",
+                                  blind=blind)
+            else:   # tests show what they pass: an edit for other values looks exactly like no edit
+                return _unverified(f"no difference on {out['calls']} calls your tests make, and every changed line ran; that does not "
+                                   "show the versions are the same, since your tests may never pass a value they treat differently",
+                                   calls=out["calls"])
     if out["status"] == "UNVERIFIED":
         out["narrow"] = narrow
     return out

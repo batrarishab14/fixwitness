@@ -2,6 +2,21 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold
+  nothing; the old copy of the tree now gets the working tree's built extension modules when the edit leaves their
+  sources alone.
+- `equiv` / `check-edit`: a function of `returns` or `prices` now gets inputs without a schema: a series with one row per
+  day, and on every second input a table of two.
+- A newly passed argument is now one of the parts broken on purpose.
+- `check-edit --from-tests`: `zip`, `map` and similar results are compared by their items, random generators by their
+  state, and deeply nested values no longer count as uncomparable.
+- `check-edit --from-tests` no longer answers "same". Test calls can show a difference, but an edit for values the
+  tests never pass looks exactly like no edit, so agreement is now unverified; the answer names any changed part that no
+  call notices. Two-level indexes can be compared, a tracked but deleted test file no longer crashes the run, and an unverified
+  Python answer mentions the flag.
+- `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
+  tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.
+  Some harmless rewrites that were answered PASS are now inconclusive for that reason.
 - The check for untested conditions now runs inside nested queries (a `WITH` on a subquery, as in models inlined by
   `dbt-check`). It was skipped there, so a change that no generated row exercised could be called the same.
 - `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
