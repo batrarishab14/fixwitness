@@ -12,6 +12,7 @@ they are not part of this repository. Treat them as development results and expe
 | Real before/after SQL from merged dbt-utils, dbt-expectations and audit-helper commits | 22 of 23 fixes caught, 1 of 9 controls flagged | Untuned | Those projects' maintainers; labels by Claude |
 | pandas and Polars changes, fresh mutations | 7 of 14 caught, 0 of 10 false alarms | Untuned (a later re-run, after changes, gave 11 of 14) | Claude |
 | Library upgrades (pandas, Polars, DuckDB; 14 cases) | 6 of 8 changes caught, 0 of 6 false alarms; the other 2 reported `unverified` | Tuned (first run: 6 of 8, 0 of 6) | Claude, from upstream release notes |
+| MySQL 5.7 to 8.4 (`upgrade mysql`; three sets of 10 documented breaks and 10 queries that behave the same) | 9, 5 and 4 of 10 breaks caught, 0 of 30 flagged; the missed ones reported no difference, `unverified` or `NEEDS_SCHEMA` | Untuned (each set run once; the first set's miss was fixed, 10 of 10 tuned) | An AI model that did not write the feature, from MySQL documentation, checked on both servers |
 | Fixes to failing data jobs (56 fixes, 35 wrong) | 29 of 35 wrong fixes caught, 0 of 21 correct ones rejected. A sample test caught 6 | Tuned | The tool's author |
 
 A PASS or a `same` is evidence on generated inputs, not a proof. See [Limits](../README.md#limits).

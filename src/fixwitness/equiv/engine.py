@@ -1166,6 +1166,15 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             return _inconclusive(f"the old code raised on {crashed_before} of {crashed_before + len(kept)} generated columns "
                                  f"({first_crash}), so the {len(kept)} left say little about the edit. Fix: pass --schema "
                                  "with the column types it is called with", path=path, adapter=pair_adapter_name)
+        if verdict == "FAIL" and adapter_b is not adapter and not vacuous:
+            # a Polars port returns a new frame where pandas edited the caller's: say so, rather than call the outputs different
+            found = [x for d in diffs for x in d]
+            if found and all(x.kind == "part" and x.detail.startswith("only the old code changes argument ") for x in found):
+                edited = ", ".join(dict.fromkeys(x.detail.rsplit(" ", 1)[1] for x in found))
+                return _inconclusive(f"the old code changes its argument {edited} in place and the new code does not; what they "
+                                     f"return matched on {len(kept)} generated inputs, which does not prove it always does. It "
+                                     "matters only if a caller relies on the argument being changed", path=path,
+                                     adapter=pair_adapter_name, inputs_checked=len(kept))
         status = "PASS" if verdict == "PASS" else "FAIL_DIVERGENCE" if verdict == "FAIL" else "UNSURE"
         line_note = None
         if line_report is not None and verdict == "PASS":

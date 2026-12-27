@@ -112,6 +112,7 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | pandas to Polars rewrite (`--profile migration`) | works; tried on a small set written by the author |
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
 | Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 6 of 8 documented release-note changes caught, 2 more reported as loud (the API was removed, so the code crashes after the upgrade) and 0 of 6 controls flagged; see [measured results](docs/RESULTS.md); PostgreSQL only run with the same version on both sides here |
+| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9, 5 and 4 of 10 documented breaks caught on three unseen sets, 0 of 30 safe queries flagged; no difference found does not mean safe; see [measured results](docs/RESULTS.md) |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works |
 
 **Numbers:** see [measured results](docs/RESULTS.md), with who wrote the cases and whether the tool was tuned on them.
@@ -163,6 +164,8 @@ For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes
 Snowflake and BigQuery SQL is run on DuckDB after translation, not on the warehouse; results carry a `dialect transfer:` note listing where that may differ. What was measured and what was not: [docs/DIALECT_COMPAT.md](docs/DIALECT_COMPAT.md).
 
 **Postgres:** `fixwitness verify old.sql new.sql --dialect postgres --postgres-local` runs both queries, as written, on a throwaway Postgres that fixwitness creates and deletes (needs `initdb`/`pg_ctl` installed and `pip install "psycopg[binary]"`). You give it no server, so it cannot touch your data. It executes one read-only query per file, and answers PASS only when both queries succeed on at least 20 inputs, return rows on at least 3, agree with the rows reversed, and every changed part was exercised. If the new query reads a differently named table in place of an old one, it is checked as if both hold the same rows, and agreement is then not a PASS. Without `--schema`, column types are guessed from the SQL and the output says so. `--schema` can also be a folder: the CREATE TABLE statements in its `.sql` files are used. For `{{ ds }}` and similar, give a value with `--var ds=2026-01-31`; the verdict is then for that value only. Comments, grants and owner changes beside a view are not run. Queries that read the clock, or build an array with no ORDER BY, are refused unless you opt in: `--freeze-clock` runs them at five fixed moments, and `--ignore-array-order` compares the contents of arrays returned as columns. Both are weaker checks, and every answer that used one says so. If your queries call functions your repository defines, pass `--postgres-setup sql/functions/` (files or folders; only function, type and domain definitions are run). If one version writes `orders` and the other `sales.orders`, pass `--search-path sales`; without it an agreement is not a PASS.
+
+**SQL Server:** `fixwitness verify old.sql new.sql --engine sqlserver --schema tables.sql` starts a SQL Server in a throwaway Docker container (`pip install pymssql`), runs both scripts as written on the same generated rows, and compares the result sets and the tables each leaves behind, column types included. Scripts may hold several statements, temporary tables and templates: give template values with `--var NAME=VALUE`. PASS normally needs both scripts to run on at least 10 inputs, the old one to give at least 3 different outputs, and no input, the empty ones included, to tell them apart. It is not a proof. Column types are compared exactly for tables, temporary ones included on SQL Server, and only broadly for result sets. Tables no file defines, such as temporary tables from an earlier step, are guessed from the server's errors on SQL Server and MySQL, and the answer says so. `--engine mysql`, `oracle` and `db2` run the same way but are less tested. `--engine-url` uses a server that is already running; give it only a throwaway one, because the scripts run on it.
 
 **Which engine runs your SQL** (Postgres, Databricks and Spark, SQL inside Airflow DAGs, other dialects) and what each cannot show: [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
 
@@ -236,14 +239,14 @@ fixwitness verify old.py new.py --schema 'id=int,customer=str,amount=float' --pr
 ```
 
 ```text
-fixwitness verify [FAIL_DIVERGENCE]: FAIL: new.py vs None on 79 generated inputs (pandas)
+fixwitness verify [FAIL_DIVERGENCE]: FAIL: new.py vs None on 82 generated inputs (pandas)
 smallest differing input (1 rows): columns ['id', 'customer', 'amount']
   [0, '', None]
 only when the data can hold a null: needs a null in column amount (if that column is never null, this difference cannot happen)
 difference: value differs in column amount: 0.0 -> nan
 ```
 
-(`vs None` is how the current version prints a pair of files; it is not a git base.) The same file against itself prints `fixwitness verify [PASS]: PASS: old.py vs None on 79 generated inputs (pandas)` and a `proof digest`, exit code 0.
+(`vs None` is how the current version prints a pair of files; it is not a git base.) The same file against itself prints `fixwitness verify [PASS]: PASS: old.py vs None on 82 generated inputs (pandas)` and a `proof digest`, exit code 0.
 
 ### What each outcome means
 
@@ -725,6 +728,23 @@ The environment running fixwitness also needs `duckdb` installed (`pip install d
 
 An example project is in [`examples/dbt_upgrade`](examples/dbt_upgrade): between `duckdb` 1.1.3 and 2.0.1,
 `date_trunc` on a date changes from returning a `DATE` to a `TIMESTAMP`, and the check reports it.
+
+## Upgrading MySQL (`fixwitness upgrade mysql`)
+
+```bash
+pip install pymysql cryptography        # and Docker
+fixwitness upgrade mysql report.sql --schema schema.sql --from 5.7 --to 8.4
+```
+
+fixwitness starts both versions in throwaway containers, loads the same generated rows into each and runs the query
+as written. It reports a query that fails on the new version, different rows, or a different row order (`GROUP BY` no
+longer sorts in MySQL 8), with the smallest rows that show it. It needs no production data and no query log. Tables
+are created with `utf8mb4_general_ci` on both sides; a column collation you declare in `--schema` is kept. To replay a
+real query log against real data, use Percona's `pt-upgrade`.
+
+**No difference found does not mean the upgrade is safe.** The exit code is 0, but the generated rows may never have
+reached the value that breaks: on three sets of documented breaking changes it had not seen, the check caught 9, 5 and
+4 of 10. Trust a reported difference, which comes with rows that show it.
 
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
 

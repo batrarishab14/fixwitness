@@ -15,6 +15,7 @@ import ast
 import copy
 import datetime
 import decimal
+import difflib
 import inspect
 import random
 import time
@@ -125,6 +126,8 @@ _OPPOSITE = {"first": "last", "last": "first", "left": "inner", "inner": "left",
 _ORDER_ONLY = {"sort", "sort_values", "sort_index"}   # unobservable when row order is not compared
 _NO_EFFECT = {"lazy", "collect", "copy"}   # leaving these out changes speed or aliasing, not values
 
+# built-ins that wrap a value: passing the value through unwrapped is a broken version
+_WRAPPERS = {"abs", "bool", "float", "int", "list", "max", "min", "round", "set", "sorted", "str", "tuple"}
 _QUIET_CALLS = {"warn", "print", "debug", "info", "warning", "error", "exception", "log"}
 
 
@@ -194,6 +197,8 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
             loops.add(id(n.test))   # forcing a loop test to True would never end
         elif isinstance(n, ast.comprehension):
             tests |= {id(t) for t in n.ifs}
+    given = {(k.arg, ast.dump(k.value)) for stmt in _body(other) for n in ast.walk(stmt) if isinstance(n, ast.Call)
+             for k in n.keywords}
     out = []
 
     def add(label, i, make):
@@ -205,6 +210,11 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
         text = ast.unparse(n)[:60]
         if isinstance(n, ast.Constant) and id(n) in tests:
             continue
+        if isinstance(n, ast.Call):   # an argument the other version does not pass: leave it out again
+            for k in n.keywords:
+                if k.arg and (k.arg, ast.dump(k.value)) not in given:
+                    add(f"`{k.arg}=` left out", i, lambda t, arg=k.arg: ast.Call(
+                        t.func, t.args, [x for x in t.keywords if x.arg != arg]))
         if id(n) in tests or id(n) in loops:
             if id(n) in tests:
                 add(f"`{text}` always true", i, lambda t: ast.Constant(True))
@@ -220,6 +230,9 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr not in _NO_EFFECT \
                 and not (not ordered and n.func.attr in _ORDER_ONLY) and id(n) not in summed:
             add(f"`{text}` skipped", i, lambda t: t.func.value)
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _WRAPPERS and n.args \
+                and not (not ordered and n.func.id == "sorted") and not isinstance(n.args[0], ast.Starred):
+            add(f"`{text}` reduced to its first argument", i, lambda t: t.args[0])
         elif isinstance(n, ast.BinOp):
             # x + 0, x * 1: dropping the neutral side changes nothing by construction
             neutral = 0 if isinstance(n.op, (ast.Add, ast.Sub)) else 1 if isinstance(n.op, (ast.Mult, ast.Div)) else None
@@ -229,6 +242,21 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
         elif isinstance(n, ast.Compare):
             add(f"`{text}` always true", i, lambda t: ast.Constant(True))
     return out
+
+
+def moved(node, other) -> list[str]:
+    """Statements both versions have, in another place. Nothing can be broken to test a move."""
+    def statements(f):
+        return [n for stmt in _body(f) for n in ast.walk(stmt) if isinstance(n, ast.stmt) and not hasattr(n, "body")]
+
+    mine = statements(node)
+    a, b = [ast.dump(n) for n in statements(other)], [ast.dump(n) for n in mine]
+    removed, added = set(), {}
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag != "equal":
+            removed.update(a[i1:i2])
+            added.update((b[j], mine[j]) for j in range(j1, j2))
+    return [f"`{ast.unparse(n)[:60]}` moved" for key, n in added.items() if key in removed]
 
 
 def _find_code(code: types.CodeType, want: types.CodeType) -> types.CodeType | None:

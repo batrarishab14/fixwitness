@@ -2470,6 +2470,14 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
         rec["status"] = "NEEDS_SCHEMA"
         rec["detail"] = f"nothing was run: {ctx['star_unresolved_msg']}"
+    if rec.get("status") == "NEEDS_SCHEMA" and not (project_old or project_new or manifest_old or manifest_new):
+        from fixwitness.outcolumns import changed_columns, only_layout_changed
+        renamed = changed_columns(old_text, new_text, dialect)
+        if only_layout_changed(old_text, new_text, dialect):
+            rec.update(verdict="equivalent", status="PASS",
+                       detail="only spacing or comments changed (read from the SQL; nothing was run)")
+        elif renamed:
+            rec.update(verdict="different", status="FAIL_DIVERGENCE", detail=renamed)
     return rec
 
 
@@ -3047,6 +3055,35 @@ def repro_sql(rec: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def _print_run(rec: dict, as_json: bool) -> int:
+    """Print the record of a run on a real server and return the exit code."""
+    import json
+    if as_json:
+        print(json.dumps(rec, indent=2, default=str))
+    else:
+        print(f"fixwitness verify [{rec['status']}]: {rec['detail']}")
+        ce = rec.get("counterexample")
+        if ce:
+            for t, rows in ce["tables"].items():
+                print(f"--- input {t}\n{rows.rstrip()}")
+            print(f"--- old result\n{ce['old_result'].rstrip()}\n--- new result\n{ce['new_result'].rstrip()}")
+        for n in rec.get("notes", []):
+            print("note: " + n)
+    return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
+
+
+def _verify_on_engine(args, old_sql: str, new_sql: str, schema_text: str | None) -> int:
+    from pathlib import Path
+
+    from fixwitness.engineverify import verify_engine
+    rec = verify_engine(old_sql, new_sql, args.engine, schema_text, args.max_cases or 40,
+                        args.seed if args.seed is not None else 1337, args.ordered, int(args.time_budget or 3600),
+                        args.engine_url, dict(v.split("=", 1) for v in (args.var or []) if "=" in v))
+    if args.emit_repro and rec.get("repro_sql"):
+        Path(args.emit_repro).write_text(rec["repro_sql"], encoding="utf-8")
+    return _print_run(rec, args.json)
+
+
 def verify_command(args) -> int:
     """`fixwitness verify OLD NEW`: .sql files run here; .py files go to the equivalence engine."""
     import json
@@ -3073,6 +3110,8 @@ def verify_command(args) -> int:
         if getattr(args, "spark_local", False) and (args.dialect or "databricks").lower() not in ("databricks", "spark"):
             print("fixwitness verify: --spark-local needs --dialect databricks or spark", file=sys.stderr)
             return 2
+        if getattr(args, "engine", None):
+            return _verify_on_engine(args, old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text)
         if getattr(args, "postgres_local", False) or getattr(args, "spark_local", False):
             if getattr(args, "spark_local", False):
                 from fixwitness.sparkverify import verify_spark as verify_native
@@ -3089,18 +3128,7 @@ def verify_command(args) -> int:
             rec = verify_native(old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text,
                                   args.max_cases or 200, args.seed if args.seed is not None else 1337, args.ordered,
                                   **options)
-            if args.json:
-                print(json.dumps(rec, indent=2, default=str))
-            else:
-                print(f"fixwitness verify [{rec['status']}]: {rec['detail']}")
-                ce = rec.get("counterexample")
-                if ce:
-                    for t, rows in ce["tables"].items():
-                        print(f"--- input {t}\n{rows.rstrip()}")
-                    print(f"--- old result\n{ce['old_result'].rstrip()}\n--- new result\n{ce['new_result'].rstrip()}")
-                for n in rec.get("notes", []):
-                    print("note: " + n)
-            return {"equivalent": 0, "different": 1}.get(rec["verdict"], 2)
+            return _print_run(rec, args.json)
         from fixwitness.udfs import expand
         old_sql, old_udfs = expand(old.read_text(encoding="utf-8"), old, args.dialect)
         new_sql, new_udfs = expand(new.read_text(encoding="utf-8"), new, args.dialect)

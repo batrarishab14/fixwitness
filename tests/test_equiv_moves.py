@@ -105,3 +105,12 @@ def test_a_column_the_guess_missed_is_added(tmp_path):
     res = _run(tmp_path, body.format(lib="pd", ids="values", row="_, row in comments.iterrows()"),
                body.format(lib="pl", ids="to_list()", row="row in comments.iter_rows(named=True)"))
     assert "KeyError" not in str(res)
+
+
+@pytest.mark.parametrize("shift,verdict", [("1", "INCONCLUSIVE"), ("2", "FAIL")])
+def test_an_in_place_edit_alone_is_not_called_a_difference(tmp_path, shift, verdict):
+    res = _run(tmp_path, 'def f(df):\n    df["y"] = df["x"] + 1\n    return df',
+               f'def f(df):\n    return df.with_columns((pl.col("x") + {shift}).alias("y"))')
+    assert res["verdict"] == verdict, res.get("reason")
+    if verdict == "INCONCLUSIVE":
+        assert "changes its argument df in place" in res["reason"]
