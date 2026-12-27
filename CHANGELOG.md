@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- The check for untested conditions now runs inside nested queries (a `WITH` on a subquery, as in models inlined by
+  `dbt-check`). It was skipped there, so a change that no generated row exercised could be called the same.
 - `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
   processes (`FIXWITNESS_WORKERS=1` turns this off), the same loaded rows serve the old and the new query, and the
   check for untested conditions stops as soon as its answer is settled. Answers are unchanged.
