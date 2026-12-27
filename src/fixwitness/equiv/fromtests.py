@@ -413,7 +413,7 @@ def _blind(fn, function: str, other_file: str, blobs: list) -> list[str]:
             base.append((blob, run(blob)))
         except Exception:
             pass
-    blind, original, started = [], fn.__code__, time.monotonic()
+    blind, original, started = hardsame.moved(parsed[1], other), fn.__code__, time.monotonic()
     for label, index, make in hardsame._mutations(parsed[1], other, True)[:hardsame.MUTANTS]:
         code = hardsame._mutant_code(parsed, fn, index, make)
         if code is None:

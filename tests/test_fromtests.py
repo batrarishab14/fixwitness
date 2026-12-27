@@ -187,3 +187,17 @@ def test_random_state_is_compared_by_its_state():
     for make in (np.random.RandomState, np.random.default_rng):
         assert fromtests.canon(make(1)) == fromtests.canon(make(1))
         assert fromtests.canon(make(1)) != fromtests.canon(make(2))
+
+
+def test_a_moved_statement_is_not_same(tmp_path):
+    # every basket has prices, so the guard always passes and the move never shows
+    old = OLD.replace("    out = 0\n", "    share = rate / len(basket.prices or [1])\n    if rate < 0:\n        raise ValueError\n    out = 0\n")
+    new = OLD.replace("    out = 0\n", "    if rate < 0:\n        raise ValueError\n    share = rate / len(basket.prices or [1])\n    out = 0\n")
+    res = _check(_repo(tmp_path, new, old=old))
+    assert res["status"] == "UNVERIFIED" and "moved" in res["reason"], res
+
+
+def test_a_new_argument_the_calls_do_not_exercise_is_not_same(tmp_path):
+    old = OLD.replace("return out * rate", "return sorted([out * rate])[0]")
+    res = _check(_repo(tmp_path, old.replace("[out * rate])", "[out * rate], reverse=True)"), old=old))
+    assert res["status"] == "UNVERIFIED" and "reverse" in res["reason"], res
