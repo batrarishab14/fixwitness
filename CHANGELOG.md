@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
+  processes (`FIXWITNESS_WORKERS=1` turns this off), the same loaded rows serve the old and the new query, and the
+  check for untested conditions stops as soon as its answer is settled. Answers are unchanged.
 - `dbt-check` / `dbt-impact`: when every changed model gives the same result with the same columns and types, the models
   downstream take that answer without being run.
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
