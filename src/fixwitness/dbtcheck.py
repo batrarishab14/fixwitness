@@ -95,6 +95,7 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
             plain = re.sub(r"\x1b\[[0-9;]*m", "", getattr(exc, "output", ""))
             new = [n for n in dict.fromkeys(_FAILED_NODE.findall(plain)) if n not in excluded]
             if not new or "--exclude" in cmd or "--select" in cmd or attempt == 7:
+                _explain_missing_profile(project, plain, exc)
                 raise
             excluded += new
     m = target / "manifest.json"
@@ -102,6 +103,21 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
         raise CheckError(f"the compile command wrote no {m}")
     (target / _EXCLUDED).write_text(json.dumps(excluded), encoding="utf-8")
     return m
+
+
+_NO_PROFILE = re.compile(r"profiles[- ]dir|profiles\.yml|Could not find profile", re.IGNORECASE)
+
+
+def _explain_missing_profile(project: Path, output: str, exc: CheckError) -> None:
+    """dbt's own message does not say what to write; add the smallest profile that compiles a DuckDB project."""
+    if not _NO_PROFILE.search(output):
+        return
+    found = re.search(r"^profile:\s*['\"]?([\w.-]+)", (project / "dbt_project.yml").read_text(encoding="utf-8"), re.MULTILINE)
+    if found:
+        raise CheckError(f"{exc}\n\ndbt has no profile named {found[1]}. If this project runs on DuckDB, save these lines "
+                         f"as {project / 'profiles.yml'} and run again (needs dbt-duckdb):\n\n{found[1]}:\n  target: dev\n"
+                         "  outputs:\n    dev:\n      type: duckdb\n      path: fixwitness.duckdb\n\n"
+                         "For another warehouse, use the profile you normally run this project with.") from exc
 
 
 def _moved_sources(old_project: Path, new_project: Path) -> dict:
