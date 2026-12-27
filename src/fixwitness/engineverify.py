@@ -8,6 +8,7 @@ and no input, the empty ones included, told the two apart. Anything less is no v
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import decimal
 import random
@@ -25,6 +26,9 @@ _CHANGING = re.compile(r"\b(getdate|getutcdate|sysdatetime|sysutcdatetime|sysdat
                        r"current_date|current_time|sysdate|systimestamp|curdate|curtime|utc_timestamp|utc_date|"
                        r"newid|newsequentialid|sys_guid|uuid|uuid_short|rand|dbms_random|crypt_gen_random)\b|"
                        r"\b(now|localtime|localtimestamp|unix_timestamp)\s*\(", re.I)
+_CLOCK = re.compile(r"\b(current_timestamp|current_date|current_time|curdate|curtime|utc_timestamp|utc_date)\b|"
+                    r"\b(now|localtime|localtimestamp|unix_timestamp)\b(?:\s*\()?", re.I)   # follow MySQL's SET timestamp
+_DEFAULTS = re.compile(r"(?i)\b(default|on\s+update)\s+(\(\s*)?(current_timestamp|now|localtimestamp|localtime)\b")
 _NOISE = re.compile(r"'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/", re.S)     # strings and comments
 
 
@@ -89,6 +93,16 @@ def conditionals(text: str) -> str:
     return text
 
 
+_SQLPLUS = re.compile(r"(?im)^[ \t]*(?:(?:rem|remark|prompt|spool|whenever|accept)\b[^\n]*|column[ \t]+\S+[ \t]+(?:format|heading)\b[^\n]*|"
+                      r"set[ \t]+(?:serveroutput|echo|pages|pagesize|linesize|lines|feedback|trimspool|trimout|long|"
+                      r"longchunksize|numwidth|tab|define|verify|heading|sqlblanklines|termout|timing)\b[^\n]*)$")
+
+
+def without_sqlplus(text: str) -> str:
+    """The script without the lines only the SQL*Plus client reads."""
+    return _SQLPLUS.sub("", text)
+
+
 def fill(text: str, variables: dict[str, str]) -> str:
     """Replace `{{ name }}` and `@name` with the values given by --var. Schema placeholders that are not given
     (`@cdmDatabaseSchema.`, `{{ target_schema }}.`) mean the database the check creates, so they are removed."""
@@ -136,9 +150,8 @@ def split_script(text: str, engine: str) -> list[str]:
     """The pieces the server is sent one at a time: T-SQL batches (`GO`), otherwise single statements."""
     if engine == "sqlserver":
         return [p.strip() for p in re.split(r"(?im)^[ \t]*GO[ \t]*;?[ \t]*$", text) if p.strip()]
-    if engine == "oracle" and re.search(r"(?im)^\s*(begin|declare|create\s+(or\s+replace\s+)?(procedure|function|trigger|package))\b",
-                                        _NOISE.sub(" ", text)):
-        return [p.strip() for p in re.split(r"(?m)^[ \t]*/[ \t]*$", text) if p.strip()]
+    if engine == "oracle":
+        return _split_oracle(text)
     parts, start = [], 0
     for m in re.finditer(r"'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|--[^\n]*|/\*.*?\*/|;", text, re.S):
         if m.group(0) == ";":
@@ -148,12 +161,35 @@ def split_script(text: str, engine: str) -> list[str]:
     return [p.strip() for p in parts if _NOISE.sub(" ", p).strip()]
 
 
-def check_text(text: str) -> None:
+_PLSQL = re.compile(r"(?i)\s*(begin|declare|create\s+(or\s+replace\s+)?((non)?editionable\s+)?"
+                    r"(procedure|function|trigger|package|type))\b")
+
+
+def _split_oracle(text: str) -> list[str]:
+    """SQL statements end at `;`; a PL/SQL block ends at a line holding only `/`."""
+    parts, at, size = [], 0, len(text)
+    skip = re.compile(r"(?:\s+|--[^\n]*|/\*.*?\*/|^[ \t]*/[ \t]*$)*", re.S | re.M)
+    token = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|;|^[ \t]*/[ \t]*$", re.S | re.M)
+    while True:
+        at = skip.match(text, at).end()
+        if at >= size:
+            return parts
+        ends = ("/",) if _PLSQL.match(text, at) else (";", "/")
+        stop, after = size, size
+        for m in token.finditer(text, at):
+            if m.group(0).strip() in ends:
+                stop, after = m.start(), m.end()
+                break
+        parts.append(text[at:stop].strip())
+        at = after
+
+
+def check_text(text: str, engine: str = "") -> None:
     bare = _NOISE.sub(" ", text)
     bad = _REFUSED.search(bare)
     if bad:
         raise Refused(f"the script holds {bad.group(0).upper()}, which is not run")
-    changing = _CHANGING.search(bare)
+    changing = _CHANGING.search(_CLOCK.sub(" ", bare) if engine == "mysql" else bare)
     if changing:
         raise Refused(f"{changing.group(0).rstrip('( ')}: the result changes between runs")
 
@@ -164,6 +200,38 @@ def _creates(text: str) -> set[str]:
     found = re.findall(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?([\w.#\[\]\"`]+)", bare)
     found += re.findall(r"(?i)\bselect\b[^;]*?\binto\s+([\w.#\[\]\"`]+)\s", bare)
     return {n.split(".")[-1].strip('[]"`').lower() for n in found}
+
+
+def reads_clock(text: str) -> bool:
+    """The script uses the current time somewhere other than a column default."""
+    return bool(_CLOCK.search(_DEFAULTS.sub(" ", _NOISE.sub(" ", text))))
+
+
+def definitions_of(text: str) -> list[str]:
+    """The statements that define something whose definition is not compared by running (constraints, defaults,
+    indexes, views, routines, grants). `CREATE TABLE ... AS SELECT` is not one: its result is compared."""
+    bare = re.sub(r"--[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+    # the ends of statements are looked for with the insides of strings blanked; the text kept is the original
+    masked = re.sub(r"'(?:[^']|'')*'", lambda m: "'" + "_" * (len(m.group(0)) - 2) + "'", bare)
+    found = []
+    for m in re.finditer(r"(?i)\b(create|alter|comment\s+on|grant|revoke)\b", masked):
+        rest, whole = masked[m.start():], bare[m.start():]
+        if re.match(r"(?i)create\s+(or\s+(replace|alter)\s+)?(\w+\s+)?(procedure|proc|function|trigger|package)\b", rest):
+            end = re.search(r"(?im)^[ \t]*(go|/)[ \t]*$", rest)
+        elif table := re.match(r"(?i)create\s+((global\s+)?temporary\s+)?table\s+(if\s+not\s+exists\s+)?[^\s(]+\s*", rest):
+            if not rest.startswith("(", table.end()):
+                continue                        # CREATE TABLE ... AS SELECT
+            depth, at = 0, table.end()
+            for at in range(table.end(), len(rest)):
+                depth += {"(": 1, ")": -1}.get(rest[at], 0)
+                if not depth:
+                    break
+            found.append(plain(whole[:at + 1 + re.match(r"[^;\n]*", rest[at + 1:]).end()]))
+            continue
+        else:
+            end = re.search(r"(?im);|^[ \t]*go[ \t]*$", rest)
+        found.append(plain(whole[:end.start()] if end else whole))
+    return found
 
 
 def plain(text: str) -> str:
@@ -408,8 +476,26 @@ class Runner:
         self.tables: dict = {}
         self.temporary: list[str] = []    # temporary tables the scripts create; compared if still there at the end
         self.failed: list[str] = []      # statements of --schema the server rejected
+        self.fresh = False               # the scripts define or alter objects, so each run needs a new space
+        self._setup: list = []           # the calls that build a space, to repeat in a new one
+        self._runs = 0
+
+    def renew(self) -> None:
+        """Leave behind everything the last run defined: views, routines, indexes, altered columns."""
+        e = self.engine
+        with contextlib.suppress(Exception):
+            e.drop_space()
+        base = e.space.split("_r")[0]
+        self._runs += 1
+        e.database, e.space = None, f"{base}_r{self._runs}"
+        e.create_space()
+        steps, self._setup, failed = self._setup, [], list(self.failed)
+        for method, args in steps:
+            getattr(self, method)(*args)
+        self.failed = failed
 
     def create(self, schema_statements: list[str], made_by_script: set[str]) -> None:
+        self._setup.append(("create", (schema_statements, made_by_script)))
         con = self.engine.connect()
         cur = con.cursor()
         for batch in schema_statements:
@@ -440,6 +526,7 @@ class Runner:
 
     def define(self, table: str, columns: list[tuple[str, str]]) -> None:
         """(Re)create an input table with these columns."""
+        self._setup.append(("define", (table, columns)))
         e = self.engine
         con = e.connect()
         cur = con.cursor()
@@ -480,6 +567,8 @@ class Runner:
 
     def run(self, pieces: list[str], data: dict) -> tuple:
         """("ok", [(label, columns, rows)]) or ("err", message), leaving the database as it was."""
+        if self.fresh:
+            self.renew()
         try:
             self.load(data)
         except Exception as exc:
@@ -490,6 +579,8 @@ class Runner:
         before = set(e.tables(cur))
         loaded = {t: self._snapshot(cur, t) for t in self.tables}
         out, error = [], None
+        if e.name == "mysql":
+            cur.execute("SET timestamp = 1893456000")     # the same "now" for both scripts and every run
         try:
             for piece in pieces:
                 cur.execute(piece)
@@ -649,6 +740,8 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
     moved = moved_schemas(old_text, new_text)
     try:
         old, new = (fill(t, dict(variables or {})) for t in (old_text, new_text))
+        if engine_name == "oracle":
+            old, new = without_sqlplus(old), without_sqlplus(new)
         if plain(old) == plain(new) and not moved:
             filled = " with these --var values" if variables else ""
             return _result("equivalent", "PASS", f"the scripts are identical{filled}, apart from comments, layout and the "
@@ -658,18 +751,24 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
         if missing:
             return _result("unverified", "NEEDS_INPUT", f"nothing was run: give a value for {', '.join(missing[:8])} "
                            "(--var NAME=VALUE)")
-        check_text(old)
-        check_text(new)
-        if not schema_text:
+        check_text(old, engine_name)
+        check_text(new, engine_name)
+        if not schema_text and not (_creates(old) and _creates(new)):    # self-contained scripts need none
             return _result("unverified", "NEEDS_SCHEMA", "nothing was run: --engine needs the table definitions "
                            "(--schema FILE with CREATE TABLE statements)")
         dialect = {"sqlserver": "tsql", "mysql": "mysql", "oracle": "oracle"}.get(engine_name)
         with serverdb.server(engine_name, url) as engine:
-            rec = _check(engine, old, new, fill(schema_text, dict(variables or {})), dialect, max_inputs, seed,
+            rec = _check(engine, old, new, fill(schema_text or "", dict(variables or {})), dialect, max_inputs, seed,
                          ordered, budget_s)
         if moved and rec["verdict"] == "equivalent":
             rec.update(verdict="unverified", status="UNSURE", detail="the scripts now name a different schema, which one "
                        "test database cannot show: " + "; ".join(moved[:6]))
+        if rec["verdict"] == "equivalent" and definitions_of(old) != definitions_of(new):
+            rec.update(verdict="unverified", status="UNSURE", detail="same rows and columns, but a definition changed "
+                       "that running does not compare (constraints, defaults, indexes, views, routines or grants)")
+        elif rec["verdict"] == "equivalent" and engine_name == "mysql" and (reads_clock(old) or reads_clock(new)):
+            rec.update(verdict="unverified", status="UNSURE", detail="no difference with the clock held at one fixed "
+                       "time, but the scripts use the current time and other times were not tried")
         return rec
     except Refused as exc:
         return _result("unverified", "UNSURE", f"nothing was run: {exc}")
@@ -703,13 +802,16 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     deadline = time.monotonic() + budget_s
     engine = runner.engine
     definitions = split_script(schema_text, engine.name)
+    runner.fresh = any(not d.lower().startswith("create table") for d in definitions_of(old) + definitions_of(new))
     old_p, new_p = split_script(old, engine.name), split_script(new, engine.name)
     runner.create(definitions, _creates(old) & _creates(new))
     tables = runner.read_tables(old + "\n" + new)
     if engine.name in ("sqlserver", "mysql"):
         # a temporary table from an earlier step cannot outlive a connection, so it becomes an ordinary one
+        # (`#name` is T-SQL; in MySQL `#` starts a comment)
         made = _creates(old) | _creates(new)
-        borrowed = {n for n in re.findall(r"#(\w+)", _NOISE.sub(" ", old + new)) if "#" + n.lower() not in made}
+        borrowed = {n for n in re.findall(r"#(\w+)", _NOISE.sub(" ", old + new)) if "#" + n.lower() not in made} \
+            if engine.name == "sqlserver" else set()
         for n in borrowed:
             old_p, new_p = ([re.sub(rf"#{n}\b", f"fw_temp_{n}", p) for p in ps] for ps in (old_p, new_p))
         guessed.update(learn_tables(runner, old_p, new_p))
