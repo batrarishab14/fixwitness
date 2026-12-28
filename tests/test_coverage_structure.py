@@ -20,6 +20,13 @@ def _record(old: str, new: str) -> dict:
     (f"select case when {NEVER} then n else 0 end as f from t", f"select case when {NEVER} then m else 0 end as f from t"),
     ("select x from t group by x having count(*) > 0 or count(y) = count(z) * 977 + 13",
      "select x from t group by x having count(*) > 0 or count(w) = count(z) * 977 + 13"),
+    # the same kinds of change with a CASE or a SELECT added, so the two queries no longer line up one to one
+    (f"select case when {NEVER} then n else 0 end as f, m as g from t",
+     f"select case when {NEVER} then m else 0 end as f, case when 1 = 1 then m end as g from t"),
+    (f"select case when {NEVER} then n else 0 end as f from t",
+     f"with s as (select * from t) select case when {NEVER} then m else 0 end as f from s"),
+    ("select x from t group by x having count(*) > 0 or count(y) = count(z) * 977 + 13",
+     "with s as (select * from t) select x from s group by x having count(*) > 0 or count(w) = count(z) * 977 + 13"),
 ])
 def test_unexercised_change_is_not_called_the_same(old, new):
     record = _record(old, new)
@@ -32,6 +39,8 @@ def test_unexercised_change_is_not_called_the_same(old, new):
      "select case when n > 0 then case when m is null then 0 else m end else 0 end as f from t"),
     ("select x, count(*) as c from t group by x having count(*) > 1", "select x, count(*) as c from t group by x having count(*) >= 2"),
     ("select x, count(*) as c from t group by 1 having c > 1", "select x, count(*) as c from t group by 1 having 1 < c"),
+    ("select n from t where n > 0", "with s as (select * from t) select n from s where n > 0"),
+    ("select case when n > 0 then m end as f from t", "with s as (select * from t) select case when n > 0 then m end as f from s"),
 ])
 def test_harmless_rewrites_stay_the_same(old, new):
     record = _record(old, new)
