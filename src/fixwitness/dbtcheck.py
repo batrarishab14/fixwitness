@@ -457,6 +457,20 @@ def _hint_build_upstream(res: dict, manifest: Path) -> None:
                 "are not built: build them, or rerun with --build-upstream on a development target")
 
 
+def _share_packages(project: Path, old_project: Path) -> None:
+    """Copy the installed dbt packages to the base when both sides declare the same ones: no second download."""
+    installed = project / "dbt_packages"
+    if not installed.is_dir() or (old_project / "dbt_packages").exists():
+        return
+    for name in ("packages.yml", "dependencies.yml", "package-lock.yml"):
+        a, b = project / name, old_project / name
+        if name == "package-lock.yml" and not (a.is_file() and b.is_file()):
+            continue
+        if (a.read_bytes() if a.is_file() else None) != (b.read_bytes() if b.is_file() else None):
+            return
+    shutil.copytree(installed, old_project / "dbt_packages", symlinks=True)
+
+
 @contextlib.contextmanager
 def _base_worktree(project: Path, rev: str):
     """The project folder as it is at git revision REV, in a temporary worktree (removed afterwards)."""
@@ -475,7 +489,9 @@ def _base_worktree(project: Path, rev: str):
         raise CheckError(f"could not check out the base revision {rev}: {p.stderr.strip()[-300:]} "
                          "(in CI, use actions/checkout with fetch-depth: 0)")
     try:
-        yield wt / project.resolve().relative_to(root.resolve())
+        old_project = wt / project.resolve().relative_to(root.resolve())
+        _share_packages(project, old_project)
+        yield old_project
     finally:
         subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(wt)], capture_output=True)
         shutil.rmtree(tmp, ignore_errors=True)

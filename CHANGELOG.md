@@ -2,6 +2,11 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- New `fixwitness try`: a first answer on a project with no settings. It finds a change it can check, sets up the
+  declared dependencies (and a throwaway DuckDB profile for dbt), stops after 5 minutes, and says why when it cannot.
+- Python checks: no "differs" only because an object set its attributes in another order, or because a NumPy boolean or
+  integer replaced a plain one. A difference in a returned value no longer crashes `check-edit`.
+- `dbt-check` copies the installed packages to the base when both versions declare the same ones.
 - pandas to Polars: an old file that does not import pandas by name is still run on pandas, and a plain text or number parameter is not given a table.
 - `equiv` / `verify`: two numbers that differ only in the last digits no longer pair the wrong rows and report a difference.
 - A pandas function that edits its argument in place, moved to Polars, and returns the frame is no longer reported as different for that alone: the returned values are compared and the edit is noted.

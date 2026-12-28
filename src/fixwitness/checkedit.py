@@ -339,8 +339,10 @@ def _check_equiv(path: Path, base: str, before: str | None, schema: str | None, 
                 "record": res.get("record")}
     if v == "FAIL":
         ce = res["counterexample"]
-        return {**_result("DIFFERS", reason=ce["difference"]["detail"], inputs=res["inputs_checked"],
-                          input_tables={"input": ce["input"]}, old_result=ce["before"], new_result=ce["after"]),
+        diff = ce["difference"]   # a returned value has no tables of its own: the difference carries both sides
+        return {**_result("DIFFERS", reason=diff["detail"], inputs=res["inputs_checked"],
+                          input_tables={"input": ce["input"]}, old_result=ce.get("before", diff.get("before")),
+                          new_result=ce.get("after", diff.get("after"))),
                 "record": res.get("record")}
     return _result("UNVERIFIED", reason=res.get("reason", "nothing could be compared"),
                    fix="pass schema= (for example id=int,name=str) or put `# schema: id=int,name=str` in the file")
