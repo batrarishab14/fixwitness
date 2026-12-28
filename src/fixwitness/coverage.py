@@ -596,6 +596,34 @@ def _aggregate_measured(tree, select, idx: int, other_leaves: set, dialect, sche
     return True
 
 
+def _seeing_outer(select):
+    """A correlated subquery reads columns of the query around it, so its probes need those sources too: the SELECT with
+    them cross joined on, or the SELECT itself when it names nothing from outside."""
+    from sqlglot import exp
+
+    def sources(sel):
+        fc = _from_of(sel)
+        return ([fc.this] if fc is not None else []) + [j.this for j in sel.args.get("joins") or []]
+
+    named = {s.alias_or_name.lower() for s in sources(select)}
+    wanted = {c.table.lower() for c in select.find_all(exp.Column) if c.table} - named
+    extra = []
+    outer = select.parent_select
+    while outer is not None and wanted:
+        for src in sources(outer):
+            name = src.alias_or_name.lower()
+            if name in wanted and not any(n is select for n in src.walk()):
+                extra.append(src)
+                wanted.discard(name)
+        outer = outer.parent_select
+    if not extra or _from_of(select) is None:
+        return select
+    copy = select.copy()
+    copy.set("joins", list(copy.args.get("joins") or []) + [exp.Join(this=src.copy(), kind="CROSS") for src in extra])
+    copy.parent = select.parent   # it still sees the same CTEs
+    return copy
+
+
 def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, inputs) -> dict:
     """`inputs`: list of objects with .tables ({table: rows}) as made by sqlequiv.generate_inputs."""
     import sqlglot
@@ -627,6 +655,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                         changed += 1
                         unmeasured(f"{side} query, {a.kind.upper()} {a.expr.sql(dialect=dialect)}", "no FROM to read rows from")
                 continue
+            sel = _seeing_outer(sel)
             for idx, a in enumerate(_atoms(sel)):
                 if a.text in texts[other[side]]:
                     continue
