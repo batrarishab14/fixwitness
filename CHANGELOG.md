@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv` / `verify`: an argument named `freq` or `frequency` gets a frequency string, and a `Hashable` argument a
+  column name, so more functions can be called.
 - `dbt-check`: a project with a local package (such as `local: ../`) could be answered "same" for a real change,
   because the base reused the installed link to the edited code. Such packages are now installed for the base itself.
 - `dbt-check`: reusing installed packages for the base also copies their lock file, so dbt no longer stops with
