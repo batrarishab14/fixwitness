@@ -9,6 +9,7 @@ statements but no row result could be compared, or no verdict with the reason.
 """
 from __future__ import annotations
 
+import ast
 import collections
 import random
 import re
@@ -338,6 +339,9 @@ class _Bench:
                     done += 1
                 state = {}
                 for key in sorted(self.world.tables):   # a function may write a table that no statement names as target
+                        cur.execute("SELECT to_regclass(%s) IS NOT NULL", (_name(key),))
+                        if not cur.fetchone()[0]:   # dropped or renamed by these statements, or only made by the other side
+                            continue
                         cur.execute(f"SELECT * FROM {_name(key)}")
                         state[_name(key)] = sorted(repr(tuple(r)) for r in cur.fetchall())
                 cur.execute("SELECT n.nspname, c.relname, c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
@@ -670,6 +674,33 @@ def _targets(queries: list[str]) -> set:
     return {m.replace('"', "").lower() for q in queries for m in re.findall(_TARGET, airflowsql._strip_comments(q))}
 
 
+def _code(source: str) -> str:
+    """The file without its comments and docstrings."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            node.value.value = ""
+    return ast.unparse(tree).lower()
+
+
+def _unread_writes(a: list[str], b: list[str], old_source: str, new_source: str) -> bool:
+    """A table written on one side only, which the other file still names: it may write it in a form that is not read."""
+    mine, theirs = _targets(a), _targets(b)
+    for only, other in ((mine - theirs, new_source), (theirs - mine, old_source)):
+        if not only:
+            continue
+        code = _code(other)
+        for table in only:
+            if "fwx_" in table or re.search(rf"(?<!\w){re.escape(table.rpartition('.')[2])}(?!\w)", code):
+                return True
+    return False
+
+
+def _only_one_side_returns(witness: dict) -> bool:
+    old, new = witness["old"], witness["new"]
+    return set(old) == {"returned"} and (old["returned"] is None) != (new["returned"] is None)
+
+
 def _column_change(witness: dict) -> str | None:
     """Set when the only difference is the column list of what is returned."""
     if set(witness["old"]) != {"returned"} or set(witness["new"]) != {"returned"}:
@@ -813,11 +844,18 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     if unknown:   # what a stand-in gives for other arguments says nothing about what the real function does
         return Result(STATEMENTS, f"the edit changes how {', '.join(n + '()' for n in unknown)} is called; that code is not "
                       "in the file, so its rows cannot be compared (give it with --setup)", tables=tables, inputs=ran, **listed)
+    stand_ins = [{n for q in side for n in re.findall(r"'(fwx_\w+)'", q)} for side in originals]
+    if witness and stand_ins[0] != stand_ins[1]:   # e.g. '{ids}' on one side and a %s parameter on the other
+        return Result(STATEMENTS, "the two versions fill a value in at run time in different ways, so their rows cannot be "
+                      "compared", tables=tables, inputs=ran, **listed)
     extra = f" ({others} other changed statements were not run)" if others else ""
-    if witness and _targets(a) != _targets(b):
+    if witness and _only_one_side_returns(witness):
+        return Result(STATEMENTS, "only one version has a statement that returns rows, and the tables end up the same, so "
+                      f"there is no old result to compare with{extra}", witness=witness, tables=tables, inputs=ran, **listed)
+    if witness and _unread_writes(a, b, old_source, new_source):
         # a write seen on one side only may be there on the other in a form that is not read, so no difference is claimed
-        return Result(STATEMENTS, "the two versions do not write the same tables; a write on one side may be done in a way "
-                      f"that is not read on the other, so this is not called a difference{extra}",
+        return Result(STATEMENTS, "one version writes a table that the other names but is not seen to write; it may do so in "
+                      f"a way that is not read, so this is not called a difference{extra}",
                       witness=witness, tables=tables, inputs=ran, **listed)
     if witness:
         columns = _column_change(witness)

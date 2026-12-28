@@ -236,7 +236,47 @@ def test_a_made_up_value_takes_the_column_type(postgres):
     assert got.witness["new"], got.detail
 
 
-def test_a_write_seen_on_one_side_only_is_not_called_a_difference(postgres):
-    old = 'q = "INSERT INTO t (a) VALUES (1)"\nr = "SELECT a FROM u"'
+def test_table_names_passed_in_and_upserts_are_read():
+    passed = '''
+def load(table):
+    hook.run(f"DELETE FROM {table}")
+def etl():
+    name = "people"
+    load(name)
+def other(**context):
+    t = context["params"]["table"]
+    hook.run("TRUNCATE {t}".format(t=t))
+p = {"table": "cities"}
+'''
+    assert [s.text for s in airflowsql.statements(passed)] == ["DELETE FROM people", "TRUNCATE cities"]
+    got = airflowsql.statements('hook.insert_rows("t", rows, ["a", "b"], replace=True, replace_index="a")')
+    assert got[0].text.endswith("ON CONFLICT (a) DO UPDATE SET b = EXCLUDED.b")
+    assert airflowsql.statements('q = "SET timezone = \'UTC\'; CREATE TABLE t (a int)"')
+
+
+def test_a_write_the_other_file_never_names_is_a_difference(postgres):
+    old = 'q = "INSERT INTO gone (a) VALUES (1)"\nr = "SELECT a FROM u"'
     got = airflowrun.check(old, 'r = "SELECT a FROM u WHERE a > 1"')
+    assert got.status == airflowrun.DIFFERENT, got.detail
+    kept = airflowrun.check(old, 'hook.load("gone", df)\nr = "SELECT a FROM u WHERE a > 1"')
+    assert kept.status == airflowrun.STATEMENTS, kept.detail
+
+
+def test_appended_strings_are_one_statement():
+    got = airflowsql.statements('q = "DELETE FROM t;"\nq += "INSERT INTO t VALUES (1)"\nhook.run(q)')
+    assert [s.text for s in got] == ["DELETE FROM t;INSERT INTO t VALUES (1)"]
+
+
+def test_an_added_read_alone_is_not_a_difference(postgres):
+    old = 'w = "INSERT INTO t (a) VALUES (1)"'
+    got = airflowrun.check(old, 'w = "INSERT INTO t (a) VALUES (1) ON CONFLICT DO NOTHING"\nr = "SELECT a FROM u"')
     assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+def test_a_value_spelled_two_ways_is_not_a_difference(postgres):
+    got = airflowrun.check('q = "DELETE FROM t WHERE a IN (\'{ids}\')"', 'q = "DELETE FROM t WHERE a IN (%s)"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+def test_a_named_parameter_with_punctuation_is_read():
+    assert airflowsql.statements('q = "INSERT INTO t (a) VALUES (%(:id)s)"')[0].text == "INSERT INTO t (a) VALUES ('1')"

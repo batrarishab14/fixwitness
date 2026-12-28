@@ -26,7 +26,7 @@ _SHAPE = {   # what must follow the verb, so that English text ("Update the tabl
     "call": r"call\s+[\w.\"]+\s*\(", "comment": r"comment\s+on\b", "grant": r"grant\b.+\bon\b.+\bto\b",
     "revoke": r"revoke\b.+\bon\b.+\bfrom\b", "copy": r"copy\b.+\b(from|to)\b", "vacuum": r"vacuum\b",
     "analyze": r"analy[sz]e\b\s*[\w.\"]*\s*;?\s*$", "analyse": r"analy[sz]e\b\s*[\w.\"]*\s*;?\s*$",
-    "do": r"do\s+(\$|language\b)", "lock": r"lock\s+table\b", "set": r"set\s+\w+[\w.]*\s*(=|to)\b",
+    "do": r"do\s+(\$|language\b)", "lock": r"lock\s+table\b", "set": r"set\s+\w+[\w.]*\s*(=|to\b)",
     "begin": r"begin\s*;?\s*$", "commit": r"commit\s*;?\s*$", "rollback": r"rollback\s*;?\s*$",
 }
 _MESSAGE_CALLS = {"debug", "info", "warning", "warn", "error", "critical", "exception", "print", "log", "fail",
@@ -52,7 +52,15 @@ class _Scopes:
     def __init__(self, tree):
         self.parent = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
         self.bound: dict = {}
+        self.calls: dict = {}    # function name -> the calls written to it
+        self.keyed: dict = {}    # dict key -> the values it is given in dict literals
         for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                self.calls.setdefault(node.func.id, []).append(node)
+            elif isinstance(node, ast.Dict):
+                for key, value in zip(node.keys, node.values):
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                        self.keyed.setdefault(key.value, []).append(value)
             targets = []
             if isinstance(node, ast.Assign):
                 targets = [(t, node.value) for t in node.targets]
@@ -76,13 +84,39 @@ class _Scopes:
             node = self.parent.get(node)
         return node
 
-    def value(self, use):
+    def keyed_value(self, key: str):
+        """The one literal every dict in the file gives `key`, such as a DAG's params, or None."""
+        given = self.keyed.get(key, [])
+        if given and all(isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value == given[0].value for v in given):
+            return given[0]
+        return None
+
+    def passed(self, function, name: str, depth: int = 0):
+        """The one literal every call in the file passes for the parameter `name`, or None."""
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) or depth > 3:
+            return None
+        params = [a.arg for a in function.args.posonlyargs + function.args.args]
+        got = []
+        for call in self.calls.get(function.name, []):
+            arg = next((k.value for k in call.keywords if k.arg == name), None)
+            if arg is None and name in params and params.index(name) < len(call.args):
+                arg = call.args[params.index(name)]
+            if isinstance(arg, ast.Name):
+                arg = self.value(arg, depth + 1)
+            if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)):
+                return None
+            got.append(arg)
+        return got[0] if got and len({a.value for a in got}) == 1 else None
+
+    def value(self, use, depth: int = 0):
         """The one value `use` (a Name) can hold, or None."""
         scope = self.scope(use)
         while scope is not None:
             found = self.bound.get((scope, use.id))
             if found is not None:
-                return found[0] if len(found) == 1 else None
+                if len(found) != 1:
+                    return None
+                return found[0] if found[0] is not None else self.passed(scope, use.id, depth)
             scope = self.scope(scope)
         return None
 
@@ -129,6 +163,9 @@ class _Fold:
             return re.sub(r"%[sdr]", lambda m: next(values, m[0]), text)
         if isinstance(node, ast.Call):
             return self._call(node, assumed, depth)
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str) \
+                and re.match(r"(context|kwargs|params)\b", ast.unparse(node.value)):
+            return self(self.scopes.keyed_value(node.slice.value), assumed, depth)
         return None
 
     def _call(self, node, assumed, depth):
@@ -227,7 +264,7 @@ def _templates(sql: str, assumed: set) -> str:
         return m[1] + (f"'{DATE}'" if _DATEISH.search(m[2][4:]) else "'1'")
 
     sql = re.sub(r"(?i)((?:=|<>|!=|<=|>=|<|>|\bin\s*\(|\bbetween\b|\blike\b|\blimit\b)\s*)(fwx_\w+)\b(?![.(])", value, sql)
-    return re.sub(r"(?<!%)%(\((?P<name>\w+)\))?s", param, sql).replace("%%", "%")
+    return re.sub(r"(?<!%)%(\((?P<name>[\w:.-]+)\))?s", param, sql).replace("%%", "%")
 
 
 def _strip_comments(sql: str) -> str:
@@ -260,21 +297,52 @@ def _insert_rows(node, fold, assumed: set) -> str | None:
         return None
     given = dict(zip(("table", "rows", "target_fields"), node.args))
     given.update((k.arg, k.value) for k in node.keywords if k.arg)
-    replace = given.get("replace")
-    if replace is not None and not (isinstance(replace, ast.Constant) and not replace.value):
-        return None   # an upsert, not a plain insert
+    replace, index = given.get("replace"), given.get("replace_index")
+    upsert = replace is not None and not (isinstance(replace, ast.Constant) and not replace.value)
+    keys = []
+    if upsert:   # Postgres needs the columns that tell which row is replaced
+        if isinstance(index, ast.Name):
+            index = fold.scopes.value(index)
+        keys = index.elts if isinstance(index, (ast.List, ast.Tuple)) else [index]
+        if not keys or not all(isinstance(k, ast.Constant) and isinstance(k.value, str) for k in keys):
+            return None
+        keys = [k.value for k in keys]
     table, columns = fold(given.get("table"), assumed), given.get("target_fields")
     if isinstance(columns, ast.Name):
         columns = fold.scopes.value(columns)
     if table is None or not isinstance(columns, (ast.List, ast.Tuple)) \
             or not all(isinstance(c, ast.Constant) and isinstance(c.value, str) for c in columns.elts) or not columns.elts:
         return None
-    return f"INSERT INTO {table} ({', '.join(c.value for c in columns.elts)}) VALUES ({', '.join(['%s'] * len(columns.elts))})"
+    names = [c.value for c in columns.elts]
+    sql = f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join(['%s'] * len(names))})"
+    if upsert:
+        rest = ", ".join(f"{n} = EXCLUDED.{n}" for n in names if n not in keys)
+        sql += f" ON CONFLICT ({', '.join(keys)}) " + (f"DO UPDATE SET {rest}" if rest else "DO NOTHING")
+    return sql
+
+
+def _join_appends(tree) -> None:
+    """Fold `q = a` followed at once by `q += b` into `q = a + b`."""
+    for node in ast.walk(tree):
+        for _, body in ast.iter_fields(node):
+            if not (isinstance(body, list) and body and isinstance(body[0], ast.stmt)):
+                continue
+            kept: list = []
+            for stmt in body:
+                last = kept[-1] if kept else None
+                if isinstance(stmt, ast.AugAssign) and isinstance(stmt.op, ast.Add) and isinstance(stmt.target, ast.Name) \
+                        and isinstance(last, ast.Assign) and len(last.targets) == 1 \
+                        and isinstance(last.targets[0], ast.Name) and last.targets[0].id == stmt.target.id:
+                    last.value = ast.copy_location(ast.BinOp(last.value, ast.Add(), stmt.value), last.value)
+                else:
+                    kept.append(stmt)
+            body[:] = kept
 
 
 def statements(source: str) -> list[Statement]:
     """Every SQL string in the file, in file order. Raises SyntaxError when the file is not Python 3."""
     tree = ast.parse(source)
+    _join_appends(tree)
     scopes = _Scopes(tree)
     fold = _Fold(scopes)
     docs = set()
