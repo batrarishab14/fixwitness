@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- SQL checks: a changed condition that cannot be measured (for example inside a correlated subquery) now gives an
+  unverified verdict instead of "same".
 - pandas to Polars: an old file that does not import pandas by name is still run on pandas, and a plain text or number parameter is not given a table.
 - `equiv` / `verify`: two numbers that differ only in the last digits no longer pair the wrong rows and report a difference.
 - A pandas function that edits its argument in place, moved to Polars, and returns the frame is no longer reported as different for that alone: the returned values are compared and the edit is noted.
