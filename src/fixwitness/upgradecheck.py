@@ -731,7 +731,11 @@ def run_upgrade(kind: str, path: str, *, before: str, after: str, schema: str | 
         if kind in ("pandas", "polars", "pyspark", "numpy"):
             schema_text = Path(schema).read_text(encoding="utf-8") if schema and Path(schema).is_file() else schema
             return _frame_upgrade(kind, path, schema_text, before, after, n, ordered, extra_before, extra_after, python)
-        return _sql_upgrade(kind, path, schema, before, after, max_cases, seed, ordered, dialect, py=python)
+        res = _sql_upgrade(kind, path, schema, before, after, max_cases, seed, ordered, dialect, py=python)
+        if kind == "postgres" and res.get("verdict") == "pass":
+            # not a success: the value that behaves differently may not have been generated
+            res.update(verdict="unverified", detail=f"could not confirm: {res['detail']}. This does not show the upgrade is safe")
+        return res
     except UpgradeCheckError as exc:
         if "StackUnavailable" in str(exc):   # e.g. PySpark without Java: nothing ran, so nothing is claimed
             return {"format": FORMAT, "kind": kind, "path": path, "from": before, "to": after, "proof_stage": "off",
