@@ -212,7 +212,7 @@ def _deciding_gap(tree, select, idx: int, other_leaves: set, dialect, schema, in
         try:
             sql = _with_ctes(tree, select, _deciding_probe(select, idx, text, leaf)).sql(dialect=dialect)
         except Exception as exc:
-            return None, f"{label}: {exc}"
+            return None, (label, exc)
         rows = true_n = ran = 0
         err = None
         for inp in inputs:
@@ -229,7 +229,7 @@ def _deciding_gap(tree, select, idx: int, other_leaves: set, dialect, schema, in
             if true_n and rows > true_n:
                 break
         if ran == 0:
-            return None, f"{label}: probe failed ({err})"
+            return None, (label, f"probe failed ({err})")
         null_test = isinstance(leaf, exp.Is) and isinstance(leaf.expression, exp.Null)
         if true_n and rows > true_n or null_test and rows:
             continue   # a NULL guard the other terms already imply decides rows with one answer only
@@ -562,6 +562,40 @@ def _selects(tree):
     return [s for s in tree.find_all(exp.Select)]
 
 
+def _unmeasured(label: str, err) -> dict:
+    """A gap for a changed condition whose probe could not run: nothing shows a difference in it could have been seen."""
+    return {"where": label, "reason": f"could not be measured ({str(err)[:200]})", "rows": 0, "true": 0, "false": 0}
+
+
+def _aggregate_measured(tree, select, idx: int, other_leaves: set, dialect, schema, inputs) -> bool:
+    """Whether a CASE WHEN test over aggregates, which the row-by-row probe cannot run, holds and fails on some group
+    where it decides the branch."""
+    from sqlglot import exp
+    a = _atoms(select)[idx]
+    if a.kind != "case" or not a.expr.find(exp.AggFunc):
+        return False
+    branch = a.expr.parent
+    case = branch.parent
+    context = []
+    if select.args.get("having") is not None:
+        context.append(select.args["having"].this)
+    for earlier in case.args.get("ifs") or []:
+        if earlier is branch:
+            break
+        when = earlier.this if case.this is None else exp.EQ(this=case.this.copy(), expression=earlier.this.copy())
+        context.append(exp.EQ(this=_holds(when), expression=exp.Literal.number(0)))
+    leaves = _leaves(a.expr)
+    changed = [(leaf, neg) for leaf, neg in leaves if (_leaf_text(leaf), neg) not in other_leaves] or leaves
+    for leaf, _ in changed:
+        text = _leaf_text(leaf)
+        decides = exp.NEQ(this=_holds(_with_leaf(a.expr, text, True)), expression=_holds(_with_leaf(a.expr, text, False)))
+        where = context + ([decides] if len(leaves) > 1 else [])
+        result = _count(tree, select, leaf, where, dialect, schema, inputs, lambda r, t: t and r > t, ("having",))
+        if not result or not 0 < result[1] < result[0]:
+            return False
+    return True
+
+
 def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, inputs) -> dict:
     """`inputs`: list of objects with .tables ({table: rows}) as made by sqlequiv.generate_inputs."""
     import sqlglot
@@ -571,15 +605,27 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
         try:
             trees[side] = (sqlglot.parse_one(sql.strip().rstrip(";"), read=d), d)
         except Exception as exc:
-            return {"changed": 0, "gaps": [], "not_analysed": [f"{side} query not read for coverage: {exc}"], "inputs": len(inputs)}
+            differs = bool(inputs) and old_sql.split() != new_sql.split()
+            return {"changed": int(differs), "gaps": [_unmeasured(f"{side} query", exc)] if differs else [],
+                    "not_analysed": [f"{side} query not read for coverage: {exc}"], "inputs": len(inputs)}
     texts = {s: {a.text for sel in _selects(t) for a in _atoms(sel)} for s, (t, _) in trees.items()}
     leaves = {s: {(_leaf_text(n), neg) for sel in _selects(t) for a in _atoms(sel) for n, neg in _leaves(a.expr)}
               for s, (t, _) in trees.items()}
     other = {"old": "new", "new": "old"}
     gaps, not_analysed, changed = [], [], 0
+
+    def unmeasured(label: str, err) -> None:
+        not_analysed.append(f"{label}: {err}")
+        if inputs:   # with no inputs this is only a report on a static proof
+            gaps.append(_unmeasured(label, err))
+
     for side, (tree, dialect) in trees.items():
         for sel in _selects(tree):
             if _from_of(sel) is None:
+                for a in _atoms(sel):
+                    if a.text not in texts[other[side]] and not _dead_case(a):
+                        changed += 1
+                        unmeasured(f"{side} query, {a.kind.upper()} {a.expr.sql(dialect=dialect)}", "no FROM to read rows from")
                 continue
             for idx, a in enumerate(_atoms(sel)):
                 if a.text in texts[other[side]]:
@@ -589,7 +635,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                 try:
                     probe_sql = _with_ctes(tree, sel, _probe(sel, idx)).sql(dialect=dialect)
                 except Exception as exc:
-                    not_analysed.append(f"{label}: {exc}")
+                    unmeasured(label, exc)
                     continue
                 rows = true_n = false_n = ran = 0
                 err = None
@@ -608,7 +654,8 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     if rows and true_n and false_n:   # later inputs cannot turn this into a gap
                         break
                 if ran == 0:
-                    not_analysed.append(f"{label}: probe failed ({err})")
+                    if not _aggregate_measured(tree, sel, idx, leaves[other[side]], dialect, schema, inputs):
+                        unmeasured(label, err)
                     continue
                 why = None
                 if rows == 0:
@@ -652,7 +699,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     continue
                 gap, note = _deciding_gap(tree, sel, idx, leaves[other[side]], dialect, schema, inputs)
                 if note:
-                    not_analysed.append(f"{side} query, {note}")
+                    unmeasured(f"{side} query, {note[0]}", note[1])
                 if gap:
                     gaps.append({"where": f"{side} query, {gap.pop('label')}", **gap})
     # a QUALIFY that is new or different must have removed a row on some input; a dedupe nothing was duplicated for is untested
@@ -677,7 +724,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     probe = exp.select(exp.alias_(exp.Count(this=exp.Star()), "n")).from_(part.subquery("fw_q"))
                     sqls.append(_with_ctes(tree, sel, probe).sql(dialect=dialect))
             except Exception as exc:
-                not_analysed.append(f"{label}: {exc}")
+                unmeasured(label, exc)
                 continue
             removed = ran = 0
             for inp in inputs:
@@ -687,7 +734,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                 ran += 1
                 removed += int((rb[1].rows[0][0] if rb[1].rows else 0) or 0) - int((rw[1].rows[0][0] if rw[1].rows else 0) or 0)
             if ran == 0:
-                not_analysed.append(f"{label}: probe failed on every input")
+                unmeasured(label, "probe failed on every input")
             elif removed == 0:
                 gaps.append({"where": label, "reason": f"removed no rows on any of {ran} inputs (no input repeated the key it keeps one row for), so a difference there could not show", "rows": 0, "true": 0, "false": 0})
     (old_tree, old_dialect_), (new_tree, _) = trees["old"], trees["new"]
@@ -700,7 +747,8 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
             try:
                 found = _pair_gaps(old_tree, new_tree, a, b, old_dialect_, schema, inputs)
             except Exception as exc:
-                not_analysed.append(f"changed structure: {exc}")
+                changed += 1
+                unmeasured("changed structure", exc)
                 continue
             changed += len(found)
             gaps += found

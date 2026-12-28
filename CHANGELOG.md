@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- SQL checks: a changed condition that cannot be measured (for example inside a correlated subquery) now gives an
+  unverified verdict instead of "same".
 - SQL checks: the same holds when an edit also adds or removes a `SELECT` or `CASE`.
 - SQL checks: no "same" for an `AND`/`OR` regrouping, a changed `CASE` result or a changed `HAVING` term that no
   generated row exercises.
