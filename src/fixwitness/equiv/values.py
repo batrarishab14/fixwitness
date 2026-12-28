@@ -120,6 +120,8 @@ def _fits(fn) -> bool:
 
 def canon(value, depth: int = 0):
     """A comparable form of a result: NaN equals NaN, and objects are their type and attributes, never an address."""
+    if type(value).__module__ == "numpy" and type(value).__name__.startswith(("bool", "int", "uint", "str_")):
+        value = value.item()   # np.False_ and False are the same answer
     if value is None or isinstance(value, (bool, int, str, bytes)):
         return (type(value).__name__, value)
     if isinstance(value, float):
@@ -136,7 +138,7 @@ def canon(value, depth: int = 0):
         return ("callable", value.__qualname__)
     state = getattr(value, "__dict__", None)
     if state is not None:
-        return (type(value).__name__, canon(dict(state), depth + 1))
+        return (type(value).__name__, canon(dict(sorted(state.items())), depth + 1))   # not the order they were set in
     text = repr(value)
     return (type(value).__name__, "" if " at 0x" in text else text)
 
@@ -314,7 +316,7 @@ def describe(value, depth: int = 0, seen: tuple = ()) -> str | None:
         return None if parts is None or on is None else f"{value.__qualname__}({', '.join(parts)}){on}"
     state = getattr(value, "__dict__", None)
     if state:
-        inner = describe(dict(state), depth + 1, seen)
+        inner = describe(dict(sorted(state.items())), depth + 1, seen)   # not the order they were set in
         return None if inner is None else f"{type(value).__name__}{inner}"
     text = repr(value)
     return None if " at 0x" in text else text

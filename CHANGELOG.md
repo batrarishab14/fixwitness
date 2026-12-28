@@ -9,6 +9,11 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- New `fixwitness try`: a first answer on a project with no settings. It finds a change it can check, sets up the
+  declared dependencies (and a throwaway DuckDB profile for dbt), stops after 5 minutes, and says why when it cannot.
+- Python checks: no "differs" only because an object set its attributes in another order, or because a NumPy boolean or
+  integer replaced a plain one. A difference in a returned value no longer crashes `check-edit`.
+- `dbt-check` copies the installed packages to the base when both versions declare the same ones.
 - `dbt-check`: when `dbt deps` cannot download the hub packages, they are fetched with git instead, including packages
   whose repository moved; a committed `package-lock.yml` is left as it was. Two runs can fetch the same package at once.
 - `dbt-check`: a changed test that counts the same failures but returns other values in the same columns (what
