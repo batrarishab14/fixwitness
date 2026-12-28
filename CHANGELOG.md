@@ -2,6 +2,11 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check`: when `dbt deps` cannot download the hub packages, they are fetched with git instead, including packages
+  whose repository moved; a committed `package-lock.yml` is left as it was. Two runs can fetch the same package at once.
+- `dbt-check`: a changed test that counts the same failures but returns other values in the same columns (what
+  `--store-failures` saves) is reported as different.
+- `equiv`: a column the old code asks for is also learned from `Column not found` and Polars `ColumnNotFoundError`.
 - SQL checks: a changed condition that cannot be measured (for example inside a correlated subquery) now gives an
   unverified verdict instead of "same".
 - pandas to Polars: an old file that does not import pandas by name is still run on pandas, and a plain text or number parameter is not given a table.
