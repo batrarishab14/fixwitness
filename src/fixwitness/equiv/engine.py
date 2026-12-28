@@ -496,7 +496,8 @@ def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_nam
     return again if again.get("verdict") in ("PASS", "FAIL") else res
 
 
-_MISSING_KEY = re.compile(r"old code crashed on all \d+ generated inputs \(KeyError: ['\"]([^'\"\[\]\n]{1,60})['\"]\)")
+_MISSING_KEY = re.compile(r"old code crashed on all \d+ generated inputs \((?:KeyError: ['\"](?:Column not found: )?"
+                          r"|ColumnNotFoundError: unable to find column ['\"]?)([^'\"\[\]\n;]{1,60})['\"]")
 _EXTRA_COLUMNS: contextvars.ContextVar[tuple] = contextvars.ContextVar("fixwitness_extra_columns", default=())
 
 
