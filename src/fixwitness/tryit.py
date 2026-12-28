@@ -31,6 +31,11 @@ NO_MODULE = re.compile(r"No module named '([\w.]+)'|(\w+) is not installed \(pip
 BIGQUERY = re.compile(r"#standardSQL|`[\w-]+(?:\.[\w-]+){1,2}`")
 DIST = {"sklearn": "scikit-learn", "yaml": "pyyaml", "cv2": "opencv-python", "PIL": "pillow"}
 SETUP_SECONDS = 150
+TOO_LONG = "the check took too long"
+TEST_SECONDS = 45   # most time for one attempt to take a function's inputs from the project's tests
+# the function needs an object or a value that cannot be generated; the project's tests may already build one
+NEEDS_TESTS = re.compile(r"needs [\w, ]+: write a function|needs a value the generator cannot invent|"
+                         r"cannot be built|no registered adapter")
 # well-known data libraries that may be installed even when the project does not list them
 KNOWN = {"numpy", "pandas", "polars", "pyarrow", "pyspark", "scipy", "statsmodels", "scikit-learn", "duckdb", "tqdm"}
 
@@ -134,6 +139,9 @@ def declared_dependencies(root: Path, optional: bool = False) -> list[str]:
     return list(out.values())
 
 
+_PARTLY: dict[str, list[str]] = {}
+
+
 def environment(requirements: list[str], deadline: float, say) -> tuple[str, list[str]]:
     """(python, requirements that did not install). A cached environment that also sees this one's packages."""
     if not requirements:
@@ -143,7 +151,9 @@ def environment(requirements: list[str], deadline: float, say) -> tuple[str, lis
     python = home / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     done = home / "done.json"
     if done.is_file():
-        return str(python), json.loads(done.read_text())
+        return str(python), []
+    if key in _PARTLY:   # tried in this run already
+        return str(python), _PARTLY[key]
     say(f"setting up: installing {len(requirements)} declared dependencies in {home}")
     subprocess.run([sys.executable, "-m", "venv", "--clear", str(home)], check=True, capture_output=True)
     site = subprocess.run([str(python), "-c", "import sysconfig;print(sysconfig.get_paths()['purelib'])"],
@@ -165,8 +175,10 @@ def environment(requirements: list[str], deadline: float, say) -> tuple[str, lis
     failed: list[str] = []
     if not install(requirements):   # one bad pin must not block the rest
         failed = [r for r in requirements if not install([r])]
-    if time.monotonic() < deadline:
-        done.write_text(json.dumps(failed))
+    if failed or time.monotonic() >= deadline:
+        _PARTLY[key] = failed   # not kept on disk: a network error must not stay with the project
+    else:
+        done.write_text("[]")
     return str(python), failed
 
 
@@ -239,7 +251,12 @@ def missing_requirement(root: Path, reason: str) -> str | None:
     return wanted if wanted in KNOWN else None
 
 
-def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra: list[str] | None = None) -> dict:
+def has_tests(root: Path) -> bool:
+    return any((root / d).is_dir() for d in ("tests", "test")) or any(root.glob("*/tests")) or any(root.glob("*/test"))
+
+
+def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra: list[str] | None = None,
+              from_tests: bool = False) -> dict:
     """{"status": SAME|DIFFERS|UNVERIFIED, "reason", "detail", "setup"} for one candidate."""
     commit = cand["commit"]
     env = dict(os.environ, DBT_SEND_ANONYMOUS_USAGE_STATS="false")
@@ -263,6 +280,8 @@ def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra
         else:
             requirements = declared_dependencies(tree) + (extra or []) if cand["kind"] == "python" else []
             args, cwd = ["check-edit", cand["path"], "--base", base, "--json"], tree
+            if from_tests:   # "=" because an empty value means "find the tests"
+                args, requirements = [*args, "--from-tests="], [*requirements, "pytest"]
             if cand["kind"] == "sql" and BIGQUERY.search((tree / cand["path"]).read_text(encoding="utf-8",
                                                                                         errors="replace")):
                 args += ["--dialect", "bigquery"]
@@ -276,9 +295,9 @@ def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra
             shutil.copytree(kept, cwd / "dbt_packages", symlinks=True)
         try:
             p = subprocess.run([python, "-m", "fixwitness", *args], cwd=cwd, env=env, capture_output=True, text=True,
-                               errors="replace", timeout=min(left, 180))
+                               errors="replace", timeout=min(left, TEST_SECONDS if from_tests else 180))
         except subprocess.TimeoutExpired:
-            return {"status": "UNVERIFIED", "reason": "the check took too long"}
+            return {"status": "UNVERIFIED", "reason": TOO_LONG}
         if kept and not kept.exists() and p.returncode == 0 and (cwd / "dbt_packages").is_dir():
             shutil.copytree(cwd / "dbt_packages", kept, symlinks=True)
         try:
@@ -290,10 +309,10 @@ def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra
             text = " ".join(lines[:1] + (said[-1:] or lines[-1:])) if lines else "no output"
             return {"status": "UNVERIFIED", "reason": text[:400]}
     out = read_result(cand["kind"], res)
-    if out["status"] == "UNVERIFIED" and cand["kind"] == "python" and not extra:
-        more = missing_requirement(root, out["reason"])
+    if out["status"] == "UNVERIFIED" and cand["kind"] == "python":
+        more = None if extra else missing_requirement(root, out["reason"])
         if more:
-            return check_one(root, cand, deadline, say, scratch, [more])
+            return check_one(root, cand, deadline, say, scratch, [more], from_tests)
     if note:
         out["setup"] = note
     if failed and out["status"] == "UNVERIFIED":
@@ -388,6 +407,7 @@ def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> i
     say(f"fixwitness try: looking for a change it can check (at most {int(budget)} seconds)")
     tried: list[tuple[dict, dict]] = []
     stuck: Counter = Counter()
+    slow_tests = 0
     with tempfile.TemporaryDirectory(prefix="fixwitness_scratch_") as scratch:
         for cand in candidates(root, limit):
             if deadline - time.monotonic() < 10:
@@ -398,6 +418,13 @@ def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> i
             label = f"{cand['subject'][:70]}: {cand['path']}"
             try:
                 res = check_one(root, cand, deadline, say, Path(scratch))
+                if res["status"] == "UNVERIFIED" and cand["kind"] == "python" and slow_tests < 2 \
+                        and NEEDS_TESTS.search(res["reason"]) and has_tests(root):
+                    again = check_one(root, cand, deadline, say, Path(scratch), from_tests=True)
+                    if again["status"] == "DIFFERS":   # inputs from tests never show "same"
+                        res = {**again, "setup": "inputs taken from your project's tests"}
+                    elif again["reason"] == TOO_LONG:
+                        slow_tests += 1
             except (OSError, subprocess.SubprocessError) as exc:
                 res = {"status": "UNVERIFIED", "reason": f"setup failed: {exc}"[:300]}
             res["reason"] = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", res["reason"]).split())
