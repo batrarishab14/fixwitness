@@ -2905,7 +2905,8 @@ def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str |
     record["verdict"] = "unverified"
     head = "; ".join(f"{g['where']}: {g['reason']}" for g in hit[:3])
     record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but a changed condition was not exercised "
-                        f"(never true, never false, no row reached it, or it removed nothing), so a difference there could not show: "
+                        f"(never true, never false, no row reached it, it removed nothing, or it could not be measured), so a difference "
+                        f"there could not show: "
                         f"{head}; this is NOT evidence of equivalence")
     record["literal_gate"] = {"version": 2, "gaps": hit}
 
@@ -3190,7 +3191,11 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
             from fixwitness.coverage import coverage_gaps
             record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, inputs)
         except Exception as exc:  # the report is advice; it must never break the verdict
-            record["coverage"] = {"changed": 0, "gaps": [], "not_analysed": [f"coverage report failed: {type(exc).__name__}: {exc}"]}
+            why = f"coverage report failed: {type(exc).__name__}: {exc}"
+            differs = old_sql.split() != new_sql.split()
+            record["coverage"] = {"changed": int(differs), "not_analysed": [why], "gaps": [
+                {"where": "the changed query", "reason": f"could not be measured ({why[:200]})", "rows": 0, "true": 0,
+                 "false": 0}] if differs else []}
         if planner:
             try:
                 from fixwitness.coverage import coverage_gaps

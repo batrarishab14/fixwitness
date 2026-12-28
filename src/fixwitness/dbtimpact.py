@@ -557,6 +557,18 @@ def on_postgres_requested(postgres_url: str | None, adapter: str) -> bool:
     return bool(postgres_url) and pgrun.is_postgres(adapter)
 
 
+_COUNT_END = "\n) AS dbt_internal_test"
+
+
+def _count_over(fail_calc: str, body: str) -> str:
+    return f"SELECT {fail_calc} AS failures FROM (\n{body}{_COUNT_END}"
+
+
+def _test_rows(counted: str) -> str:
+    """The test's own query, taken back out of the query that counts its failures."""
+    return counted.split(" AS failures FROM (\n", 1)[1].removesuffix(_COUNT_END)
+
+
 def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: dbtmode.Graph, adapter: str,
                    user_schema: dict, constraints: dict, max_cases: int, seed: int, time_limit: float) -> list:
     """Compare what each changed dbt test counts as failures (its fail_calc over its query), old against new.
@@ -570,7 +582,7 @@ def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: 
                     sql = sql.replace(rel, '"' + g.relations[rel].replace('"', '""') + '"')
                 fail_calc = (node.get("config") or {}).get("fail_calc") or "count(*)"
                 body = sql.strip().rstrip(";")
-                out[node.get("name")] = f"SELECT {fail_calc} AS failures FROM (\n{body}\n) AS dbt_internal_test"
+                out[node.get("name")] = _count_over(fail_calc, body)
         return out
 
     old, new = queries(raw0, g0), queries(raw1, g1)
@@ -597,6 +609,17 @@ def _compare_tests(unseen: list, raw0: dict, raw1: dict, g0: dbtmode.Graph, g1: 
                 result.pop("record", None)
                 if result.get("status") == "DIFFERS":
                     result["reason"] = "the test reports a different failure count: " + result["reason"]
+                else:   # the same count can come from other rows, which --store-failures saves and people read
+                    o, n = (checkedits._inline(_test_rows(q[name]), b, adapter, (name,))
+                            for q, b in ((old, bare0), (new, bare1)))
+                    schema, src, notes = _build_model_schema(o, n, user_schema, manifest_schema, adapter, False)
+                    rows = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
+                                          time_limit=time_limit)
+                    rows.pop("record", None)
+                    # other column names are a rewrite of the test's own helpers, not another answer
+                    if rows.get("status") == "DIFFERS" and not rows["reason"].startswith("output column"):
+                        result.update(rows, reason="the failure count is the same, but the rows the test returns "
+                                                   "(what --store-failures saves) differ: " + rows["reason"])
         except (standalone.InferenceError, ValueError):
             result["status"] = "UNVERIFIED"
         out.append(result if result.get("status") == "DIFFERS" else row)

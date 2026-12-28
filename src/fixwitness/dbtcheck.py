@@ -83,7 +83,7 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
     dbt = cmd[0] if cmd else "dbt"
     if ((project / "packages.yml").is_file() or (project / "dependencies.yml").is_file()) \
             and not (project / "dbt_packages").is_dir():
-        _run([dbt, "deps"], project, env, f"dbt deps in {project}", timeout)
+        _install_packages(project, dbt, env, timeout)
     excluded: list[str] = []
     for attempt in range(8):
         extra = ["--exclude", *excluded] if excluded else []
@@ -103,6 +103,26 @@ def compile_project(project: Path, target: Path, compile_cmd: str = "dbt compile
         raise CheckError(f"the compile command wrote no {m}")
     (target / _EXCLUDED).write_text(json.dumps(excluded), encoding="utf-8")
     return m
+
+
+def _install_packages(project: Path, dbt: str, env: dict, timeout: int) -> None:
+    """`dbt deps`; if it fails (hub or its downloads blocked), fetch the same packages with git instead."""
+    try:
+        _run([dbt, "deps"], project, env, f"dbt deps in {project}", timeout)
+    except CheckError as exc:
+        from fixwitness import depsfallback
+        from fixwitness.dbtmode import cache_dir
+        lock = project / "package-lock.yml"
+        kept = lock.read_bytes() if lock.is_file() else None
+        shutil.rmtree(project / "dbt_packages", ignore_errors=True)
+        try:
+            depsfallback.vendor(project, cache_dir())
+        except (depsfallback.DepsError, OSError, ImportError) as again:
+            shutil.rmtree(project / "dbt_packages", ignore_errors=True)
+            raise CheckError(f"{exc}\n\nFetching the packages with git failed too: {again}") from exc
+        finally:
+            if kept is not None:    # leave a committed lock file as it was
+                lock.write_bytes(kept)
 
 
 _NO_PROFILE = re.compile(r"profiles[- ]dir|profiles\.yml|Could not find profile", re.IGNORECASE)
