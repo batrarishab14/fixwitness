@@ -119,3 +119,22 @@ def test_setup_py_extras_are_optional(tmp_path):
                                        "setup(install_requires=DEPS, extras_require={'doc': ['jinja2==2.10']})\n")
     assert tryit.declared_dependencies(tmp_path) == ["numpy"]
     assert "jinja2==2.10" in tryit.declared_dependencies(tmp_path, optional=True)
+
+
+def test_inputs_come_from_the_projects_tests_when_they_cannot_be_generated(tmp_path, capsys):
+    __import__("pytest").importorskip("duckdb")
+    code = ("class Money:\n    def __init__(self, amount, rate):\n        self.amount, self.rate = amount, rate\n\n"
+            "    def total(self):\n        return self.amount * self.rate\n")
+    test = "from money import Money\n\n\ndef test_total():\n    assert Money(2, 3).total()\n"
+    root = _repo(tmp_path, [{"money.py": code + "# select a from b\n", "tests/test_money.py": test},
+                            {"money.py": code.replace("*", "+") + "# select a from b\n"}])
+    assert tryit.run(str(root), budget=200) == 1
+    assert "inputs taken from your project's tests" in capsys.readouterr().out
+
+
+def test_a_failed_install_is_tried_again_on_the_next_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    deadline = tryit.time.monotonic() + 120
+    python, failed = tryit.environment(["no-such-package-xyz"], deadline, lambda line: None)
+    assert failed == ["no-such-package-xyz"] and not list(tmp_path.rglob("done.json"))

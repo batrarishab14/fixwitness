@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `fixwitness try` takes a function's inputs from the project's tests when they cannot be generated, and installs
+  again on the next run after a failed install.
 - New `fixwitness try`: a first answer on a project with no settings. It finds a change it can check, sets up the
   declared dependencies (and a throwaway DuckDB profile for dbt), stops after 5 minutes, and says why when it cannot.
 - Python checks: no "differs" only because an object set its attributes in another order, or because a NumPy boolean or
