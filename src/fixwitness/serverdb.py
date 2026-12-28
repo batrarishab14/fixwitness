@@ -122,8 +122,11 @@ class MySql(Engine):
 
     def connect(self):
         import pymysql
+        from pymysql.constants import CLIENT
+        # under another DELIMITER one piece may hold several statements, as the mysql client sends it
         return pymysql.connect(host=self.host, port=self.port, user=self.user, password=self.password,
-                               database=self.database, autocommit=True, read_timeout=30, connect_timeout=10)
+                               database=self.database, autocommit=True, read_timeout=30, connect_timeout=10,
+                               client_flag=CLIENT.MULTI_STATEMENTS)
 
     def create_space(self):
         con = self.connect()

@@ -184,3 +184,62 @@ class RealSqlServer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MySqlText(unittest.TestCase):
+    def test_a_change_inside_an_executable_comment_is_not_dropped(self):
+        old = engineverify.mysql_text("SELECT 1;\n/*!40000 UPDATE t SET a=2 */;")
+        new = engineverify.mysql_text("SELECT 1;\n/*!40000 UPDATE t SET a=3 */;")
+        self.assertNotEqual(engineverify.plain(old), engineverify.plain(new))
+        self.assertEqual(engineverify.split_script(old, "mysql"), ["SELECT 1", "UPDATE t SET a=2"])
+
+    def test_hash_comments_and_escaped_quotes(self):
+        text = engineverify.mysql_text("# it's a note; here\nSELECT 'it\\'s; #x', \"a'b\" FROM t; -- done")
+        self.assertEqual(engineverify.split_script(text, "mysql"), ["SELECT 'it''s; #x', 'a''b' FROM t"])
+
+    def test_quotes_inside_a_double_quoted_string(self):
+        self.assertEqual(engineverify.mysql_text('SELECT "a = \'\'", "say ""x""", \'it\'\'s ""\';'),
+                         "SELECT 'a = ''''', 'say \"x\"', 'it''s \"\"';")
+
+    def test_delimiter_lines_set_where_statements_end(self):
+        text = "DELIMITER //\nCREATE PROCEDURE f() BEGIN SELECT ';'; END //\nDELIMITER ;\nCALL f();"
+        self.assertEqual(engineverify.split_script(engineverify.mysql_text(text), "mysql"),
+                         ["CREATE PROCEDURE f() BEGIN SELECT ';'; END", "CALL f()"])
+
+    def test_a_declared_table_is_never_replaced_by_a_guess(self):
+        class Runner:
+            tables: dict = {}
+
+            def run(self, pieces, data):
+                return "err", "(1146, \"Table 'db.p' doesn't exist\")"
+
+            def define(self, name, columns):
+                raise AssertionError("guessed " + name)
+
+        self.assertEqual(engineverify.learn_tables(Runner(), ["SELECT * FROM p"], ["SELECT * FROM p"], {"p"}), {})
+
+
+class OutsideTheTestDatabase(unittest.TestCase):
+    def test_a_script_that_switches_database_is_refused(self):
+        for engine, text in (("mysql", "USE prod;\nDELETE FROM t;"), ("sqlserver", "use [prod]\nGO\nDELETE FROM t"),
+                             ("mysql", "DROP SCHEMA prod;")):
+            with self.assertRaises(engineverify.Refused):
+                engineverify.check_text(text, engine)
+        engineverify.check_text("SELECT a FROM t\nUSE INDEX (i);", "mysql")
+
+    def test_schema_statements_that_leave_the_test_database_are_not_sent(self):
+        sent = []
+
+        class Cursor:
+            def execute(self, sql, *args):
+                sent.append(sql)
+
+        class Engine:
+            name = "mysql"
+
+            def connect(self):
+                return mock.Mock(cursor=lambda: Cursor())
+
+        text = "CREATE DATABASE zm; USE zm; DROP DATABASE old; CREATE TABLE t (backup int); CREATE USER x;"
+        engineverify.Runner(Engine(), False).create(engineverify.split_script(text, "mysql"), set())
+        self.assertEqual(sent, ["SET foreign_key_checks = 0", "CREATE TABLE t (backup int)"])
