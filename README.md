@@ -51,6 +51,18 @@ unit_tests:
         - {"region": "ab", "customers": "1", "revenue": null}
 ```
 
+**On your own project, with no settings:**
+
+```bash
+cd your-project
+uvx --from "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarishab14/fixwitness" fixwitness try   # not on PyPI yet
+```
+
+`try` takes your uncommitted edit, or walks back through the history, until it finds a change it can check. It installs
+your project's declared libraries in a separate environment under your user cache, uses a throwaway DuckDB profile for
+dbt when there is none, and stops after 5 minutes. When nothing can be checked it says why and what to do. It runs your
+project's code (and installing its libraries may run their build scripts), so use it on projects you trust.
+
 On your own dbt project, after an edit: [`fixwitness dbt-check`](#dbt-pull-requests-one-command-three-answers) answers same,
 different or unverified for every changed model. Using an AI coding agent? [Have it check its own edits](docs/AGENT_EDIT_CHECK.md).
 

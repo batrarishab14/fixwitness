@@ -664,6 +664,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return verify_command(args)
 
 
+def cmd_try(args: argparse.Namespace) -> int:
+    from fixwitness import tryit
+    return tryit.run(args.path, args.budget, args.commits)
+
+
 def cmd_schema_diff(args: argparse.Namespace) -> int:
     import json as _json
     from fixwitness import schemadiff
@@ -689,6 +694,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"fixwitness {__version__}")
     sub = parser.add_subparsers(dest="command_name")
     parser.set_defaults(func=_no_command)
+
+    tr = sub.add_parser("try", help="first answer on your project, no settings: finds a change it can check")
+    tr.add_argument("path", nargs="?", default=".", help="a folder in the git repository (default: here)")
+    tr.add_argument("--budget", type=float, default=300.0, help="most seconds to spend, setup included (default 300)")
+    tr.add_argument("--commits", type=int, default=300, help="how far back to look (default 300 commits)")
+    tr.set_defaults(func=cmd_try)
 
     check = sub.add_parser("check", help="compare the original with the fix")
     _selection_args(check)
@@ -919,6 +930,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _no_command(args: argparse.Namespace) -> int:
     print("fixwitness checks that a change to your data code does what it should and nothing else.\n\n"
+          "  fixwitness try              first answer on this project, no settings needed\n"
           "  fixwitness check            check every file you changed in this git repository (against HEAD)\n"
           "  fixwitness check --base main   ... against the branch main\n"
           "  fixwitness doctor           what is installed and what is missing, with the command to fix it\n"

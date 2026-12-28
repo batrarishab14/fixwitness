@@ -2,6 +2,11 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- New `fixwitness try`: a first answer on a project with no settings. It finds a change it can check, sets up the
+  declared dependencies (and a throwaway DuckDB profile for dbt), stops after 5 minutes, and says why when it cannot.
+- Python checks: no "differs" only because an object set its attributes in another order, or because a NumPy boolean or
+  integer replaced a plain one. A difference in a returned value no longer crashes `check-edit`.
+- `dbt-check` copies the installed packages to the base when both versions declare the same ones.
 - `dbt-check`: when `dbt deps` cannot download the hub packages, they are fetched with git instead, including packages
   whose repository moved; a committed `package-lock.yml` is left as it was. Two runs can fetch the same package at once.
 - `dbt-check`: a changed test that counts the same failures but returns other values in the same columns (what
