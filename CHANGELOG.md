@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- SQL checks: no "same" for an `AND`/`OR` regrouping, a changed `CASE` result or a changed `HAVING` term that no
+  generated row exercises.
 - A change inside one branch of an `OR` (or under `NOT`) is called the same only when some generated row reaches that
   branch and the changed condition decides the result both ways. Such a change could be called the same before.
 - Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold

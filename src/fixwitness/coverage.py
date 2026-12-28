@@ -241,6 +241,210 @@ def _deciding_gap(tree, select, idx: int, other_leaves: set, dialect, schema, in
     return None, None
 
 
+def _formula_key(node) -> str:
+    """A leaf as text, table names kept, with swapped sides written one way."""
+    from sqlglot import exp
+    if isinstance(node, (exp.EQ, exp.NEQ)):
+        return " ".join([type(node).__name__] + sorted([node.this.sql(), node.expression.sql()])).lower()
+    if isinstance(node, (exp.GT, exp.GTE)):
+        node = (exp.LT if isinstance(node, exp.GT) else exp.LTE)(this=node.expression.copy(), expression=node.this.copy())
+    return node.sql().lower()
+
+
+def _same_logic(old, new) -> bool | None:
+    """Whether two AND/OR/NOT formulas over the same leaves are true for the same leaf values (each true, false or NULL).
+    None when their leaves differ: that is a changed leaf, measured on its own."""
+    from itertools import product
+    from sqlglot import exp
+    keys = sorted({_formula_key(n) for n, _ in _leaves(old)})
+    if keys != sorted({_formula_key(n) for n, _ in _leaves(new)}):
+        return None
+    if len(keys) > 8:
+        return False
+
+    def value(e, env):
+        if isinstance(e, exp.Paren):
+            return value(e.this, env)
+        if isinstance(e, exp.Not):
+            v = value(e.this, env)
+            return None if v is None else not v
+        if isinstance(e, (exp.And, exp.Or)):
+            a, b = value(e.this, env), value(e.expression, env)
+            decisive = isinstance(e, exp.Or)
+            if a is decisive or b is decisive:
+                return decisive
+            return None if a is None or b is None else not decisive
+        return env[_formula_key(e)]
+
+    return all((value(old, env) is True) == (value(new, env) is True)
+               for env in (dict(zip(keys, v)) for v in product((True, False, None), repeat=len(keys))))
+
+
+def _count_probe(select, cond, rows_where):
+    """Counts the rows (groups, for a grouped SELECT) passing `rows_where`, and those on which `cond` is true."""
+    from sqlglot import exp
+    if _from_of(select) is None:
+        raise ValueError("no FROM")
+    inner = exp.Select()
+    inner.set("from_" if "from_" in select.args else "from", _from_of(select).copy())
+    inner.set("joins", [j.copy() for j in select.args.get("joins") or []])
+    group = select.args.get("group")
+    grouped = group is not None or select.args.get("having") is not None or any(
+        e.find(exp.AggFunc) for e in select.expressions)
+    aliases = {e.alias.lower(): e.this for e in select.expressions if isinstance(e, exp.Alias)}
+
+    def inline(e):
+        e = exp.Paren(this=e.copy())
+        for col in list(e.find_all(exp.Column)):
+            if not col.table and col.name.lower() in aliases and grouped:
+                col.replace(aliases[col.name.lower()].copy())
+        return e.this
+
+    cond = inline(cond)
+    rows_where = [inline(w) for w in rows_where]
+    if select.args.get("where") is not None:
+        inner.set("where", select.args["where"].copy())
+    if group is not None:
+        if group.args.get("all"):
+            raise ValueError("GROUP BY ALL")
+        group = group.copy()
+        outputs = [e.unalias() for e in select.expressions]
+        group.set("expressions", [outputs[int(g.this) - 1].copy() if isinstance(g, exp.Literal) and not g.is_string else g
+                                  for g in group.expressions])
+        inner.set("group", group)
+    test = None
+    for w in rows_where:
+        test = exp.Paren(this=w) if test is None else exp.And(this=test, expression=exp.Paren(this=w))
+    if grouped:
+        if test is not None:
+            inner.set("having", exp.Having(this=test))
+    elif test is not None:
+        where = inner.args.get("where")
+        inner.set("where", exp.Where(this=test if where is None else
+                                     exp.And(this=exp.Paren(this=where.this), expression=test)))
+    inner.set("expressions", [exp.alias_(_holds(cond), "t")])
+    return exp.select(exp.alias_(exp.Count(this=exp.Star()), "n"), exp.alias_(exp.Sum(this=exp.column("t")), "t")) \
+        .from_(inner.subquery("fw_c"))
+
+
+def _count(tree, select, cond, rows_where, dialect, schema, inputs, enough, drop=()):
+    """(rows, rows on which cond is true) over the inputs, stopping once `enough(rows, true)`; None when it cannot run.
+    `drop` names clauses of the SELECT to leave out; without its WHERE and GROUP BY the rows of its FROM are counted."""
+    from sqlglot import exp
+    from fixwitness.sqlequiv import _run
+    try:
+        source = select.copy()
+        for key in drop:
+            source.set(key, None)
+        if "group" in drop:
+            source.set("expressions", [exp.Literal.number(1)])
+        sql = _with_ctes(tree, select, _count_probe(source, cond, rows_where)).sql(dialect=dialect)
+    except Exception:
+        return None
+    rows = true_n = ran = 0
+    for inp in inputs:
+        r = _run(sql, dialect, schema, inp.tables)
+        if r[0] != "ok":
+            if str(r[1]).startswith(("BinderException", "CatalogException")):
+                break
+            continue
+        ran += 1
+        row = r[1].rows[0] if r[1].rows else (0, 0)
+        rows += int(row[0] or 0)
+        true_n += int(row[1] or 0)
+        if enough(rows, true_n):
+            break
+    return (rows, true_n) if ran else None
+
+
+def _pair_gaps(old, new, old_select, new_select, dialect, schema, inputs) -> list:
+    """Changes between two matching SELECTs that no single changed condition shows: AND/OR regrouped over the same
+    conditions, a CASE result under a branch no row reaches, and a HAVING term no group exercises."""
+    from sqlglot import exp
+    out: list = []
+
+    def gap(label, result, why):
+        rows, true_n = result or (0, 0)
+        out.append({"where": f"new query, {label}", "reason": why if result else "could not be measured",
+                    "rows": rows, "true": true_n, "false": rows - true_n})
+
+    def regrouped(kind, o, n, drop=()):
+        if o is None or n is None or o.sql() == n.sql() or _same_logic(o, n) is not False:
+            return
+        differ = exp.NEQ(this=_holds(o), expression=_holds(n))
+        result = _count(old, old_select, differ, [], dialect, schema, inputs, lambda r, t: t, drop)
+        if not result or not result[1]:
+            gap(f"{kind} {n.sql(dialect=dialect)}", result,
+                "no generated row on which the old and the new combination of these conditions differ")
+
+    def body(select, key):
+        return select.args[key].this if select.args.get(key) is not None else None
+
+    every_row = ("where", "group", "having")
+    regrouped("WHERE", body(old_select, "where"), body(new_select, "where"), every_row)
+    for oj, nj in zip(old_select.args.get("joins") or [], new_select.args.get("joins") or []):
+        regrouped("ON", oj.args.get("on"), nj.args.get("on"), every_row)
+    regrouped("HAVING", body(old_select, "having"), body(new_select, "having"), ("having",))
+
+    def cases(select):
+        return [c for c in select.find_all(exp.Case) if c.find_ancestor(exp.Select) is select]
+
+    old_cases, new_cases = cases(old_select), cases(new_select)
+    if len(old_cases) == len(new_cases):
+        for o, n in zip(old_cases, new_cases):
+            oi, ni = o.args.get("ifs") or [], n.args.get("ifs") or []
+            if len(oi) != len(ni) or (o.this is None) != (n.this is None):
+                continue
+
+            def when(case, branch):
+                return branch.this if case.this is None else exp.EQ(this=case.this.copy(), expression=branch.this.copy())
+
+            for a, b in zip(oi, ni):
+                regrouped("CASE", when(o, a), when(n, b), ("having",))
+            if [when(o, a).sql() for a in oi] != [when(n, b).sql() for b in ni]:
+                continue
+            results = [(_strip(a.args["true"]).sql(), _strip(b.args["true"]).sql()) for a, b in zip(oi, ni)]
+            results.append(tuple(_strip(c.args.get("default") or exp.Null()).sql() for c in (o, n)))
+            earlier: list = []
+            for i, (x, y) in enumerate(results):
+                reached = list(earlier)
+                if i < len(oi):
+                    reached.append(when(o, oi[i]))
+                    earlier.append(exp.EQ(this=_holds(when(o, oi[i])), expression=exp.Literal.number(0)))
+                if x == y or not reached:
+                    continue
+                cond = reached[0]
+                for c in reached[1:]:
+                    cond = exp.And(this=exp.Paren(this=cond), expression=exp.Paren(this=c))
+                result = _count(old, old_select, cond, [], dialect, schema, inputs, lambda r, t: t, ("having",))
+                if not result or not result[1]:
+                    gap(f"CASE RESULT {y}", result, "no generated row reaches the branch whose result changed")
+    o_having, n_having = body(old_select, "having"), body(new_select, "having")
+    for side, tree, select, having, other in (("old", old, old_select, o_having, n_having),
+                                              ("new", new, new_select, n_having, o_having)):
+        if having is None:
+            continue
+        seen = {(_leaf_text(n), neg) for n, neg in _leaves(other)} if other is not None else set()
+        terms = _split_and(having)
+        for i, term in enumerate(terms):
+            for leaf, negated in _leaves(term):
+                text = _leaf_text(leaf)
+                if (text, negated) in seen or _is_tautology(term):
+                    continue
+                decides = exp.NEQ(this=_holds(_with_leaf(term, text, True)), expression=_holds(_with_leaf(term, text, False)))
+                result = _count(tree, select, leaf, [t for j, t in enumerate(terms) if j != i] + [decides],
+                                dialect, schema, inputs, lambda r, t: t and r > t)
+                null_test = isinstance(leaf, exp.Is) and isinstance(leaf.expression, exp.Null)
+                if result and (0 < result[1] < result[0] or null_test and result[0]):
+                    continue
+                out.append({"where": f"{side} query, HAVING {leaf.sql(dialect=dialect)}",
+                            "reason": "could not be measured" if not result else
+                            f"one answer only on the {result[0]} groups where it decides the HAVING",
+                            "rows": (result or (0, 0))[0], "true": (result or (0, 0))[1],
+                            "false": result[0] - result[1] if result else 0})
+    return out
+
+
 def _is_tautology(e) -> bool:
     """`x IS NOT NULL OR x IS NULL`, TRUE, 1 = 1: a term that cannot be false, so "never false" says nothing about reach."""
     from sqlglot import exp
@@ -436,6 +640,17 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                 not_analysed.append(f"{label}: probe failed on every input")
             elif removed == 0:
                 gaps.append({"where": label, "reason": f"removed no rows on any of {ran} inputs (no input repeated the key it keeps one row for), so a difference there could not show", "rows": 0, "true": 0, "false": 0})
+    (old_tree, old_dialect_), (new_tree, _) = trees["old"], trees["new"]
+    old_selects, new_selects = _selects(old_tree), _selects(new_tree)
+    if len(old_selects) == len(new_selects):
+        for a, b in zip(old_selects, new_selects):
+            try:
+                found = _pair_gaps(old_tree, new_tree, a, b, old_dialect_, schema, inputs)
+            except Exception as exc:
+                not_analysed.append(f"changed structure: {exc}")
+                continue
+            changed += len(found)
+            gaps += found
     return {"changed": changed, "gaps": gaps, "not_analysed": not_analysed, "inputs": len(inputs)}
 
 
