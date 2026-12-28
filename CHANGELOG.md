@@ -2,6 +2,10 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check`: a project with a local package (such as `local: ../`) could be answered "same" for a real change,
+  because the base reused the installed link to the edited code. Such packages are now installed for the base itself.
+- `dbt-check`: reusing installed packages for the base also copies their lock file, so dbt no longer stops with
+  "found only N package(s) installed".
 - `fixwitness try` takes a function's inputs from the project's tests when they cannot be generated, and installs
   again on the next run after a failed install.
 - New `fixwitness try`: a first answer on a project with no settings. It finds a change it can check, sets up the
