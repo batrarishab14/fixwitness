@@ -391,4 +391,4 @@ def server(name: str, url: str | None = None, start_timeout: int = 600, cls: typ
     finally:
         if container:
             with contextlib.suppress(Exception):
-                _docker("rm", "-f", container, timeout=120)
+                _docker("rm", "-f", "-v", container, timeout=120)   # -v: or the data volume stays on disk

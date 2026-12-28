@@ -64,6 +64,7 @@ class _SameServer:
 
 def test_no_difference_is_not_a_success(monkeypatch):
     monkeypatch.setattr(m, "unique_keys", lambda runner: {})   # reads the keys over a real connection
+    monkeypatch.setattr(m.Flavor, "version", lambda self, runner: (5, 7))   # asks the server
     res = m.compare(_SameServer(), _SameServer(), "select a from t", "create table t (a int)", "5.7", "8.4")
     assert res["verdict"] == "unverified" and res["status"] == "UNSURE", res
     assert m.EXIT[res["verdict"]] == 2 and "could not confirm" in res["detail"]
