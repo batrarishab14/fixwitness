@@ -34,6 +34,9 @@
   table's columns.
 - `upgrade mysql` and `upgrade postgres` no longer exit 0 when they find no difference: the result is `UNVERIFIED`
   ("could not confirm", exit 2).
+- `upgrade mysql` and `upgrade postgres --from --to` also try rows built for JSON paths, regular expressions across
+  lines, bucket borders, related line segments, full-text search words and large powers of ten.
+- The database volume is removed with its throwaway container.
 - `upgrade mysql` compares a query that reads only `information_schema`, instead of saying table definitions are missing.
 - `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
   does not show the upgrade is safe.
