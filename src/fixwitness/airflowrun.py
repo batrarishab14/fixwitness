@@ -662,6 +662,14 @@ def _written(con, queries: list[str], declared: dict, seed: int, deadline: float
     return None, 0
 
 
+_TARGET = r"(?i)\b(?:insert\s+into|delete\s+from|truncate(?:\s+table)?|merge\s+into|create\s+table(?:\s+if\s+not\s+exists)?|update)\s+(?!set\b)([\w.\"]+)"
+
+
+def _targets(queries: list[str]) -> set:
+    """The tables the statements write or create."""
+    return {m.replace('"', "").lower() for q in queries for m in re.findall(_TARGET, airflowsql._strip_comments(q))}
+
+
 def _column_change(witness: dict) -> str | None:
     """Set when the only difference is the column list of what is returned."""
     if set(witness["old"]) != {"returned"} or set(witness["new"]) != {"returned"}:
@@ -806,6 +814,11 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(STATEMENTS, f"the edit changes how {', '.join(n + '()' for n in unknown)} is called; that code is not "
                       "in the file, so its rows cannot be compared (give it with --setup)", tables=tables, inputs=ran, **listed)
     extra = f" ({others} other changed statements were not run)" if others else ""
+    if witness and _targets(a) != _targets(b):
+        # a write seen on one side only may be there on the other in a form that is not read, so no difference is claimed
+        return Result(STATEMENTS, "the two versions do not write the same tables; a write on one side may be done in a way "
+                      f"that is not read on the other, so this is not called a difference{extra}",
+                      witness=witness, tables=tables, inputs=ran, **listed)
     if witness:
         columns = _column_change(witness)
         star = any(_STAR.search(q) for q in a + b) and any(k not in world.fixed for k in world.tables)

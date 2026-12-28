@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `airflow`: when the two versions do not write the same tables, the statements and rows are shown without calling them different.
 - `airflow`: the current time is fixed while statements run, made-up values take the column's type, and added or removed statements show the rows they write or return.
 - `airflow`: `hook.insert_rows` with a written-out table and columns is read as the INSERT it runs, so switching it for the same SQL is not a new statement.
 - `airflow`: no longer reports "no difference" when rows differ but change between runs, such as rows with the current time; statements only added or only removed are listed instead of compared.

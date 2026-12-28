@@ -234,3 +234,9 @@ def test_a_made_up_value_takes_the_column_type(postgres):
     got = airflowrun.check('q = "SELECT 1 FROM t"', 'q = "SELECT 1 FROM t"\n'
                            'a = "CREATE TABLE runs (at timestamp, ok boolean)"\nb = "INSERT INTO runs (at, ok) VALUES (%s, %s)"')
     assert got.witness["new"], got.detail
+
+
+def test_a_write_seen_on_one_side_only_is_not_called_a_difference(postgres):
+    old = 'q = "INSERT INTO t (a) VALUES (1)"\nr = "SELECT a FROM u"'
+    got = airflowrun.check(old, 'r = "SELECT a FROM u WHERE a > 1"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
