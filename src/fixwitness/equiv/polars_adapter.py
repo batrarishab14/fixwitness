@@ -124,6 +124,9 @@ def to_table(result, cross_framework: bool = False) -> Table:
     if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
     if isinstance(result, (tuple, list, dict)):
+        if cross_framework:
+            from .moves import result_text
+            return Table(["value"], [(result_text(result),)])
         return Table(["value"], [(str(_py(result)),)])   # the printed form; the values inside are in parts (observe.py)
     return Table(["value"], [(_nan(_py(result), cross_framework),)])
 
@@ -207,6 +210,7 @@ class PolarsAdapter:
         return base + extra[:10] + tie_and_dense_tables(schema) + big_int_tables(schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
+        from . import moves
         from .callargs import bind, combine, frame_variants, invoke, tables_for
         tables = tables_for(artifact.fn, inputs)
         cons = getattr(self, "constraints", None)
@@ -217,6 +221,7 @@ class PolarsAdapter:
             tables = repair_frames(tables, fp, cons, self.schema) or tables
 
         def once(tabs):
+            moves.set_source(tabs[0] if tabs else None)
             frames = [None if t is None else to_frame(t, self.schema, self.cross_framework) for t in tabs]
             kwargs = bind(artifact.fn, frames, self.schema)
             snaps = snapshot(kwargs)
