@@ -27,6 +27,9 @@ _SCHEMA_DB = re.compile(r"(?i)\b(create|drop)\s+schema\b")                      
 # statements of --schema that act on the server rather than the test database
 _SERVER = re.compile(r"(?im)(?:^|(?<=;))[ \t]*(?:(?:create|drop|alter)\s+(?:database|server|login|user)|shutdown|backup|"
                      r"restore|load\s+data|exec(?:ute)?\s+(?:xp_cmdshell|sp_configure|sp_addlinkedserver))\b")
+# what a server answers when a script reaches for something the limited login of --engine-url may not touch
+_DENIED = re.compile(r"(?i)command denied|access denied|permission was denied|not able to access the database|"
+                     r"do(es)? not have permission|ORA-01031|ORA-41900|\b1419\b")
 _CHANGING = re.compile(r"\b(getdate|getutcdate|sysdatetime|sysutcdatetime|sysdatetimeoffset|current_timestamp|"
                        r"current_date|current_time|sysdate|systimestamp|curdate|curtime|utc_timestamp|utc_date|"
                        r"newid|newsequentialid|sys_guid|uuid|uuid_short|rand|dbms_random|crypt_gen_random)\b|"
@@ -585,8 +588,13 @@ class Runner:
             e.drop_space()
         base = e.space.split("_r")[0]
         self._runs += 1
+        login = e.unlimit()
+        if login:
+            e.forget(login)
         e.database, e.space = None, f"{base}_r{self._runs}"
         e.create_space()
+        if login:
+            e.limit()
         steps, self._setup, failed = self._setup, [], list(self.failed)
         for method, args in steps:
             getattr(self, method)(*args)
@@ -1003,6 +1011,10 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
             break
         data = accepted(data)
         a, b = pair(data)
+        if getattr(runner.engine, "admin", None) and any(x[0] == "err" and _DENIED.search(x[1]) for x in (a, b)):
+            why = a[1] if a[0] == "err" else b[1]
+            return _result("unverified", "UNSURE", "a script needs rights outside the test database, which a server "
+                           f"given by --engine-url does not grant: {why}")
         if "load" in (a[0], b[0]):
             load_errors = a[1] if a[0] == "load" else b[1]
             continue

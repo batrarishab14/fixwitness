@@ -39,6 +39,9 @@
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify --engine --engine-url`: scripts could write to other databases on that server (for example
+  `other.table`). They now run under a new login limited to the test database; Db2 no longer takes a URL.
+- `dbt --postgres-url`: the project's SQL runs read-only and one statement at a time, so it cannot commit changes.
 - `verify --engine mysql`: a change inside a `/*! */` comment is no longer ignored (it could be reported as PASS).
   `#` comments, escaped quotes and `DELIMITER` are read as the mysql client reads them, new ids are the same on every
   run, and a `--schema` file that names its own database, lists a child table before its parent or gives text columns a

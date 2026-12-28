@@ -215,6 +215,13 @@ def _fitter(declared: str):
     return None
 
 
+def _query_only(cur, sql: str) -> None:
+    """Run the project's SQL so that it cannot change the database: the transaction turns read-only (temporary tables
+    stay usable) and only one statement is accepted, so it cannot commit and go on."""
+    cur.execute("SET LOCAL transaction_read_only = on")
+    cur.execute(sql, prepare=True)
+
+
 def output_columns(sql: str, schema: dict[str, dict[str, str]]) -> list[tuple[str, str]]:
     """(name, Postgres type) of each column `sql` returns, over empty TEMP tables of this schema."""
     con = _ACTIVE.get()["con"]
@@ -223,7 +230,7 @@ def output_columns(sql: str, schema: dict[str, dict[str, str]]) -> list[tuple[st
             for t, cols in schema.items():
                 defs = ", ".join(f"{_qi(c)} {column_type(t, c, k)}" for c, k in cols.items())
                 cur.execute(f"CREATE TEMP TABLE {_qi(t)} ({defs}) ON COMMIT DROP")
-            cur.execute(sql)
+            _query_only(cur, sql)
             return [(d[0].lower(), f"{_type_name(con, d.type_code)}({d.precision},{d.scale})") for d in cur.description]
     finally:
         con.rollback()
@@ -251,7 +258,7 @@ def execute(sql: str, schema: dict[str, dict[str, str]], tables: dict[str, list[
                         cur.executemany(f"INSERT INTO {_qi(t)} VALUES ({marks})", rows)
             except Exception as exc:
                 raise LoadError(f"input does not fit the declared column types: {type(exc).__name__}: {exc}"[:300]) from exc
-            cur.execute(sql)
+            _query_only(cur, sql)
             cols = [d[0].lower() for d in (cur.description or [])]
             return Table(cols, [tuple(r) for r in cur.fetchall()])
     finally:
