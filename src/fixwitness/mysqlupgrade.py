@@ -262,9 +262,10 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
     if not catalog and (ran_ok < ev.MIN_BOTH_OK or len(seen) < ev.MIN_DISTINCT):   # rows do not change the catalog
         raise _Stop("UNSURE", f"the generated rows did not reach enough of the script ({ran_ok} runs, {len(seen)} "
                               "different outputs)")
-    return ev._result("equivalent", "PASS", f"no difference between MySQL {before} and {after} on {total} generated "
-                      "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
-                      "missed as many as 6 in 10", inputs_run=total)
+    # never a success: the rows that break may not have been generated, so a caller must not read this as safe
+    return ev._result("unverified", "UNSURE", f"could not confirm: no difference between MySQL {before} and {after} on "
+                      f"{total} generated inputs. This does not show the upgrade is safe: in tests on known breaking "
+                      "changes, this check missed as many as 6 in 10", inputs_run=total)
 
 
 def _show(result: tuple) -> str:
@@ -311,11 +312,11 @@ def check(script: str, schema_text: str, before: str = "5.7", after: str = "8.4"
         return ev._result("error", "UNSURE", f"nothing was run: {exc}")
 
 
-EXIT = {"equivalent": 0, "different": 1, "unverified": 2, "error": 2}
+EXIT = {"different": 1, "unverified": 2, "error": 2}
 
 
 def render(res: dict, before: str, after: str) -> str:
-    word = {"equivalent": "NO DIFFERENCE FOUND", "different": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[res["verdict"]]
+    word = {"different": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[res["verdict"]]
     lines = [f"fixwitness upgrade mysql {before} -> {after}: {word}", res["detail"]]
     example = res.get("counterexample")
     if example:

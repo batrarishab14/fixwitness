@@ -112,7 +112,7 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | pandas to Polars rewrite (`--profile migration`) | works; tried on a small set written by the author |
 | dbt upgrade (`--dbt-upgrade`: same project built with two pinned dbt or DuckDB versions) | works on DuckDB; reproduced one real difference (DuckDB 1.1.3 vs 2.0.1: `date_trunc` returns a DATE on one and a TIMESTAMP on the other); dbt-core 1.8 vs 1.11 gave no difference on the example project; not tested on real production projects |
 | Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 6 of 8 documented release-note changes caught, 2 more reported as loud (the API was removed, so the code crashes after the upgrade) and 0 of 6 controls flagged; see [measured results](docs/RESULTS.md); PostgreSQL only run with the same version on both sides here |
-| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9, 5 and 4 of 10 documented breaks caught on three unseen sets, 0 of 30 safe queries flagged; no difference found does not mean safe; see [measured results](docs/RESULTS.md) |
+| MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9, 5 and 4 of 10 documented breaks caught on three unseen sets, 0 of 30 safe queries flagged; it never reports success (no difference exits 2); see [measured results](docs/RESULTS.md) |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works |
 
 **Numbers:** see [measured results](docs/RESULTS.md), with who wrote the cases and whether the tool was tuned on them.
@@ -165,7 +165,7 @@ Snowflake and BigQuery SQL is run on DuckDB after translation, not on the wareho
 
 **Postgres:** `fixwitness verify old.sql new.sql --dialect postgres --postgres-local` runs both queries, as written, on a throwaway Postgres that fixwitness creates and deletes (needs `initdb`/`pg_ctl` installed and `pip install "psycopg[binary]"`). You give it no server, so it cannot touch your data. It executes one read-only query per file, and answers PASS only when both queries succeed on at least 20 inputs, return rows on at least 3, agree with the rows reversed, and every changed part was exercised. If the new query reads a differently named table in place of an old one, it is checked as if both hold the same rows, and agreement is then not a PASS. Without `--schema`, column types are guessed from the SQL and the output says so. `--schema` can also be a folder: the CREATE TABLE statements in its `.sql` files are used. For `{{ ds }}` and similar, give a value with `--var ds=2026-01-31`; the verdict is then for that value only. Comments, grants and owner changes beside a view are not run. Queries that read the clock, or build an array with no ORDER BY, are refused unless you opt in: `--freeze-clock` runs them at five fixed moments, and `--ignore-array-order` compares the contents of arrays returned as columns. Both are weaker checks, and every answer that used one says so. If your queries call functions your repository defines, pass `--postgres-setup sql/functions/` (files or folders; only function, type and domain definitions are run). If one version writes `orders` and the other `sales.orders`, pass `--search-path sales`; without it an agreement is not a PASS.
 
-**SQL Server:** `fixwitness verify old.sql new.sql --engine sqlserver --schema tables.sql` starts a SQL Server in a throwaway Docker container (`pip install pymssql`), runs both scripts as written on the same generated rows, and compares the result sets and the tables each leaves behind, column types included. Scripts may hold several statements, temporary tables and templates: give template values with `--var NAME=VALUE`. PASS normally needs both scripts to run on at least 10 inputs, the old one to give at least 3 different outputs, and no input, the empty ones included, to tell them apart. It is not a proof. Column types are compared exactly for tables, temporary ones included on SQL Server, and only broadly for result sets. Tables no file defines, such as temporary tables from an earlier step, are guessed from the server's errors on SQL Server and MySQL, and the answer says so. `--engine mysql`, `oracle` and `db2` run the same way but are less tested. `--engine-url` uses a server that is already running; give it only a throwaway one, because the scripts run on it.
+**SQL Server:** `fixwitness verify old.sql new.sql --engine sqlserver --schema tables.sql` starts a SQL Server in a throwaway Docker container (`pip install pymssql`), runs both scripts as written on the same generated rows, and compares the result sets and the tables each leaves behind, column types included. Scripts may hold several statements, temporary tables and templates: give template values with `--var NAME=VALUE`. PASS normally needs both scripts to run on at least 10 inputs, the old one to give at least 3 different outputs, and no input, the empty ones included, to tell them apart. It is not a proof. Column types are compared exactly for tables, temporary ones included on SQL Server, and only broadly for result sets. Tables no file defines, such as temporary tables from an earlier step, are guessed from the server's errors on SQL Server and MySQL, and the answer says so. `--engine mysql`, `oracle` and `db2` run the same way but are less tested. `--engine-url` uses a server that is already running: the scripts run under a new login that can only touch the test database, so the login in the URL must be able to create one. Db2 logins cannot be limited that way, so Db2 takes no URL. Still prefer a test server.
 
 **Which engine runs your SQL** (Postgres, Databricks and Spark, SQL inside Airflow DAGs, other dialects) and what each cannot show: [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
 
@@ -750,9 +750,10 @@ longer sorts in MySQL 8), with the smallest rows that show it. It needs no produ
 are created with `utf8mb4_general_ci` on both sides; a column collation you declare in `--schema` is kept. To replay a
 real query log against real data, use Percona's `pt-upgrade`.
 
-**No difference found does not mean the upgrade is safe.** The exit code is 0, but the generated rows may never have
-reached the value that breaks: on three sets of documented breaking changes it had not seen, the check caught 9, 5 and
-4 of 10. Trust a reported difference, which comes with rows that show it.
+**The check never reports success.** When it finds no difference it says `UNVERIFIED` and exits 2 ("could not
+confirm"), because the generated rows may never have reached the value that breaks: on three sets of documented breaking
+changes it had not seen, the check caught 9, 5 and 4 of 10. Trust a reported difference, which comes with rows that show
+it. `upgrade postgres` does the same.
 
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
 
@@ -768,7 +769,8 @@ fixwitness upgrade postgres models/revenue.sql --schema schema.sql --from-bin /u
 
 The answer is `PASS` (exit 0, no difference on N inputs, evidence not proof), `FAIL` (exit 1, the smallest input and both
 outputs), `UNVERIFIED` (exit 2, nothing differed but a construct was dropped when the SQL was read, so it cannot be called safe) or
-`ERROR` (exit 2, the check could not run, and why). The MCP tool is `check_upgrade`. A query with a top-level `ORDER BY`
+`ERROR` (exit 2, the check could not run, and why). For `postgres` there is no `PASS`: when nothing differs the answer is
+`UNVERIFIED` (exit 2, could not confirm). The MCP tool is `check_upgrade`. A query with a top-level `ORDER BY`
 is compared in order. There is no proof stage in this mode. Old versions are installed as prebuilt wheels only (needs network); if one has no
 wheel for your Python, the error says to add `--python 3.11` (needs `uv`). PostgreSQL needs two installs of the server (the `bin` folders)
 and `pip install 'psycopg[binary]'`; each side runs in a throwaway local cluster.

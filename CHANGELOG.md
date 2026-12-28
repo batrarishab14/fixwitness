@@ -9,6 +9,9 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- SQL checks: the same holds when an edit also adds or removes a `SELECT` or `CASE`.
+- SQL checks: no "same" for an `AND`/`OR` regrouping, a changed `CASE` result or a changed `HAVING` term that no
+  generated row exercises.
 - A change inside one branch of an `OR` (or under `NOT`) is called the same only when some generated row reaches that
   branch and the changed condition decides the result both ways. Such a change could be called the same before.
 - Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold
@@ -36,12 +39,17 @@
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
+- `upgrade mysql` and `upgrade postgres` no longer exit 0 when they find no difference: the result is `UNVERIFIED`
+  ("could not confirm", exit 2).
 - `upgrade mysql` compares a query that reads only `information_schema`, instead of saying table definitions are missing.
 - `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
   does not show the upgrade is safe.
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify --engine --engine-url`: scripts could write to other databases on that server (for example
+  `other.table`). They now run under a new login limited to the test database; Db2 no longer takes a URL.
+- `dbt --postgres-url`: the project's SQL runs read-only and one statement at a time, so it cannot commit changes.
 - `verify --engine mysql`: a change inside a `/*! */` comment is no longer ignored (it could be reported as PASS).
   `#` comments, escaped quotes and `DELIMITER` are read as the mysql client reads them, new ids are the same on every
   run, and a `--schema` file that names its own database, lists a child table before its parent or gives text columns a
