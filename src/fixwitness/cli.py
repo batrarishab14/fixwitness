@@ -296,8 +296,10 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
         before, after = args.from_bin, args.to_bin
     if kind == "mysql":
         return _upgrade_mysql(args, before or "5.7", after or "8.4")
+    if kind == "postgres" and args.from_version and args.to_version and not args.from_bin:
+        return _upgrade_images(args, args.from_version, args.to_version)
     if not (before and after):
-        what = "--from-bin and --to-bin (the bin folders of the two PostgreSQL installs)" if kind == "postgres" else "--from and --to (versions)"
+        what = "--from and --to (image versions), or --from-bin and --to-bin (two installs)" if kind == "postgres" else "--from and --to (versions)"
         print(f"fixwitness upgrade {kind}: give {what}", file=sys.stderr)
         return 2
     if getattr(args, "auto", False):
@@ -327,6 +329,17 @@ def _upgrade_mysql(args: argparse.Namespace, before: str, after: str) -> int:
     res = mysqlupgrade.check(Path(args.path).read_text(encoding="utf-8"), Path(args.schema).read_text(encoding="utf-8"),
                              before, after, seed=args.seed)
     print(json.dumps(res, indent=2, default=repr) if args.json else mysqlupgrade.render(res, before, after))
+    return mysqlupgrade.EXIT[res["verdict"]]
+
+
+def _upgrade_images(args: argparse.Namespace, before: str, after: str) -> int:
+    from fixwitness import mysqlupgrade, pgupgrade
+    if not args.schema:
+        print("fixwitness upgrade postgres: give --schema FILE with the CREATE TABLE statements", file=sys.stderr)
+        return 2
+    res = pgupgrade.check(Path(args.path).read_text(encoding="utf-8"), Path(args.schema).read_text(encoding="utf-8"),
+                          before, after, seed=args.seed)
+    print(json.dumps(res, indent=2, default=repr) if args.json else pgupgrade.render(res, before, after))
     return mysqlupgrade.EXIT[res["verdict"]]
 
 

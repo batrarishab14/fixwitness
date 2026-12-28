@@ -24,7 +24,7 @@ from pathlib import Path
 from . import hardsame
 from .callargs import FRAMES_DERIVED_LIMIT as FRAMES_DERIVED, FRAMES_INFERRED_LIMIT as FRAMES_INFERRED, set_arg_override
 from .declared import frames_of as declared_frames
-from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for
+from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for, _REGISTRY
 from .generate import generate_inputs
 from .proof import build_proof, replay_matches, verify_digest
 from .repro import check_purity, repro_py
@@ -411,7 +411,7 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
 
     Constraints declared in SCHEMA (not_null / unique / min, see pyconstraints) keep generated frames legal. A FAIL that
     only appears without them is returned as status ILLEGAL_INPUT (verdict ILLEGAL_INPUT), never PASS."""
-    from . import callargs, declared
+    from . import callargs, declared, moves
     callargs.set_planner(planner)
     try:
         res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
@@ -421,6 +421,13 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
             res = _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
             res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
+        if not schema and not sample_path:
+            res = _moved_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
+        kind = _guessed_type_error(res)
+        if kind:
+            return _inconclusive(f"the new code raises {kind} on columns whose types fixwitness guessed, so the real "
+                                 "data may never reach it. Fix: pass --schema", path=path, adapter=res.get("adapter"),
+                                 limits=res.get("limits", []), inputs_checked=res.get("inputs_checked"))
         if res.get("verdict") == "PASS" and res.get("gaps"):
             # a SAME that never ran some input the code takes proves nothing about it: say UNSURE and why
             return _inconclusive("no difference on the inputs that could be built, but some inputs cannot be: "
@@ -429,9 +436,48 @@ def verify_change(path: str, base: str = "HEAD", before_path: str | None = None,
                                  inputs_checked=res.get("inputs_checked"))
         return res
     finally:
+        moves.set_shapes({})
         declared.set_filter(None, None)   # the legality filter never leaks into the next check
         callargs.set_arg_override(None)   # nor an argument variant
         callargs.set_planner(False)
+
+
+_NEW_MISSING = re.compile(r"new code raises an error: (?:KeyError|ColumnNotFoundError): "
+                          r"(?:unable to find column )?['\"]([^'\"\n]{1,60})['\"]")
+
+
+def _moved_column_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """The Polars code asked for a column the pandas code also names but the guess left out (`row["order-id"]` reached
+    only for some rows): add it and run again, a few times over."""
+    if not before_path:
+        return res
+    old_source = Path(split_target(before_path)[0]).read_text(encoding="utf-8")
+    added: list = []
+    while len(added) < 6 and res.get("verdict") == "FAIL" and res.get("adapter") == "pandas->polars":
+        found = _NEW_MISSING.search(summary_text(res))
+        name = found.group(1) if found else None
+        if not name or name in added or f'"{name}"' not in old_source and f"'{name}'" not in old_source:
+            break
+        added.append(name)
+        token = _EXTRA_COLUMNS.set(tuple(added))
+        try:
+            res = _verify_with_constraints(path, base, before_path, None, None, n, ordered, adapter_name, use_constraints,
+                                           planner=planner)
+        finally:
+            _EXTRA_COLUMNS.reset(token)
+    return res
+
+
+_TYPE_ERROR = re.compile(r"new code raises an error: (SchemaError|ComputeError|InvalidOperationError)\b")
+
+
+def _guessed_type_error(res) -> str | None:
+    """The Polars type error behind a pandas-to-Polars difference found on guessed column types, else None."""
+    if res.get("verdict") != "FAIL" or "pandas->polars" != res.get("adapter") \
+            or not any("guessed from the code" in limit for limit in res.get("limits", [])):
+        return None
+    found = _TYPE_ERROR.search(summary_text(res))
+    return found.group(1) if found else None
 
 
 def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
@@ -450,7 +496,8 @@ def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_nam
     return again if again.get("verdict") in ("PASS", "FAIL") else res
 
 
-_MISSING_KEY = re.compile(r"old code crashed on all \d+ generated inputs \(KeyError: ['\"]([^'\"\[\]\n]{1,60})['\"]\)")
+_MISSING_KEY = re.compile(r"old code crashed on all \d+ generated inputs \((?:KeyError: ['\"](?:Column not found: )?"
+                          r"|ColumnNotFoundError: unable to find column ['\"]?)([^'\"\[\]\n;]{1,60})['\"]")
 _EXTRA_COLUMNS: contextvars.ContextVar[tuple] = contextvars.ContextVar("fixwitness_extra_columns", default=())
 
 
@@ -554,6 +601,10 @@ def _packed_column_change(before: Table, after: Table) -> str | None:
     old, new = shapes(before), shapes(after)
     for run in sorted(set(old) & set(new)):
         if old[run] != new[run]:
+            where = f"in run {run + 1} of this input (the same rows with another index, order or argument)"
+            failed = [side for side, got in (("old", old[run]), ("new", new[run])) if "__error__" in got]
+            if len(failed) == 1:
+                return f"{where} the {failed[0]} code raises an error and the other returns a result"
             return (f"in run {run + 1} of this input (the same rows with another index, order or argument) the old result "
                     f"has columns {old[run]} and the new one {new[run]}")
     return None
@@ -602,7 +653,8 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
                     fns.append(getattr(mod, func))
             except Exception as exc:
                 return _inconclusive(f"could not load code: {exc}", **where)
-        result = {**values.compare(fns[0], fns[1], kinds, n), **where}
+        moved = _imports(before_file, "pandas") and _imports(after_file, "polars") and not _imports(after_file, "pandas")
+        result = {**values.compare(fns[0], fns[1], kinds, n, across=moved), **where}
         if str(result.get("reason", "")).startswith("both versions raised on every"):
             return None   # these are not the values it takes (`df: Any` is a frame, say): let the usual path try
         if func.endswith(".__init__") and result.get("verdict") != "FAIL":
@@ -613,6 +665,10 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
         if func.endswith(".__init__"):
             result["limits"] = [f"built {func.split('.')[0]}() with default arguments and compared its attributes"]
         return result
+
+
+def _imports(file: Path, library: str) -> bool:
+    return bool(re.search(rf"^\s*(?:from|import)\s+{library}\b", file.read_text(encoding="utf-8"), re.M))
 
 
 def _read_member(cls, attr: str):
@@ -661,6 +717,8 @@ def _richer_tables(adapter_b, art_b, adapter, art_a, sch, ordered, changed, seen
     code cannot run is left out, except when a method is given fewer columns and raised on a line the edit changed."""
     literals = tuple(getattr(adapter, "_literals", ()))
     tables = hardsame.rich_tables(sch, literals, getattr(adapter, "_str_literals", ()), unnamed)
+    if adapter_b is not adapter:   # Polars column names are strings: two-level and date names exist only in pandas
+        tables = [t for t in tables if all(isinstance(c, str) for c in t.columns)]
     runs = [(t, None) for t in tables]
     methods = [a.fn for a in (art_b, art_a) if getattr(a.fn, "__fw_can_drop__", False)]
     if len(methods) == 2:   # fitted on every column, then given one column less
@@ -790,6 +848,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             candidates_b = _by_function_library(adapters_for(str(before_file)), before_file, (suffix_b or "").lstrip(":"), adapter.name)
             if before_adapter_name:
                 candidates_b = [a for a in candidates_b if a.name == before_adapter_name]
+            elif adapter.name == "polars" and not re.search(r"\bpolars\b|\bpl\.", before_file.read_text(encoding="utf-8", errors="replace")):
+                # an old file that never names Polars was not written for it, even when it does not import pandas by name
+                candidates_b = [a for a in _REGISTRY if a.name == "pandas"] or candidates_b
             if candidates_b:
                 adapter_b = candidates_b[0]
             elif before_adapter_name:
@@ -798,6 +859,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         for _a in (adapter, adapter_b):  # a Series name is metadata; a numpy result has none (pandas<->polars pairs only)
             if hasattr(_a, "cross_framework"):
                 _a.cross_framework = adapter_b is not adapter
+            if hasattr(_a, "_edited"):
+                _a._edited = set()
 
         pair_adapter_name = adapter.name if adapter_b is adapter else f"{adapter_b.name}->{adapter.name}"
 
@@ -830,6 +893,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         except Exception as exc:
             return _inconclusive(f"could not load code: {exc}", path=path, adapter=pair_adapter_name)
 
+        from . import moves
+        cross = adapter_b is not adapter
+        sided = cross and getattr(art_b, "fn", None) is not None and getattr(art_a, "fn", None) is not None
+        moves.set_shapes(*(moves.read_sides(art_b.fn, art_a.fn) if sided else ({},)))
         sample = read_sample(sample_path) if sample_path else None
         from . import declared
         decl = None
@@ -877,8 +944,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         generic_schema, bare = False, None
         if _FORCE_GENERIC.get():
             sch = {}
-        if (not sch and sample is None and os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1"
-                and adapter.name in ("pandas", "polars") and _takes_a_frame(art_a, art_b)):
+        if not sch and sample is None and adapter.name in ("pandas", "polars") and (
+                moves.shapes() or (os.environ.get("FIXWITNESS_GENERIC_COLUMNS") == "1" and _takes_a_frame(art_a, art_b))):
             # the code never names a column, so it treats any frame alike: a few generic columns exercise it
             sch, generic_schema = dict(GENERIC_SCHEMA), True
         if not sch:
@@ -1132,6 +1199,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if probe and verdict == "PASS" and not vacuous:
             blind = _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered)
         limits = [line_note] if line_note else []
+        if adapter_b is not adapter and getattr(adapter_b, "_edited", None):
+            limits.append(f"the old code also changes its argument {', '.join(sorted(adapter_b._edited))} in place; that is not "
+                          "compared, so check that no caller relies on it")
         if rich_note and verdict == "FAIL":
             limits.append(rich_note)
         built = dict.fromkeys(n for n in (getattr(getattr(a, "fn", None), "__fw_note__", None) for a in (art_b, art_a)) if n)

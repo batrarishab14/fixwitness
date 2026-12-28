@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .adapter import Table, Unrepresentable, register
-from .observe import reach_tables, snapshot, with_parts
+from .observe import _changed, reach_tables, snapshot, with_parts
 from .generate import (
     _parse_iso_temporal,
     date_cutoff_tables,
@@ -171,6 +171,8 @@ def to_table(result, cross_framework: bool = False) -> Table:
                 df = df.copy()
                 df.index.name = "__index__"
             df = df.reset_index()
+        if cross_framework and all(n is not None and n not in df.columns for n in df.index.names):
+            df = df.reset_index()   # a named index (group keys) is data, and Polars has it as columns
         cols = ["/".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in df.columns]
         rows = [tuple(_py(v) for v in r) for r in df.itertuples(index=False, name=None)]
         if cross_framework:  # a pandas NaN is a polars null
@@ -185,6 +187,9 @@ def to_table(result, cross_framework: bool = False) -> Table:
     if callable(result) or _ADDRESS_REPR.search(repr(result)[:200_000]):   # a closure or an object: its repr holds a memory address, not data
         raise Unrepresentable(f"the function returns {type(result).__name__}, which is not data to compare")
     if isinstance(result, (tuple, list, dict)):
+        if cross_framework:
+            from .moves import result_text
+            return Table(["value"], [(result_text(result),)])
         return Table(["value"], [(str(_py(result)),)])   # the printed form; the values inside are in parts (observe.py)
     return Table(["value"], [(_py(result),)])
 
@@ -435,6 +440,7 @@ class PandasAdapter:
     def __init__(self, perturb_after: str | None = None):
         self._schema_hint = None
         self.perturb_after = perturb_after
+        self._edited: set = set()   # arguments changed in place where that is not compared (pandas to Polars)
         self.schema: dict = {}
         self.cross_framework = False  # set by the engine for pandas<->polars pairs
         self.index_variant = True
@@ -498,6 +504,7 @@ class PandasAdapter:
         return base + extra[:10] + tie_and_dense_tables(schema) + big_int_tables(schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
+        from . import moves
         from .callargs import bind, combine, frame_variants, invoke, tables_for
         tables = tables_for(artifact.fn, inputs)
         cons = getattr(self, "constraints", None)
@@ -508,6 +515,7 @@ class PandasAdapter:
             tables = repair_frames(tables, fp, cons, self.schema) or tables
 
         def once(tabs, index_mode):
+            moves.set_source(tabs[0] if tabs else None)
             frames = [None if t is None else to_frame(t, self.schema, index_mode) for t in tabs]
             kwargs = bind(artifact.fn, frames, self.schema)
             from .callargs import keyed_frame_params, key_for
@@ -520,6 +528,10 @@ class PandasAdapter:
             snaps = {} if self.perturb_after else snapshot(kwargs)
             result = invoke(artifact.fn, kwargs)
             out = to_table(result, self.cross_framework)
+            if self.cross_framework and type(result).__name__ in ("DataFrame", "Series"):
+                # Polars returns a new frame where pandas edited the caller's: the returned value carries the work
+                self._edited.update(name for name, was in snaps.items() if _changed(was, kwargs[name]))
+                snaps = {}
             return with_parts(out, result, kwargs, snaps, lambda v: to_table(v, self.cross_framework))
 
         outs = [once(tables, artifact.index_mode)]

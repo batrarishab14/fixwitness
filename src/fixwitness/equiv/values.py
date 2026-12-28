@@ -141,11 +141,26 @@ def canon(value, depth: int = 0):
     return (type(value).__name__, "" if " at 0x" in text else text)
 
 
-def _outcome(fn, args) -> tuple:
+def _across(value, depth: int = 0):
+    """A result of a pandas or a Polars function without the library in it: a frame or a column by its names and
+    values, so the two can be compared."""
+    if depth <= 4 and isinstance(value, (list, tuple)):
+        return type(value)(_across(v, depth + 1) for v in value) if type(value) in (list, tuple) else value
+    if depth <= 4 and isinstance(value, dict):
+        return {k: _across(v, depth + 1) for k, v in value.items()}
+    if type(value).__module__.split(".")[0] in ("pandas", "polars"):
+        from .moves import _plain
+        return _plain(value, 0)
+    return value
+
+
+def _outcome(fn, args, across: bool = False) -> tuple:
     try:
-        return ("returns", canon(fn(*args)))
+        result = fn(*args)
+        return ("returns", canon(_across(result) if across else result))
     except Exception as exc:
-        return ("raises", type(exc).__name__)
+        # between two libraries the kind of error is each one's own: what counts is that the call fails
+        return ("raises", "an error" if across else type(exc).__name__)
 
 
 def _show(outcome) -> str:
@@ -188,7 +203,7 @@ def calls(kinds: list, n: int, seed: int = 1337) -> list:
     return out[:n]
 
 
-def compare(old_fn, new_fn, kinds: list, n: int = 0) -> dict:
+def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> dict:
     """The result dict `equiv` reports."""
     from . import linecov
     tracer, changed = None, None
@@ -206,7 +221,7 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0) -> dict:
             for side, fn in (("old", old_fn), ("new", new_fn), ("old", old_fn)):
                 if tracer is not None:
                     tracer.side = side
-                sides.append(_outcome(fn, [f() for f in factories]))
+                sides.append(_outcome(fn, [f() for f in factories], across))
             old, new, again = sides
             if old != again:
                 return {"verdict": "INCONCLUSIVE", "status": "UNSURE",

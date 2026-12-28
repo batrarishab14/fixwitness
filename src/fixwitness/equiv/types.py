@@ -109,7 +109,13 @@ def _sort_key(row):
     # Every NULL spelling (None, NaN, NaT, Decimal NaN) gets the same key: cells_equal treats them as equal, so an unordered
     # compare must pair them too. Keyed apart (None -> "" but NaN -> "nan"), a pandas upgrade that turns None into NaN
     # sorted the two sides differently and compared the wrong rows.
-    return tuple(("" if normalize_cell(c) is None else repr(_zero_key(c))) for c in row)
+    # A float is keyed to 9 digits: 199.99999999999997 and 200.0 are equal to cells_equal, but their full text sorts
+    # them far apart ("199..." before "20.0"), which paired the wrong rows.
+    def key(c):
+        v = _zero_key(c)
+        return float(f"{v:.9g}") if isinstance(v, float) else v
+
+    return tuple(("" if normalize_cell(c) is None else repr(key(c))) for c in row)
 
 
 def compare_tables(before: Table, after: Table, ordered: bool = False, limit: int = 20, columns_by_name: bool = False) -> list[Difference]:

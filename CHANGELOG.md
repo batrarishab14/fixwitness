@@ -9,6 +9,20 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- `dbt-check`: when `dbt deps` cannot download the hub packages, they are fetched with git instead, including packages
+  whose repository moved; a committed `package-lock.yml` is left as it was. Two runs can fetch the same package at once.
+- `dbt-check`: a changed test that counts the same failures but returns other values in the same columns (what
+  `--store-failures` saves) is reported as different.
+- `equiv`: a column the old code asks for is also learned from `Column not found` and Polars `ColumnNotFoundError`.
+- SQL checks: a changed condition that cannot be measured (for example inside a correlated subquery) now gives an
+  unverified verdict instead of "same".
+- pandas to Polars: an old file that does not import pandas by name is still run on pandas, and a plain text or number parameter is not given a table.
+- `equiv` / `verify`: two numbers that differ only in the last digits no longer pair the wrong rows and report a difference.
+- A pandas function that edits its argument in place, moved to Polars, and returns the frame is no longer reported as different for that alone: the returned values are compared and the edit is noted.
+- A pandas function moved to Polars can now take lists of records, arrays, single values and points in time, `verify` accepts `FILE.py:FUNCTION`, two false differences are gone (-0.0 against 0.0, and group keys that pandas holds in the index), a Polars type error on guessed column types is now inconclusive, and frames returned from plain values are compared by their data.
+- `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
+  tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.
+  Some harmless rewrites that were answered PASS are now inconclusive for that reason.
 - SQL checks: the same holds when an edit also adds or removes a `SELECT` or `CASE`.
 - SQL checks: no "same" for an `AND`/`OR` regrouping, a changed `CASE` result or a changed `HAVING` term that no
   generated row exercises.
@@ -41,9 +55,14 @@
   table's columns.
 - `upgrade mysql` and `upgrade postgres` no longer exit 0 when they find no difference: the result is `UNVERIFIED`
   ("could not confirm", exit 2).
+- `upgrade mysql` and `upgrade postgres --from --to` also try rows built for JSON paths, regular expressions across
+  lines, bucket borders, related line segments, full-text search words and large powers of ten.
+- The database volume is removed with its throwaway container.
 - `upgrade mysql` compares a query that reads only `information_schema`, instead of saying table definitions are missing.
 - `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
   does not show the upgrade is safe.
+- `fixwitness upgrade postgres QUERY.sql --schema S --from 11 --to 17`: the same query on two `postgres` images, on the
+  same generated rows. On new cases it misses about 4 in 10 documented behaviour changes, so a PASS is weak evidence.
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.

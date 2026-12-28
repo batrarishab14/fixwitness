@@ -89,7 +89,13 @@ def _tags(url: str) -> dict[tuple[int, ...], str]:
     return found
 
 
+# packages whose repository has moved to another account: the hub still serves them under the old name
+_MOVED = {"calogica/dbt_date": "godatadriven/dbt-date", "calogica/dbt_expectations": "metaplane/dbt-expectations"}
+
+
 def _candidates(package: str) -> list[str]:
+    if package in _MOVED:
+        return [f"https://github.com/{_MOVED[package]}.git"]
     org, _, name = package.partition("/")
     names = [name, name.replace("_", "-"), "dbt-" + name.replace("_", "-"), "dbt_" + name, "dbt-" + name]
     out = []
@@ -112,12 +118,20 @@ def _clone(url: str, ref: str | None, cache: Path | None) -> Path:
         import tempfile
         dest = Path(tempfile.mkdtemp(prefix="fw-pkg-")) / "repo"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".part")
-    shutil.rmtree(tmp, ignore_errors=True)
-    _git("clone", "-q", url, str(tmp))
-    if ref:
-        _git("checkout", "-q", ref, cwd=tmp)
-    tmp.rename(dest)
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix=dest.name + ".part-", dir=dest.parent))  # two runs may fetch the same one
+    try:
+        _git("clone", "-q", url, str(tmp))
+        if ref:
+            _git("checkout", "-q", ref, cwd=tmp)
+        try:
+            tmp.rename(dest)
+        except OSError:
+            if not (dest / ".git").exists():  # not another run's finished copy
+                shutil.rmtree(dest)
+                tmp.rename(dest)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     return dest
 
 
