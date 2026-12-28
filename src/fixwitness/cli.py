@@ -728,7 +728,8 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--expect", default=None, help="expected change description when --intent change")
     ce.add_argument("--from-tests", nargs="?", const="", default=None, metavar="TESTS",
                     help="Python only: also run your tests (with pytest) and compare old and new on every argument they pass "
-                         "to the function. TESTS: a test file or folder; default: the files that name the function")
+                         "to the function. It can show a difference, never that there is none. TESTS: a test file or folder; default: "
+                         "the files that name the function")
     ce.add_argument("--json", action="store_true")
     ce.set_defaults(func=cmd_check_edit)
     cs = sub.add_parser("check-edits", help="after a multi-file edit: which edited models, and which models that read them, now give different output?")
@@ -764,7 +765,7 @@ def build_parser() -> argparse.ArgumentParser:
     vd.set_defaults(func=cmd_version_diff)
     up = sub.add_parser("upgrade", help="the same code before and after a library or engine upgrade (pandas, polars, numpy, duckdb, postgres, mysql)",
                         description="Run unedited code under an old and a new version of the library or engine, on generated inputs. "
-                                    "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch.")
+                                    "Exit 0 = no difference, 1 = the upgrade changes the output, 2 = could not check or cannot vouch; mysql and postgres never exit 0.")
     up.add_argument("stack", choices=("pandas", "polars", "pyspark", "numpy", "duckdb", "postgres", "mysql"))
     up.add_argument("path", help="pandas/polars/pyspark: FILE.py:function taking one DataFrame, or taking no parameters (it builds its own data; called once per version); duckdb: QUERY.sql, or FILE.py:function with no parameters that calls duckdb; postgres and mysql: QUERY.sql")
     up.add_argument("--from", dest="from_version", metavar="VERSION", help="version you run today, e.g. 1.5.3")
@@ -824,7 +825,7 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--schema", help="SQL: a CREATE TABLE file (overrides inference). Python: 'id=int,name=str'")
     vf.add_argument("--dialect", help="sqlglot dialect of both SQL files")
     vf.add_argument("--engine", choices=("sqlserver", "mysql", "oracle", "db2"), help="SQL: run both scripts as written on this database, in a throwaway Docker container that fixwitness starts and removes (needs --schema and the database's Python driver)")
-    vf.add_argument("--engine-url", metavar="URL", help="with --engine: use a server that is already running (scheme://user@host:port, password in FIXWITNESS_ENGINE_PASSWORD). Only ever a throwaway server: the scripts run on it")
+    vf.add_argument("--engine-url", metavar="URL", help="with --engine: use a server that is already running (scheme://user@host:port, password in FIXWITNESS_ENGINE_PASSWORD). The scripts run under a new login limited to a test database, so the URL's login must be able to create one; not for db2. Use a test server")
     vf.add_argument("--postgres-local", action="store_true", help="SQL: run both queries as written on a throwaway Postgres that fixwitness creates and deletes (needs initdb/pg_ctl and psycopg); reads only, one query per file")
     vf.add_argument("--postgres-setup", action="append", metavar="PATH", help="with --postgres-local: a .sql file or folder whose CREATE FUNCTION/TYPE/DOMAIN statements are run on the throwaway server first (repeatable)")
     vf.add_argument("--var", action="append", metavar="NAME=VALUE", help="with --postgres-local or --engine: the value of {{ NAME }} (or @NAME) in both queries, for example ds=2026-01-31 (repeatable); the verdict is for that value only")

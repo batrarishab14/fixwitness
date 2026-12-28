@@ -1,0 +1,34 @@
+"""`verify --engine mysql` against a real server: set FIXWITNESS_MYSQL_URL to run these."""
+import os
+import unittest
+
+from fixwitness import engineverify
+
+
+@unittest.skipUnless(os.environ.get("FIXWITNESS_MYSQL_URL"), "needs a MySQL server")
+class RealMySql(unittest.TestCase):
+    def check(self, old, new, schema):
+        return engineverify.verify_engine(old, new, "mysql", schema, url=os.environ["FIXWITNESS_MYSQL_URL"],
+                                          max_inputs=10)
+
+    def test_new_ids_are_the_same_on_every_run(self):
+        schema = "create table s (a int); create table t (id int auto_increment primary key, a int);"
+        rec = self.check("INSERT INTO t (a) SELECT a FROM s;", "INSERT INTO t (a) SELECT a FROM s WHERE 1 = 1;", schema)
+        self.assertEqual(rec["status"], "PASS", rec["detail"])
+
+    def test_a_schema_file_that_selects_its_own_database(self):
+        schema = "CREATE DATABASE app; USE app; create table c (p int, foreign key (p) references p (id)); " \
+                 "create table p (id int primary key, n tinytext default '');"
+        rec = self.check("SELECT p FROM c;", "SELECT p FROM c WHERE p > 0;", schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertNotIn("notes", rec)
+
+    def test_two_statements_before_a_custom_delimiter_both_run(self):
+        head = "DELIMITER //\nDROP TABLE IF EXISTS x; CREATE TABLE x AS SELECT a FROM s"
+        rec = self.check(head + " //", head + " WHERE a > 0 //", "create table s (a int);")
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+
+    def test_a_table_named_only_in_a_prepared_string_is_filled(self):
+        head = 'SET @q = "UPDATE t SET a = 0 WHERE a > {}"; PREPARE s FROM @q; EXECUTE s;'
+        rec = self.check(head.format(1), head.format(2), "create table t (a int);")
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])

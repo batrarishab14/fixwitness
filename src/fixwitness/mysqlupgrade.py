@@ -346,9 +346,10 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
                "different outputs)")
     if why:
         return ev._result("unverified", "UNSURE", why, changes=changes)
-    return ev._result("equivalent", "PASS", f"no difference between {name} {before} and {after} on {total} generated "
-                      "inputs. This does not show the upgrade is safe: in tests on known breaking changes, this check "
-                      "missed as many as 6 in 10", inputs_run=total, changes=changes)
+    # never a success: the rows that break may not have been generated, so a caller must not read this as safe
+    return ev._result("unverified", "UNSURE", f"could not confirm: no difference between {name} {before} and {after} on "
+                      f"{total} generated inputs. This does not show the upgrade is safe: in tests on known breaking "
+                      "changes, this check missed as many as 6 in 10", inputs_run=total, changes=changes)
 
 
 def _held(runner: ev.Runner, data: dict):
@@ -408,12 +409,11 @@ def check(script: str, schema_text: str, before: str = "5.7", after: str = "8.4"
         return ev._result("error", "UNSURE", f"nothing was run: {exc}")
 
 
-EXIT = {"equivalent": 0, "different": 1, "unverified": 2, "error": 2}
+EXIT = {"different": 1, "unverified": 2, "error": 2}
 
 
 def render(res: dict, before: str, after: str, stack: str = "mysql", name: str = "MySQL") -> str:
-    word = {"equivalent": "NO DIFFERENCE FOUND", "different": "FAIL", "unverified": "UNVERIFIED",
-            "error": "ERROR"}[res["verdict"]]
+    word = {"different": "FAIL", "unverified": "UNVERIFIED", "error": "ERROR"}[res["verdict"]]
     lines = [f"fixwitness upgrade {stack} {before} -> {after}: {word}", res["detail"]]
     if res.get("changes"):
         lines += ["", "Changed between these versions in what the script uses, and not shown by the rows tried:"]

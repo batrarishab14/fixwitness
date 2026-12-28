@@ -38,6 +38,11 @@ class _Base(unittest.TestCase):
             p.write_text(textwrap.dedent(body), encoding="utf-8")
             files.append(str(p))
         res = verify_change(files[1], None, files[0], schema=schema)
+        if expect == "NEVER_DIFFERENT":   # harmless, but no input can prove every changed part matters
+            self.assertIn(res["status"], ("PASS", "UNSURE"), res)
+            if res["status"] != "PASS":
+                self.assertIn("cannot tell", res["reason"])
+            return
         self.assertEqual(res["status"], expect, res)
 
 
@@ -70,7 +75,7 @@ class Controls(_Base):
         self.check(f.format(".mean()"), f.format(".agg('mean')"), "PASS")
 
     def test_iloc0_vs_head1(self):
-        self.check(LOOKUP.format("float(r.iloc[0])"), LOOKUP.format("float(r.head(1).iloc[0])"), "PASS")
+        self.check(LOOKUP.format("float(r.iloc[0])"), LOOKUP.format("float(r.head(1).iloc[0])"), "NEVER_DIFFERENT")
 
     def test_unique_join_swapped(self):
         j = H + "def j(a: pd.DataFrame, b: pd.DataFrame):\n    return {}[['team_id']].sort_values('team_id').reset_index(drop=True)\n"
@@ -86,7 +91,7 @@ class Controls(_Base):
     def test_sum_vs_groupby_sum(self):
         old = H + "def s(df: pd.DataFrame):\n    return float(df['pts'].sum())\n"
         new = H + "def s(df: pd.DataFrame):\n    return float(df.groupby(df['pts'].isna())['pts'].sum().sum())\n"
-        self.check(old, new, "PASS")
+        self.check(old, new, "NEVER_DIFFERENT")
 
     def test_non_matching_key_stays_pass(self):
         k = H + "def k(df: pd.DataFrame, team_id: int):\n    r = df.loc[df['team_id'] == -12345, 'pts']\n    return {} if not r.empty else None\n"

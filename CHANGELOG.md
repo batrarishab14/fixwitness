@@ -2,6 +2,26 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- SQL checks: the same holds when an edit also adds or removes a `SELECT` or `CASE`.
+- SQL checks: no "same" for an `AND`/`OR` regrouping, a changed `CASE` result or a changed `HAVING` term that no
+  generated row exercises.
+- A change inside one branch of an `OR` (or under `NOT`) is called the same only when some generated row reaches that
+  branch and the changed condition decides the result both ways. Such a change could be called the same before.
+- Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold
+  nothing; the old copy of the tree now gets the working tree's built extension modules when the edit leaves their
+  sources alone.
+- `equiv` / `check-edit`: a function of `returns` or `prices` now gets inputs without a schema: a series with one row per
+  day, and on every second input a table of two.
+- A newly passed argument is now one of the parts broken on purpose.
+- `check-edit --from-tests`: `zip`, `map` and similar results are compared by their items, random generators by their
+  state, and deeply nested values no longer count as uncomparable.
+- `check-edit --from-tests` no longer answers "same". Test calls can show a difference, but an edit for values the
+  tests never pass looks exactly like no edit, so agreement is now unverified; the answer names any changed part that no
+  call notices. Two-level indexes can be compared, a tracked but deleted test file no longer crashes the run, and an unverified
+  Python answer mentions the flag.
+- `equiv` / `check` (pandas, Polars): "no difference" now needs inputs that could have shown one. Richer random tables are
+  tried, then each changed part is broken on purpose; if no input notices, the answer is inconclusive and names the part.
+  Some harmless rewrites that were answered PASS are now inconclusive for that reason.
 - The check for untested conditions now runs inside nested queries (a `WITH` on a subquery, as in models inlined by
   `dbt-check`). It was skipped there, so a change that no generated row exercised could be called the same.
 - `dbt-check` / `dbt-impact` are faster on edits that change results: models are checked side by side in their own
@@ -12,6 +32,8 @@
 - `dbt-check`: a model whose macro, not only its own file, branches on `flags.WHICH` is also read as `dbt run` builds it.
 - `dbt-check --build-upstream`: builds the models that the changed ones read before compiling, for macros that read a
   table's columns.
+- `upgrade mysql` and `upgrade postgres` no longer exit 0 when they find no difference: the result is `UNVERIFIED`
+  ("could not confirm", exit 2).
 - `upgrade mysql` compares a query that reads only `information_schema`, instead of saying table definitions are missing.
 - `upgrade mysql` no longer prints PASS when it finds no difference: it prints NO DIFFERENCE FOUND and says that this
   does not show the upgrade is safe.
@@ -20,6 +42,15 @@
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify --engine --engine-url`: scripts could write to other databases on that server (for example
+  `other.table`). They now run under a new login limited to the test database; Db2 no longer takes a URL.
+- `dbt --postgres-url`: the project's SQL runs read-only and one statement at a time, so it cannot commit changes.
+- `verify --engine mysql`: a change inside a `/*! */` comment is no longer ignored (it could be reported as PASS).
+  `#` comments, escaped quotes and `DELIMITER` are read as the mysql client reads them, new ids are the same on every
+  run, and a `--schema` file that names its own database, lists a child table before its parent or gives text columns a
+  default now loads. A table that `--schema` declares but the server refuses is no longer replaced by a guess.
+- `verify --engine sqlserver|mysql`: scripts that switch database are not run, and `--schema` statements that would
+  leave the test database are skipped.
 - `verify --engine`: rows respect the keys, unique, foreign key and check constraints of `--schema` (such schemas used to get no answer); tables behind a view in `--schema` are filled; values are chosen that pass `BETWEEN` and shifted columns; more SQL*Plus lines are left out.
 - `verify --engine`: a changed default, constraint, index, view or routine is no longer called the same when the rows match; views, routines and altered columns from one run no longer break the next; scripts that create their own tables need no `--schema`; Oracle scripts with SQL*Plus lines and mixed SQL and PL/SQL run; on MySQL the current time is held fixed for both scripts.
 - `verify`: when table definitions are missing and the two queries name different output columns, that is reported as a difference, and a change of only spacing or comments as no difference (both read from the SQL).

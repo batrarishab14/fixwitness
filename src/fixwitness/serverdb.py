@@ -1,9 +1,9 @@
 """The database servers `verify --engine` can run on: SQL Server, MySQL, Oracle and Db2.
 
 fixwitness starts the server itself in a throwaway Docker container and removes it afterwards, so the SQL under
-test cannot reach a real database. `--engine-url` uses a server that is already running instead; give it only a
-throwaway one, because the scripts run there with the rights of the login in the URL. Every run creates its own
-database (schema, for Oracle and Db2) and drops it at the end.
+test cannot reach a real database. `--engine-url` uses a server that is already running instead. Every run creates
+its own database (schema, for Oracle) and drops it at the end, and on a server given by URL the scripts run under a
+new login that can touch nothing else. Db2 logins cannot be limited this way, so Db2 takes no URL.
 """
 from __future__ import annotations
 
@@ -33,6 +33,40 @@ class Engine:
         self.host, self.port, self.user, self.password = host, port, user, password
         self.database = database
         self.space = "fw_" + secrets.token_hex(4)
+        self.admin: tuple[str, str] | None = None     # the login in the URL, while the scripts run under a limited one
+
+    def limit(self) -> None:
+        """From here on, log in as a new account that can touch only this run's database."""
+        if self.admin:
+            return
+        password = "Fw1_" + secrets.token_hex(12)
+        con = self.connect()
+        try:
+            user = self.make_login(con.cursor(), password)
+        finally:
+            con.close()
+        self.admin, self.user, self.password = (self.user, self.password), user, password
+
+    def unlimit(self) -> str | None:
+        """Log in with the login of the URL again. Returns the limited account, to be dropped with `forget`."""
+        if not self.admin:
+            return None
+        user, (self.user, self.password), self.admin = self.user, self.admin, None
+        return user
+
+    def forget(self, user: str) -> None:
+        with contextlib.suppress(Exception):
+            con = self.connect()
+            self.drop_login(con.cursor(), user)
+            con.close()
+
+    def make_login(self, cur, password: str) -> str:
+        raise Unavailable(f"--engine-url cannot be used with {self.name}: a login cannot be limited to the test schema "
+                          "from here, so the scripts could write elsewhere. Leave --engine-url out and fixwitness "
+                          "starts a throwaway server of its own")
+
+    def drop_login(self, cur, user: str) -> None:
+        pass
 
     # -- the parts that differ between servers ---------------------------------------------------------------------
     def connect(self):
@@ -72,6 +106,15 @@ class SqlServer(Engine):
     @staticmethod
     def server_env(password):
         return {"ACCEPT_EULA": "Y", "MSSQL_SA_PASSWORD": password}
+
+    def make_login(self, cur, password):
+        user = self.space
+        cur.execute(f"CREATE LOGIN {user} WITH PASSWORD = '{password}', CHECK_POLICY = OFF")
+        cur.execute(f"CREATE USER {user} FOR LOGIN {user}; ALTER ROLE db_owner ADD MEMBER {user}")
+        return user
+
+    def drop_login(self, cur, user):
+        cur.execute(f"DROP LOGIN {user}")
 
     def connect(self):
         import pymssql
@@ -120,10 +163,23 @@ class MySql(Engine):
     def server_env(password):
         return {"MYSQL_ROOT_PASSWORD": password}
 
+    def make_login(self, cur, password):
+        user = self.space
+        cur.execute(f"CREATE USER '{user}'@'%' IDENTIFIED BY '{password}'")
+        database = self.space.replace("_", "\\_")          # `_` is a wildcard in a grant
+        cur.execute(f"GRANT ALL PRIVILEGES ON `{database}`.* TO '{user}'@'%'")
+        return user
+
+    def drop_login(self, cur, user):
+        cur.execute(f"DROP USER '{user}'@'%'")
+
     def connect(self):
         import pymysql
+        from pymysql.constants import CLIENT
+        # under another DELIMITER one piece may hold several statements, as the mysql client sends it
         return pymysql.connect(host=self.host, port=self.port, user=self.user, password=self.password,
-                               database=self.database, autocommit=True, read_timeout=30, connect_timeout=10)
+                               database=self.database, autocommit=True, read_timeout=30, connect_timeout=10,
+                               client_flag=CLIENT.MULTI_STATEMENTS)
 
     def create_space(self):
         con = self.connect()
@@ -158,6 +214,12 @@ class Oracle(Engine):
     @staticmethod
     def server_env(password):
         return {"ORACLE_PASSWORD": password}
+
+    def make_login(self, cur, password):
+        cur.execute(f'ALTER USER {self.space} IDENTIFIED BY "{password}"')
+        cur.execute(f"GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW, CREATE SEQUENCE, CREATE PROCEDURE, "
+                    f"CREATE TRIGGER, CREATE TYPE, CREATE SYNONYM, CREATE MATERIALIZED VIEW TO {self.space}")
+        return self.space
 
     def connect(self):
         import oracledb
@@ -311,10 +373,21 @@ def server(name: str, url: str | None = None, start_timeout: int = 600, cls: typ
                     raise Unavailable(f"could not reach the {name} server: {str(exc)[:200]}") from exc
                 time.sleep(3)
         try:
+            if url:                               # a server of the user's: keep the scripts out of everything else
+                try:
+                    engine.limit()
+                except Unavailable:
+                    raise
+                except Exception as exc:
+                    raise Unavailable("the login in --engine-url cannot create an account limited to the test "
+                                      f"database, so nothing was run: {str(exc)[:200]}") from exc
             yield engine
         finally:
+            login = engine.unlimit()
             with contextlib.suppress(Exception):
                 engine.drop_space()
+            if login:
+                engine.forget(login)
     finally:
         if container:
             with contextlib.suppress(Exception):

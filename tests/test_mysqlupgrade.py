@@ -43,3 +43,28 @@ def test_the_throwaway_database_name_is_not_a_difference():
     a = ("ok", [("result 1", [("d", "253")], [("'fw_1a'",)])])
     b = ("ok", [("result 1", [("d", "253")], [("'fw_2b'",)])])
     assert m._same_database(a, "fw_1a") == m._same_database(b, "fw_2b")
+
+
+class _SameServer:
+    """A server that answers both versions alike: one row per input row."""
+    failed: list = []
+
+    def __init__(self):
+        self.tables = {"t": [("a", "int", False, None)]}
+
+    def create(self, definitions, created):
+        pass
+
+    def read_tables(self, script):
+        pass
+
+    def run(self, pieces, data):
+        return ("ok", [("result 1", [("a", "3")], [(str(r[0]),) for r in data["t"]])])
+
+
+def test_no_difference_is_not_a_success(monkeypatch):
+    monkeypatch.setattr(m, "unique_keys", lambda runner: {})   # reads the keys over a real connection
+    monkeypatch.setattr(m.Flavor, "version", lambda self, runner: (5, 7))   # asks the server
+    res = m.compare(_SameServer(), _SameServer(), "select a from t", "create table t (a int)", "5.7", "8.4")
+    assert res["verdict"] == "unverified" and res["status"] == "UNSURE", res
+    assert m.EXIT[res["verdict"]] == 2 and "could not confirm" in res["detail"]

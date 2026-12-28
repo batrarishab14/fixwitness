@@ -97,22 +97,34 @@ def base_tree(after_file: Path, base: str, dest: Path) -> Path | None:
             tar.extractall(dest, filter="data")
     except (subprocess.CalledProcessError, ValueError, OSError, tarfile.TarError, IndexError):
         return None
-    _copy_generated(root, dest)
+    _copy_generated(root, dest, base)
     (dest / "_fixwitness_root").write_text("", encoding="utf-8")
     out = dest / rel
     return out if out.is_file() else None
 
 
-def _copy_generated(root: Path, dest: Path, limit: int = 200) -> None:
-    """Git-ignored .py files of the working tree (a setuptools-scm `_version.py`, say) also belong to the old tree."""
-    try:
-        names = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--ignored", "--exclude-standard"],
-                               capture_output=True, text=True, check=True).stdout.splitlines()
-    except (subprocess.CalledProcessError, OSError):
-        return
-    for rel in [n for n in names if n.endswith(".py")][:limit]:
+_COMPILED_SOURCES = (".pyx", ".pxd", ".pxi", ".c", ".h", ".cpp", ".cc", ".hpp", ".rs", ".f", ".f90")
+
+
+def _copy_generated(root: Path, dest: Path, base: str, limit: int = 200) -> None:
+    """Git-ignored .py files of the working tree (a setuptools-scm `_version.py`, say) also belong to the old tree, and
+    so do its built extension modules, unless the edit changes a source they could be built from."""
+    def git(*args: str) -> list[str] | None:
+        try:
+            return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True).stdout.splitlines()
+        except (subprocess.CalledProcessError, OSError):
+            return None
+
+    ignored = git("ls-files", "--others", "--ignored", "--exclude-standard") or []
+    wanted = [(n, 1_000_000) for n in ignored if n.endswith(".py")][:limit]
+    built = [(n, 50_000_000) for n in git("ls-files", "--others") or [] if n.endswith((".so", ".pyd"))]
+    if built:
+        changed = git("diff", "--name-only", base)
+        if changed is not None and not any(c.endswith(_COMPILED_SOURCES) for c in changed):
+            wanted += built[:limit]
+    for rel, most in wanted:
         src, dst = root / rel, dest / rel
-        if src.is_file() and not dst.exists() and src.stat().st_size < 1_000_000:
+        if src.is_file() and not dst.exists() and src.stat().st_size < most:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(src.read_bytes())
 
