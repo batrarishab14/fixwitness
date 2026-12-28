@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- SQL checks: the same holds when an edit also adds or removes a `SELECT` or `CASE`.
 - SQL checks: no "same" for an `AND`/`OR` regrouping, a changed `CASE` result or a changed `HAVING` term that no
   generated row exercises.
 - A change inside one branch of an `OR` (or under `NOT`) is called the same only when some generated row reaches that

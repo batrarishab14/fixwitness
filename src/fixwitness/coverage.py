@@ -357,6 +357,54 @@ def _count(tree, select, cond, rows_where, dialect, schema, inputs, enough, drop
     return (rows, true_n) if ran else None
 
 
+def _own_cases(select) -> list:
+    from sqlglot import exp
+    return [c for c in select.find_all(exp.Case) if c.find_ancestor(exp.Select) is select]
+
+
+def _has_logic(select) -> bool:
+    return bool(select.args.get("where") is not None or select.args.get("having") is not None or _own_cases(select)
+                or any(j.args.get("on") is not None for j in select.args.get("joins") or []))
+
+
+def _case_tests(case) -> tuple:
+    """What picks a CASE's branch: its operand and WHEN tests."""
+    return (_strip(case.this).sql() if case.this is not None else None,
+            tuple(_strip(b.this).sql() for b in case.args.get("ifs") or []))
+
+
+def _unpaired_gaps(old_selects, new_selects) -> list:
+    """When the SELECTs cannot be matched: a CASE, HAVING or regrouped condition that is not on the old side as
+    written cannot be measured, so it is a gap."""
+    from sqlglot import exp
+
+    def formulas(selects):
+        out = []
+        for s in selects:
+            out += [("WHERE", s.args["where"].this)] if s.args.get("where") is not None else []
+            out += [("ON", j.args["on"]) for j in s.args.get("joins") or [] if j.args.get("on") is not None]
+            out += [("HAVING", s.args["having"].this)] if s.args.get("having") is not None else []
+        return out
+
+    old_formulas, old_cases = formulas(old_selects), [c for s in old_selects for c in _own_cases(s)]
+    old_text = {(k, _strip(f).sql()) for k, f in old_formulas}
+    old_case_text = {_strip(c).sql() for c in old_cases}
+    odd = []
+    for kind, f in formulas(new_selects):
+        if (kind, _strip(f).sql()) in old_text:
+            continue
+        if kind == "HAVING" or any(k == kind and _same_logic(o, f) is False for k, o in old_formulas):
+            odd.append((kind, f))
+    old_tests = {_case_tests(c) for c in old_cases}
+    odd += [("CASE", c) for s in new_selects for c in _own_cases(s)
+            if _strip(c).sql() not in old_case_text and _case_tests(c) in old_tests]
+    new_text = {(k, _strip(f).sql()) for k, f in formulas(new_selects)}
+    dropped = [(k, f) for k, f in old_formulas if k == "HAVING" and (k, _strip(f).sql()) not in new_text]
+    return [{"where": f"{side} query, {kind} {node.sql()}",
+             "reason": "could not be measured: the two queries' SELECTs do not match up", "rows": 0, "true": 0, "false": 0}
+            for side, found in (("new", odd), ("old", dropped)) for kind, node in found]
+
+
 def _pair_gaps(old, new, old_select, new_select, dialect, schema, inputs) -> list:
     """Changes between two matching SELECTs that no single changed condition shows: AND/OR regrouped over the same
     conditions, a CASE result under a branch no row reaches, and a HAVING term no group exercises."""
@@ -386,39 +434,41 @@ def _pair_gaps(old, new, old_select, new_select, dialect, schema, inputs) -> lis
         regrouped("ON", oj.args.get("on"), nj.args.get("on"), every_row)
     regrouped("HAVING", body(old_select, "having"), body(new_select, "having"), ("having",))
 
-    def cases(select):
-        return [c for c in select.find_all(exp.Case) if c.find_ancestor(exp.Select) is select]
-
-    old_cases, new_cases = cases(old_select), cases(new_select)
+    old_cases, new_cases = _own_cases(old_select), _own_cases(new_select)
     if len(old_cases) == len(new_cases):
-        for o, n in zip(old_cases, new_cases):
-            oi, ni = o.args.get("ifs") or [], n.args.get("ifs") or []
-            if len(oi) != len(ni) or (o.this is None) != (n.this is None):
-                continue
+        case_pairs = list(zip(old_cases, new_cases))
+    else:   # a CASE was added or dropped: match the others by what picks their branch
+        texts = {_strip(c).sql() for c in old_cases}
+        case_pairs = [(o, n) for n in new_cases if _strip(n).sql() not in texts
+                      for o in [c for c in old_cases if _case_tests(c) == _case_tests(n)][:1]]
+    for o, n in case_pairs:
+        oi, ni = o.args.get("ifs") or [], n.args.get("ifs") or []
+        if len(oi) != len(ni) or (o.this is None) != (n.this is None):
+            continue
 
-            def when(case, branch):
-                return branch.this if case.this is None else exp.EQ(this=case.this.copy(), expression=branch.this.copy())
+        def when(case, branch):
+            return branch.this if case.this is None else exp.EQ(this=case.this.copy(), expression=branch.this.copy())
 
-            for a, b in zip(oi, ni):
-                regrouped("CASE", when(o, a), when(n, b), ("having",))
-            if [when(o, a).sql() for a in oi] != [when(n, b).sql() for b in ni]:
+        for a, b in zip(oi, ni):
+            regrouped("CASE", when(o, a), when(n, b), ("having",))
+        if [when(o, a).sql() for a in oi] != [when(n, b).sql() for b in ni]:
+            continue
+        results = [(_strip(a.args["true"]).sql(), _strip(b.args["true"]).sql()) for a, b in zip(oi, ni)]
+        results.append(tuple(_strip(c.args.get("default") or exp.Null()).sql() for c in (o, n)))
+        earlier: list = []
+        for i, (x, y) in enumerate(results):
+            reached = list(earlier)
+            if i < len(oi):
+                reached.append(when(o, oi[i]))
+                earlier.append(exp.EQ(this=_holds(when(o, oi[i])), expression=exp.Literal.number(0)))
+            if x == y or not reached:
                 continue
-            results = [(_strip(a.args["true"]).sql(), _strip(b.args["true"]).sql()) for a, b in zip(oi, ni)]
-            results.append(tuple(_strip(c.args.get("default") or exp.Null()).sql() for c in (o, n)))
-            earlier: list = []
-            for i, (x, y) in enumerate(results):
-                reached = list(earlier)
-                if i < len(oi):
-                    reached.append(when(o, oi[i]))
-                    earlier.append(exp.EQ(this=_holds(when(o, oi[i])), expression=exp.Literal.number(0)))
-                if x == y or not reached:
-                    continue
-                cond = reached[0]
-                for c in reached[1:]:
-                    cond = exp.And(this=exp.Paren(this=cond), expression=exp.Paren(this=c))
-                result = _count(old, old_select, cond, [], dialect, schema, inputs, lambda r, t: t, ("having",))
-                if not result or not result[1]:
-                    gap(f"CASE RESULT {y}", result, "no generated row reaches the branch whose result changed")
+            cond = reached[0]
+            for c in reached[1:]:
+                cond = exp.And(this=exp.Paren(this=cond), expression=exp.Paren(this=c))
+            result = _count(old, old_select, cond, [], dialect, schema, inputs, lambda r, t: t, ("having",))
+            if not result or not result[1]:
+                gap(f"CASE RESULT {y}", result, "no generated row reaches the branch whose result changed")
     o_having, n_having = body(old_select, "having"), body(new_select, "having")
     for side, tree, select, having, other in (("old", old, old_select, o_having, n_having),
                                               ("new", new, new_select, n_having, o_having)):
@@ -642,6 +692,9 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                 gaps.append({"where": label, "reason": f"removed no rows on any of {ran} inputs (no input repeated the key it keeps one row for), so a difference there could not show", "rows": 0, "true": 0, "false": 0})
     (old_tree, old_dialect_), (new_tree, _) = trees["old"], trees["new"]
     old_selects, new_selects = _selects(old_tree), _selects(new_tree)
+    if len(old_selects) != len(new_selects):
+        # an added or dropped wrapper (a CTE that only selects) has no condition, CASE or HAVING of its own: leave it out
+        old_selects, new_selects = ([s for s in side if _has_logic(s)] for side in (old_selects, new_selects))
     if len(old_selects) == len(new_selects):
         for a, b in zip(old_selects, new_selects):
             try:
@@ -651,6 +704,10 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                 continue
             changed += len(found)
             gaps += found
+    else:
+        found = _unpaired_gaps(old_selects, new_selects)
+        changed += len(found)
+        gaps += found
     return {"changed": changed, "gaps": gaps, "not_analysed": not_analysed, "inputs": len(inputs)}
 
 
