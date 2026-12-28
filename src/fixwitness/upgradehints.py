@@ -7,9 +7,12 @@ touches, those values are put into the columns it reads there, on top of rows th
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import json
+import random
 import re
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 _FOLDER = Path(__file__).parent / "upgrade_changes"
@@ -50,7 +53,160 @@ def documents(script: str) -> list[str]:
     for first, second in (("false", "true"), ("true", "false"), ("null", "1"), ("0", "null"), ('"a"', '"b"'), ('""', "1")):
         out.append("{" + ", ".join(f'"{k}": {first}' for k in keys) + "}")
         out.append("{" + ", ".join(f'"{k}": {first}, "{k}": {second}' for k in keys) + "}")      # a key twice
+    return out + _shaped_documents(script)[:16]
+
+
+def _paths(script: str) -> list[tuple]:
+    """The steps of each JSON path in the script: names, and "[]" for an array step."""
+    found = []
+    for literal in _LITERAL.findall(script):
+        root: tuple = ()
+        for match in re.finditer(r'([$@])((?:\."?\w+"?(?!\w|"|\()|\[[^\]]*\])+)', literal):
+            steps = tuple("[]" if step.startswith("[") else step.strip('."')
+                          for step in re.findall(r'\."?\w+"?|\[[^\]]*\]', match.group(2)))
+            if match.group(1) == "$":
+                root = steps
+            else:
+                steps = root + steps
+            found.append(steps)
+    paths = list(dict.fromkeys(found))
+    return [p for p in paths if not any(q != p and q[:len(p)] == p for q in paths)][:4]
+
+
+def _nest(paths: list, value):
+    """A document holding `value` at the end of every path."""
+    if any(not p for p in paths):
+        return value
+    if any(p[0] == "[]" for p in paths):
+        return [_nest([p[1:] for p in paths if p[0] == "[]"], value)]
+    return {key: _nest([p[1:] for p in paths if p[0] == key], value) for key in dict.fromkeys(p[0] for p in paths)}
+
+
+def _shaped_documents(script: str) -> list[str]:
+    """Documents shaped like the script's paths, holding the texts it compares with, numbers written with a decimal
+    point, and times with a zone around the dates it names."""
+    paths = _paths(script)
+    if not paths:
+        return []
+    values: list = [t[1:-1].replace("''", "'") for t in _LITERAL.findall(script) if "$" not in t and len(t) <= 42][:6]
+    for text in dict.fromkeys(re.findall(r"\d{4}-\d\d-\d\d", script)):
+        try:
+            day = dt.date.fromisoformat(text)
+        except ValueError:
+            continue
+        values += [f"{day - dt.timedelta(1)}T10:00:00Z", f"{day + dt.timedelta(1)}T10:00:00Z", f"{day}T00:00:00+02:00"]
+    values = values[:11] + [10.0, 1.5, "10", 0, None]
+    return [json.dumps(_nest(paths, v)) for v in values]
+
+
+_DOT = re.compile(r"(\\.|\[(?:\\.|[^\]])*\])|\.(?:[*+?]|\{\d+(?:,\d*)?\})?")
+
+
+def line_breaks(script: str) -> list[str]:
+    """Texts that match a pattern of the script only if `.` matches a line break."""
+    from fixwitness.pgupgrade import _random_match
+    out = []
+    literal = r"'((?:[^'\\]|''|\\.)*)'"
+    for found in re.finditer(rf"(?i)(?:\b(?:regexp|rlike)\s+|\bregexp_\w+\s*\([^,()]*,\s*){literal}", script):
+        pattern = found.group(1).replace("''", "'").replace("\\\\", "\\")
+        broken = _DOT.sub(lambda m: m.group(1) or "\n", pattern)
+        if broken == pattern:
+            continue
+        broken = broken.removeprefix("^").removesuffix("$")
+        try:
+            text = _random_match(broken, random.Random(broken))
+        except re.error:
+            continue
+        if text and "\n" in text:
+            out += [text, text.replace("\n", "\r\n")]
+    return list(dict.fromkeys(out))
+
+
+def search_texts(script: str) -> list[str]:
+    """Texts holding the words a full-text query looks for, in other word forms, alone and in a longer sentence."""
+    words: list = []
+    for query in re.findall(r"(?i)\b(?:(?:plain|phrase)to_tsquery|websearch_to_tsquery|to_tsquery)\s*\(\s*(?:'[^']*'\s*,\s*)?'([^']*)'",
+                            script):
+        words += [w for w in re.findall(r"[^\W\d_]{3,}", query) if w.lower() not in ("and", "not")]
+    words = list(dict.fromkeys(words))[:4]
+    if not words:
+        return []
+    out = [word + end for word in words for end in ("", "se", "sen", "e", "en", "es", "s", "er")]
+    both = " and ".join(words)
+    filler = "we checked the file again and sent a short note about it to the team that day"
+    out += [both, f"{filler} {words[0]} {filler} {' '.join(words[1:])} {filler}",
+            f"{words[0]}-{words[-1]}, {words[0]}. {filler}; {words[-1]}",
+            " ".join([words[0]] * 3 + [filler] + [words[-1]] * 2)]
+    return list(dict.fromkeys(out))
+
+
+def borders(low: str, high: str, count: int) -> list[str]:
+    """The values where width_bucket(x, low, high, count) moves to the next bucket, when they are short decimals."""
+    try:
+        low, high = Decimal(low), Decimal(high)
+    except InvalidOperation:
+        return []
+    out = []
+    for k in range(min(count, 20) + 1):
+        value = low + (high - low) * k / count
+        if value == round(value, 6):
+            out.append(format(round(value, 6).normalize(), "f"))
     return out
+
+
+_POINT = re.compile(r"(?i)\bpoint\s*\(\s*(?:\w+\.)?(\w+)\s*,\s*(?:\w+\.)?(\w+)\s*\)")
+# segments that are sloped, and parallel or perpendicular to each other: random coordinates almost never are
+_SEGMENTS = ((0, 0, 3, 4), (0, 0, -4, 3), (0, 0, 6, 8), (1, 1, 4, 5), (0, 0, 4, -3), (0, 0, 1, 1), (0, 0, -1, 1),
+             (0, 0, 7, 0), (0, 0, 0, 7))
+
+
+def small_powers(script: str, tables: dict, bases: list):
+    """(note, data): a large exponent in one column and large amounts beside it, for x * power(10, -places)."""
+    found = re.search(r"(?i)\bpower\s*\(\s*10(?:\.0*)?\s*,\s*-\s*(?:\w+\.)?(\w+)\s*\)", script)
+    if not found:
+        return
+    used = {w.lower() for w in re.findall(r"\w+", script)}
+    for table, columns in tables.items():
+        names = [c[0].lower() for c in columns]
+        if found.group(1).lower() not in names:
+            continue
+        at = names.index(found.group(1).lower())
+        amounts = [i for i, c in enumerate(columns) if i != at and family(c[1]) == "numeric" and names[i] in used]
+        for base in bases:
+            rows = base.get(table) or []
+            for places in (18, 20, 24) if rows else ():
+                new = [tuple(places if i == at else Decimal("12345678901234567890123456789") if i in amounts else cell
+                             for i, cell in enumerate(row)) for row in rows]
+                yield f"large amounts and {places} decimal places in {table}", {**base, table: new}
+
+
+def segments(script: str, tables: dict, bases: list):
+    """(note, data): every row of a table holding two points gets one of a set of related segments."""
+    points = list(dict.fromkeys((a.lower(), b.lower()) for a, b in _POINT.findall(script)))
+    if len(points) < 2:
+        return
+    wanted = points[0] + points[1]
+    joined = {m.group(1).lower() for m in re.finditer(r"(?i)\b\w+\.(\w+)\s*=\s*\w+\.\1\b", script)}
+    for table, columns in tables.items():
+        names = [c[0].lower() for c in columns]
+        if not all(name in names for name in wanted):
+            continue
+        for base in bases:
+            rows = base.get(table) or []
+            if not rows:
+                continue
+            for scale in ((1, Decimal("0.1")) if any(family(c[1]) in ("numeric", "float") for c in columns) else (1,)):
+                new = []
+                for n, segment in enumerate(_SEGMENTS):
+                    row = list(rows[0])
+                    for name, value in zip(wanted, segment):
+                        row[names.index(name)] = value * scale
+                    for i, name in enumerate(names):
+                        if name not in wanted and name not in joined and family(columns[i][1]) == "integer":
+                            row[i] = n + 1          # keys differ from row to row
+                    new.append(tuple(row))
+                yield f"related segments in {table}", {**base, table: new}
+            break
 
 
 def family(kind: str) -> str:
@@ -102,6 +258,25 @@ def touched(changes: list[Change], script: str, tables: dict, keys: dict, before
         used = {w.lower() for w in re.findall(r"\w+", blanked)}
         columns = [(t, i) for t, i, name, kind in free if kind in ("json", "text") and name in used]
         out.append((Change("json-paths", after, re.compile(r"\$\."), "none", tuple(paths), "", ""), columns, True))
+    breaks = line_breaks(plain)
+    if breaks:
+        used = {w.lower() for w in re.findall(r"\w+", blanked)}
+        columns = [(t, i) for t, i, name, kind in free if kind == "text" and name in used]
+        out.append((Change("line-breaks", after, re.compile("."), "text", tuple(breaks), "", ""), columns, True))
+    searched = search_texts(plain)
+    if searched:
+        used = {w.lower() for w in re.findall(r"\w+", blanked)}
+        columns = [(t, i) for t, i, name, kind in free if kind == "text" and name in used]
+        out.append((Change("search-words", after, re.compile("."), "text", tuple(searched), "", ""), columns, True))
+    for call in re.finditer(r"(?i)\bto_char\s*\(\s*(?:\w+\.)?(\w+)\s*,", plain):
+        columns = [(t, i) for t, i, name, kind in free if kind == "float" and name == call.group(1).lower()]
+        out.append((Change("special-numbers", after, re.compile("."), "float", ("NaN", "Infinity", "-Infinity"), "",
+                           ""), columns, True))
+    for call in re.finditer(r"(?i)\bwidth_bucket\s*\(\s*(?:\w+\.)?(\w+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,"
+                            r"\s*([1-9]\d*)\s*\)", plain):
+        values = borders(call.group(2), call.group(3), int(call.group(4)))
+        columns = [(t, i) for t, i, name, kind in free if name == call.group(1).lower()]
+        out.append((Change("bucket-borders", after, re.compile("."), "numeric", tuple(values), "", ""), columns, True))
     for change in changes:
         if not before < change.version <= after:
             continue
@@ -145,7 +320,9 @@ def inputs(found: list, tables: dict, bases: list):
                     count += 1
                     if count > MAX_INPUTS:
                         return
-                    kind = "JSON documents" if change.id == "json-paths" else "release-note values"
+                    kind = {"json-paths": "JSON documents", "line-breaks": "texts with line breaks",
+                            "bucket-borders": "bucket borders", "search-words": "forms of the searched words",
+                            "special-numbers": "NaN and Infinity"}.get(change.id, "release-note values")
                     note = (f"{kind} in {table}.{column[0]}" if value is None
                             else f"with {value!r} in {table}.{column[0]}")
                     yield change, note, {**base, table: new}

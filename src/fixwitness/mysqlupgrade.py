@@ -8,6 +8,8 @@ the rows were stored in. "Same" needs enough inputs on which the old output vari
 from __future__ import annotations
 
 import datetime as dt
+import itertools
+import json
 import re
 import time
 import warnings
@@ -318,7 +320,10 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
     touched = upgradehints.touched(upgradehints.load(flavor.dialect), script, tables, keys,
                                    flavor.version(old), flavor.version(new))
     tried = 0
-    for change, note, raw in upgradehints.inputs(touched, tables, list(bases.values())):
+    rows = list(bases.values())
+    built = itertools.chain(upgradehints.segments(script, tables, rows), upgradehints.small_powers(script, tables, rows))
+    extra = ((None, note, data) for note, data in built)
+    for change, note, raw in itertools.chain(extra, upgradehints.inputs(touched, tables, list(bases.values()))):
         if time.monotonic() > deadline:
             break
         data = respect_keys(raw, keys, tables)
@@ -330,8 +335,11 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
             continue
         tried += 1
         found = kind(a, b)
+        if a[0] == "ok":                # listed values count as reaching the script, as random rows do
+            ran_ok += 1
+            seen.add(repr(_unordered(a)))
         if found and stable(data, a, b, found):
-            return report(f"{change.id}: {change.what}", data, a, b, found, total + tried, note)
+            return report(f"{change.id}: {change.what}" if change else "", data, a, b, found, total + tried, note)
 
     changes = upgradehints.listed(touched)
     total += tried
@@ -352,13 +360,23 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
                       "changes, this check missed as many as 6 in 10", inputs_run=total, changes=changes)
 
 
+def _parsed(cell):
+    if isinstance(cell, str) and cell[:1] in "'{[":
+        try:
+            return json.loads(cell.strip("'"))
+        except ValueError:
+            pass
+    return cell
+
+
 def _held(runner: ev.Runner, data: dict):
     """The rows the server holds after loading `data`, or None when it refuses them."""
     try:
         runner.load(data)
         con = runner.engine.connect()
         cur = con.cursor()
-        rows = {t: runner._snapshot(cur, t)[1] for t in runner.tables}  # types are spelled per version
+        # types are spelled per version, and so is a whole number in a JSON document (10 or 10.0)
+        rows = {t: [[_parsed(cell) for cell in row] for row in runner._snapshot(cur, t)[1]] for t in runner.tables}
         con.close()
     except Exception:
         return None
