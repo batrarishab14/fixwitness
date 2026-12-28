@@ -8,6 +8,8 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- A change inside one branch of an `OR` (or under `NOT`) is called the same only when some generated row reaches that
+  branch and the changed condition decides the result both ways. Such a change could be called the same before.
 - Python checks: `--from-tests` sees through decorators that do not use `functools.wraps` and compares objects that hold
   nothing; the old copy of the tree now gets the working tree's built extension modules when the edit leaves their
   sources alone.
@@ -39,6 +41,12 @@
 - `fixwitness upgrade mysql QUERY.sql --schema S`: the same query on MySQL 5.7 and 8.4 (or any two `mysql` images), on
   the same generated rows: a failure, different rows or a different row order is reported.
 - `verify --engine sqlserver|mysql|oracle|db2`: both SQL scripts run as written on a real database that fixwitness starts in a throwaway Docker container; result sets, tables left behind and column types are compared.
+- `verify --engine mysql`: a change inside a `/*! */` comment is no longer ignored (it could be reported as PASS).
+  `#` comments, escaped quotes and `DELIMITER` are read as the mysql client reads them, new ids are the same on every
+  run, and a `--schema` file that names its own database, lists a child table before its parent or gives text columns a
+  default now loads. A table that `--schema` declares but the server refuses is no longer replaced by a guess.
+- `verify --engine sqlserver|mysql`: scripts that switch database are not run, and `--schema` statements that would
+  leave the test database are skipped.
 - `verify --engine`: rows respect the keys, unique, foreign key and check constraints of `--schema` (such schemas used to get no answer); tables behind a view in `--schema` are filled; values are chosen that pass `BETWEEN` and shifted columns; more SQL*Plus lines are left out.
 - `verify --engine`: a changed default, constraint, index, view or routine is no longer called the same when the rows match; views, routines and altered columns from one run no longer break the next; scripts that create their own tables need no `--schema`; Oracle scripts with SQL*Plus lines and mixed SQL and PL/SQL run; on MySQL the current time is held fixed for both scripts.
 - `verify`: when table definitions are missing and the two queries name different output columns, that is reported as a difference, and a change of only spacing or comments as no difference (both read from the SQL).
