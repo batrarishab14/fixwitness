@@ -13,6 +13,9 @@ class FileEngine(serverdb.Engine):
     name, driver, port, mark = "sqlite-test", "sqlite3", 1, "?"
     user_name = "u"
 
+    def limit(self):
+        pass                                        # a file has no logins
+
     def connect(self):
         return sqlite3.connect(self.database or ":memory:", isolation_level=None)
 
@@ -180,6 +183,25 @@ class RealSqlServer(unittest.TestCase):
         rec = self.run_check("SELECT 1.0 * COUNT(amount) / COUNT(*) FROM orders",
                              "SELECT CASE WHEN COUNT(*) > 0 THEN 1.0 * COUNT(amount) / COUNT(*) END FROM orders")
         self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
+
+    def test_a_write_to_another_database_is_refused_by_the_server(self):
+        url = os.environ["FIXWITNESS_ENGINE_URL"]
+        u = serverdb.urlparse(url)
+        admin = serverdb.SqlServer(u.hostname, u.port or 1433, u.username or "sa", u.password).connect()
+        cur = admin.cursor()
+        cur.execute("CREATE DATABASE fw_keep")
+        try:
+            cur.execute("CREATE TABLE fw_keep.dbo.k (a int); INSERT INTO fw_keep.dbo.k VALUES (7)")
+            rec = engineverify.verify_engine("INSERT INTO fw_keep.dbo.k SELECT a FROM t",
+                                             "INSERT INTO fw_keep.dbo.k SELECT a FROM t WHERE a > 0", "sqlserver",
+                                             "CREATE TABLE t (a int)", url=url, max_inputs=6)
+            self.assertEqual(rec["status"], "UNSURE", rec["detail"])
+            self.assertIn("outside the test database", rec["detail"])
+            cur.execute("SELECT count(*) FROM fw_keep.dbo.k")
+            self.assertEqual(cur.fetchone()[0], 1)
+        finally:
+            cur.execute("DROP DATABASE fw_keep")
+            admin.close()
 
 
 if __name__ == "__main__":

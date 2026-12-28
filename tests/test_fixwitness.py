@@ -189,14 +189,16 @@ class RunnerTests(TempDirTest):
         self.assertEqual(cmd.output_from, "file")
 
     def test_timeout_kills_background_children(self):
-        script = write(self.tmp / "slow.sh", "sleep 31.4159 &\nsleep 31.4159\n")
+        # a duration of this process's own, so a test run beside this one does not see these sleeps
+        nap = f"31.4159{os.getpid()}"
+        script = write(self.tmp / "slow.sh", f"sleep {nap} &\nsleep {nap}\n")
         inv = Invocation(template="bash {script} {input}", timeout=1)
         start = time.time()
         result = run_side(inv, Side("original", None, script), self.tmp / "case", b"x\n")
         self.assertTrue(result.timed_out)
         self.assertLess(time.time() - start, 10)
         time.sleep(0.3)
-        left = subprocess.run(["pgrep", "-f", "sleep 31.4159"], capture_output=True, text=True).stdout.strip()
+        left = subprocess.run(["pgrep", "-f", f"sleep {nap}"], capture_output=True, text=True).stdout.strip()
         self.assertEqual(left, "", "background processes must be killed")
 
     @unittest.skipUnless(no_network_available(), "needs unprivileged user namespaces")
