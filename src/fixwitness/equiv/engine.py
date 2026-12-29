@@ -1011,7 +1011,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             if sample is None and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None:
                 from . import parseable
                 inputs = inputs + parseable.tables(sch, art_b.fn, art_a.fn)
-            if sample is None and adapter.name == "pandas" and inputs and isinstance(inputs[0], Table):
+            declared_cols = schema or getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None)
+            if sample is None and not declared_cols and adapter.name == "pandas" and inputs and isinstance(inputs[0], Table):
                 bare = Table([], [(), ()])   # rows with an index and no columns: a shape code often forgets
                 inputs = inputs + [bare]
         if decl is None and cons and getattr(art_a, "fn", None) is not None:
