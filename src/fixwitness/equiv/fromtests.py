@@ -100,11 +100,11 @@ def canon(v, path: tuple = ()):
             return (name, rec(v.columns), rec(v.index), tuple(rec(v.iloc[:, i]) for i in range(v.shape[1])), rec(dict(v.attrs)))
         if isinstance(v, pd.MultiIndex):   # it has no single backing array
             return (name, tuple(rec(x) for x in v.tolist()), tuple(rec(x) for x in v.names),
-                    tuple(str(level.dtype) for level in v.levels))
+                    tuple(rec(level.dtype) for level in v.levels))
         if isinstance(v, (pd.Series, pd.Index)):
             values = tuple(rec(x) for x in v.array.tolist()) if hasattr(v.array, "tolist") else tuple(rec(x) for x in v)
             labels = (rec(v.index), rec(v.name)) if isinstance(v, pd.Series) else tuple(rec(x) for x in v.names)
-            return (name, str(v.dtype), values, labels)
+            return (name, rec(v.dtype), values, labels)
     if mod == "polars":
         import polars as pl
         if isinstance(v, pl.LazyFrame):
@@ -146,6 +146,8 @@ def canon(v, path: tuple = ()):
         for slot in (slots,) if isinstance(slots, str) else slots:
             if slot not in ("__dict__", "__weakref__") and hasattr(v, slot):
                 state[slot] = getattr(v, slot)
+    if mod == "pandas":
+        state.pop("_cache", None)   # filled on first use: two equal dtypes need not hold the same
     if state:
         return (name, rec(state))
     if getattr(v, "__dict__", None) == {} and type(v).__repr__ is object.__repr__:

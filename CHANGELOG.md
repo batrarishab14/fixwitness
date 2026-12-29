@@ -2,6 +2,10 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv` / `check-edit`: fixed wrong "same" answers. Results of functions that take plain values are now compared in
+  full (pandas, Polars and NumPy values, deeply nested objects, `__slots__`), changes a call makes to its arguments are
+  compared, and a result that cannot be read (a generator, two differently written functions) is unverified.
+- A categorical column or value now compares by its categories and their order, and pandas caches are ignored.
 - `equiv` / `verify`: an argument named `freq` or `frequency` gets a frequency string, and a `Hashable` argument a
   column name, so more functions can be called.
 - `dbt-check`: a project with a local package (such as `local: ../`) could be answered "same" for a real change,
