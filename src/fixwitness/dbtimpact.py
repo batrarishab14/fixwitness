@@ -17,6 +17,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+import sqlglot
+from sqlglot import exp
+
 from fixwitness import checkedits, dbtmode, sqlequiv, standalone
 from fixwitness.notcompiled import flag_uncompiled_changes
 
@@ -872,6 +875,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
 
     bare0 = {m: dbtmode.bare_sql(g0, m) for m in g0.models}
     bare1 = {m: dbtmode.bare_sql(g1, m) for m in g1.models}
+    # types someone wrote down (--schema, data_type in yml), read before a catalog adds the built tables' types
+    stated = _stated_columns(user_schema, _declared_types(raw0, raw1, g0, g1, include_models=local))
     merge_catalog(raw0, old_catalog)
     merge_catalog(raw1, new_catalog)
     if pin_known is None:   # a catalog lists the warehouse's own columns: trust them during inference
@@ -891,7 +896,8 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
         _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
                        pin_known, planner=planner, require_coverage=require_coverage, local=local,
-                       model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout), unseen=unseen)
+                       model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout), unseen=unseen,
+                       stated=stated)
     _refuse_command_dependent(results, raw0, raw1, g0, g1, rd0, rd1)
     typed = _declared_types(raw0, raw1, g0, g1, include_models=local)
     # a 32-bit column stores 0.1 as 0.10000000149, so a value cast to it is not the value the check ran on
@@ -1036,14 +1042,14 @@ def _statement_tokens(sql: str, dialect: str) -> list | None:
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
                    pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
-                   unseen: dict[str, str] | None = None) -> None:
+                   unseen: dict[str, str] | None = None, stated: set | None = None) -> None:
     from fixwitness import dbtworker
     changed_now = [m for m in targets if targets[m] != "downstream"]
     started = len(results)
     check = dict(bare0=bare0, bare1=bare1, adapter=adapter, user_schema=user_schema, manifest_schema=manifest_schema,
                  all_constraints=all_constraints, max_cases=max_cases, seed=seed, out_dir=out_dir,
                  on_postgres=on_postgres, warehouse_rules=warehouse_rules, pin_known=pin_known, planner=planner,
-                 require_coverage=require_coverage, local=local, model_timeout=model_timeout)
+                 require_coverage=require_coverage, local=local, model_timeout=model_timeout, stated=stated)
     alone = not (on_postgres or warehouse_rules)
     # the changed models first: a model downstream may take its answer from theirs
     for downstream in (False, True):
@@ -1080,7 +1086,7 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
 def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapter: str, user_schema: dict,
                manifest_schema: dict, all_constraints, max_cases: int, seed: int, out_dir, on_postgres: bool,
                warehouse_rules: bool, pin_known: bool, planner: bool, require_coverage: bool, local: bool,
-               model_timeout: float) -> dict:
+               model_timeout: float, stated: set | None = None) -> dict:
     """Compare one model's old and new SQL and write the answer into `row`."""
     from fixwitness import whrules
     try:
@@ -1172,6 +1178,9 @@ def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapte
                                       "unique. If that column is a key in your real table this is not a change; declare it "
                                       "(--schema with PRIMARY KEY/UNIQUE, or a dbt unique test) to settle it. First difference: "
                                       + res["reason"])
+        if res["status"] == "SAME" and not res.get("proved"):
+            res = _check_cast_inputs(res, o, n, schema, src, notes, adapter, max_cases, seed, constraints,
+                                     stated or set(), model_timeout)
         rec = res.pop("record", None)
         row.update(res)
         if res["status"] == "SAME" and role != "downstream":
@@ -1194,6 +1203,55 @@ def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapte
         else:
             row["engine_note"] = note
     return row
+
+
+_TEXT_KINDS = {"text", "str", "string", "varchar"}
+
+
+def _stated_columns(user_schema: dict, declared: dict) -> set:
+    """(table, column) pairs, lower case, whose type --schema or a data_type in the project states."""
+    return {(t.lower(), c.lower()) for part in (user_schema, declared) for t, cols in part.items() for c in cols}
+
+
+def _text_casts(sql: str, dialect: str) -> set[str]:
+    try:
+        tree = sqlglot.parse_one(sql, read=dialect)
+    except (sqlglot.errors.SqlglotError, ValueError):
+        return set()
+    return {c.this.name.lower() for c in tree.find_all(exp.Cast)
+            if isinstance(c.this, exp.Column) and c.to.is_type(*exp.DataType.TEXT_TYPES)}
+
+
+def _check_cast_inputs(res: dict, o: str, n: str, schema: dict, src: str, notes: list, adapter: str, max_cases: int,
+                       seed: int, constraints, stated: set, time_limit: float) -> dict:
+    """A column the edit newly casts to text may arrive as another type than the sample shows. Where nobody states
+    its type, compare again with it loaded as an integer; "same" stands only if that also gives the same result."""
+    added = _text_casts(n, adapter) - _text_casts(o, adapter)
+    if not added:
+        return res
+    names = set(added)
+    for node in sqlglot.parse_one(n, read=adapter).find_all(exp.Alias):
+        if node.alias.lower() in added and isinstance(node.this, exp.Column):
+            names.add(node.this.name.lower())
+    retyped: list[str] = []
+    other: dict = {}
+    for table, cols in schema.items():
+        other[table] = dict(cols)
+        for col, kind in cols.items():
+            if col.lower() in names and str(kind).lower() in _TEXT_KINDS and (table.lower(), col.lower()) not in stated:
+                other[table][col] = "integer"
+                retyped.append(f"{table}.{col}")
+    if not retyped:
+        return res
+    again = _compare_model(o, n, other, src, notes, adapter, max_cases, seed, constraints, time_limit=time_limit)
+    if again["status"] == "SAME":
+        return res
+    return {"status": "UNVERIFIED", "reason_code": "UNSTATED_TYPE", "inputs_source": src,
+            "inputs": res.get("inputs", 0),
+            "reason": f"the edit casts {', '.join(sorted(added))} to text. Same result while {', '.join(retyped)} holds "
+                      "text, but its type is not stated and as an integer column the two versions do not match "
+                      f"({again.get('reason')}). State the column's type (--schema, or data_type in the project) "
+                      "to settle it."}
 
 
 CARRIED_REASON = ("not run: every changed model ({}) gives the same result with the same columns and types, so the "

@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check`: fixed a wrong "same" when an edit adds a cast to text on a column whose type is not stated. If the two
+  versions do not match with that column loaded as an integer, the answer is now unverified and says why.
 - `--from-tests` and the test fallback also try edge values (empty, one element, a missing value) on the calls the tests
   make; a difference counts only when both versions answer that call.
 - `check-edit`: when a Python function's inputs cannot be generated, the project's tests as they were at `--base` are

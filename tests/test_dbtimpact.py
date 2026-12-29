@@ -184,3 +184,26 @@ class TestDbtImpact(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE, "needs duckdb and sqlglot")
+class TestCastToText(unittest.TestCase):
+    OLD = 'select id, merged_ids from "main"."contacts"'
+    NEW = 'select id, cast(merged_ids as varchar) as merged_ids from "main"."contacts"'
+
+    def check(self, columns=None):
+        sources = {"contacts": {"columns": columns or {}}}
+        m0 = _manifest({"stg": M(self.OLD, ["contacts"])}, sources)
+        m1 = _manifest({"stg": M(self.NEW, ["contacts"])}, sources)
+        return dbtimpact.dbt_impact(m0, m1)["models"][0]
+
+    def test_unstated_type_is_not_same(self):
+        row = self.check()
+        self.assertEqual(row["status"], "UNVERIFIED", row)
+        self.assertEqual(row["reason_code"], "UNSTATED_TYPE", row)
+        self.assertIn("contacts.merged_ids", row["reason"])
+
+    def test_stated_text_type_stays_same(self):
+        row = self.check({"id": {"name": "id", "data_type": "integer"},
+                          "merged_ids": {"name": "merged_ids", "data_type": "varchar"}})
+        self.assertEqual(row["status"], "SAME", row)
