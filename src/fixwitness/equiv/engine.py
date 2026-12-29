@@ -1320,6 +1320,14 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if result["verdict"] == "FAIL" and arg_of.get(_k):
             result["counterexample"]["arguments"] = arg_of[_k]
         set_arg_override(None)
+        guessed = schema_inferred and not sample and not (getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None))
+        if guessed and result["verdict"] == "FAIL" and all(
+                list(before_out[i].columns) == ["__error__"] and str(before_out[i].rows[0][0]).startswith("TypeError")
+                and "dtype" in str(before_out[i].rows[0][0]) for i, d in enumerate(diffs) if d):
+            result["verdict"] = "INCONCLUSIVE"
+            result["record"]["status"] = result["status"] = "UNSURE"
+            result["reason"] = ("the only difference is the old code rejecting the type of a guessed column; pass --schema to "
+                                "give the real types")
         if nullable_int_only:
             result["verdict"] = "INCONCLUSIVE"
             result["record"]["status"] = "UNSURE"

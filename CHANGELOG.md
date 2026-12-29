@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv` / `check-edit` (pandas): when column types were guessed and the only difference is the old code rejecting a
+  guessed type, the answer is now unverified, not different.
 - `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no
   columns is now tried only when no columns are declared.
 - `verify`: the same fix for plain SQL. A column the query itself uses as text is not retried, in `dbt-check` too.
