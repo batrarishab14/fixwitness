@@ -221,3 +221,32 @@ def test_an_object_that_holds_nothing_is_compared_by_its_class():
     assert fromtests.canon(A()) != fromtests.canon(B())
     with pytest.raises(fromtests.Incomparable):
         fromtests.canon(object())
+
+
+class _Settings:
+    """Reads its fields through __getattr__, which recurses when pickle restores it the default way."""
+
+    def __init__(self):
+        self.fields = {"rate": 2}
+
+    def __getattr__(self, name):
+        try:
+            return self.fields[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
+def test_an_object_with_getattr_a_weakref_and_a_module_can_be_saved():
+    import math
+    import pickle
+    import weakref
+
+    class Kept:
+        pass
+
+    kept = Kept()
+    held = _Settings()
+    held.ref, held.module = weakref.ref(kept), math
+    back = pickle.loads(fromtests._dumps(held))
+    assert back.rate == 2 and back.module is math
+    assert isinstance(back.ref, weakref.ReferenceType) and back.ref() is None
