@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify`: the same fix for plain SQL. A column the query itself uses as text is not retried, in `dbt-check` too.
 - `dbt-check`: fixed a wrong "same" when an edit adds a cast to text on a column whose type is not stated. If the two
   versions do not match with that column loaded as an integer, the answer is now unverified and says why.
 - `--from-tests` and the test fallback also try edge values (empty, one element, a missing value) on the calls the tests

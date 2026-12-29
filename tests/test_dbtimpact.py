@@ -207,3 +207,11 @@ class TestCastToText(unittest.TestCase):
         row = self.check({"id": {"name": "id", "data_type": "integer"},
                           "merged_ids": {"name": "merged_ids", "data_type": "varchar"}})
         self.assertEqual(row["status"], "SAME", row)
+
+    def test_column_used_as_text_stays_same(self):
+        sources = {"contacts": {"columns": {}}}
+        old = 'select id, name from "main"."contacts" where name like \'a%\''
+        new = 'select id, cast(name as varchar) as name from "main"."contacts" where name like \'a%\''
+        res = dbtimpact.dbt_impact(_manifest({"stg": M(old, ["contacts"])}, sources),
+                                   _manifest({"stg": M(new, ["contacts"])}, sources))
+        self.assertEqual(res["models"][0]["status"], "SAME", res)
