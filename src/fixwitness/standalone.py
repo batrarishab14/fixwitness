@@ -15,8 +15,6 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from fixwitness import casttypes
-
 _DATE_LIT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TS_LIT = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}")
 _NUMBER_NAME = re.compile(r"(amount|price|total|cost|revenue|rate|balance|fee|tax|discount|sales|score|ratio|pct|percent|weight)", re.I)
@@ -2880,6 +2878,7 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         rec = sqlequiv.check_equivalence(old_text, new_text, schema, dialect, dialect, max_cases, seed, ordered, None, prove, constraints or None, **extra)
     rec["schema_source"] = "given" if schema_text else ("declared" if prep else "inferred")
     if rec["verdict"] == "equivalent" and not rec.get("static") and rec["schema_source"] == "inferred":
+        from fixwitness import casttypes   # needs sqlglot, which is optional
         other, retyped = casttypes.retyped_schema(old_text, new_text, schema, dialect)
         if retyped:
             again = sqlequiv.check_equivalence(old_text, new_text, other, dialect, dialect, max_cases, seed, ordered,

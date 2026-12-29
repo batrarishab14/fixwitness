@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import pytest
 
 pytest.importorskip("duckdb")
@@ -27,3 +30,8 @@ def test_stated_type_keeps_equivalent():
 def test_column_the_query_uses_as_text_keeps_equivalent():
     rec = check(OLD + " where merged_ids like 'a%'", NEW + " where merged_ids like 'a%'")
     assert rec["status"] == "PASS", rec
+
+
+def test_the_module_loads_without_sqlglot():
+    code = "import sys; sys.modules['sqlglot'] = None; import fixwitness.standalone"
+    subprocess.run([sys.executable, "-c", code], check=True)
