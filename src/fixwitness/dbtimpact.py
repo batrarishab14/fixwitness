@@ -17,10 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-import sqlglot
-from sqlglot import exp
-
-from fixwitness import checkedits, dbtmode, sqlequiv, standalone
+from fixwitness import casttypes, checkedits, dbtmode, sqlequiv, standalone
 from fixwitness.notcompiled import flag_uncompiled_changes
 
 _INFERRED = " [schema INFERRED from the SQL, not from your real tables; real column types might differ]"
@@ -1205,53 +1202,22 @@ def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapte
     return row
 
 
-_TEXT_KINDS = {"text", "str", "string", "varchar"}
-
-
 def _stated_columns(user_schema: dict, declared: dict) -> set:
     """(table, column) pairs, lower case, whose type --schema or a data_type in the project states."""
     return {(t.lower(), c.lower()) for part in (user_schema, declared) for t, cols in part.items() for c in cols}
 
 
-def _text_casts(sql: str, dialect: str) -> set[str]:
-    try:
-        tree = sqlglot.parse_one(sql, read=dialect)
-    except (sqlglot.errors.SqlglotError, ValueError):
-        return set()
-    return {c.this.name.lower() for c in tree.find_all(exp.Cast)
-            if isinstance(c.this, exp.Column) and c.to.is_type(*exp.DataType.TEXT_TYPES)}
-
-
 def _check_cast_inputs(res: dict, o: str, n: str, schema: dict, src: str, notes: list, adapter: str, max_cases: int,
                        seed: int, constraints, stated: set, time_limit: float) -> dict:
-    """A column the edit newly casts to text may arrive as another type than the sample shows. Where nobody states
-    its type, compare again with it loaded as an integer; "same" stands only if that also gives the same result."""
-    added = _text_casts(n, adapter) - _text_casts(o, adapter)
-    if not added:
-        return res
-    names = set(added)
-    for node in sqlglot.parse_one(n, read=adapter).find_all(exp.Alias):
-        if node.alias.lower() in added and isinstance(node.this, exp.Column):
-            names.add(node.this.name.lower())
-    retyped: list[str] = []
-    other: dict = {}
-    for table, cols in schema.items():
-        other[table] = dict(cols)
-        for col, kind in cols.items():
-            if col.lower() in names and str(kind).lower() in _TEXT_KINDS and (table.lower(), col.lower()) not in stated:
-                other[table][col] = "integer"
-                retyped.append(f"{table}.{col}")
+    """"Same" stands for a new cast to text only if it holds with a column of unstated type loaded as an integer."""
+    other, retyped = casttypes.retyped_schema(o, n, schema, adapter, stated)
     if not retyped:
         return res
     again = _compare_model(o, n, other, src, notes, adapter, max_cases, seed, constraints, time_limit=time_limit)
     if again["status"] == "SAME":
         return res
     return {"status": "UNVERIFIED", "reason_code": "UNSTATED_TYPE", "inputs_source": src,
-            "inputs": res.get("inputs", 0),
-            "reason": f"the edit casts {', '.join(sorted(added))} to text. Same result while {', '.join(retyped)} holds "
-                      "text, but its type is not stated and as an integer column the two versions do not match "
-                      f"({again.get('reason')}). State the column's type (--schema, or data_type in the project) "
-                      "to settle it."}
+            "inputs": res.get("inputs", 0), "reason": casttypes.unsettled(retyped, again.get("reason"))}
 
 
 CARRIED_REASON = ("not run: every changed model ({}) gives the same result with the same columns and types, so the "
