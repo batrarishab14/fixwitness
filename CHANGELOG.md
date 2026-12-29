@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no
+  columns is now tried only when no columns are declared.
 - `verify`: the same fix for plain SQL. A column the query itself uses as text is not retried, in `dbt-check` too.
 - `dbt-check`: fixed a wrong "same" when an edit adds a cast to text on a column whose type is not stated. If the two
   versions do not match with that column loaded as an integer, the answer is now unverified and says why.
