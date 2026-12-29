@@ -250,3 +250,60 @@ def test_an_object_with_getattr_a_weakref_and_a_module_can_be_saved():
     back = pickle.loads(fromtests._dumps(held))
     assert back.rate == 2 and back.module is math
     assert isinstance(back.ref, weakref.ReferenceType) and back.ref() is None
+
+
+BOXED = """class Basket:
+    def __init__(self, prices):
+        self.prices = prices
+
+    def total(self, rate):
+        out = 0
+        for p in self.prices:
+            out += p
+        return out * rate
+"""
+BOXED_TESTS = """from shop.money import Basket
+
+
+def test_total():
+    for prices in ([1, 2], [3], [], [10, 20, 30]):
+        Basket(prices).total(2)
+"""
+NONE_WHEN_EMPTY = BOXED.replace("return out * rate", "return out * rate if self.prices else None")
+
+
+def _method(tmp_path, new, tests=BOXED_TESTS):
+    return _repo(tmp_path, new, BOXED, tests).replace(":total", ":Basket.total")
+
+
+def test_the_tests_supply_the_object_without_being_asked(tmp_path):
+    res = check_edit(_method(tmp_path, NONE_WHEN_EMPTY), out_dir=None, use_tests=True)
+    assert res["status"] == "DIFFERS", res
+
+
+def test_the_fallback_can_be_left_off(tmp_path):
+    res = check_edit(_method(tmp_path, NONE_WHEN_EMPTY), out_dir=None)
+    assert res["status"] == "UNVERIFIED", res
+
+
+def test_the_fallback_does_not_run_tests_the_edit_added_or_changed(tmp_path):
+    before = BOXED_TESTS.replace("[], ", "")
+    target = _method(tmp_path, NONE_WHEN_EMPTY, before)
+    (tmp_path / "tests" / "test_money.py").write_text(BOXED_TESTS)
+    (tmp_path / "tests" / "test_added.py").write_text(BOXED_TESTS)
+    res = check_edit(target, out_dir=None, use_tests=True)
+    assert res["status"] == "UNVERIFIED", res
+    assert check_edit(target, out_dir=None, from_tests="")["status"] == "DIFFERS"
+
+
+def test_an_impure_function_is_not_replayed(tmp_path):
+    impure = NONE_WHEN_EMPTY.replace("        out = 0\n", "        print(open(__file__).name)\n        out = 0\n")
+    res = check_edit(_method(tmp_path, impure), out_dir=None, use_tests=True)
+    assert res["status"] == "UNVERIFIED" and "from your tests" not in res["reason"], res
+
+
+def test_tests_that_cannot_start_are_reported(tmp_path):
+    target = _method(tmp_path, NONE_WHEN_EMPTY)
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --no-such-option\n")
+    res = check_edit(target, out_dir=None, from_tests="")
+    assert res["status"] == "UNVERIFIED" and "the tests did not start" in res["reason"], res

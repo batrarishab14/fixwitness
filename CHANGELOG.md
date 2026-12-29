@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `check-edit`: when a Python function's inputs cannot be generated, the project's tests as they were at `--base` are
+  run to supply them (`--no-tests` turns this off). The message now says when the tests did not start.
 - `--from-tests`: calls holding a weak reference, or an object of a class with `__getattr__`, can now be recorded.
 - `equiv` / `check-edit`: fixed wrong "same" answers. Results of functions that take plain values are now compared in
   full (pandas, Polars and NumPy values, deeply nested objects, `__slots__`), changes a call makes to its arguments are

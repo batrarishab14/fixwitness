@@ -24,6 +24,7 @@ import json
 import os
 import pickle
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -609,17 +610,44 @@ def _test_files(root: Path, function: str, module: str) -> list[str]:
     return tracked
 
 
+def _tree_with_base_tests(root: Path, base: str, out: Path) -> Path:
+    """The tree to record in so that only tests from `base` run: `root` itself when no test path changed, otherwise a
+    copy of it with the changed tests put back and the added ones left out."""
+    diff = _git(root, "diff", "--name-status", "--no-renames", "-z", base, "--").split("\0")
+    changed = {name: status for status, name in zip(diff[::2], diff[1::2])}
+    for name in _git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
+        if name:
+            changed[name] = "A"
+    changed = {name: status for name, status in changed.items() if _is_test_file(name)}
+    if not changed:
+        return root
+    for name in _git(root, "ls-files", "-co", "--exclude-standard", "-z").split("\0"):
+        source = root / name
+        if name and source.is_file() and changed.get(name) != "A":
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, out / name)
+    for name, status in changed.items():
+        if status != "A":
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            (out / name).write_bytes(subprocess.run(["git", "-C", str(root), "show", f"{base}:{name}"],
+                                                    capture_output=True, check=True).stdout)
+    _git(out, "init", "-q")
+    _git(out, "add", "-A")
+    return out
+
+
 def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: float = 300.0,
-          budget: float = 600.0) -> dict:
+          budget: float = 600.0, base_tests: bool = False) -> dict:
     """status SAME, DIFFERS or UNVERIFIED for `file.py:function`, from the calls the repository's tests make.
 
     With no `tests` given, the test files that name the function run first. When their calls do not reach a verdict,
     the whole test suite runs: a helper is often called only through the public functions that other tests use.
-    Every run stops at `timeout` seconds and all of them together at `budget`."""
+    Every run stops at `timeout` seconds and all of them together at `budget`. With `base_tests`, tests the edit added
+    or changed do not run."""
     deadline = time.monotonic() + budget
-    got = _check(target, base, tests, timeout, deadline)
+    got = _check(target, base, tests, timeout, deadline, base_tests=base_tests)
     if tests is None and got.pop("narrow", False) and got["status"] == "UNVERIFIED" and time.monotonic() < deadline:
-        wide = _check(target, base, None, timeout, deadline, whole=True)
+        wide = _check(target, base, None, timeout, deadline, whole=True, base_tests=base_tests)
         wide.pop("narrow", None)
         # say why the run that got furthest fell short: the narrow one, unless it never got the function called
         reached = got["reason"].startswith("no test called") and not wide["reason"].startswith("the tests did not start")
@@ -628,7 +656,8 @@ def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: fl
     return got
 
 
-def _check(target: str, base: str, tests: str | None, timeout: float, deadline: float, whole: bool = False) -> dict:
+def _check(target: str, base: str, tests: str | None, timeout: float, deadline: float, whole: bool = False,
+           base_tests: bool = False) -> dict:
     def left() -> float:
         return max(1.0, min(timeout, deadline - time.monotonic()))
 
@@ -656,8 +685,15 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
         entry = root / "src" if (root / "src") in file.parents else root
         dotted = list(file.relative_to(entry).with_suffix("").parts)
         module = ".".join(dotted[:-1] if dotted[-1] == "__init__" else dotted)
-        named = _test_files(root, function, module)
-        every = _all_test_files(root)
+        tree = root
+        if base_tests:
+            try:
+                (Path(tmp) / "record").mkdir()
+                tree = _tree_with_base_tests(root, base, Path(tmp) / "record")
+            except (subprocess.CalledProcessError, OSError) as exc:
+                return _unverified(f"could not set up the tests from {base}: {exc}"[:300])
+        named = _test_files(tree, function, module)
+        every = _all_test_files(tree)
         files = [tests] if tests else _test_dirs(every, rel) if whole else named
         if not every and not tests:
             return _unverified("the repository has no Python test files")
@@ -668,16 +704,16 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
             return {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in paths if p), "PYTHONHASHSEED": "0"}
 
         recorded = Path(tmp, "calls.pkl")
-        cfg = {"module": module, "function": function, "tree": str(root), "out": str(recorded)}
+        cfg = {"module": module, "function": function, "tree": str(tree), "out": str(recorded)}
         cmd = [sys.executable, "-m", "pytest", "-p", "fixwitness.equiv.fromtests", "-p", "no:cacheprovider", "-q",
                "--continue-on-collection-errors", *files]
         if importlib.util.find_spec("xdist"):
             cmd += ["-n", "0"]   # one process: workers would overwrite each other's record of the calls
-        timed_out, log = False, ""
+        timed_out, log, code = False, "", 0
         try:
-            run = subprocess.run(cmd, cwd=root, env={**env_for(root), ENV: json.dumps(cfg)}, capture_output=True,
+            run = subprocess.run(cmd, cwd=tree, env={**env_for(tree), ENV: json.dumps(cfg)}, capture_output=True,
                                  text=True, timeout=left())
-            log = run.stdout + run.stderr
+            log, code = run.stdout + run.stderr, run.returncode
         except subprocess.TimeoutExpired:
             timed_out = True
         try:
@@ -687,6 +723,8 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
         narrow = not whole and not tests and set(named) != set(every)
         if "setup_error" in record:
             return _unverified(record["setup_error"])
+        if not record["calls"] and not timed_out and code in (2, 3, 4):   # pytest itself failed, not a test
+            return _unverified("the tests did not start: " + " | ".join(log.strip().splitlines()[-3:])[-300:])
         if not record["blobs"]:
             why = f" (arguments could not be saved: {record['why']})" if record["not_copyable"] else ""
             return _unverified("no test called the function" + (" before the time limit" if timed_out else "") + why
