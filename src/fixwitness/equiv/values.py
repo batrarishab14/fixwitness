@@ -11,6 +11,9 @@ import functools
 import itertools
 import math
 import random
+import types
+
+from . import fromtests
 
 _NAN = lambda: float("nan")  # noqa: E731
 _POOL = {
@@ -118,29 +121,57 @@ def _fits(fn) -> bool:
     return fn.name in ("fit", "fit_transform", "transform", "predict")
 
 
-def canon(value, depth: int = 0):
-    """A comparable form of a result: NaN equals NaN, and objects are their type and attributes, never an address."""
-    if type(value).__module__ == "numpy" and type(value).__name__.startswith(("bool", "int", "uint", "str_")):
+class _Held(tuple):
+    """A library value in comparable form. `shown` is for messages and takes no part in the comparison."""
+    shown = ""
+
+
+def canon(value, seen: tuple = ()):
+    """A comparable form of a result: NaN equals NaN, and objects are their type and attributes, never an address.
+
+    Raises Incomparable when some part cannot be read. A part left out would let two different results compare equal."""
+    library = type(value).__module__.split(".")[0]
+    if library == "numpy" and type(value).__name__.startswith(("bool", "int", "uint", "str_")):
         value = value.item()   # np.False_ and False are the same answer
     if value is None or isinstance(value, (bool, int, str, bytes)):
         return (type(value).__name__, value)
     if isinstance(value, float):
         return ("float", "nan" if math.isnan(value) else value)
-    if depth > 4:
-        return ("deep", type(value).__name__)
+    if library in ("numpy", "pandas", "polars", "pyarrow") and not isinstance(value, type) and not callable(value):
+        held = _Held((type(value).__name__, fromtests.canon(value)))
+        held.shown = repr(value)[:400]
+        return held
+    if id(value) in seen:
+        return ("cycle", seen.index(id(value)))
+    if len(seen) > 100:
+        raise fromtests.Incomparable("nested too deeply")
+    seen = (*seen, id(value))
     if isinstance(value, (list, tuple)):
-        return (type(value).__name__, tuple(canon(v, depth + 1) for v in value))
+        return (type(value).__name__, tuple(canon(v, seen) for v in value))
     if isinstance(value, dict):
-        return ("dict", tuple((repr(k), canon(v, depth + 1)) for k, v in value.items()))
+        return ("dict", tuple((repr(k), canon(v, seen)) for k, v in value.items()))
     if isinstance(value, (set, frozenset)):
-        return ("set", tuple(sorted(repr(canon(v, depth + 1)) for v in value)))
-    if isinstance(value, type) or callable(value) and hasattr(value, "__qualname__"):
+        return ("set", tuple(sorted((canon(v, seen) for v in value), key=repr)))
+    if isinstance(value, type):
         return ("callable", value.__qualname__)
-    state = getattr(value, "__dict__", None)
-    if state is not None:
-        return (type(value).__name__, canon(dict(sorted(state.items())), depth + 1))   # not the order they were set in
+    if isinstance(value, (types.FunctionType, types.MethodType)):
+        return ("callable", value.__qualname__, fromtests.canon(value))
+    if callable(value) and hasattr(value, "__qualname__"):
+        return ("callable", value.__qualname__)
+    state = dict(getattr(value, "__dict__", None) or {})
+    for cls in type(value).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for slot in (slots,) if isinstance(slots, str) else slots:
+            if slot not in ("__dict__", "__weakref__") and hasattr(value, slot):
+                state[slot] = getattr(value, slot)
+    if state:
+        return (type(value).__name__, canon(dict(sorted(state.items())), seen))   # not the order they were set in
+    if type(value).__repr__ is object.__repr__ and getattr(value, "__dict__", None) == {}:
+        return (type(value).__name__, "")   # holds nothing: its class is all there is to compare
     text = repr(value)
-    return (type(value).__name__, "" if " at 0x" in text else text)
+    if " at 0x" in text or " object at " in text:
+        raise fromtests.Incomparable(f"cannot compare two {type(value).__name__} values")
+    return (type(value).__name__, text)
 
 
 def _across(value, depth: int = 0):
@@ -158,16 +189,24 @@ def _across(value, depth: int = 0):
 
 def _outcome(fn, args, across: bool = False) -> tuple:
     try:
-        result = fn(*args)
-        return ("returns", canon(_across(result) if across else result))
+        result = fromtests._drained(fn(*args))
+        if across:
+            result = _across(result)
+    except fromtests.Incomparable:
+        raise
     except Exception as exc:
         # between two libraries the kind of error is each one's own: what counts is that the call fails
         return ("raises", "an error" if across else type(exc).__name__)
+    if across:
+        return ("returns", canon(result))
+    return ("returns", canon(result), canon(args))   # what the call did to its arguments is behaviour too
 
 
 def _show(outcome) -> str:
     def plain(c):
-        tag, body = c
+        if isinstance(c, _Held):
+            return c.shown
+        tag, body = c[0], c[1]
         if tag == "dict":
             return "{" + ", ".join(f"{k}: {plain(v)}" for k, v in body) + "}"
         if tag in ("list", "tuple"):
@@ -228,10 +267,15 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> di
             if old != again:
                 return {"verdict": "INCONCLUSIVE", "status": "UNSURE",
                         "reason": "the old code gave two different results for the same arguments"}
+            if old != new and (fromtests._has_program(old) or fromtests._has_program(new)):
+                raise fromtests.Incomparable("the results hold functions that are written differently")
             ran += 1
             returned += new[0] == "returns"
             if old != new and found is None:
                 found = ([f() for f in factories], old, new)
+    except fromtests.Incomparable as exc:
+        return {"verdict": "INCONCLUSIVE", "status": "UNSURE", "reason": f"the results cannot be compared: {exc}",
+                "inputs_checked": ran, "adapter": "plain values", "record": None, "limits": []}
     finally:
         if tracer is not None:
             tracer.side = None
@@ -268,6 +312,8 @@ def _describe(old, new) -> str:
         parts += [f"key {k}: {_show(('returns', a[k]))} -> {_show(('returns', b[k]))}" for k in a if k in b and a[k] != b[k]]
         if parts:
             return "the returned dict differs: " + "; ".join(parts[:5])
+    if old[:2] == new[:2]:
+        return f"the results match but the arguments are left different: {_show(('returns', old[2]))} -> {_show(('returns', new[2]))}"
     return f"the old code {_verb(old)}; the new code {_verb(new)}"
 
 
@@ -315,6 +361,8 @@ def describe(value, depth: int = 0, seen: tuple = ()) -> str | None:
         on = "" if bound is None or isinstance(bound, type(math)) else describe(bound, depth + 1, seen)
         return None if parts is None or on is None else f"{value.__qualname__}({', '.join(parts)}){on}"
     state = getattr(value, "__dict__", None)
+    if state and type(value).__module__.split(".")[0] == "pandas":
+        state = {k: v for k, v in state.items() if k != "_cache"}
     if state:
         inner = describe(dict(sorted(state.items())), depth + 1, seen)   # not the order they were set in
         return None if inner is None else f"{type(value).__name__}{inner}"
