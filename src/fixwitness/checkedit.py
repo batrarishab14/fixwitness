@@ -16,6 +16,7 @@ it is never a formal proof of equivalence on all inputs.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 import re
 import subprocess
@@ -355,7 +356,7 @@ _MAX_FUNCTIONS = 8
 
 
 def _each_changed_function(res: dict, p: Path, base: str, schema: str | None, dialect: str | None, ordered: bool,
-                           max_cases: int, seed: int, from_tests: str | None) -> dict:
+                           max_cases: int, seed: int, from_tests: str | None, use_tests: bool) -> dict:
     """With no function named: check every function the edit changed. SAME only when all of them are and the edit
     changes nothing else."""
     from fixwitness.equiv import unaffected
@@ -369,7 +370,7 @@ def _each_changed_function(res: dict, p: Path, base: str, schema: str | None, di
     if not names or len(names) > _MAX_FUNCTIONS:
         return res
     got = {n: check_edit(f"{p}:{n}", base, None, schema, dialect, ordered, max_cases, seed, None,
-                         from_tests=from_tests) for n in names}
+                         from_tests=from_tests, use_tests=use_tests) for n in names}
     summary = {n: r["status"] for n, r in got.items()}
     for name, r in got.items():
         if r["status"] == "DIFFERS":
@@ -395,10 +396,42 @@ def _unaffected(res: dict, path: str, base: str) -> dict:
     return _result("SAME", reason=why, evidence="static: nothing it uses changed", static=True)
 
 
-def _with_tests(res: dict, path: str, base: str, tests: str) -> dict:
+def _may_use_tests(res: dict, p: Path, function: str, base: str) -> bool:
+    """Replaying calls runs the function outside the tests' mocks, so never for one that looks impure."""
+    if "impure or nondeterministic" in res.get("reason", ""):
+        return False
+    old, new, problem = read_versions(p, base, None)
+    return not problem and not _looks_impure(old, function) and not _looks_impure(new, function)
+
+
+def _looks_impure(source: str, function: str) -> bool:
+    """check_purity reads module-level functions only, so a method is put at module level first. A method that is not
+    found counts as impure."""
+    from fixwitness.equiv.fromtests import _find_node
+    from fixwitness.equiv.repro import check_purity
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return True
+    node = _find_node(tree, function.split("."))
+    if node is None:
+        return True
+    tree.body = [n for n in tree.body if not isinstance(n, ast.ClassDef)
+                 and not (isinstance(n, ast.FunctionDef) and n.name == node.name)] + [node]
+    return bool(check_purity(ast.unparse(tree), node.name))
+
+
+def _with_base_tests(res: dict, path: str, base: str) -> dict:
+    """_with_tests on the tests as they were at `base`, for a result generated inputs could not reach."""
+    if importlib.util.find_spec("pytest") is None:
+        return {**res, "reason": f"{res['reason']}; your tests were not tried: pytest is not installed"}
+    return _with_tests(res, path, base, "", base_tests=True, timeout=150.0, budget=300.0)
+
+
+def _with_tests(res: dict, path: str, base: str, tests: str, **limits) -> dict:
     """The verdict from generated inputs, plus the one from the calls the repository's tests make (equiv/fromtests)."""
     from fixwitness.equiv import fromtests
-    real = fromtests.check(path, base, tests or None)
+    real = fromtests.check(path, base, tests or None, **limits)
     if real["status"] == "DIFFERS":
         out = _result("DIFFERS", reason=real["reason"], inputs=real["calls"],
                       input_tables={"arguments": real["arguments"]}, old_result=real["old"], new_result=real["new"])
@@ -464,7 +497,8 @@ def loop_block(res: dict, intent: str | None, expect: str | None = None) -> dict
 def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema: str | None = None,
                dialect: str | None = None, ordered: bool = False, max_cases: int = 200, seed: int = 1337,
                out_dir: str | None = ".fixwitness",
-               intent: str | None = None, expect: str | None = None, from_tests: str | None = None) -> dict:
+               intent: str | None = None, expect: str | None = None, from_tests: str | None = None,
+               use_tests: bool = False) -> dict:
     """Compare the edited file with its old version. Never raises on bad input; returns UNVERIFIED instead."""
     from fixwitness.equiv.engine import split_target
     p = Path(split_target(path)[0])
@@ -478,12 +512,15 @@ def check_edit(path: str, base: str = "HEAD", before: str | None = None, schema:
     elif p.suffix.lower() == ".py":
         res = _check_python(path, p, base, before, schema, dialect, ordered, max_cases, seed)
         if before is None and res["status"] == "UNVERIFIED" and not split_target(path)[1] and not res.get("pairs"):
-            res = _each_changed_function(res, p, base, schema, dialect, ordered, max_cases, seed, from_tests)
+            res = _each_changed_function(res, p, base, schema, dialect, ordered, max_cases, seed, from_tests, use_tests)
         if before is None and res["status"] == "UNVERIFIED":
             res = _unaffected(res, path, base)
         if from_tests is not None and before is None and res["status"] != "DIFFERS" and not res.get("static") \
                 and "functions" not in res:
             res = _with_tests(res, path, base, from_tests)
+        elif use_tests and before is None and res["status"] == "UNVERIFIED" and split_target(path)[1] \
+                and _may_use_tests(res, p, split_target(path)[1].lstrip(":"), base):
+            res = _with_base_tests(res, path, base)
         elif from_tests is None and before is None and res["status"] == "UNVERIFIED" and ":" in split_target(path)[1]:
             res = {**res, "reason": f"{res['reason']}; --from-tests tries the arguments your repository's tests pass "
                                     "(it runs those tests)"}

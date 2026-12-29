@@ -279,7 +279,7 @@ def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra
             args, cwd = ["dbt-check", "--base", base, "--unit-tests", "", "--json"], project
         else:
             requirements = declared_dependencies(tree) + (extra or []) if cand["kind"] == "python" else []
-            args, cwd = ["check-edit", cand["path"], "--base", base, "--json"], tree
+            args, cwd = ["check-edit", cand["path"], "--base", base, "--no-tests", "--json"], tree
             if from_tests:   # "=" because an empty value means "find the tests"
                 args, requirements = [*args, "--from-tests="], [*requirements, "pytest"]
             if cand["kind"] == "sql" and BIGQUERY.search((tree / cand["path"]).read_text(encoding="utf-8",
