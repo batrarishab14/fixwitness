@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `--from-tests` and the test fallback also try edge values (empty, one element, a missing value) on the calls the tests
+  make; a difference counts only when both versions answer that call.
 - `check-edit`: when a Python function's inputs cannot be generated, the project's tests as they were at `--base` are
   run to supply them (`--no-tests` turns this off). The message now says when the tests did not start.
 - `--from-tests`: calls holding a weak reference, or an object of a class with `__getattr__`, can now be recorded.
