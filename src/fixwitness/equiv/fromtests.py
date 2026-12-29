@@ -19,6 +19,7 @@ import difflib
 import importlib
 import importlib.util
 import inspect
+import io
 import json
 import os
 import pickle
@@ -217,12 +218,42 @@ def _resolve(module: str, function: str, tree: Path):
     return owner, target
 
 
+def _dead_ref():
+    class Gone:
+        pass
+
+    return weakref.ref(Gone())
+
+
+def _restore(obj, state):
+    obj.__dict__.update(state)
+
+
 def _dumps(obj) -> bytes:
     try:
         import cloudpickle
+        base = cloudpickle.Pickler
     except ImportError:
-        return pickle.dumps(obj)
-    return cloudpickle.dumps(obj)
+        base = pickle.Pickler
+
+    class Saver(base):
+        def reducer_override(self, o):
+            cls = type(o)
+            if cls is weakref.ReferenceType:
+                return (_dead_ref, ())
+            if isinstance(o, types.ModuleType) and base is pickle.Pickler:
+                return (importlib.import_module, (o.__name__,))
+            # pickle looks up __setstate__ on the empty new object, which a __getattr__ class can recurse on
+            if (not isinstance(o, type) and "__getattr__" in dir(cls) and not hasattr(cls, "__setstate__")
+                    and isinstance(getattr(o, "__dict__", None), dict) and cls.__reduce__ is object.__reduce__
+                    and not isinstance(o, (dict, list, set, tuple))):
+                return (object.__new__, (cls,), dict(o.__dict__), None, None, _restore)
+            parent = getattr(super(), "reducer_override", None)
+            return parent(o) if parent else NotImplemented
+
+    out = io.BytesIO()
+    Saver(out).dump(obj)
+    return out.getvalue()
 
 
 # --- recording (runs inside pytest) ----------------------------------------------------------------------------------

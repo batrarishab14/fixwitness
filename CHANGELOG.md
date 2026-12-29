@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `--from-tests`: calls holding a weak reference, or an object of a class with `__getattr__`, can now be recorded.
 - `equiv` / `check-edit`: fixed wrong "same" answers. Results of functions that take plain values are now compared in
   full (pandas, Polars and NumPy values, deeply nested objects, `__slots__`), changes a call makes to its arguments are
   compared, and a result that cannot be read (a generator, two differently written functions) is unverified.
