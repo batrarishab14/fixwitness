@@ -364,6 +364,77 @@ def pytest_configure(config):
         pytest.exit("fixwitness: could not wrap the function", returncode=3)
 
 
+# --- edge values on the tests' own calls -------------------------------------------------------------------------------
+
+_VARIED_CALLS = 20   # recorded calls that edge values are put into
+
+
+def _edges(value) -> list:
+    """Smaller copies of a collection, and copies with a missing value in it: what tests tend not to pass."""
+    kind = type(value).__module__.split(".")[0]
+    if type(value) is list:
+        return [[], value[:1], [None, *value[1:]]] if value else []
+    if kind == "numpy":
+        import numpy as np
+        if type(value) is not np.ndarray or not value.ndim or not value.size:
+            return []
+        out = [value[:0], value[:1]]
+        missing = [float("nan")] if value.dtype.kind in "fO" else []
+        if value.dtype.kind == "O" and "pandas" in sys.modules:
+            missing.append(sys.modules["pandas"].NA)
+        for hole in missing:
+            copy = value.copy()
+            copy.flat[0] = hole
+            out.append(copy)
+        return out
+    if kind == "pandas" and type(value).__name__ in ("Series", "DataFrame"):
+        if not len(value):
+            return []
+        holed = value.copy()
+        holed.iloc[0] = None
+        return [value.iloc[:0], value.iloc[:1], holed]
+    if kind == "pyarrow" and type(value).__name__ in ("ChunkedArray", "Table") or kind == "pyarrow" and hasattr(value, "slice"):
+        return [value.slice(0, 0), value.slice(0, 1)] if len(value) > 1 else []
+    if kind == "polars" and type(value).__name__ in ("Series", "DataFrame"):
+        return [value.head(0), value.head(1)] if len(value) > 1 else []
+    return []
+
+
+def _varied(blob: bytes, tree: str):
+    """The calls made from one recorded call by changing one argument, or one attribute of a repository object among
+    the arguments. Each is loaded afresh, and both sides list them in the same order."""
+    root = str(Path(tree).resolve()) + os.sep
+
+    def places(args, kwargs):
+        for holder, keys in ((args, range(len(args))), (kwargs, sorted(kwargs))):
+            for key in keys:
+                value = holder[key]
+                yield holder, key, value
+                module = sys.modules.get(type(value).__module__)
+                if str(getattr(module, "__file__", "") or "").startswith(root):
+                    for name in sorted(getattr(value, "__dict__", {})):
+                        yield value.__dict__, name, value.__dict__[name]
+
+    def load():
+        args, kwargs = pickle.loads(blob)
+        return list(args), kwargs
+
+    args, kwargs = load()
+    for place, (_, _, value) in enumerate(places(args, kwargs)):
+        try:
+            count = len(_edges(value))
+        except Exception:
+            continue
+        for pick in range(count):
+            args, kwargs = load()
+            holder, key, value = list(places(args, kwargs))[place]
+            try:
+                holder[key] = _edges(value)[pick]
+            except Exception:
+                continue
+            yield args, kwargs
+
+
 # --- replaying (one process per side) --------------------------------------------------------------------------------
 
 def _identifiers(tree: str) -> set[str]:
@@ -415,10 +486,24 @@ def _replay(cfg: dict) -> None:
 
     added = _identifiers(cfg["newer"]) - _identifiers(cfg["tree"]) if cfg["newer"] != cfg["tree"] else set()
     results = []
-    for blob in pickle.loads(Path(cfg["calls"]).read_bytes()):
+    blobs = pickle.loads(Path(cfg["calls"]).read_bytes())
+
+    def calls():
+        if not cfg.get("vary"):
+            for blob in blobs:
+                yield lambda blob=blob: pickle.loads(blob)
+            return
+        for blob in blobs[:_VARIED_CALLS]:
+            try:
+                for n, _ in enumerate(_varied(blob, cfg["tree"])):
+                    yield lambda blob=blob, n=n: next(itertools.islice(_varied(blob, cfg["tree"]), n, None))
+            except Exception:
+                continue
+
+    for load in calls():
         entry: dict = {}
         try:
-            args, kwargs = pickle.loads(blob)
+            args, kwargs = load()
             before = canon((args, kwargs))
             foreign = _foreign_state((*args, *kwargs.values()), cfg["tree"], added)
             if foreign:
@@ -443,7 +528,7 @@ def _replay(cfg: dict) -> None:
                 entry = {"raised": outcome is not None, "lines": lines,
                          "result": outcome or canon(value), "after": _changed_to(before, canon((args, kwargs))),
                          "shown": _short(value) if outcome is None else f"raised {outcome[1]}",
-                         "call": _show(*pickle.loads(blob))}
+                         "call": _show(*load())}
         except Exception as exc:
             entry = {"skip": "not_comparable", "why": f"{type(exc).__name__}: {exc}"[:300]}
         results.append(entry)
@@ -636,6 +721,23 @@ def _tree_with_base_tests(root: Path, base: str, out: Path) -> Path:
     return out
 
 
+def _on_edge_values(side, old_root: Path, root: Path, old_lines: list, new_lines: list) -> dict | None:
+    """A difference on a varied call. Only calls both versions answer count: a varied call may be one the function was
+    never meant to take, so an error from it says little."""
+    def run(tag):
+        pair = (side(old_root, old_lines, f"old_{tag}", True)[0] or [], side(root, new_lines, f"new_{tag}", True)[0] or [])
+        answered = [not (a.get("skip") or b.get("skip") or a["raised"] or b["raised"]) for a, b in zip(*pair)]
+        return tuple([entry if ok else {"skip": "not_comparable"} for entry, ok in zip(entries, answered)]
+                     for entries in pair)
+
+    old, new = run("edge")
+    if not compare(old, new)["differ"]:
+        return None
+    again = [run(f"edge{k}") for k in range(_RERUNS)]
+    differ = compare(old, new, again)["differ"]
+    return differ[0] if differ else None
+
+
 def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: float = 300.0,
           budget: float = 600.0, base_tests: bool = False) -> dict:
     """status SAME, DIFFERS or UNVERIFIED for `file.py:function`, from the calls the repository's tests make.
@@ -732,9 +834,9 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
         calls = Path(tmp, "blobs.pkl")
         calls.write_bytes(pickle.dumps(record["blobs"]))
 
-        def side(tree: Path, lines: list[int], tag: str):
+        def side(tree: Path, lines: list[int], tag: str, vary: bool = False):
             out = Path(tmp, f"{tag}.pkl")
-            job = {"module": module, "function": function, "tree": str(tree), "newer": str(root), "calls": str(calls), "lines": lines, "out": str(out)}
+            job = {"module": module, "function": function, "tree": str(tree), "newer": str(root), "calls": str(calls), "lines": lines, "out": str(out), "vary": vary}
             try:
                 run = subprocess.run([sys.executable, "-m", "fixwitness.equiv.fromtests", json.dumps(job)], cwd=tree,
                                      env=env_for(tree), capture_output=True, text=True, timeout=left())
@@ -761,6 +863,11 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
             stats["why"] = f"the replay hit the time limit with {cut} calls left"
         stats.update(changed=len(old_lines) + len(new_lines), not_copyable=record["not_copyable"], why=record["why"] or stats["why"])
         out = verdict(stats, timed_out)
+        if out["status"] != "DIFFERS":
+            found = _on_edge_values(side, old_root, root, old_lines, new_lines)
+            if found:
+                return {**verdict({**stats, "differ": [found]}, timed_out),
+                        "reason": "old and new give different results when an edge value is put into a call your tests make"}
         if out["status"] == "SAME":   # the changed lines ran; could these calls have shown a difference?
             blind = []
             for tree, other, tag in ((root, old_root / rel, "new"), (old_root, root / rel, "old")):

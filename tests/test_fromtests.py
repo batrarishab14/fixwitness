@@ -287,10 +287,11 @@ def test_the_fallback_can_be_left_off(tmp_path):
 
 
 def test_the_fallback_does_not_run_tests_the_edit_added_or_changed(tmp_path):
-    before = BOXED_TESTS.replace("[], ", "")
-    target = _method(tmp_path, NONE_WHEN_EMPTY, before)
-    (tmp_path / "tests" / "test_money.py").write_text(BOXED_TESTS)
-    (tmp_path / "tests" / "test_added.py").write_text(BOXED_TESTS)
+    # only rate 7 differs: a value the new tests pass and no edge value can produce
+    target = _method(tmp_path, BOXED.replace("return out * rate", "return None if rate == 7 else out * rate"))
+    newer = BOXED_TESTS.replace("total(2)", "total(7)")
+    (tmp_path / "tests" / "test_money.py").write_text(newer)
+    (tmp_path / "tests" / "test_added.py").write_text(newer)
     res = check_edit(target, out_dir=None, use_tests=True)
     assert res["status"] == "UNVERIFIED", res
     assert check_edit(target, out_dir=None, from_tests="")["status"] == "DIFFERS"
@@ -307,3 +308,25 @@ def test_tests_that_cannot_start_are_reported(tmp_path):
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --no-such-option\n")
     res = check_edit(target, out_dir=None, from_tests="")
     assert res["status"] == "UNVERIFIED" and "the tests did not start" in res["reason"], res
+
+
+NO_EMPTY = """from shop.money import Basket, total
+
+
+def test_total():
+    for prices in ([1, 2], [3], [10, 20, 30]):
+        total(Basket(prices), 2)
+"""
+
+
+def test_an_edge_value_the_tests_never_pass_is_tried(tmp_path):
+    changed = OLD.replace("return out * rate", "return out * rate if basket.prices else None")
+    res = _check(_repo(tmp_path, changed, tests=NO_EMPTY))
+    assert res["status"] == "DIFFERS" and "edge value" in res["reason"], res
+    assert res["old_result"] == "0" and res["new_result"] == "None"
+
+
+def test_an_error_on_an_edge_value_is_not_a_difference(tmp_path):
+    changed = OLD.replace("    out = 0\n", "    basket.prices[0]\n    out = 0\n")
+    res = _check(_repo(tmp_path, changed, tests=NO_EMPTY))
+    assert res["status"] == "UNVERIFIED", res
