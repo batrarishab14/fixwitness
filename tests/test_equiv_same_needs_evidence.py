@@ -75,4 +75,4 @@ def test_method_given_fewer_columns_than_it_was_fitted_on(tmp_path):
                 return X[[c for c in self.columns if c in X.columns]] * 2
     '''
     result = check(tmp_path, old, new, "Scale.transform")
-    assert result["verdict"] == "FAIL"
+    assert result["verdict"] == "FAIL", result

@@ -272,6 +272,9 @@ class StandalonePandasTests(unittest.TestCase):
         old = self.write("old.py", "def f(df):\n    raise RuntimeError('always fails')\n    return df['value']\n")
         new = self.write("new.py", "def f(df):\n    return df['value']\n")
         res = verify_change(str(new), None, str(old))
+        self.assertEqual(res["verdict"], "FAIL")   # an error that became a result is a change
+        same = self.write("same.py", "def f(df):\n    raise RuntimeError('always fails')\n    return df['value'] + 0\n")
+        res = verify_change(str(same), None, str(old))
         self.assertEqual(res["verdict"], "INCONCLUSIVE")
         self.assertEqual(res["status"], "UNSURE")
 

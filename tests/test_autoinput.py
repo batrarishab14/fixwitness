@@ -378,8 +378,9 @@ class ToolMistakesTest(unittest.TestCase):
 
     @needs_np_pd
     def test_memory_addresses_and_object_ids_are_ignored(self):
+        import numpy as np
         import pandas as pd
-        A.pd = pd
+        A.np, A.pd = np, pd
         class E: pass
         e = E(); e.id = 140234567890123; e.label = "x <obj at 0x7f3a2b1c9d40>"
         self.assertEqual(A.canon(e), {"label": "x <obj at 0x?>"})

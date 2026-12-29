@@ -24,11 +24,14 @@ class CrashHandling(unittest.TestCase):
             Path(d, "new.py").write_text(new)
             return checkedit.check_edit(str(Path(d, "new.py")) + ":f", before=str(Path(d, "old.py")), schema=schema, out_dir=None)
 
-    def test_old_crash_on_nulls_is_skipped_not_unverified(self):
+    def test_old_crash_that_the_new_code_survives_is_a_difference(self):
         r = self._run(OLD, NEW_OK, "name=str")
-        self.assertEqual(r["status"], "SAME", r)
-        self.assertIn("left out", r["reason"])
-        self.assertIn("Note:", checkedit.render(r))
+        self.assertEqual(r["status"], "DIFFERS", r)
+        self.assertIn("old code raises", r["reason"])
+
+    def test_crash_on_nulls_in_both_is_not_a_difference(self):
+        r = self._run(OLD, OLD.replace("len(s.strip())", "len(s.lstrip().rstrip())"), "name=str")
+        self.assertIn(r["status"], ("SAME", "UNVERIFIED"), r)   # the crashing rows are never a difference
 
     def test_new_crash_where_old_ran_is_a_difference(self):
         r = self._run(OLD_OK, NEW_CRASHES, "x=float")
