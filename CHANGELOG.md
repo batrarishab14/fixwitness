@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
+  order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash
+  comparisons, summed fractions, patterns held in a column, end anchors and back-references.
 - `equiv` / `check-edit` (pandas): when column types were guessed and the only difference is the old code rejecting a
   guessed type, the answer is now unverified, not different.
 - `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no
