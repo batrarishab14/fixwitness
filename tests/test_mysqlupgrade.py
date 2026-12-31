@@ -94,3 +94,10 @@ def test_rows_for_hashes_and_summed_fractions():
     assert data["t"][0][1] == hashlib.sha256(b"key").hexdigest()
     _, data = next(upgradehints.fractions("select sum(x) from t", tables, {"t": [[0]]}, [base]))
     assert [r[3] for r in data["t"]] == [0.1, 0.1, 0.1] and [r[0] for r in data["t"]] == [1, 2, 3]
+
+
+def test_patterns_get_rows_that_can_differ():
+    assert "12\n" not in upgradehints.line_breaks("select 1 from t where a regexp '^[0-9]+x'")
+    assert any(v.endswith("\n") for v in upgradehints.line_breaks("select 1 from t where a regexp '^[0-9]+$'"))
+    from fixwitness import pgupgrade
+    assert any(v.split()[0] == v.split()[-1] for v in pgupgrade._matches(r"(^[0-9]+) .*\1"))

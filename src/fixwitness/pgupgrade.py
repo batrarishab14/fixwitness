@@ -147,6 +147,10 @@ def _matches(regex: str) -> list[str]:
     """Strings around one that the pattern matches. A back-reference is sampled as a second copy of its group."""
     from fixwitness import sqlequiv
     groups = re.findall(r"(?<!\\)\(([^()]*)\)", regex)
+    if re.search(r"\\[1-9]", regex):
+        repeated = [s for s in (_repeated(regex, groups, random.Random(f"{regex}{n}")) for n in range(4)) if s]
+        if repeated:
+            return repeated + [s + " x" for s in repeated] + ["x " + s for s in repeated]
     plain = re.sub(r"\\([1-9])", lambda m: f"(?:{groups[int(m.group(1)) - 1]})" if int(m.group(1)) <= len(groups)
                    else m.group(0), regex)
     rnd = random.Random(plain)
@@ -156,6 +160,19 @@ def _matches(regex: str) -> list[str]:
         return []
     bigger = found.replace("0", "12")
     return [found, found, bigger, found + "1", found + "12", found.lower(), "x" + found] + others
+
+
+def _repeated(regex: str, groups: list, rnd) -> str | None:
+    """A string for a pattern with back-references: each referred group gets one text, used in both places."""
+    for number, group in enumerate(groups, 1):
+        if f"\\{number}" not in regex:
+            continue
+        text = _random_match(group.strip("^$"), rnd)
+        if not text:
+            return None
+        anchored = "^" if group.startswith("^") else ""
+        regex = regex.replace(f"({group})", anchored + re.escape(text), 1).replace(f"\\{number}", re.escape(text))
+    return _random_match(regex.removeprefix("^").removesuffix("$"), rnd)
 
 
 def _random_match(pattern: str, rnd) -> str | None:

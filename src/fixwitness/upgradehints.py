@@ -110,6 +110,13 @@ def line_breaks(script: str) -> list[str]:
     literal = r"'((?:[^'\\]|''|\\.)*)'"
     for found in re.finditer(rf"(?i)(?:\b(?:regexp|rlike)\s+|\bregexp_\w+\s*\([^,()]*,\s*){literal}", script):
         pattern = found.group(1).replace("''", "'").replace("\\\\", "\\")
+        if pattern.endswith("$") and not pattern.endswith("\\$"):   # `$` may or may not match before a last line break
+            try:
+                text = _random_match(pattern.removeprefix("^").removesuffix("$"), random.Random(pattern))
+            except re.error:
+                text = None
+            if text:
+                out.append(text + "\n")
         broken = _DOT.sub(lambda m: m.group(1) or "\n", pattern)
         if broken == pattern:
             continue
@@ -212,29 +219,35 @@ def column_patterns(script: str, tables: dict, bases: list):
     for match in re.finditer(r"(?i)(?:\w+\.)?(\w+)\s+(?:not\s+)?(?:similar\s+to|i?like|regexp|rlike|~\*?)\s+"
                              r"(?:\w+\.)?([a-z_]\w*)(?:\s+escape\s+(?:\w+\.)?([a-z_]\w*))?", script):
         subject, pattern, escape = (match.group(i).lower() if match.group(i) else None for i in (1, 2, 3))
-        for table, columns in tables.items():
-            names = [c[0].lower() for c in columns]
-            if subject not in names or pattern not in names:
+        holds = {t: [c[0].lower() for c in cols] for t, cols in tables.items()}
+        first = next((t for t, names in holds.items() if subject in names), None)
+        second = first if first and pattern in holds[first] else next((t for t, n in holds.items() if pattern in n), None)
+        if not first or not second:
+            continue
+        texts = ("ab-1", "AB_2", "a%c", "xy 3")
+        shapes = (lambda v: v, lambda v: v[:2] + "%", lambda v: "%" + v[-1], lambda v: "zz%")
+        for base in bases:
+            if not (base.get(first) and base.get(second)):
                 continue
-            texts = ("ab-1", "AB_2", "a%c", "xy 3")
-            shapes = (lambda v: v, lambda v: v[:2] + "%", lambda v: "%" + v[-1], lambda v: "zz%")
-            for base in bases:
-                rows = base.get(table) or []
-                if not rows:
-                    continue
-                for held in (None, "\\", "#") if escape in names else ("",):
-                    new = []
+            for held in (None, "\\", "#") if escape in holds[second] else ("",):
+                data = dict(base)
+                for table in dict.fromkeys((first, second)):
+                    rows, new = data[table], []
                     for n in range(8):
                         row = list(rows[n % len(rows)])
-                        for i, name in enumerate(names):
+                        for i, name in enumerate(holds[table]):
                             if name == "id" or name.endswith("_id"):
                                 row[i] = n + 1
                         text = texts[n % 4]
-                        row[names.index(subject)], row[names.index(pattern)] = text, shapes[(n // 4 + n) % 4](text)
-                        if escape in names:
-                            row[names.index(escape)] = held
+                        if table == first:
+                            row[holds[table].index(subject)] = text
+                        if table == second:
+                            row[holds[table].index(pattern)] = shapes[(n // 4 + n) % 4](text)
+                            if escape in holds[table]:
+                                row[holds[table].index(escape)] = held
                         new.append(tuple(row))
-                    yield f"patterns that match {subject} in {table}", {**base, table: new}
+                    data[table] = new
+                yield f"patterns that match {subject} in {first}", data
 
 
 def small_powers(script: str, tables: dict, bases: list):
