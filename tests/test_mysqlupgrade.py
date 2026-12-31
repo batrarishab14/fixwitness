@@ -101,3 +101,30 @@ def test_patterns_get_rows_that_can_differ():
     assert any(v.endswith("\n") for v in upgradehints.line_breaks("select 1 from t where a regexp '^[0-9]+$'"))
     from fixwitness import pgupgrade
     assert any(v.split()[0] == v.split()[-1] for v in pgupgrade._matches(r"(^[0-9]+) .*\1"))
+
+
+def _values(engine, script, tables, before, after):
+    found = upgradehints.touched(upgradehints.load(engine), script, tables, {}, before, after)
+    return {change.id: change.values for change, columns, _ in found if columns}
+
+
+def test_geojson_values_only_across_the_version_that_changed_axis_order():
+    tables = {"t": [("doc", "json", True, 0)]}
+    script = "select ST_AsText(ST_GeomFromGeoJSON(doc)) from t"
+    assert "my800-geojson-points-json" in _values("mysql", script, tables, (5, 7), (8, 4))
+    assert "my800-geojson-points-json" not in _values("mysql", script, tables, (8, 0, 30), (8, 4, 0))
+
+
+def test_xml_documents_follow_the_script_paths():
+    tables = {"t": [("body", "xml", True, 0)]}
+    values = _values("postgres", "select xpath('/a/b/@c', body) from t", tables, (11,), (17,))["xml-text"]
+    assert any("<![CDATA[" in v and v.startswith("<a><b c=") for v in values)
+    assert "xml-text" not in _values("postgres", "select xpath('/a/b', body) from t", tables, (12,), (17,))
+
+
+def test_normalize_and_unaccent_values_follow_the_versions():
+    tables = {"t": [("name", "text", True, 0)]}
+    normalized = "select normalize(name, NFKC) from t"
+    assert "pg15-nfkc" in _values("postgres", normalized, tables, (14,), (17,))
+    assert "pg15-nfkc" not in _values("postgres", normalized, tables, (15,), (17,))
+    assert "pg17-unaccent" in _values("postgres", "select unaccent(name) from t", tables, (16,), (17,))

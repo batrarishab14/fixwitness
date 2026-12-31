@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
+  entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
 - `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
   order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash
   comparisons, summed fractions, patterns held in a column, end anchors and back-references.
