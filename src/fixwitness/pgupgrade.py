@@ -7,7 +7,6 @@ also dropped when either server's answer changes with the planner's choices, as 
 from __future__ import annotations
 
 import datetime as dt
-import decimal
 import random
 import re
 
@@ -241,17 +240,6 @@ def xml_document(rnd, paths: list[str]) -> str:
     return element(top[0][0], top[0][1], 0)
 
 
-def _number(value):
-    """One spelling for a number, whatever type the server gave it (2, 2.0 and 2.00 are the same answer)."""
-    if isinstance(value, float) and value != value:
-        return "NaN"
-    if isinstance(value, (int, float, decimal.Decimal)) and not isinstance(value, bool):
-        text = f"{value:.12g}" if isinstance(value, float) else str(value)
-        number = decimal.Decimal(text)
-        return "0" if number == 0 else format(number.normalize(), "f")
-    return ev.cell(value)
-
-
 class PgRunner(ev.Runner):
     def pg_create(self, statements: list[str]) -> None:
         self._setup.append(("pg_create", (statements,)))      # renew() repeats it in a fresh database
@@ -263,7 +251,7 @@ class PgRunner(ev.Runner):
             con.close()
 
     def _rows(self, rows) -> list:
-        out = [tuple(_number(v) for v in r) for r in rows]
+        out = [tuple(ev.printed(v) for v in r) for r in rows]
         return out if self.ordered else sorted(out)
 
     def load(self, data: dict) -> None:

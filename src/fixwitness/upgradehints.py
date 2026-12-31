@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import hashlib
 import json
 import random
 import re
@@ -160,6 +161,51 @@ _SEGMENTS = ((0, 0, 3, 4), (0, 0, -4, 3), (0, 0, 6, 8), (1, 1, 4, 5), (0, 0, 4, 
              (0, 0, 7, 0), (0, 0, 0, 7))
 
 
+_HASHED = r"(?i)(?:\w+\.)?(\w+)\s*=\s*(sha2|sha1|md5)\s*\(\s*(?:\w+\.)?(\w+)\s*(?:,\s*(\d+)\s*)?\)"
+
+
+def hashes(script: str, tables: dict, bases: list):
+    """(note, data): a column the script compares with the hash of another holds that hash, in some rows or all."""
+    for match in re.finditer(_HASHED, script):
+        held, function, source = match.group(1).lower(), match.group(2).lower(), match.group(3).lower()
+        algorithm = f"sha{match.group(4) or 256}" if function == "sha2" else function
+        if algorithm == "sha0":
+            algorithm = "sha256"
+        if algorithm not in ("md5", "sha1", "sha224", "sha256", "sha384", "sha512"):
+            continue
+        for table, columns in tables.items():
+            names = [c[0].lower() for c in columns]
+            if held not in names or source not in names:
+                continue
+            at, of = names.index(held), names.index(source)
+            for base in bases:
+                rows = base.get(table) or []
+                for step, label in ((1, "every row"), (2, "every other row"), (max(len(rows), 1), "one row")):
+                    new = [tuple(hashlib.new(algorithm, str(row[of]).encode()).hexdigest()
+                                 if i == at and n % step == 0 and row[of] is not None else cell
+                                 for i, cell in enumerate(row)) for n, row in enumerate(rows)]
+                    if new:
+                        yield f"{held} holding the hash of {source} in {label}", {**base, table: new}
+
+
+def fractions(script: str, tables: dict, keys: dict, bases: list):
+    """(note, data): one decimal fraction repeated in a floating column that is summed or averaged. Its total has more
+    digits than a short printout shows."""
+    if not re.search(r"(?i)\b(sum|avg)\s*\(", script):
+        return
+    for table, columns in tables.items():
+        floats = [i for i, c in enumerate(columns) if family(c[1]) == "float"]
+        unique = {i for key in keys.get(table, []) for i in key}
+        for base in bases:
+            rows = base.get(table) or []
+            if not (floats and rows):
+                continue
+            for count in (3, 8):
+                new = [tuple(0.1 if i in floats else n + 1 if i in unique and family(columns[i][1]) == "integer" else cell
+                             for i, cell in enumerate(rows[0])) for n in range(count)]
+                yield f"{count} rows of 0.1 in {table}", {**base, table: new}
+
+
 def small_powers(script: str, tables: dict, bases: list):
     """(note, data): a large exponent in one column and large amounts beside it, for x * power(10, -places)."""
     found = re.search(r"(?i)\bpower\s*\(\s*10(?:\.0*)?\s*,\s*-\s*(?:\w+\.)?(\w+)\s*\)", script)
@@ -250,8 +296,8 @@ def touched(changes: list[Change], script: str, tables: dict, keys: dict, before
     `columns` are (table, position) pairs to put values in; `read` says the construct itself names them."""
     plain = _COMMENT.sub(" ", script)
     blanked = _LITERAL.sub("''", plain)
-    free = [(t, i, c[0].lower(), family(c[1])) for t, cols in tables.items() for i, c in enumerate(cols)
-            if not any(i in key for key in keys.get(t, []))]
+    # key columns too: a repeated key is dropped before the rows are compared
+    free = [(t, i, c[0].lower(), family(c[1])) for t, cols in tables.items() for i, c in enumerate(cols)]
     out = []
     paths = documents(plain)
     if paths:                                   # not a listed change: the generator only lacks the documents

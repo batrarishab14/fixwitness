@@ -49,6 +49,14 @@ class MySqlSide(serverdb.MySql):
         return [(n, _WIDTH.sub(r"\1", t), null, size) for n, t, null, size in super().columns(cur, table)]
 
 
+class Runner(ev.Runner):
+    """Results as the server prints them, not rounded."""
+
+    def _rows(self, rows) -> list:
+        out = [tuple(ev.printed(v) for v in r) for r in rows]
+        return out if self.ordered else sorted(out)
+
+
 class Values(ev.Values):
     """Also respects the column types MySQL enforces: signed ranges, UNSIGNED, ENUM, SET and JSON."""
 
@@ -90,13 +98,13 @@ def unique_keys(runner: ev.Runner) -> dict[str, list[list[int]]]:
     return keys
 
 
-def respect_keys(data: dict, keys: dict, tables: dict) -> dict:
+def respect_keys(data: dict, keys: dict, tables: dict, renumber: bool = True) -> dict:
     """Rows a primary or unique key would accept: a one-column integer key counts up, other repeats are dropped."""
     out = {}
     for table, rows in data.items():
         rows = [list(r) for r in rows]
         for key in keys.get(table, []):
-            if len(key) == 1 and tables[table][key[0]][1].split()[0] in _RANGE:
+            if renumber and len(key) == 1 and tables[table][key[0]][1].split()[0] in _RANGE:
                 for n, row in enumerate(rows):
                     row[key[0]] = n + 1
                 continue
@@ -144,6 +152,46 @@ def _same_database(result: tuple, name: str) -> tuple:
                   for label, cols, rows in result[1]]
 
 
+def order_probe(script: str, dialect: str) -> tuple[str, int] | None:
+    """(the script with the ORDER BY expressions of its last query also selected, how many were added), for an order
+    that the selected columns do not show. None when they show it, or when it cannot be added."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        trees = sqlglot.parse(script, read=dialect)
+        tree = trees[-1]
+        order = tree.args.get("order") if isinstance(tree, exp.Select) else None
+        if order is None or tree.args.get("distinct"):
+            return None
+        shown = {s.alias_or_name.lower() for s in tree.expressions}
+        keys = [o.this for o in order.expressions]
+        if all(isinstance(k, exp.Column) and k.name.lower() in shown for k in keys):
+            return None
+        added = []
+        for i, key in enumerate(keys):
+            if isinstance(key, exp.Literal) and not key.is_string:
+                key = tree.expressions[int(key.this) - 1].unalias()
+            added.append(exp.alias_(key.copy(), f"fixwitness_key_{i}"))
+        probe = tree.copy()
+        probe.set("expressions", probe.expressions + added)
+        statements = [t.sql(dialect=dialect) for t in trees[:-1]] + [probe.sql(dialect=dialect)]
+        return ";\n".join(statements) + ";", len(added)
+    except Exception:
+        return None
+
+
+def _rounded(result: tuple):
+    """The rows with long numbers cut to 12 digits."""
+    def cut(c):
+        if not re.fullmatch(r"-?\d+\.\d+(e[+-]?\d+)?", c):
+            return c
+        return f"{float(c):.12g}"
+
+    if result[0] != "ok":
+        return result
+    return [(label, [c[0] for c in cols], [tuple(cut(c) for c in r) for r in rows]) for label, cols, rows in result[1]]
+
+
 def _order_keys(result: tuple, names: list[str]):
     """The sequence of ORDER BY values, which a change in the order of ties leaves alone."""
     out = []
@@ -168,7 +216,16 @@ class Flavor:
     def split(self, script: str) -> list[str]:
         return ev.split_script(script, self.dialect)
 
+    def agreed(self, old: ev.Runner, new: ev.Runner, data: dict) -> dict:
+        """The rows both servers accept. An old version may take a row that the new one's constraints refuse, and
+        comparing different rows would prove nothing."""
+        if not old.constrained:
+            return data
+        first, second = old.load(data), new.load(data)
+        return {t: [r for r in rows if r in second[t]] for t, rows in first.items()}
+
     def create(self, runner: ev.Runner, schema_text: str, script: str, version: str) -> None:
+        runner.constrained = bool(re.search(r"(?i)\breferences\b|\bcheck\s*\(", ev._NOISE.sub(" ", schema_text)))
         runner.create(ev.split_script(schema_text, self.dialect), ev._creates(script))
         if runner.failed:
             raise _Stop("NEEDS_SCHEMA",
@@ -235,12 +292,27 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
     def pair(data):
         return once(old, data), once(new, data)
 
-    def kind(a, b):
+    probe = order_probe(script, flavor.dialect)
+
+    def untied(data):
+        """True when no two rows of the answer share their ORDER BY values, so their order is the query's own."""
+        for runner in (old, new):
+            result = runner.run(flavor.split(probe[0]), data)
+            if result[0] != "ok" or not result[1]:
+                return False
+            keys_of = [tuple(c.lower().rstrip() for c in row[-probe[1]:]) for row in result[1][-1][2]]
+            if len(set(keys_of)) != len(keys_of):
+                return False
+        return True
+
+    def kind(a, b, data):
         """None, "values" or "order"."""
         if _unordered(a) != _unordered(b):
             return "values"
         if a[0] != "ok" or ev._values_only(a) == ev._values_only(b):
             return None
+        if probe:
+            return "order" if untied(data) else None
         if ordered_by is not None:
             return "order" if ordered_by and _order_keys(a, ordered_by) != _order_keys(b, ordered_by) else None
         return "order" if grouped else None
@@ -249,18 +321,18 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         """The difference is still there on a second run, with the rows reversed and under other query plans."""
         back = {t: r[::-1] for t, r in data.items()}
         again, reverse = pair(data), pair(back)[0]
-        survives = _unordered(reverse) == _unordered(a) if found == "values" else kind(a, reverse) is None
+        survives = _unordered(reverse) == _unordered(a) if found == "values" else kind(a, reverse, data) is None
         return again == (a, b) and survives and flavor.steady((old, new), pair, data, (a, b))
 
-    def report(label, data, a, b, found, total, note=""):
+    def report(label, data, a, b, found, total, note="", renumber=True):
         def differs(d):
-            d = respect_keys(d, keys, tables)
+            d = respect_keys(d, keys, tables, renumber)
             x, y = pair(d)
-            return "load" not in (x[0], y[0]) and x[0] == a[0] and y[0] == b[0] and kind(x, y) == found
+            return "load" not in (x[0], y[0]) and x[0] == a[0] and y[0] == b[0] and kind(x, y, d) == found
 
-        small = respect_keys(ev._shrink(differs, data), keys, tables)
+        small = respect_keys(ev._shrink(differs, data), keys, tables, renumber)
         x, y = pair(small)
-        if kind(x, y) != found:
+        if kind(x, y, small) != found:
             small, (x, y) = data, (a, b)
         if a[0] == "err":
             detail = f"the script fails on {name} {before} and runs on {after}: {a[1]}"
@@ -272,6 +344,8 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
                 detail += " (GROUP BY without ORDER BY no longer sorts)"
         else:
             detail = f"{name} {after} returns different rows"
+            if _rounded(x) == _rounded(y):
+                detail += " (only the printed digits of a number differ)"
         if note:
             detail += f" ({note})"
         shown = {t: (", ".join(c[0] for c in tables[t]) + "\n" +
@@ -287,7 +361,7 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
     for label, raw in flavor.datasets(tables, values, max_inputs):
         if time.monotonic() > deadline:
             break
-        data = respect_keys(raw, keys, tables)
+        data = flavor.agreed(old, new, respect_keys(raw, keys, tables))
         a, b = pair(data)
         if "load" in (a[0], b[0]):
             if a[0] != b[0]:
@@ -300,7 +374,7 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
             if total >= 6 and not ran_ok:
                 break
             continue
-        found = kind(a, b)
+        found = kind(a, b, data)
         if found:
             if not stable(data, a, b, found):
                 unstable += 1
@@ -321,12 +395,14 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
                                    flavor.version(old), flavor.version(new))
     tried = 0
     rows = list(bases.values())
-    built = itertools.chain(upgradehints.segments(script, tables, rows), upgradehints.small_powers(script, tables, rows))
+    built = itertools.chain(upgradehints.segments(script, tables, rows), upgradehints.small_powers(script, tables, rows),
+                            upgradehints.hashes(script, tables, rows),
+                            upgradehints.fractions(script, tables, keys, rows))
     extra = ((None, note, data) for note, data in built)
     for change, note, raw in itertools.chain(extra, upgradehints.inputs(touched, tables, list(bases.values()))):
         if time.monotonic() > deadline:
             break
-        data = respect_keys(raw, keys, tables)
+        data = flavor.agreed(old, new, respect_keys(raw, keys, tables, renumber=False))
         held = _held(old, data)
         if held is None or held != _held(new, data):    # both servers must hold the same rows, or nothing is compared
             continue
@@ -334,12 +410,13 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         if "load" in (a[0], b[0]) or (a[0] == "err" and b[0] == "err"):
             continue
         tried += 1
-        found = kind(a, b)
+        found = kind(a, b, data)
         if a[0] == "ok":                # listed values count as reaching the script, as random rows do
             ran_ok += 1
             seen.add(repr(_unordered(a)))
         if found and stable(data, a, b, found):
-            return report(f"{change.id}: {change.what}" if change else "", data, a, b, found, total + tried, note)
+            label = f"{change.id}: {change.what}" if change else ""
+            return report(label, data, a, b, found, total + tried, note, renumber=False)
 
     changes = upgradehints.listed(touched)
     total += tried
@@ -419,7 +496,7 @@ def check(script: str, schema_text: str, before: str = "5.7", after: str = "8.4"
             return ev._result("unverified", "UNSURE", f"nothing was run: {random_call.group(1)}() changes between runs")
         with serverdb.server("mysql", urls[0], cls=MySqlSide, image=f"mysql:{before}") as first, \
                 serverdb.server("mysql", urls[1], cls=MySqlSide, image=f"mysql:{after}") as second:
-            return compare(ev.Runner(first, True), ev.Runner(second, True), script, schema_text, before, after,
+            return compare(Runner(first, True), Runner(second, True), script, schema_text, before, after,
                            max_inputs, seed)
     except _Stop as stop:
         return ev._result("unverified", stop.status, stop.detail)
