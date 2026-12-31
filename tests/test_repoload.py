@@ -234,7 +234,7 @@ class OptionalArgTests(unittest.TestCase):
             f.write_text(f.read_text().replace("> 0", ">= 0"))
             res = verify_change(str(f), schema="a=int")
             self.assertEqual(res["verdict"], "FAIL", res)
-            f.write_text(f.read_text().replace(">= 0", "> 0"))
+            f.write_text(f.read_text().replace("df[df['a'] >= 0]", "df.loc[df['a'] > 0]"))
             res = verify_change(str(f), schema="a=int")
             self.assertEqual(res["verdict"], "INCONCLUSIVE", res)   # only the None path ran: not a SAME
             self.assertIn("None path", res["reason"])

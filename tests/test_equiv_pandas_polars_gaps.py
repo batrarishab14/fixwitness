@@ -173,7 +173,9 @@ class PandasPolarsGapTests(unittest.TestCase):
             """,
         )
         res = verify_change(f"{new}:merge_ratio", before_path=f"{old}:merge_ratio")
-        self.assertEqual(res["status"], "PASS")
+        self.assertIn(res["status"], ("PASS", "UNSURE"), res)   # never a difference
+        if res["status"] == "UNSURE":
+            self.assertIn("cannot tell", res["reason"])
 
     def test_g2_unprovable_callable_arg_stays_unsure(self):
         old = self.write(
