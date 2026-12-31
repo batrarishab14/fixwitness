@@ -138,8 +138,9 @@ _ADDRESS_REPR = __import__("re").compile(r" at 0x[0-9a-f]{6,}>")
 
 def _dtype_name(dtype) -> str:
     """The dtype as text. An ordered categorical names its order, which decides sorting and comparisons."""
-    if str(dtype) == "category" and getattr(dtype, "ordered", False):
-        return "category ordered " + repr(list(dtype.categories)).replace("|", "/")
+    if str(dtype) == "category":   # the categories and their order decide sorting, grouping and codes
+        kind = "category ordered " if dtype.ordered else "category "
+        return kind + repr(list(dtype.categories)).replace("|", "/")
     return str(dtype)
 
 

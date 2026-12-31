@@ -1011,7 +1011,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             if sample is None and getattr(art_a, "fn", None) is not None and getattr(art_b, "fn", None) is not None:
                 from . import parseable
                 inputs = inputs + parseable.tables(sch, art_b.fn, art_a.fn)
-            if sample is None and adapter.name == "pandas" and inputs and isinstance(inputs[0], Table):
+            declared_cols = schema or getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None)
+            if sample is None and not declared_cols and adapter.name == "pandas" and inputs and isinstance(inputs[0], Table):
                 bare = Table([], [(), ()])   # rows with an index and no columns: a shape code often forgets
                 inputs = inputs + [bare]
         if decl is None and cons and getattr(art_a, "fn", None) is not None:
@@ -1319,6 +1320,14 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if result["verdict"] == "FAIL" and arg_of.get(_k):
             result["counterexample"]["arguments"] = arg_of[_k]
         set_arg_override(None)
+        guessed = schema_inferred and not sample and not (getattr(adapter, "_schema_hint", None) or getattr(adapter_b, "_schema_hint", None))
+        if guessed and result["verdict"] == "FAIL" and all(
+                list(before_out[i].columns) == ["__error__"] and str(before_out[i].rows[0][0]).startswith("TypeError")
+                and "dtype" in str(before_out[i].rows[0][0]) for i, d in enumerate(diffs) if d):
+            result["verdict"] = "INCONCLUSIVE"
+            result["record"]["status"] = result["status"] = "UNSURE"
+            result["reason"] = ("the only difference is the old code rejecting the type of a guessed column; pass --schema to "
+                                "give the real types")
         if nullable_int_only:
             result["verdict"] = "INCONCLUSIVE"
             result["record"]["status"] = "UNSURE"

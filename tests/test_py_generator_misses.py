@@ -95,7 +95,7 @@ class Controls(_Base):
 
     def test_non_matching_key_stays_pass(self):
         k = H + "def k(df: pd.DataFrame, team_id: int):\n    r = df.loc[df['team_id'] == -12345, 'pts']\n    return {} if not r.empty else None\n"
-        self.check(k.format("float(r.iloc[0])"), k.format("float(r.iloc[-1])"), "PASS")
+        self.check(k.format("float(r.iloc[0])"), k.format("float(r.iloc[-1])"), "UNSURE")   # no row matches, so nothing is compared
 
     def test_max_vs_agg_max(self):
         f = H + "def f(df: pd.DataFrame):\n    return df.groupby('team_id', as_index=False)['pts']{}\n"

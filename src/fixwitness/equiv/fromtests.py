@@ -19,10 +19,12 @@ import difflib
 import importlib
 import importlib.util
 import inspect
+import io
 import json
 import os
 import pickle
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -100,11 +102,11 @@ def canon(v, path: tuple = ()):
             return (name, rec(v.columns), rec(v.index), tuple(rec(v.iloc[:, i]) for i in range(v.shape[1])), rec(dict(v.attrs)))
         if isinstance(v, pd.MultiIndex):   # it has no single backing array
             return (name, tuple(rec(x) for x in v.tolist()), tuple(rec(x) for x in v.names),
-                    tuple(str(level.dtype) for level in v.levels))
+                    tuple(rec(level.dtype) for level in v.levels))
         if isinstance(v, (pd.Series, pd.Index)):
             values = tuple(rec(x) for x in v.array.tolist()) if hasattr(v.array, "tolist") else tuple(rec(x) for x in v)
             labels = (rec(v.index), rec(v.name)) if isinstance(v, pd.Series) else tuple(rec(x) for x in v.names)
-            return (name, str(v.dtype), values, labels)
+            return (name, rec(v.dtype), values, labels)
     if mod == "polars":
         import polars as pl
         if isinstance(v, pl.LazyFrame):
@@ -146,6 +148,8 @@ def canon(v, path: tuple = ()):
         for slot in (slots,) if isinstance(slots, str) else slots:
             if slot not in ("__dict__", "__weakref__") and hasattr(v, slot):
                 state[slot] = getattr(v, slot)
+    if mod == "pandas":
+        state.pop("_cache", None)   # filled on first use: two equal dtypes need not hold the same
     if state:
         return (name, rec(state))
     if getattr(v, "__dict__", None) == {} and type(v).__repr__ is object.__repr__:
@@ -215,12 +219,42 @@ def _resolve(module: str, function: str, tree: Path):
     return owner, target
 
 
+def _dead_ref():
+    class Gone:
+        pass
+
+    return weakref.ref(Gone())
+
+
+def _restore(obj, state):
+    obj.__dict__.update(state)
+
+
 def _dumps(obj) -> bytes:
     try:
         import cloudpickle
+        base = cloudpickle.Pickler
     except ImportError:
-        return pickle.dumps(obj)
-    return cloudpickle.dumps(obj)
+        base = pickle.Pickler
+
+    class Saver(base):
+        def reducer_override(self, o):
+            cls = type(o)
+            if cls is weakref.ReferenceType:
+                return (_dead_ref, ())
+            if isinstance(o, types.ModuleType) and base is pickle.Pickler:
+                return (importlib.import_module, (o.__name__,))
+            # pickle looks up __setstate__ on the empty new object, which a __getattr__ class can recurse on
+            if (not isinstance(o, type) and "__getattr__" in dir(cls) and not hasattr(cls, "__setstate__")
+                    and isinstance(getattr(o, "__dict__", None), dict) and cls.__reduce__ is object.__reduce__
+                    and not isinstance(o, (dict, list, set, tuple))):
+                return (object.__new__, (cls,), dict(o.__dict__), None, None, _restore)
+            parent = getattr(super(), "reducer_override", None)
+            return parent(o) if parent else NotImplemented
+
+    out = io.BytesIO()
+    Saver(out).dump(obj)
+    return out.getvalue()
 
 
 # --- recording (runs inside pytest) ----------------------------------------------------------------------------------
@@ -330,6 +364,77 @@ def pytest_configure(config):
         pytest.exit("fixwitness: could not wrap the function", returncode=3)
 
 
+# --- edge values on the tests' own calls -------------------------------------------------------------------------------
+
+_VARIED_CALLS = 20   # recorded calls that edge values are put into
+
+
+def _edges(value) -> list:
+    """Smaller copies of a collection, and copies with a missing value in it: what tests tend not to pass."""
+    kind = type(value).__module__.split(".")[0]
+    if type(value) is list:
+        return [[], value[:1], [None, *value[1:]]] if value else []
+    if kind == "numpy":
+        import numpy as np
+        if type(value) is not np.ndarray or not value.ndim or not value.size:
+            return []
+        out = [value[:0], value[:1]]
+        missing = [float("nan")] if value.dtype.kind in "fO" else []
+        if value.dtype.kind == "O" and "pandas" in sys.modules:
+            missing.append(sys.modules["pandas"].NA)
+        for hole in missing:
+            copy = value.copy()
+            copy.flat[0] = hole
+            out.append(copy)
+        return out
+    if kind == "pandas" and type(value).__name__ in ("Series", "DataFrame"):
+        if not len(value):
+            return []
+        holed = value.copy()
+        holed.iloc[0] = None
+        return [value.iloc[:0], value.iloc[:1], holed]
+    if kind == "pyarrow" and type(value).__name__ in ("ChunkedArray", "Table") or kind == "pyarrow" and hasattr(value, "slice"):
+        return [value.slice(0, 0), value.slice(0, 1)] if len(value) > 1 else []
+    if kind == "polars" and type(value).__name__ in ("Series", "DataFrame"):
+        return [value.head(0), value.head(1)] if len(value) > 1 else []
+    return []
+
+
+def _varied(blob: bytes, tree: str):
+    """The calls made from one recorded call by changing one argument, or one attribute of a repository object among
+    the arguments. Each is loaded afresh, and both sides list them in the same order."""
+    root = str(Path(tree).resolve()) + os.sep
+
+    def places(args, kwargs):
+        for holder, keys in ((args, range(len(args))), (kwargs, sorted(kwargs))):
+            for key in keys:
+                value = holder[key]
+                yield holder, key, value
+                module = sys.modules.get(type(value).__module__)
+                if str(getattr(module, "__file__", "") or "").startswith(root):
+                    for name in sorted(getattr(value, "__dict__", {})):
+                        yield value.__dict__, name, value.__dict__[name]
+
+    def load():
+        args, kwargs = pickle.loads(blob)
+        return list(args), kwargs
+
+    args, kwargs = load()
+    for place, (_, _, value) in enumerate(places(args, kwargs)):
+        try:
+            count = len(_edges(value))
+        except Exception:
+            continue
+        for pick in range(count):
+            args, kwargs = load()
+            holder, key, value = list(places(args, kwargs))[place]
+            try:
+                holder[key] = _edges(value)[pick]
+            except Exception:
+                continue
+            yield args, kwargs
+
+
 # --- replaying (one process per side) --------------------------------------------------------------------------------
 
 def _identifiers(tree: str) -> set[str]:
@@ -381,10 +486,24 @@ def _replay(cfg: dict) -> None:
 
     added = _identifiers(cfg["newer"]) - _identifiers(cfg["tree"]) if cfg["newer"] != cfg["tree"] else set()
     results = []
-    for blob in pickle.loads(Path(cfg["calls"]).read_bytes()):
+    blobs = pickle.loads(Path(cfg["calls"]).read_bytes())
+
+    def calls():
+        if not cfg.get("vary"):
+            for blob in blobs:
+                yield lambda blob=blob: pickle.loads(blob)
+            return
+        for blob in blobs[:_VARIED_CALLS]:
+            try:
+                for n, _ in enumerate(_varied(blob, cfg["tree"])):
+                    yield lambda blob=blob, n=n: next(itertools.islice(_varied(blob, cfg["tree"]), n, None))
+            except Exception:
+                continue
+
+    for load in calls():
         entry: dict = {}
         try:
-            args, kwargs = pickle.loads(blob)
+            args, kwargs = load()
             before = canon((args, kwargs))
             foreign = _foreign_state((*args, *kwargs.values()), cfg["tree"], added)
             if foreign:
@@ -409,7 +528,7 @@ def _replay(cfg: dict) -> None:
                 entry = {"raised": outcome is not None, "lines": lines,
                          "result": outcome or canon(value), "after": _changed_to(before, canon((args, kwargs))),
                          "shown": _short(value) if outcome is None else f"raised {outcome[1]}",
-                         "call": _show(*pickle.loads(blob))}
+                         "call": _show(*load())}
         except Exception as exc:
             entry = {"skip": "not_comparable", "why": f"{type(exc).__name__}: {exc}"[:300]}
         results.append(entry)
@@ -576,17 +695,61 @@ def _test_files(root: Path, function: str, module: str) -> list[str]:
     return tracked
 
 
+def _tree_with_base_tests(root: Path, base: str, out: Path) -> Path:
+    """The tree to record in so that only tests from `base` run: `root` itself when no test path changed, otherwise a
+    copy of it with the changed tests put back and the added ones left out."""
+    diff = _git(root, "diff", "--name-status", "--no-renames", "-z", base, "--").split("\0")
+    changed = {name: status for status, name in zip(diff[::2], diff[1::2])}
+    for name in _git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
+        if name:
+            changed[name] = "A"
+    changed = {name: status for name, status in changed.items() if _is_test_file(name)}
+    if not changed:
+        return root
+    for name in _git(root, "ls-files", "-co", "--exclude-standard", "-z").split("\0"):
+        source = root / name
+        if name and source.is_file() and changed.get(name) != "A":
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, out / name)
+    for name, status in changed.items():
+        if status != "A":
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            (out / name).write_bytes(subprocess.run(["git", "-C", str(root), "show", f"{base}:{name}"],
+                                                    capture_output=True, check=True).stdout)
+    _git(out, "init", "-q")
+    _git(out, "add", "-A")
+    return out
+
+
+def _on_edge_values(side, old_root: Path, root: Path, old_lines: list, new_lines: list) -> dict | None:
+    """A difference on a varied call. Only calls both versions answer count: a varied call may be one the function was
+    never meant to take, so an error from it says little."""
+    def run(tag):
+        pair = (side(old_root, old_lines, f"old_{tag}", True)[0] or [], side(root, new_lines, f"new_{tag}", True)[0] or [])
+        answered = [not (a.get("skip") or b.get("skip") or a["raised"] or b["raised"]) for a, b in zip(*pair)]
+        return tuple([entry if ok else {"skip": "not_comparable"} for entry, ok in zip(entries, answered)]
+                     for entries in pair)
+
+    old, new = run("edge")
+    if not compare(old, new)["differ"]:
+        return None
+    again = [run(f"edge{k}") for k in range(_RERUNS)]
+    differ = compare(old, new, again)["differ"]
+    return differ[0] if differ else None
+
+
 def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: float = 300.0,
-          budget: float = 600.0) -> dict:
+          budget: float = 600.0, base_tests: bool = False) -> dict:
     """status SAME, DIFFERS or UNVERIFIED for `file.py:function`, from the calls the repository's tests make.
 
     With no `tests` given, the test files that name the function run first. When their calls do not reach a verdict,
     the whole test suite runs: a helper is often called only through the public functions that other tests use.
-    Every run stops at `timeout` seconds and all of them together at `budget`."""
+    Every run stops at `timeout` seconds and all of them together at `budget`. With `base_tests`, tests the edit added
+    or changed do not run."""
     deadline = time.monotonic() + budget
-    got = _check(target, base, tests, timeout, deadline)
+    got = _check(target, base, tests, timeout, deadline, base_tests=base_tests)
     if tests is None and got.pop("narrow", False) and got["status"] == "UNVERIFIED" and time.monotonic() < deadline:
-        wide = _check(target, base, None, timeout, deadline, whole=True)
+        wide = _check(target, base, None, timeout, deadline, whole=True, base_tests=base_tests)
         wide.pop("narrow", None)
         # say why the run that got furthest fell short: the narrow one, unless it never got the function called
         reached = got["reason"].startswith("no test called") and not wide["reason"].startswith("the tests did not start")
@@ -595,7 +758,8 @@ def check(target: str, base: str = "HEAD", tests: str | None = None, timeout: fl
     return got
 
 
-def _check(target: str, base: str, tests: str | None, timeout: float, deadline: float, whole: bool = False) -> dict:
+def _check(target: str, base: str, tests: str | None, timeout: float, deadline: float, whole: bool = False,
+           base_tests: bool = False) -> dict:
     def left() -> float:
         return max(1.0, min(timeout, deadline - time.monotonic()))
 
@@ -623,8 +787,15 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
         entry = root / "src" if (root / "src") in file.parents else root
         dotted = list(file.relative_to(entry).with_suffix("").parts)
         module = ".".join(dotted[:-1] if dotted[-1] == "__init__" else dotted)
-        named = _test_files(root, function, module)
-        every = _all_test_files(root)
+        tree = root
+        if base_tests:
+            try:
+                (Path(tmp) / "record").mkdir()
+                tree = _tree_with_base_tests(root, base, Path(tmp) / "record")
+            except (subprocess.CalledProcessError, OSError) as exc:
+                return _unverified(f"could not set up the tests from {base}: {exc}"[:300])
+        named = _test_files(tree, function, module)
+        every = _all_test_files(tree)
         files = [tests] if tests else _test_dirs(every, rel) if whole else named
         if not every and not tests:
             return _unverified("the repository has no Python test files")
@@ -635,16 +806,16 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
             return {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in paths if p), "PYTHONHASHSEED": "0"}
 
         recorded = Path(tmp, "calls.pkl")
-        cfg = {"module": module, "function": function, "tree": str(root), "out": str(recorded)}
+        cfg = {"module": module, "function": function, "tree": str(tree), "out": str(recorded)}
         cmd = [sys.executable, "-m", "pytest", "-p", "fixwitness.equiv.fromtests", "-p", "no:cacheprovider", "-q",
                "--continue-on-collection-errors", *files]
         if importlib.util.find_spec("xdist"):
             cmd += ["-n", "0"]   # one process: workers would overwrite each other's record of the calls
-        timed_out, log = False, ""
+        timed_out, log, code = False, "", 0
         try:
-            run = subprocess.run(cmd, cwd=root, env={**env_for(root), ENV: json.dumps(cfg)}, capture_output=True,
+            run = subprocess.run(cmd, cwd=tree, env={**env_for(tree), ENV: json.dumps(cfg)}, capture_output=True,
                                  text=True, timeout=left())
-            log = run.stdout + run.stderr
+            log, code = run.stdout + run.stderr, run.returncode
         except subprocess.TimeoutExpired:
             timed_out = True
         try:
@@ -654,6 +825,8 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
         narrow = not whole and not tests and set(named) != set(every)
         if "setup_error" in record:
             return _unverified(record["setup_error"])
+        if not record["calls"] and not timed_out and code in (2, 3, 4):   # pytest itself failed, not a test
+            return _unverified("the tests did not start: " + " | ".join(log.strip().splitlines()[-3:])[-300:])
         if not record["blobs"]:
             why = f" (arguments could not be saved: {record['why']})" if record["not_copyable"] else ""
             return _unverified("no test called the function" + (" before the time limit" if timed_out else "") + why
@@ -661,9 +834,9 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
         calls = Path(tmp, "blobs.pkl")
         calls.write_bytes(pickle.dumps(record["blobs"]))
 
-        def side(tree: Path, lines: list[int], tag: str):
+        def side(tree: Path, lines: list[int], tag: str, vary: bool = False):
             out = Path(tmp, f"{tag}.pkl")
-            job = {"module": module, "function": function, "tree": str(tree), "newer": str(root), "calls": str(calls), "lines": lines, "out": str(out)}
+            job = {"module": module, "function": function, "tree": str(tree), "newer": str(root), "calls": str(calls), "lines": lines, "out": str(out), "vary": vary}
             try:
                 run = subprocess.run([sys.executable, "-m", "fixwitness.equiv.fromtests", json.dumps(job)], cwd=tree,
                                      env=env_for(tree), capture_output=True, text=True, timeout=left())
@@ -690,6 +863,11 @@ def _check(target: str, base: str, tests: str | None, timeout: float, deadline: 
             stats["why"] = f"the replay hit the time limit with {cut} calls left"
         stats.update(changed=len(old_lines) + len(new_lines), not_copyable=record["not_copyable"], why=record["why"] or stats["why"])
         out = verdict(stats, timed_out)
+        if out["status"] != "DIFFERS":
+            found = _on_edge_values(side, old_root, root, old_lines, new_lines)
+            if found:
+                return {**verdict({**stats, "differ": [found]}, timed_out),
+                        "reason": "old and new give different results when an edge value is put into a call your tests make"}
         if out["status"] == "SAME":   # the changed lines ran; could these calls have shown a difference?
             blind = []
             for tree, other, tag in ((root, old_root / rel, "new"), (old_root, root / rel, "old")):

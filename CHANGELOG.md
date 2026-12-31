@@ -11,6 +11,30 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- `equiv` / `check-edit` (pandas): when column types were guessed and the only difference is the old code rejecting a
+  guessed type, the answer is now unverified, not different.
+- `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no
+  columns is now tried only when no columns are declared.
+- `verify`: the same fix for plain SQL. A column the query itself uses as text is not retried, in `dbt-check` too.
+- `dbt-check`: fixed a wrong "same" when an edit adds a cast to text on a column whose type is not stated. If the two
+  versions do not match with that column loaded as an integer, the answer is now unverified and says why.
+- `--from-tests` and the test fallback also try edge values (empty, one element, a missing value) on the calls the tests
+  make; a difference counts only when both versions answer that call.
+- `check-edit`: when a Python function's inputs cannot be generated, the project's tests as they were at `--base` are
+  run to supply them (`--no-tests` turns this off). The message now says when the tests did not start.
+- `--from-tests`: calls holding a weak reference, or an object of a class with `__getattr__`, can now be recorded.
+- `equiv` / `check-edit`: fixed wrong "same" answers. Results of functions that take plain values are now compared in
+  full (pandas, Polars and NumPy values, deeply nested objects, `__slots__`), changes a call makes to its arguments are
+  compared, and a result that cannot be read (a generator, two differently written functions) is unverified.
+- A categorical column or value now compares by its categories and their order, and pandas caches are ignored.
+- `equiv` / `verify`: an argument named `freq` or `frequency` gets a frequency string, and a `Hashable` argument a
+  column name, so more functions can be called.
+- `dbt-check`: a project with a local package (such as `local: ../`) could be answered "same" for a real change,
+  because the base reused the installed link to the edited code. Such packages are now installed for the base itself.
+- `dbt-check`: reusing installed packages for the base also copies their lock file, so dbt no longer stops with
+  "found only N package(s) installed".
+- `fixwitness try` takes a function's inputs from the project's tests when they cannot be generated, and installs
+  again on the next run after a failed install.
 - New `fixwitness try`: a first answer on a project with no settings. It finds a change it can check, sets up the
   declared dependencies (and a throwaway DuckDB profile for dbt), stops after 5 minutes, and says why when it cannot.
 - Python checks: no "differs" only because an object set its attributes in another order, or because a NumPy boolean or

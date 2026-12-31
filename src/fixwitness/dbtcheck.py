@@ -478,17 +478,24 @@ def _hint_build_upstream(res: dict, manifest: Path) -> None:
 
 
 def _share_packages(project: Path, old_project: Path) -> None:
-    """Copy the installed dbt packages to the base when both sides declare the same ones: no second download."""
+    """Copy the installed dbt packages to the base when both sides declare the same ones: no second download.
+    Never when one is a local package: its installed link or copy holds the edited code, not the base's."""
     installed = project / "dbt_packages"
-    if not installed.is_dir() or (old_project / "dbt_packages").exists():
+    if not installed.is_dir() or (old_project / "dbt_packages").exists() \
+            or any(p.is_symlink() for p in installed.iterdir()):
         return
-    for name in ("packages.yml", "dependencies.yml", "package-lock.yml"):
+    for name in ("packages.yml", "dependencies.yml"):
         a, b = project / name, old_project / name
-        if name == "package-lock.yml" and not (a.is_file() and b.is_file()):
-            continue
-        if (a.read_bytes() if a.is_file() else None) != (b.read_bytes() if b.is_file() else None):
+        text = a.read_bytes() if a.is_file() else None
+        if text != (b.read_bytes() if b.is_file() else None) \
+                or (text and re.search(rb"^\s*(-\s*)?[\"']?local[\"']?\s*:", text, re.M)):
             return
+    lock, old_lock = project / "package-lock.yml", old_project / "package-lock.yml"
+    if lock.is_file() and old_lock.is_file() and lock.read_bytes() != old_lock.read_bytes():
+        return
     shutil.copytree(installed, old_project / "dbt_packages", symlinks=True)
+    if lock.is_file() and not old_lock.is_file():    # without it dbt counts the indirect packages as unexpected
+        shutil.copyfile(lock, old_lock)
 
 
 @contextlib.contextmanager

@@ -244,7 +244,8 @@ def cmd_check_edit(args: argparse.Namespace) -> int:
     from fixwitness import checkedit
     res = checkedit.check_edit(args.path, args.base, args.before, args.schema, args.dialect, args.ordered,
                                args.max_cases, args.seed, args.out_dir,
-                               intent=args.intent, expect=args.expect, from_tests=args.from_tests)
+                               intent=args.intent, expect=args.expect, from_tests=args.from_tests,
+                               use_tests=not args.no_tests)
     print(json.dumps(res, indent=2, default=repr) if args.json else checkedit.render(res))
     return {"SAME": 0, "DIFFERS": 1}.get(res["status"], 3)
 
@@ -746,6 +747,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Python only: also run your tests (with pytest) and compare old and new on every argument they pass "
                          "to the function. It can show a difference, never that there is none. TESTS: a test file or folder; default: "
                          "the files that name the function")
+    ce.add_argument("--no-tests", action="store_true",
+                    help="Python only: do not fall back to your tests (as they were at --base) when inputs cannot be generated")
     ce.add_argument("--json", action="store_true")
     ce.set_defaults(func=cmd_check_edit)
     cs = sub.add_parser("check-edits", help="after a multi-file edit: which edited models, and which models that read them, now give different output?")

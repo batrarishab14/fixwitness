@@ -417,6 +417,9 @@ def _dated(series):
     return out
 
 
+_FREQUENCY_NAMES = {"freq", "frequency"}
+
+
 def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
     """Keyword arguments for fn: the frames, then a value for every other parameter without a default.
     `extra` (an adapter's own values, e.g. callables) is used for a parameter after the user's FIXWITNESS_ARGS."""
@@ -469,7 +472,9 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
             kwargs[p.name] = 2
         elif "float" in a:
             kwargs[p.name] = 0.5
-        elif "str" in a:  # a column name: a value column unless the parameter is a key/id/by
+        elif p.name.lower() in _FREQUENCY_NAMES and (not a or "str" in a):
+            kwargs[p.name] = "D"   # a pandas frequency string: a column name here only makes the call raise
+        elif "str" in a or "hashable" in a:  # a column name: a value column unless the parameter is a key/id/by
             pool = cols if _is_key_name(p.name) or not numeric else numeric
             # two column-name parameters (group and item, key and value) get different columns: the same column twice is an
             # input no caller would pass, and it made old/new differ only in how they handle that
@@ -1065,7 +1070,9 @@ def arg_variants(fn_old, fn_new, schema: dict, table=None) -> list[dict]:
             continue
         elif p.name in schema and schema[p.name] in ("int", "float", "str") and not any(w in a for w in ("int", "float")):
             continue   # bind gives it the same-named column's kind; no literal speaks for it
-        elif "str" in a and p.name not in schema:
+        elif p.name.lower() in _FREQUENCY_NAMES and (not a or "str" in a):
+            cands += ["h", "MS", "W"]
+        elif ("str" in a or "hashable" in a) and p.name not in schema:
             cols = list(schema)
             cands += [c for c in cols if c not in cands]
             for v in lits:
