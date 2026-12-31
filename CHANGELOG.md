@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv`: a fitted method given fewer columns is tried early, so a slow machine no longer runs out of time first.
 - `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other
   databases or with column lists built at run time are listed instead of refused; unrelated results are not paired.
 - `airflow`: table names passed as parameters, `insert_rows` upserts and strings that start with `SET` are read; a table written by one version that the other file names but is not seen to write is not called a difference.
