@@ -773,6 +773,10 @@ seven sets of documented behaviour changes it had not seen, it caught 5 to 9 of 
 release notes say behave differently, and lists such changes it could not reproduce. Collation changes from the image's
 libraries, planner changes and server settings are not checked.
 
+On 30 newer breaks that raise no error (both servers) the two checks caught 26 and flagged none of 30 safe queries
+(run once; see [measured results](docs/RESULTS.md)). Numbers are compared with every digit the server prints, so a
+version that only prints a floating-point value differently counts as a difference.
+
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
 
 "Will bumping the pin change what my code returns?" The same, unedited code runs under the old and the new version on

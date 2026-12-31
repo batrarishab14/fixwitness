@@ -1,10 +1,13 @@
 """`upgrade mysql`: the rules that decide what counts as a difference, and which rows are loaded."""
 
+import hashlib
+
 import pytest
 
 pytest.importorskip("sqlglot")
 
 from fixwitness import mysqlupgrade as m  # noqa: E402
+from fixwitness import upgradehints  # noqa: E402
 
 
 def test_order_shape():
@@ -68,3 +71,33 @@ def test_no_difference_is_not_a_success(monkeypatch):
     res = m.compare(_SameServer(), _SameServer(), "select a from t", "create table t (a int)", "5.7", "8.4")
     assert res["verdict"] == "unverified" and res["status"] == "UNSURE", res
     assert m.EXIT[res["verdict"]] == 2 and "could not confirm" in res["detail"]
+
+
+def test_order_probe_adds_only_what_the_answer_does_not_show():
+    assert m.order_probe("select a from t order by a", "mysql") is None
+    for script in ("select a from t order by b", "select a from t order by upper(a)"):
+        probe, added = m.order_probe(script, "mysql")
+        assert added == 1 and "fixwitness_key_0" in probe
+
+
+def test_listed_values_stay_in_integer_keys_without_renumbering():
+    tables = {"t": [("id", "int", False, None)]}
+    data = {"t": [(7,), (7,), (9,)]}
+    assert m.respect_keys(data, {"t": [[0]]}, tables, renumber=False)["t"] == [(7,), (9,)]
+
+
+def test_rows_for_hashes_and_summed_fractions():
+    tables = {"t": [("id", "int", False, None), ("h", "char(64)", True, 64), ("k", "varchar(9)", True, 9),
+                    ("x", "double", False, None)]}
+    base = {"t": [(1, "a", "key", 2.0), (2, "b", "other", 3.0)]}
+    _, data = next(upgradehints.hashes("select id from t where h = SHA2(k, 256)", tables, [base]))
+    assert data["t"][0][1] == hashlib.sha256(b"key").hexdigest()
+    _, data = next(upgradehints.fractions("select sum(x) from t", tables, {"t": [[0]]}, [base]))
+    assert [r[3] for r in data["t"]] == [0.1, 0.1, 0.1] and [r[0] for r in data["t"]] == [1, 2, 3]
+
+
+def test_patterns_get_rows_that_can_differ():
+    assert "12\n" not in upgradehints.line_breaks("select 1 from t where a regexp '^[0-9]+x'")
+    assert any(v.endswith("\n") for v in upgradehints.line_breaks("select 1 from t where a regexp '^[0-9]+$'"))
+    from fixwitness import pgupgrade
+    assert any(v.split()[0] == v.split()[-1] for v in pgupgrade._matches(r"(^[0-9]+) .*\1"))
