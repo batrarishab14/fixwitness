@@ -206,6 +206,37 @@ def fractions(script: str, tables: dict, keys: dict, bases: list):
                 yield f"{count} rows of 0.1 in {table}", {**base, table: new}
 
 
+def column_patterns(script: str, tables: dict, bases: list):
+    """(note, data): a column used as a LIKE, SIMILAR TO or regular expression pattern holds one that matches the
+    column it is matched against, with and without its escape character."""
+    for match in re.finditer(r"(?i)(?:\w+\.)?(\w+)\s+(?:not\s+)?(?:similar\s+to|i?like|regexp|rlike|~\*?)\s+"
+                             r"(?:\w+\.)?([a-z_]\w*)(?:\s+escape\s+(?:\w+\.)?([a-z_]\w*))?", script):
+        subject, pattern, escape = (match.group(i).lower() if match.group(i) else None for i in (1, 2, 3))
+        for table, columns in tables.items():
+            names = [c[0].lower() for c in columns]
+            if subject not in names or pattern not in names:
+                continue
+            texts = ("ab-1", "AB_2", "a%c", "xy 3")
+            shapes = (lambda v: v, lambda v: v[:2] + "%", lambda v: "%" + v[-1], lambda v: "zz%")
+            for base in bases:
+                rows = base.get(table) or []
+                if not rows:
+                    continue
+                for held in (None, "\\", "#") if escape in names else ("",):
+                    new = []
+                    for n in range(8):
+                        row = list(rows[n % len(rows)])
+                        for i, name in enumerate(names):
+                            if name == "id" or name.endswith("_id"):
+                                row[i] = n + 1
+                        text = texts[n % 4]
+                        row[names.index(subject)], row[names.index(pattern)] = text, shapes[(n // 4 + n) % 4](text)
+                        if escape in names:
+                            row[names.index(escape)] = held
+                        new.append(tuple(row))
+                    yield f"patterns that match {subject} in {table}", {**base, table: new}
+
+
 def small_powers(script: str, tables: dict, bases: list):
     """(note, data): a large exponent in one column and large amounts beside it, for x * power(10, -places)."""
     found = re.search(r"(?i)\bpower\s*\(\s*10(?:\.0*)?\s*,\s*-\s*(?:\w+\.)?(\w+)\s*\)", script)

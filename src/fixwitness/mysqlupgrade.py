@@ -397,7 +397,8 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
     rows = list(bases.values())
     built = itertools.chain(upgradehints.segments(script, tables, rows), upgradehints.small_powers(script, tables, rows),
                             upgradehints.hashes(script, tables, rows),
-                            upgradehints.fractions(script, tables, keys, rows))
+                            upgradehints.fractions(script, tables, keys, rows),
+                            upgradehints.column_patterns(script, tables, rows))
     extra = ((None, note, data) for note, data in built)
     for change, note, raw in itertools.chain(extra, upgradehints.inputs(touched, tables, list(bases.values()))):
         if time.monotonic() > deadline:
