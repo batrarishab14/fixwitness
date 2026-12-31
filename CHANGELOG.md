@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other
+  databases or with column lists built at run time are listed instead of refused; unrelated results are not paired.
 - `airflow`: table names passed as parameters, `insert_rows` upserts and strings that start with `SET` are read; a table written by one version that the other file names but is not seen to write is not called a difference.
 - `airflow`: the current time is fixed while statements run, made-up values take the column's type, and added or removed statements show the rows they write or return.
 - `airflow`: `hook.insert_rows` with a written-out table and columns is read as the INSERT it runs, so switching it for the same SQL is not a new statement.

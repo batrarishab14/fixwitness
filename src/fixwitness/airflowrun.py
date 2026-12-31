@@ -245,6 +245,10 @@ def _pin_clock(sql: str) -> str:
     return sql
 
 
+# written for another database: its SQL does not run on Postgres, so the change can only be listed
+_OTHER_DATABASE = re.compile(r"(?i)\bselect\s+(distinct\s+)?top\s+\(?\d|\b(getdate|charindex|dateadd|datediff|try_cast|safe_cast|"
+                             r"sysdatetime)\s*\(|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+
 _TYPED = {"boolean": "true", "json": "{}", "jsonb": "{}", "uuid": "00000000-0000-0000-0000-000000000001",
           "date": _NOW[:10], "time": "12:00", "interval": "1 day"}
 
@@ -253,6 +257,9 @@ def _typed_value(sql: str, message: str, position: int) -> str | None:
     """`sql` with the made-up '1' that Postgres rejected for its column's type replaced by a value of that type."""
     if 'malformed array literal: "1"' in message and position >= 1 and sql[position - 1:position + 2] == "'1'":
         return f"{sql[:position - 1]}'{{}}'{sql[position + 2:]}"
+    if re.search(r'invalid input syntax for type (?:bigint|integer|smallint|numeric|double precision): "' + _NOW[:10] + '"', message) \
+            and position >= 1 and sql[position - 1:position + 11] == f"'{_NOW[:10]}'":   # the name only sounded like a date
+        return f"{sql[:position - 1]}'1'{sql[position + 11:]}"
     m = re.search(r'invalid input (?:syntax for (?:type )?|value for enum )([\w ]+?): "1"', message)
     if not m or position < 1 or sql[position - 1:position + 2] != "'1'":
         return None
@@ -610,8 +617,8 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
             bench.learn(queries, deadline)
     if old:
         bench.learn(old, deadline)   # the new statements may have changed a type the old ones need
-    ran = returned = 0
-    unsteady = False
+    ran = 0
+    returned = unsteady = False
     rng = random.Random(seed)
     error = ""
     for i in range(inputs):
@@ -625,7 +632,11 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
             error = _first_line(failed[1])
             continue
         ran += 1
-        returned += bool(a[1] and a[1][0][1] or any(a[2].values()) or b[1] and b[1][0][1] or any(b[2].values()))
+        if not returned:   # rows that were there before the statements ran show nothing about them
+            untouched = bench.run([], rows)
+            before = untouched[2] if untouched[0] == "OK" else {}
+            returned = any(got[1] and got[1][0][1] or any(v and v != before.get(k) for k, v in got[2].items())
+                           for got in (a, b))
         if different:
             if not _repeatable(bench, old, new, rows):
                 unsteady = True
@@ -639,7 +650,7 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
         raise _No("the old and new rows differ, but they also change between runs or with the order of the input rows "
                   "(the current time does this), so no verdict is given")
     if not returned:
-        raise _No(f"the statements returned and wrote no rows on any of {ran} inputs, so nothing was compared")
+        raise _No(f"the statements returned and changed no rows on any of {ran} inputs, so nothing was compared")
     return None, ran, world, True
 
 
@@ -696,9 +707,13 @@ def _unread_writes(a: list[str], b: list[str], old_source: str, new_source: str)
     return False
 
 
-def _only_one_side_returns(witness: dict) -> bool:
-    old, new = witness["old"], witness["new"]
-    return set(old) == {"returned"} and (old["returned"] is None) != (new["returned"] is None)
+def _unpaired_reads(witness: dict, old: list[str], new: list[str]) -> bool:
+    """Only the returned rows differ, and the two sides do not read back the same number of results, so which
+    result answers which is not known."""
+    if set(witness["old"]) != {"returned"}:
+        return False
+    reads = [sum(bool(re.match(r"(?is)\(*\s*(select|with)\b", airflowsql._strip_comments(q))) for q in side) for side in (old, new)]
+    return reads[0] != reads[1] or (witness["old"]["returned"] is None) != (witness["new"]["returned"] is None)
 
 
 def _column_change(witness: dict) -> str | None:
@@ -824,6 +839,12 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         if "does not exist" in str(why) and "function" in str(why) and all(call.match(airflowsql._strip_comments(q)) for q in a + b):
             return Result(STATEMENTS, "the file calls stored functions differently; their code is not in the file, "
                           "so no rows were compared (give them with --setup)", **listed)
+        if any(_OTHER_DATABASE.search(q) for q in a + b):
+            return Result(STATEMENTS, "the statements are written for a database other than Postgres (such as SQL Server or "
+                          "BigQuery), so they cannot be run and no rows were compared", **listed)
+        if any("fwx_join_" in q for q in a + b) or "syntax error" in str(why) and any(re.search(r"\bfwx_", q) for q in a + b):
+            return Result(STATEMENTS, "a changed statement is put together while the file runs (such as a column list), so "
+                          "it cannot be run and no rows were compared", **listed)
         return Result(UNVERIFIED, str(why), **listed)
     tables = {_name(k): dict(v) for k, v in world.tables.items()}
     notes = list(listed["assumed"]) + ([note] if note else [])
@@ -849,9 +870,9 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(STATEMENTS, "the two versions fill a value in at run time in different ways, so their rows cannot be "
                       "compared", tables=tables, inputs=ran, **listed)
     extra = f" ({others} other changed statements were not run)" if others else ""
-    if witness and _only_one_side_returns(witness):
-        return Result(STATEMENTS, "only one version has a statement that returns rows, and the tables end up the same, so "
-                      f"there is no old result to compare with{extra}", witness=witness, tables=tables, inputs=ran, **listed)
+    if witness and _unpaired_reads(witness, a, b):
+        return Result(STATEMENTS, "one version reads back more results than the other and the tables end up the same, so "
+                      f"their rows cannot be paired{extra}", witness=witness, tables=tables, inputs=ran, **listed)
     if witness and _unread_writes(a, b, old_source, new_source):
         # a write seen on one side only may be there on the other in a form that is not read, so no difference is claimed
         return Result(STATEMENTS, "one version writes a table that the other names but is not seen to write; it may do so in "

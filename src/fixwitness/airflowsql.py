@@ -263,6 +263,9 @@ def _templates(sql: str, assumed: set) -> str:
             return m[0]
         return m[1] + (f"'{DATE}'" if _DATEISH.search(m[2][4:]) else "'1'")
 
+    # a list that the file builds as text, such as a tuple of ids or the rows of an insert
+    sql = re.sub(r"(?i)(\b(?:in|values)\s+)(fwx_\w+)\b(?![.(])",
+                 lambda m: m[0] if m.string[:m.start()].count("'") % 2 else m[1] + "('1')", sql)
     sql = re.sub(r"(?i)((?:=|<>|!=|<=|>=|<|>|\bin\s*\(|\bbetween\b|\blike\b|\blimit\b)\s*)(fwx_\w+)\b(?![.(])", value, sql)
     return re.sub(r"(?<!%)%(\((?P<name>[\w:.-]+)\))?s", param, sql).replace("%%", "%")
 
@@ -322,20 +325,24 @@ def _insert_rows(node, fold, assumed: set) -> str | None:
 
 
 def _join_appends(tree) -> None:
-    """Fold `q = a` followed at once by `q += b` into `q = a + b`."""
+    """Fold `q = a` and a later `q += b` into `q = a + b` when nothing between them uses `q`."""
     for node in ast.walk(tree):
         for _, body in ast.iter_fields(node):
             if not (isinstance(body, list) and body and isinstance(body[0], ast.stmt)):
                 continue
             kept: list = []
+            open_: dict = {}   # name -> the assignment that can still be appended to
             for stmt in body:
-                last = kept[-1] if kept else None
                 if isinstance(stmt, ast.AugAssign) and isinstance(stmt.op, ast.Add) and isinstance(stmt.target, ast.Name) \
-                        and isinstance(last, ast.Assign) and len(last.targets) == 1 \
-                        and isinstance(last.targets[0], ast.Name) and last.targets[0].id == stmt.target.id:
+                        and stmt.target.id in open_:
+                    last = open_[stmt.target.id]
                     last.value = ast.copy_location(ast.BinOp(last.value, ast.Add(), stmt.value), last.value)
-                else:
-                    kept.append(stmt)
+                    continue
+                for used in {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)} & set(open_):
+                    del open_[used]
+                if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                    open_[stmt.targets[0].id] = stmt
+                kept.append(stmt)
             body[:] = kept
 
 

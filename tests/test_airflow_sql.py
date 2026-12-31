@@ -280,3 +280,30 @@ def test_a_value_spelled_two_ways_is_not_a_difference(postgres):
 
 def test_a_named_parameter_with_punctuation_is_read():
     assert airflowsql.statements('q = "INSERT INTO t (a) VALUES (%(:id)s)"')[0].text == "INSERT INTO t (a) VALUES ('1')"
+
+
+def test_a_list_appended_later_is_part_of_the_statement():
+    got = airflowsql.statements('def f(ids):\n    q = "SELECT a FROM t WHERE id IN "\n    n = len(ids)\n    q += str(tuple(ids))\n    run(q)\n')
+    assert [s.text for s in got] == ["SELECT a FROM t WHERE id IN ('1')"]
+
+
+def test_a_statement_with_unknown_columns_is_listed(postgres):
+    got = airflowrun.check('q = "CREATE TABLE a.{t} ({cols})"', 'q = "CREATE TABLE b.{t} ({cols})"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+def test_an_extra_read_does_not_pair_unrelated_results(postgres):
+    old = 'q = "SELECT a AS x FROM t"'
+    got = airflowrun.check(old, 'q = "SELECT a FROM t WHERE a > 1"\nr = "SELECT b FROM u"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+def test_statements_for_another_database_are_listed(postgres):
+    got = airflowrun.check('q = "SELECT TOP 1 a FROM t WHERE d < GETDATE()"', 'q = "SELECT TOP 1 b FROM t WHERE d < GETDATE()"')
+    assert got.status == airflowrun.STATEMENTS and "other than Postgres" in got.detail, got.detail
+
+
+def test_a_delete_that_never_removes_a_row_is_not_no_difference(postgres):
+    old = 'q = "DELETE FROM t WHERE a = 1 AND a = 2"'
+    got = airflowrun.check(old, 'q = "DELETE FROM t WHERE a = 3 AND a = 4"')
+    assert got.status == airflowrun.UNVERIFIED, got.detail
