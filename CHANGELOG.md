@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- pandas to Polars: a date column is no longer reported as changed, column-name arguments get column names, and two harmless edits are no longer answered "cannot tell". A check that could spend a minute reading a whole library now finishes in seconds.
 - `equiv` / `check-edit` (pandas): when column types were guessed and the only difference is the old code rejecting a
   guessed type, the answer is now unverified, not different.
 - `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no
