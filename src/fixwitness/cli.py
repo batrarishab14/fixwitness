@@ -665,6 +665,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return verify_command(args)
 
 
+def cmd_airflow(args: argparse.Namespace) -> int:
+    from fixwitness import airflowrun
+    return airflowrun.command(args)
+
+
 def cmd_try(args: argparse.Namespace) -> int:
     from fixwitness import tryit
     return tryit.run(args.path, args.budget, args.commits)
@@ -871,6 +876,17 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--json", action="store_true")
     vf.add_argument("--no-legality", action="store_true", help="skip the check that the counterexample passes the dbt project's own tests (and its repair)")
     vf.set_defaults(func=cmd_verify)
+
+    af = sub.add_parser("airflow", help="an edit to an Airflow .py file: which rows do its SQL statements now return or write? "
+                                        "(reads the file without running it; needs a local Postgres)")
+    af.add_argument("old", help="the DAG file before the edit")
+    af.add_argument("new", help="the DAG file after the edit")
+    af.add_argument("--schema", help="a CREATE TABLE file (column types are inferred for tables it lacks)")
+    af.add_argument("--setup", action="append", metavar="PATH", help="a .sql file or folder, such as the project itself: its CREATE FUNCTION/TYPE/DOMAIN statements that the changed SQL uses are run on the test server, and its CREATE TABLE statements give column types (repeatable)")
+    af.add_argument("--time-budget", type=float, default=90.0, metavar="SECONDS", help="stop after this many seconds (default 90)")
+    af.add_argument("--seed", type=int, default=0)
+    af.add_argument("--json", action="store_true")
+    af.set_defaults(func=cmd_airflow)
 
     sub.add_parser("dbt-check", add_help=False,
                    help="a dbt pull request in one command: same, different or unverified per model, and a dbt unit test "

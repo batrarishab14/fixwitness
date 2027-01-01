@@ -4,6 +4,16 @@
 
 - `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
   a stack trace.
+- `equiv`: a fitted method given fewer columns is tried early, so a slow machine no longer runs out of time first.
+- `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other
+  databases or with column lists built at run time are listed instead of refused; unrelated results are not paired.
+- `airflow`: table names passed as parameters, `insert_rows` upserts and strings that start with `SET` are read; a table written by one version that the other file names but is not seen to write is not called a difference.
+- `airflow`: the current time is fixed while statements run, made-up values take the column's type, and added or removed statements show the rows they write or return.
+- `airflow`: `hook.insert_rows` with a written-out table and columns is read as the INSERT it runs, so switching it for the same SQL is not a new statement.
+- `airflow`: no longer reports "no difference" when rows differ but change between runs, such as rows with the current time; statements only added or only removed are listed instead of compared.
+- `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
+- `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
+- `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
 - pandas to Polars: a date column is no longer reported as changed, column-name arguments get column names, and two harmless edits are no longer answered "cannot tell". A check that could spend a minute reading a whole library now finishes in seconds.
 - `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
   order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash
