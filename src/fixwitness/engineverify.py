@@ -362,9 +362,18 @@ _TSQL_TIMES = {"getdate": ("2030-01-01T00:00:00", "datetime"), "getutcdate": ("2
                "sysdatetimeoffset": ("2030-01-01T00:00:00.0000001-05:00", "datetimeoffset")}
 
 
-def fixed_clock(text: str) -> tuple[str, int]:
-    """T-SQL with the functions that read the current time replaced by fixed values, and how many were. SQL Server
-    has no setting for "now", and both scripts and every run need the same one."""
+_ORACLE_NOW = re.compile(r"('(?:[^']|'')*'|\"[^\"]*\"|--[^\n]*|/\*.*?\*/)|(?<![\w.@#$:])(sysdate|systimestamp|"
+                         r"current_date|current_timestamp|localtimestamp)\b(?![\w$#])(?!\s*\()", re.S | re.I)
+_ORACLE_TIMES = {"sysdate": "TO_DATE('2030-01-01 00:00:00', 'YYYY-MM-DD HH24:MI:SS')",
+                 "current_date": "TO_DATE('2030-01-01 05:00:00', 'YYYY-MM-DD HH24:MI:SS')",
+                 "systimestamp": "TO_TIMESTAMP_TZ('2030-01-01 00:00:00.000001 +00:00', 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')",
+                 "current_timestamp": "TO_TIMESTAMP_TZ('2030-01-01 05:00:00.000001 +05:00', 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')",
+                 "localtimestamp": "TO_TIMESTAMP('2030-01-01 05:00:00.000002', 'YYYY-MM-DD HH24:MI:SS.FF')"}
+
+
+def fixed_clock(text: str, engine: str = "sqlserver") -> tuple[str, int]:
+    """The script with the functions that read the current time replaced by fixed values, and how many were. SQL
+    Server and Oracle have no setting for "now" that a test login may use, and every run needs the same one."""
     found = 0
 
     def one(m):
@@ -372,9 +381,11 @@ def fixed_clock(text: str) -> tuple[str, int]:
         if m.group(1) is not None:
             return m.group(1)
         found += 1
+        if engine == "oracle":
+            return _ORACLE_TIMES[m.group(2).lower()]
         value, kind = _TSQL_TIMES[(m.group(2) or "getdate").lower()]
         return f"CAST('{value}' AS {kind})"
-    return _TSQL_NOW.sub(one, text), found
+    return (_ORACLE_NOW if engine == "oracle" else _TSQL_NOW).sub(one, text), found
 
 
 def check_text(text: str, engine: str = "") -> None:
@@ -1174,8 +1185,8 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
             return _result("unverified", "NEEDS_INPUT", f"nothing was run: give a value for {', '.join(missing[:8])} "
                            f"(--var NAME=VALUE){hint}", **({"suggested_vars": offered} if offered else {}))
         clocks = 0
-        if engine_name == "sqlserver":
-            (old, a), (new, b), (schema, c) = fixed_clock(old), fixed_clock(new), fixed_clock(schema)
+        if engine_name in ("sqlserver", "oracle"):
+            (old, a), (new, b), (schema, c) = (fixed_clock(t, engine_name) for t in (old, new, schema))
             clocks = a + b + c
         check_text(old, engine_name)
         check_text(new, engine_name)
