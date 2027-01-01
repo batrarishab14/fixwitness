@@ -499,6 +499,10 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
             kwargs[p.name] = next((c for c in pool if c not in taken), pool[0])
         elif "date" in a:
             kwargs[p.name] = date(2024, 1, 1)
+        elif not a and moves.names_column(fn, p.name) and cols:   # `df[name]`, `pl.col(name)`: a column of the table
+            taken = {v for v in kwargs.values() if isinstance(v, str)}
+            pool = cols if _is_key_name(p.name) or not numeric else numeric
+            kwargs[p.name] = next((c for c in pool if c not in taken), pool[0])
         elif not a and parseable.is_format_param(p.name):
             kwargs[p.name] = parseable.format_of(list(frames) if frames else [])
         elif _is_dict_ann(a):
