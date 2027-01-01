@@ -789,7 +789,8 @@ def _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, 
 
     try:
         blind, _ = hardsame.blind_parts(art_b.fn, art_a.fn, runner(adapter_b, art_b), runner(adapter, art_a),
-                                        [ran(r[2]) for r in runs], [ran(r[3]) for r in runs], ordered)
+                                        [ran(r[2]) for r in runs], [ran(r[3]) for r in runs], ordered,
+                                        cross=adapter_b is not adapter)
     finally:
         set_arg_override(None)
     return blind
@@ -1272,10 +1273,12 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
         if vacuous and result["verdict"] == "PASS":
             return _inconclusive(vacuous, path=path, adapter=pair_adapter_name)
         if blind and result["verdict"] == "PASS" and not gaps:   # an argument that cannot be built is the better reason
-            return _inconclusive(f"no difference on {len(inputs) + len(tables_seen)} inputs, but they cannot tell: breaking "
-                                 f"{'; '.join(blind[:3])}{' and more' if len(blind) > 3 else ''} changes no result, so a "
-                                 "real difference there would not be seen either. Fix: pass --schema or --sample with data "
-                                 "that reaches it", path=path, adapter=pair_adapter_name, blind=blind, limits=limits,
+            untested = [x for x in blind if "not tested within" in x]
+            seen = [x for x in blind if x not in untested]
+            why = [f"breaking {'; '.join(seen[:3])}{' and more' if len(seen) > 3 else ''} changes no result, so a real "
+                   "difference there would not be seen either. Fix: pass --schema or --sample with data that reaches it"] if seen else []
+            return _inconclusive(f"no difference on {len(inputs) + len(tables_seen)} inputs, but they cannot tell: "
+                                 f"{'. '.join(why + untested)}", path=path, adapter=pair_adapter_name, blind=blind, limits=limits,
                                  inputs_checked=len(inputs))
         if result["verdict"] == "FAIL":
             _k = next((i for i, d in enumerate(diffs) if d), None)
