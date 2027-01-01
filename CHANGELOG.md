@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `version-diff`: a version that crashes, or a function that returns nothing, is UNVERIFIED (exit 3), not PASS.
 - `verify`: a BigQuery query that spells one column two ways (`itemid`, `ITEMID`) no longer fails every generated input.
 - `verify` / `equiv --before`: Python results name the old file instead of `None` or `HEAD`.
 - `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.
