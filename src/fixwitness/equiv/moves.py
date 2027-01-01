@@ -247,13 +247,15 @@ def result_text(value) -> str:
     return repr(_plain(value, 0))
 
 
-def _plain(v, depth: int):
+def _plain(v, depth: int, cell: bool = False):
     if depth > 6:
         return str(v)
     if isinstance(v, dict):
-        return {str(k): _plain(x, depth + 1) for k, x in v.items()}
+        out = {str(k): _plain(x, depth + 1, cell) for k, x in v.items()}
+        # in a frame cell, Polars holds records as structs: one field order, and a missing key is a null
+        return {k: out[k] for k in sorted(out) if out[k] is not None} if cell else out
     if isinstance(v, (list, tuple)):
-        return [_plain(x, depth + 1) for x in v]
+        return [_plain(x, depth + 1, cell) for x in v]
     library = type(v).__module__.split(".")[0]
     if library in ("pandas", "polars") and type(v).__name__ in ("DataFrame", "LazyFrame", "Series"):
         if type(v).__name__ == "LazyFrame":
@@ -266,11 +268,11 @@ def _plain(v, depth: int):
             if all(n is not None and n not in v.columns for n in v.index.names):
                 v = v.reset_index()   # a named index (group keys) is data
             rows = v.astype(object).values.tolist()
-        return {"columns": [str(c) for c in v.columns], "rows": [_plain(list(r), depth + 1) for r in rows]}
+        return {"columns": [str(c) for c in v.columns], "rows": [_plain(list(r), depth + 1, True) for r in rows]}
     if type(v).__name__ in ("NAType", "NaTType"):
         return None
     if hasattr(v, "tolist") and not isinstance(v, (str, bytes)):
-        return _plain(v.tolist(), depth + 1)
+        return _plain(v.tolist(), depth + 1, cell)
     if isinstance(v, float):
         if v != v:
             return None
