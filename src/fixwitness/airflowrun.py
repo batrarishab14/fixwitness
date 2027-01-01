@@ -35,7 +35,8 @@ _POOL = {
     "interval": ["1 hour", "1 day"], "time": ["00:00", "08:30", "23:59"],
 }
 _QUIET = re.compile(r"(?i)^(set|begin|commit|rollback|vacuum|analy[sz]e|lock|grant|revoke|comment)\b")
-_ROWLESS = re.compile(r"(?i)^(refresh|drop\s+(index|function|type|sequence)|create\s+(unique\s+)?index|alter|call|do)\b")
+_ROWLESS = re.compile(r"(?i)^(refresh|drop\s+(index|function|type|sequence)|create\s+(unique\s+)?index|alter|call|do|"
+                      r"create\s+extension|select\s+(pg_catalog\.)?setval\s*(?=\())\b")
 _RANDOM = re.compile(r"(?i)\b(random|gen_random_uuid|uuid_generate_v4|nextval|setval|timeofday|gen_random_bytes|gen_salt)\s*\(")
 _STAR = re.compile(r"(?i)(\bselect\s+(distinct\s+)?|,\s*)(\w+\.)?\*")
 _OUTSIDE = re.compile(r"(?i)\b(dblink\w*|pg_sleep\w*|pg_read\w*|pg_ls\w*|pg_terminate\w*|pg_cancel\w*|lo_import|lo_export|set_config)\s*\(")
@@ -46,6 +47,49 @@ _CLOCK = [(r"\b(?:now|transaction_timestamp|statement_timestamp|clock_timestamp)
           (r"\bcurrent_timestamp\b(?:\s*\(\s*\d\s*\))?", f"TIMESTAMPTZ '{_NOW}+00'"),
           (r"\blocaltimestamp\b(?:\s*\(\s*\d\s*\))?", f"TIMESTAMP '{_NOW}'"),
           (r"\bcurrent_date\b", f"DATE '{_NOW[:10]}'")]
+
+
+# functions that give a new value each time, and the one value each is fixed at so that rows can be compared
+_PINNED = [(r"\b(?:gen_random_uuid|uuid_generate_v4)\s*\(\s*\)", "'00000000-0000-4000-8000-000000000001'::uuid"),
+           (r"\brandom\s*\(\s*\)", "(0.5::double precision)"),
+           (r"\bnextval\s*\(\s*'[^']*'(?:\s*::\s*regclass)?\s*\)", "(1::bigint)")]
+# the database's own catalog: which tables, columns, views and triggers exist
+_CATALOG = (r"(?:\b(?:\w+\.)?information_schema\.(?P<view>\w+)\b(?!\s*\()|"
+            # names that could also be a column are a catalog only after FROM or JOIN, or with the schema written
+            r"(?P<lead>\b(?:from|join)\s+(?=(?:pg_catalog\.)?pg_)|(?<![\w.])(?=pg_catalog\.))?(?<![\w])(?:pg_catalog\.)?"
+            r"(?<!\w)pg_(?P<table>class|namespace|tables|matviews|attribute|trigger|indexes|constraint|proc|"
+            r"(?(lead)(?:views|type|description|extension)|(?!x)x))\b(?!\s*\())")
+_OTHER_CATALOG = re.compile(r"(?i)\b(pg_catalog|information_schema)\.\w+\b(?!\s*\()|\b(from|join)\s+pg_\w+\b(?!\s*\()|"
+                            r"\bpg_stat\w*\b(?!\s*\()")
+_RESHAPES = re.compile(r"(?i)\b(create|drop|alter)\s+(or\s+replace\s+)?(temp\w*\s+|unlogged\s+|materialized\s+)?(table|view|schema)\b"
+                       r"|\bselect\b[^;]*\binto\s+(temp\w*\s+)?(?!strict\b)\w+[\w.]*\s+from\b")
+_SEMANTIC = re.compile(r"aggregate function calls cannot (be nested|contain window function calls)")
+_RUNTIME_COLUMNS = re.compile(r"(?is)\W*insert\s+into\s+[\w.\"]+\s*\(\s*fwx_\w+\s*\)")
+
+
+def _tolerant_drop(sql: str) -> str:
+    return re.sub(r"(?i)\A(\s*drop\s+(?:table|view)\s+)(?!if\s)", r"\1IF EXISTS ", sql)
+
+
+def _pin_values(sql: str) -> str:
+    for pattern, literal in _PINNED:
+        sql = _outside_quotes(sql, f"(?i:{pattern})", lambda m, v=literal: v)
+    return sql
+
+
+def _stand_in_catalog(sql: str) -> str:
+    """Catalog relations read from made-up tables of our own, whose rows are generated like any other table's: what the
+    real database holds is not known."""
+    return _outside_quotes(sql, f"(?i:{_CATALOG})",
+                           lambda m: f"fw_catalog.cat_is_{m['view'].lower()}" if m["view"]
+                           else re.sub(r"(?i)pg_catalog\.$", "", m["lead"] or "") + f"fw_catalog.cat_pg_{m['table'].lower()}")
+
+
+def _database_signs(source: str) -> bool:
+    """Whether the file seems to run SQL that is not written in it."""
+    return bool(re.search(r"to_sql|read_sql|\.sql\b|insert_rows|copy_expert|bulk_insert|bulk_load|\bsession\.(add|query|merge|execute|commit|bulk)|\bdbt[\s_\-]|"
+                          r"sqlexecutequery|postgresoperator|mysqloperator|sqliteoperator|bigquery\w*operator|"
+                          r"snowflakeoperator|\.execute\(|get_records|get_pandas_df|\.get_first\(", _code(source)))
 
 
 class _No(Exception):
@@ -122,6 +166,7 @@ class _World:
         self.tables: dict = {}
         self.fixed: set = set()
         self.unique: dict = {}
+        self.named: dict = {}    # table -> {constraint name: columns}
         self.written: set = set()
         self.schemas: set = set()
         self.stubs: dict = {}
@@ -151,6 +196,10 @@ class _World:
                 self.literals[name.lower()].add(literal.replace("%", "a"))
             for name, number in re.findall(r"""(\w+)"?\)?\s*(?:=|<>|!=|>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\b""", sql):
                 self.literals[name.lower()].add(number)   # the values at a boundary the statement names
+            for name, low, high in re.findall(r"""(\w+)"?\)?\s+(?:NOT\s+)?BETWEEN\s+'([^']*)'\s+AND\s+'([^']*)'""", sql, re.I):
+                self.literals[name.lower()].update((low, high))
+            for name, group in re.findall(r"""(\w+)"?\)?\s*=\s*ANY\s*\(\s*'\{([^}']*)\}'""", sql, re.I):
+                self.literals[name.lower()].update(v.strip() for v in group.split(",") if v.strip())
             for name, group in re.findall(r"""(\w+)"?\)?\s+(?:NOT\s+)?IN\s*\(([^()]*)\)""", sql, re.I):
                 self.literals[name.lower()].update(re.findall(r"'([^']*)'", group))
             try:
@@ -193,7 +242,8 @@ class _World:
     def _key(table) -> tuple:
         def name(part):
             return part.name if part is not None and part.quoted else (part.name.lower() if part is not None else "")
-        return name(table.args.get("db")), name(table.this)
+        schema = name(table.args.get("db"))
+        return "" if schema == "public" else schema, name(table.this)
 
     def ddl(self) -> list[str]:
         out = []
@@ -202,6 +252,8 @@ class _World:
         for key, columns in self.tables.items():
             cols = ", ".join(f"{_q(c)} {t}" for c, t in columns.items())
             unique = "".join(f", UNIQUE ({', '.join(map(_q, u))})" for u in self.unique.get(key, []))
+            unique += "".join(f", CONSTRAINT {_q(n)} UNIQUE ({', '.join(map(_q, u))})"
+                              for n, u in self.named.get(key, {}).items())
             out.append(f"CREATE TABLE {_name(key)} ({cols}{unique})")
         for (name, arguments), kind in self.stubs.items():
             out.append(_stub(name, arguments, kind))
@@ -251,7 +303,7 @@ def _pin_clock(sql: str) -> str:
 # a written-out VALUES list of two or more (not a single placeholder that stands for whole rows)
 _SHORT_ROW = re.compile(r"(?is)^\W*insert\s+into\s+[\w.\"]+\s*\([^()]*\)\s*values\s*\((?![^;]*\bfwx_)[^()]*,")
 _OTHER_DATABASE = re.compile(r"(?i)\bselect\s+(distinct\s+)?top\s+\(?\d|\b(getdate|charindex|dateadd|datediff|try_cast|safe_cast|"
-                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto)\s*\(|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto|group_concat|ifnull)\s*\(|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
 
 # a condition that is all one run-time value, such as WHERE {where_sql}
 _WHOLE_CONDITION = re.compile(r"(?i)\b(where|and|or)\s+fwx_\w+\s*($|[);]|\b(and|or|group|order|limit)\b)")
@@ -389,7 +441,8 @@ class _Bench:
     def _date_columns(self, queries: list[str]):
         """A column read as a date (DATE(x), x::date) holds no other text, which empty tables do not show."""
         read = {m.lower() for q in queries
-                for pair in re.findall(r"(?i)\bdate\s*\(\s*(?:\w+\.)?(\w+)\s*\)|\b(\w+)::(?:date|timestamp)\b", q)
+                for pair in re.findall(r"(?i)\bdate\s*\(\s*(?:\w+\.)?(\w+)\s*\)|\b(\w+)::(?:date|timestamp)\b|"
+                                       r"\bcast\s*\(\s*(?:\w+\.)?(\w+)\s+as\s+(?:date|timestamp)\b", q)
                 for m in pair if m}
         # likewise a column handed to a PostGIS function: text is cast to geometry only once there are rows
         shaped = {m.lower() for q in queries
@@ -433,6 +486,7 @@ class _Bench:
             m = re.match(r'(?is)\W*insert\s+into\s+([\w."]+)', airflowsql._strip_comments(sql))
             if m:
                 schema, _, table = m[1].replace('"', "").lower().rpartition(".")
+                schema = "" if schema == "public" else schema
                 columns = world.tables.get((schema, table))
                 if columns is not None and (schema, table) not in world.fixed and len(columns) < 80:
                     columns[f"column{len(columns) + 1}"] = "text"
@@ -484,17 +538,31 @@ class _Bench:
                             seen.add(state)
                             return True
                 del world.stubs[key]
-        if code == "42P01":
-            m = re.search(r'relation "([^"]+)"', message)
+        if code == "42704" and (m := re.search(r'constraint "(\w+)" for table "(\w+)" does not exist', message)):
+            wanted = re.search(r'(?is)insert\s+into\s+[\w."]+\s*\(([^()]*)\).*\bdo\s+update\s+set\b(.*)', sql)
+            if not wanted:
+                return False
+            set_ = {c.lower() for c in re.findall(r'(\w+)"?\s*=(?!=)', wanted[2].split(" where ")[0])}
+            keys = [c.strip().strip('"').lower() for c in wanted[1].split(",")]
+            keys = [c for c in keys if c not in set_]   # the columns the update does not set are the ones that conflict
+            for key in world.written:
+                if key[1] == m[2] and keys and set(keys) <= set(world.tables.get(key, {})) \
+                        and m[1] not in world.named.get(key, {}):
+                    world.named.setdefault(key, {})[m[1]] = keys
+                    return True
+            return False
+        if code == "42P01":   # a relation, or a staging table that is only dropped
+            m = re.search(r'(?:relation|table) "([^"]+)" does not exist', message)
             if m:
                 schema, _, table = m[1].rpartition(".")
+                schema = "" if schema == "public" else schema
                 if (schema, table) not in world.tables:
                     world.tables[(schema, table)] = {}
                     return True
             return False
         if code == "42703" and (m := re.search(r'column "(\w+)" referenced in foreign key constraint does not exist', message)):
             for schema, table in re.findall(rf'(?i)\breferences\s+(?:(\w+)\.)?(\w+)\s*\(\s*{m[1]}\b', sql):
-                key = (schema.lower(), table.lower())
+                key = ("" if schema.lower() == "public" else schema.lower(), table.lower())
                 columns = world.tables.get(key)
                 if columns is not None and key not in world.fixed and m[1] not in columns:
                     columns[m[1]] = "integer"
@@ -545,7 +613,7 @@ class _Bench:
                     state = repr(world.tables)
                     # a missing column or table is reported after the types, wherever it stands in the statement
                     if got[0] == "OK" or got[2] > done or (got[3] == sql and _first_line(got[1]) != message and state not in seen
-                                                           and (got[1].sqlstate in ("42703", "42P01", "42P10")
+                                                           and (got[1].sqlstate in ("42703", "42P01", "42P10", "42704")
                                                                 or int(got[1].diag.statement_position or 0) >= position)):
                         seen.add(state)
                         return True
@@ -759,8 +827,9 @@ def _schema_added(old: list[str], new: list[str]) -> str | None:
     """A table one version names with a schema and the other without: the search path may make them one table, while
     the test database has two."""
     def named(queries):
-        return {tuple(m.replace('"', "").lower().rpartition(".")[::2]) for q in queries for m in re.findall(
-            r"(?i)\b(?:from|join|into|update|table)\s+(?:if\s+(?:not\s+)?exists\s+)?([\w.\"]+)", airflowsql._strip_comments(q))}
+        return {("" if s == "public" else s, t) for s, t in (
+            m.replace('"', "").lower().rpartition(".")[::2] for q in queries for m in re.findall(
+                r"(?i)\b(?:from|join|into|update|table)\s+(?:if\s+(?:not\s+)?exists\s+)?([\w.\"]+)", airflowsql._strip_comments(q)))}
     a, b = named(old), named(new)
     for mine, theirs in ((a - b, b - a), (b - a, a - b)):
         for schema, table in mine:
@@ -825,7 +894,10 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     except (SyntaxError, ValueError, RecursionError) as exc:
         return Result(UNVERIFIED, f"could not read a file as Python 3: {str(exc)[:160]}")
     if not old and not new:
-        return Result(UNVERIFIED, "no SQL was found in either file")
+        if _database_signs(old_source) or _database_signs(new_source):
+            return Result(UNVERIFIED, "no SQL was found in either file, but they seem to run SQL that is not written in "
+                          "them (such as a .sql file, dbt, an ORM or pandas to_sql), which is not read")
+        return Result(UNVERIFIED, "no SQL was found in either file, and nothing in them is seen to run any")
     try:
         gone, came = changed(old, new)
     except _No as why:
@@ -836,7 +908,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(UNVERIFIED, "the SQL read from both files is the same; this says nothing about the Python around it")
     every = gone + came
     for s in every:
-        if _OUTSIDE.search(s.text) or _RANDOM.search(s.text):
+        if _OUTSIDE.search(s.text):
             return Result(UNVERIFIED, f"line {s.line}: the statement calls a function whose result changes between runs, "
                           "or that acts outside the test database, so it was not run", **listed)
 
@@ -846,12 +918,26 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                 and not re.match(r"(?is)^copy\b(?!\s*\()", airflowsql._strip_comments(s.text))]
 
     a, b = [_pin_clock(q) for q in runnable(gone)], [_pin_clock(q) for q in runnable(came)]
-    if a + b != runnable(gone) + runnable(came):
+    a, b = [_tolerant_drop(q) for q in a], [_tolerant_drop(q) for q in b]
+    if a + b != [_tolerant_drop(q) for q in runnable(gone) + runnable(came)]:
         listed["assumed"] = listed["assumed"] + [f"the current time fixed at {_NOW}"]
+    unpinned = a + b
+    a, b = [_pin_values(q) for q in a], [_pin_values(q) for q in b]
+    if a + b != unpinned:
+        listed["assumed"] = listed["assumed"] + ["random(), nextval() and new UUIDs each fixed at one value"]
+    if any(_RANDOM.search(q) for q in a + b):
+        line = next(s.line for s in every if _RANDOM.search(s.text))
+        return Result(UNVERIFIED, f"line {line}: the statement calls a function whose result changes between runs, "
+                      "or that acts outside the test database, so it was not run", **listed)
     others = len(every) - len(a) - len(b)
     if not a and not b:
         return Result(STATEMENTS, "the statements the file runs changed; none of them can be compared by its rows", **listed)
-    if any(re.search(r"(?i)\b(pg_catalog|information_schema)\b|\bpg_(class|description|namespace|tables|views|attribute|matviews|stat\w*)\b", q) for q in a + b):
+    unread = a + b
+    a, b = [_stand_in_catalog(q) for q in a], [_stand_in_catalog(q) for q in b]
+    catalog = a + b != unread
+    if catalog:
+        listed["assumed"] = listed["assumed"] + ["the database catalog (which tables and columns exist) given made-up rows"]
+    if any(_OTHER_CATALOG.search(re.sub(r"'(?:[^']|'')*'", "''", q)) for q in a + b):
         return Result(UNVERIFIED, "a changed statement reads the database's own catalog, which the test database cannot stand in for", **listed)
     declared = {}
     if schema_text:
@@ -901,6 +987,16 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     except pglocal.Unavailable as why:
         return Result(UNVERIFIED, str(why), **listed)
     except _No as why:
+        if m := _SEMANTIC.search(str(why)):
+            return Result(STATEMENTS, f"Postgres rejects a changed statement as written ({m[0]}), so no rows were "
+                          "compared", **listed)
+        if "more expressions than target columns" in str(why) and any(_RUNTIME_COLUMNS.match(q) for q in a + b):
+            return Result(STATEMENTS, "a changed statement is put together while the file runs (such as a column list), so "
+                          "it cannot be run and no rows were compared", **listed)
+        bare = re.compile(r"(?is)\s*select\s+\*\s+from\s+[\w.\"]+\s*;?\s*")
+        if "returned and changed no rows" in str(why) and all(bare.fullmatch(q) for q in a + b):
+            return Result(STATEMENTS, "the statements read every column of tables whose columns are not known, so no rows "
+                          "were compared (give the table definitions with --schema or --setup)", **listed)
         missing = re.search(r"function ([\w.]+)\(.*\) does not exist", str(why))
         if missing and _changed_calls(a, b, [missing[1]]):
             return Result(STATEMENTS, f"the edit changes how {missing[1]}() is called; its code is not in the file, so no "
@@ -946,6 +1042,10 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(STATEMENTS, "the two versions fill a value in at run time in different ways, so their rows cannot be "
                       "compared", tables=tables, inputs=ran, **listed)
     extra = f" ({others} other changed statements were not run)" if others else ""
+    if catalog and any(_RESHAPES.search(q) for q in a + b):
+        # the real catalog follows the tables these statements make or drop; the made-up one does not
+        return Result(STATEMENTS, "the statements read the database catalog and also change which tables exist, so their "
+                      f"rows cannot be compared{extra}", tables=tables, inputs=ran, **listed)
     if witness and (table := _schema_added(a, b)):
         return Result(STATEMENTS, f"one version names the table {table} with a schema and the other without; they may be the "
                       f"same table, so this is not called a difference{extra}", tables=tables, inputs=ran, **listed)
