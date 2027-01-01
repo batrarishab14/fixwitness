@@ -6,6 +6,17 @@
 - `try`: passes over commits dbt cannot compile, and imports or builds the project's own package when it is not
   installed.
 - `version-diff`: a version that crashes, or a function that returns nothing, is UNVERIFIED (exit 3), not PASS.
+- `verify` (BigQuery): `|> RENAME` is read, renamed output columns are reported from the SQL alone, and a changed `//`
+  comment in a JavaScript function body is no change.
+- `equiv` / `check-edit` (pandas, Polars): fixed a wrong "same" when the code adds an accessor or namespace: both
+  versions ran the new one. Code that registers over a property now loads.
+- Python checks: arguments that are objects of your own classes are built, and a file that does not load as a whole is
+  loaded for the function and what it uses.
+- Python checks: rewrites that drop a step which only restates the data are no longer answered "cannot tell".
+- `verify --engine`: a changed column data type is reported as a difference; the answer names a `--var` value no
+  template branch asks for, suggests one for a table-name parameter, shows both errors when neither script runs, and is
+  no longer "same" when only one script drops an object that the test database does not hold.
+- `verify --dialect tsql` with `--schema` and a SQL Server URL runs on that server.
 - `verify`: rewrites with subqueries, wrapped sources, `IS NULL` cases and named-dialect window order now get a verdict.
 - Python checks: code that names the integer limits (`sys.maxsize`, `np.iinfo`) is also run on floats past them.
 - `upgrade sqlserver QUERY.sql --schema tables.sql --from 110 --to 160`: runs a script under two database compatibility

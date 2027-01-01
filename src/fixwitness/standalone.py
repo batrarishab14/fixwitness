@@ -3130,6 +3130,11 @@ def verify_command(args) -> int:
         if getattr(args, "spark_local", False) and (args.dialect or "databricks").lower() not in ("databricks", "spark"):
             print("fixwitness verify: --spark-local needs --dialect databricks or spark", file=sys.stderr)
             return 2
+        if not getattr(args, "engine", None) and schema_text:
+            from fixwitness import serverdb
+            found = serverdb.engine_for(args.dialect, getattr(args, "engine_url", None))
+            if found:                       # DuckDB has not been measured against T-SQL: ask the real server
+                args.engine, args.engine_url = found
         if getattr(args, "engine", None):
             return _verify_on_engine(args, old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text)
         if getattr(args, "postgres_local", False) or getattr(args, "spark_local", False):
