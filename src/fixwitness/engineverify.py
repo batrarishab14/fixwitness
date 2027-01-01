@@ -551,6 +551,16 @@ def learn_tables(runner, old_pieces: list[str], new_pieces: list[str], declared:
 
 
 # -- running -------------------------------------------------------------------------------------------------------
+def printed(value):
+    """A value with every digit the server gave it. The upgrade checks compare these: a version that prints a number
+    differently gives its readers a different result."""
+    if isinstance(value, float) and value == value:
+        return "0" if value == 0 else repr(value).removesuffix(".0")
+    if isinstance(value, decimal.Decimal):
+        return format(value, "f")
+    return cell(value)
+
+
 def cell(value):
     if isinstance(value, float):
         return "NaN" if value != value else repr(float(f"{value:.12g}"))

@@ -34,7 +34,7 @@ from .generate import (
     source_literals,
     string_literal_tables,
 )
-from .pandas_adapter import _args_hints, _kind_for, _has_module, _ndarray_to_table, _pick, _split
+from .pandas_adapter import _args_hints, _kind_for, _has_module, _ndarray_to_table, _pick, _split, midnight_as_date
 
 _IMPORT = re.compile(r"^\s*(?:from|import)\s+polars\b", re.M)
 _COL = re.compile(r"""pl\.col\(\s*["']([A-Za-z_]\w*)["']\s*\)|\[\s*["']([A-Za-z_]\w*)["']\s*\]""")
@@ -132,6 +132,8 @@ def to_table(result, cross_framework: bool = False) -> Table:
 
 
 def _nan(v, cross_framework: bool):
+    if cross_framework:
+        v = midnight_as_date(v)
     """In Polars NaN is a number and null is missing (NaN spreads through a sum, null is skipped), so the shared "every
     NULL is the same" rule does not fit two Polars runs: NaN keeps its own value. Against pandas, its NaN is a null."""
     if isinstance(v, float) and v != v:

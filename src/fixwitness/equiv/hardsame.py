@@ -174,7 +174,31 @@ def _quiet(body) -> set[int]:
     return out
 
 
-def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
+_DEFAULTS = {"descending": False, "reverse": False, "nulls_last": False, "ascending": True, "inplace": False}
+
+
+def _is_default(k: ast.keyword) -> bool:
+    """A keyword that only spells out the default (or a list of it): leaving it out cannot change anything."""
+    if k.arg not in _DEFAULTS:
+        return False
+    values = k.value.elts if isinstance(k.value, (ast.List, ast.Tuple)) else [k.value]
+    return all(isinstance(v, ast.Constant) and v.value is _DEFAULTS[k.arg] for v in values)
+
+
+def _resets_group_keys(n: ast.Call) -> bool:
+    """`x.groupby(..)...reset_index()`: the comparison turns group keys into columns itself, so no input can tell."""
+    if n.func.attr != "reset_index" or n.args or n.keywords:
+        return False
+    inner = [c for c in ast.walk(n.func.value) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)]
+    return any(c.func.attr == "groupby" for c in inner) and not any(k.arg == "as_index" for c in inner for k in c.keywords)
+
+
+def _drops_index(n) -> bool:
+    return (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "reset_index"
+            and [(k.arg, getattr(k.value, "value", None)) for k in n.keywords] == [("drop", True)] and not n.args)
+
+
+def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[str, int, object]]:
     """[(label, index of the node in ast.walk order, replacement maker)] for the parts of `node` not in `other`."""
     seen = {ast.dump(n) for stmt in _body(other) for n in ast.walk(stmt)}
     body = _body(node)
@@ -199,6 +223,8 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
             tests |= {id(t) for t in n.ifs}
     given = {(k.arg, ast.dump(k.value)) for stmt in _body(other) for n in ast.walk(stmt) if isinstance(n, ast.Call)
              for k in n.keywords}
+    if cross:   # across libraries the index is not compared, so resetting it on the returned value cannot be seen
+        quiet |= {id(n.value) for n in nodes if isinstance(n, ast.Return) and _drops_index(n.value)}
     out = []
 
     def add(label, i, make):
@@ -212,7 +238,7 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
             continue
         if isinstance(n, ast.Call):   # an argument the other version does not pass: leave it out again
             for k in n.keywords:
-                if k.arg and (k.arg, ast.dump(k.value)) not in given:
+                if k.arg and (k.arg, ast.dump(k.value)) not in given and not _is_default(k):
                     add(f"`{k.arg}=` left out", i, lambda t, arg=k.arg: ast.Call(
                         t.func, t.args, [x for x in t.keywords if x.arg != arg]))
         if id(n) in tests or id(n) in loops:
@@ -228,7 +254,7 @@ def _mutations(node, other, ordered: bool) -> list[tuple[str, int, object]]:
             elif isinstance(v, str) and v:
                 add(f"{v!r} changed", i, lambda t, v=v: ast.Constant(_OPPOSITE.get(v, v + "x")))
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr not in _NO_EFFECT \
-                and not (not ordered and n.func.attr in _ORDER_ONLY) and id(n) not in summed:
+                and not (not ordered and n.func.attr in _ORDER_ONLY) and id(n) not in summed and not _resets_group_keys(n):
             add(f"`{text}` skipped", i, lambda t: t.func.value)
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _WRAPPERS and n.args \
                 and not (not ordered and n.func.id == "sorted") and not isinstance(n.args[0], ast.Starred):
@@ -328,7 +354,8 @@ def _perturbed(value):
     return None
 
 
-def blind_parts(old_fn, new_fn, run_old, run_new, old_results: list, new_results: list, ordered: bool) -> tuple[list[str], int]:
+def blind_parts(old_fn, new_fn, run_old, run_new, old_results: list, new_results: list, ordered: bool,
+                cross: bool = False) -> tuple[list[str], int]:
     """Break every changed part and re-run. `run_old` / `run_new` run a side on one input (index) and return its
     Table; the results lists hold the unbroken outputs. Returns (parts no input can see, broken versions tried)."""
     mutants = []   # (label, apply, undo, run, base)
@@ -337,7 +364,7 @@ def blind_parts(old_fn, new_fn, run_old, run_new, old_results: list, new_results
         for fn, parsed, other, run, base, side in ((new, pn, po, run_new, new_results, "new"),
                                                    (old, po, pn, run_old, old_results, "old")):
             made = 0
-            for label, index, make in _mutations(parsed[1], other[1], ordered):
+            for label, index, make in _mutations(parsed[1], other[1], ordered, cross):
                 if made >= MUTANTS:
                     break
                 code = _mutant_code(parsed, fn, index, make)

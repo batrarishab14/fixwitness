@@ -331,6 +331,8 @@ def describe(value, depth: int = 0, seen: tuple = ()) -> str | None:
     Stricter than canon: a part that was cut short would let two different objects read the same."""
     if value is None or isinstance(value, (bool, int, float, str, bytes, complex)):
         return repr(value)
+    if isinstance(value, type(math)):   # a module is named, not walked: its contents are the whole library
+        return f"module {value.__name__}"
     if depth > 25 or id(value) in seen:
         return None
     seen = (*seen, id(value))

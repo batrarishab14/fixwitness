@@ -12,6 +12,10 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- pandas to Polars: a date column is no longer reported as changed, column-name arguments get column names, and two harmless edits are no longer answered "cannot tell". A check that could spend a minute reading a whole library now finishes in seconds.
+- `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
+  order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash
+  comparisons, summed fractions, patterns held in a column, end anchors and back-references.
 - `equiv` / `check-edit` (pandas): when column types were guessed and the only difference is the old code rejecting a
   guessed type, the answer is now unverified, not different.
 - `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no
