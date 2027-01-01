@@ -1,6 +1,11 @@
 """A change between UNION ALL and UNION (and the INTERSECT / EXCEPT forms) is never `equivalent` unless an input
 could have shown the difference."""
-from fixwitness.sqlequiv import check_equivalence
+import pytest
+
+pytest.importorskip("duckdb")
+pytest.importorskip("sqlglot")
+
+from fixwitness.sqlequiv import check_equivalence  # noqa: E402
 
 CLAIMS = {"claims": {"claim_id": "integer", "claim_type": "text", "admitted": "date"}}
 BRANCH = "select claim_id, min(admitted) as d from claims where claim_type = '{}' group by claim_id"
