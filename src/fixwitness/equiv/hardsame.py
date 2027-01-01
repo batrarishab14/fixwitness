@@ -33,7 +33,7 @@ _DAYS = [datetime.date(2024, 1, 1), datetime.date(2024, 1, 31), datetime.date(20
 _POOLS = {
     "str": ["a", "b", " a", "A", "10", "", None],
     "int": [0, 1, 2, 3, 7, -1],
-    "float": [0.0, 0.4, 0.5, 1.5, 2.0, 2.5, 12.0, -1.0, None],
+    "float": [0.0, 0.4, 0.5, 1.5, 2.0, 2.5, 12.0, -1.0, 1.005, 2.675, None],   # the last two show rounding
     "bool": [True, False],
     "date": [None, *_DAYS],
     "timestamp": [None, *(datetime.datetime(d.year, d.month, d.day, 12, 30) for d in _DAYS)],
@@ -124,10 +124,11 @@ _OPPOSITE = {"first": "last", "last": "first", "left": "inner", "inner": "left",
              "any": "all", "all": "any", "mean": "median", "median": "mean", "min": "max", "max": "min",
              "sum": "count", "count": "sum", "both": "neither", "forward": "backward", "backward": "forward"}
 _ORDER_ONLY = {"sort", "sort_values", "sort_index"}   # unobservable when row order is not compared
-_NO_EFFECT = {"lazy", "collect", "copy"}   # leaving these out changes speed or aliasing, not values
+# leaving these out changes speed, aliasing or the container, not the values that are compared
+_NO_EFFECT = {"lazy", "collect", "copy", "to_numpy", "to_list", "tolist"}
 
 # built-ins that wrap a value: passing the value through unwrapped is a broken version
-_WRAPPERS = {"abs", "bool", "float", "int", "list", "max", "min", "round", "set", "sorted", "str", "tuple"}
+_WRAPPERS = {"abs", "bool", "int", "list", "max", "min", "round", "set", "sorted", "str", "tuple"}   # float(3) compares as 3
 _QUIET_CALLS = {"warn", "print", "debug", "info", "warning", "error", "exception", "log"}
 
 
@@ -268,7 +269,7 @@ def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[st
             continue
         if isinstance(n, ast.Call):   # an argument the other version does not pass: leave it out again
             method = getattr(n.func, "attr", None)
-            for k in n.keywords:
+            for k in n.keywords if method not in ("to_numpy", "to_list", "tolist") else ():
                 if k.arg and id(k) not in unseen and (k.arg, ast.dump(k.value)) not in given and not _is_default(k, method):
                     add(f"`{k.arg}=` left out", i, lambda t, arg=k.arg: ast.Call(
                         t.func, t.args, [x for x in t.keywords if x.arg != arg]),

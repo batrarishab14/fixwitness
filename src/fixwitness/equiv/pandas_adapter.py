@@ -336,7 +336,7 @@ def param_driven_schema(fn) -> dict:
 
 
 _AXIS_OPS = re.compile(r"\.(?:max|min|sum|mean|median|std|var|nlargest|nsmallest|idxmax|idxmin)\s*\(")
-_FLOAT_OPS = re.compile(r"(?:\.astype\(\s*float|float\s*\(|\.isna\s*\(|\.notna\s*\(|/\s*df\[)")
+_FLOAT_OPS = re.compile(r"(?:\.astype\(\s*float|float\s*\(|\.isna\s*\(|\.notna\s*\(|\.round\s*\(|/\s*df\[)")
 
 
 def _upgrade_numeric_kinds(cols: dict, source: str) -> dict:
@@ -362,7 +362,9 @@ def _referenced_module_columns(fn, src: str) -> dict:
                 if isinstance(item, str) and re.fullmatch(r"[A-Za-z_]\w*", item):
                     out.setdefault(item, _kind_for(item))
         elif isinstance(val, dict):
-            for v in val.values():
+            # {source column: new column}: the keys are read from the input
+            renames = val and all(isinstance(v, str) for v in val.values())
+            for v in [*val.values(), *(val if renames else ())]:
                 for item in (v if isinstance(v, (list, tuple, set)) else (v,)):
                     if isinstance(item, str) and re.fullmatch(r"[A-Za-z_]\w*", item):
                         out.setdefault(item, _kind_for(item))

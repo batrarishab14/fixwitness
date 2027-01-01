@@ -428,6 +428,7 @@ def _run_checks(path: str, base: str, before_path: str | None, schema, sample_pa
         res = _integer_variant(res, path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path:
             res = _missing_column_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
+            res = _time_kind_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path and str(res.get("reason", "")).startswith("the old code crashed on all"):
             res = _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_name, _use_constraints, planner)
         if not schema and not sample_path:
@@ -507,6 +508,29 @@ def _generic_columns_retry(res, path, base, before_path, n, ordered, adapter_nam
 
 _MISSING_KEY = re.compile(r"old code crashed on all \d+ generated inputs \((?:KeyError: ['\"](?:Column not found: )?"
                           r"|ColumnNotFoundError: unable to find column ['\"]?)([^'\"\[\]\n;]{1,60})['\"]")
+# the old code rejected the guessed date and time columns: how its error says to guess instead
+_TIME_CRASHES = (("tz-naive and tz-aware", {"timestamp": "date"}),
+                 ("Invalid comparison between dtype=datetime64", {"date": "str", "timestamp": "str"}))
+_KINDS_INSTEAD: contextvars.ContextVar[dict] = contextvars.ContextVar("fixwitness_kinds_instead", default={})
+
+
+def _time_kind_retry(res, path, base, before_path, n, ordered, adapter_name, use_constraints, planner) -> dict:
+    """Column types are read out of the code, and a date may really be held as text, or a time without a zone."""
+    reason = str(res.get("reason", ""))
+    if not reason.startswith("the old code crashed on all"):
+        return res
+    for said, kinds in _TIME_CRASHES:
+        if said in reason:
+            token = _KINDS_INSTEAD.set(kinds)
+            try:
+                again = _verify_with_constraints(path, base, before_path, None, None, n, ordered, adapter_name,
+                                                 use_constraints, planner=planner)
+            finally:
+                _KINDS_INSTEAD.reset(token)
+            return again if again.get("verdict") in ("PASS", "FAIL") else res
+    return res
+
+
 _EXTRA_COLUMNS: contextvars.ContextVar[tuple] = contextvars.ContextVar("fixwitness_extra_columns", default=())
 
 
@@ -729,6 +753,15 @@ def _vacuous(crashed_before: int, first_crash, kept: list, before_out: list, aft
     if all(nothing(t) for t in before_out + after_out):
         return ("the function returned nothing and changed none of its inputs on any generated input, so there is nothing "
                 "to compare")
+
+    def empty(t):   # no rows, or an empty list, dict or tuple
+        if t.parts:
+            return False
+        return not t.rows or t.columns in (["value"], ["__variant", "value"]) and all(r[-1] in ("[]", "{}", "()") for r in t.rows)
+
+    if all(empty(t) for t in before_out + after_out):
+        return ("every generated input gave an empty result, so a PASS would say nothing. Fix: pass --sample with enough "
+                "rows, or FIXWITNESS_ARGS with smaller settings")
     return None
 
 
@@ -968,6 +1001,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
             sch = {c: "str" for c in sample.columns}
         for column in _EXTRA_COLUMNS.get():
             sch.setdefault(column, "str" if column.lower().endswith(("id", "name", "key", "code")) else "float")
+        if schema_inferred:
+            sch = {c: _KINDS_INSTEAD.get().get(k, k) for c, k in sch.items()}
         generic_schema, bare = False, None
         if _FORCE_GENERIC.get():
             sch = {}
@@ -1108,7 +1143,9 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 if var is None:
                     if inp is not bare:   # code that needs columns raising here is expected, not worth reporting
                         crashed_before += 1
-                        first_crash = first_crash or f"{type(exc).__name__}: {exc}"
+                        # a missing column is the crash that says how to do better (an empty table fails earlier)
+                        if first_crash is None or isinstance(exc, KeyError) and not first_crash.startswith("KeyError"):
+                            first_crash = f"{type(exc).__name__}: {exc}"
                     # raised on a line the edit changed, or the edit only added lines, so nothing else differs
                     if _chg is not None and len(fixed_crashes) < 40 and (not any(_chg[0].values()) or _raised_on(exc, _chg[0])):
                         _tr.side = "new"
@@ -1194,7 +1231,8 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                                  + (f" ({first_unrep[:160]})" if first_unrep else ""),
                                  path=path, adapter=pair_adapter_name)
         inputs = kept
-        vacuous = _vacuous(crashed_before, first_crash, kept, before_out, after_out)
+        vacuous = _vacuous(crashed_before, first_crash, kept, [*before_out, *(s[2] for s in tables_seen)],
+                           [*after_out, *(s[3] for s in tables_seen)])
         proof = build_proof(pair_adapter_name, ADAPTER_API_VERSION, inputs, before_out, after_out, diffs, ordered)
         verdict = proof["verdict"].upper()
         if verdict == "PASS" and not before_out:

@@ -11,14 +11,17 @@ from __future__ import annotations
 
 import __future__ as future
 import ast
+import builtins
 import importlib
 import importlib.util
+import symtable
 import sys
 from pathlib import Path
 from types import ModuleType
 
 _DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 _IMPORTS = (ast.Import, ast.ImportFrom)
+_BUILTINS = frozenset(dir(builtins))   # `print(..)` does not change `print`, and using it ties no two lines together
 ONLY: set = set()   # files to load as the function's statements only, for the running check
 
 
@@ -26,6 +29,10 @@ def _root_name(node):
     while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call, ast.Starred)):
         node = node.func if isinstance(node, ast.Call) else node.value
     return node.id if isinstance(node, ast.Name) else None
+
+
+def _handed(call) -> set:
+    return {_root_name(call.func), *(_root_name(x) for x in call.args if not isinstance(x, ast.Call))}
 
 
 def _binds(stmt) -> set[str]:
@@ -43,11 +50,37 @@ def _binds(stmt) -> set[str]:
         elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
             out.add(_root_name(node))
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):   # CONFIG.update(..), register(fn)
-            out |= {_root_name(x) for x in (node.value.func, *node.value.args)}
-    return out - {None}
+            out |= _handed(node.value)
+    return out - {None} - _BUILTINS
+
+
+def _script_only(stmt) -> bool:
+    """`if __name__ == "__main__":` never runs when the file is imported."""
+    return isinstance(stmt, ast.If) and isinstance(stmt.test, ast.Compare) and not stmt.orelse \
+        and "__name__" in _names(stmt.test) and isinstance(stmt.test.ops[0], ast.Eq) \
+        and any(isinstance(n, ast.Constant) and n.value == "__main__" for n in ast.walk(stmt.test))
+
+
+def _body(source: str) -> list:
+    return [stmt for stmt in ast.parse(source).body if not _script_only(stmt)]
 
 
 def _names(stmt) -> set[str]:
+    """Module names the statement uses. A function's parameters and locals are not module names, even when a script
+    at the bottom of the file happens to use the same words."""
+    if isinstance(stmt, _DEFINITIONS):
+        try:
+            tables = [symtable.symtable(ast.unparse(stmt), "<definition>", "exec")]
+        except (SyntaxError, ValueError):
+            pass
+        else:
+            out: set = set()
+            while tables:
+                table = tables.pop()
+                tables += table.get_children()
+                out |= {s.get_name() for s in table.get_symbols()
+                        if s.is_global() or (table.get_type() == "module" and s.is_referenced())}
+            return out - {stmt.name} | ({stmt.name} & {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)})
     return {node.id for node in ast.walk(stmt) if isinstance(node, ast.Name)}
 
 
@@ -62,6 +95,27 @@ def _reached(names: set, definitions: dict) -> set:
     return out
 
 
+def _writes(stmt) -> set[str]:
+    """Module names a definition may change when it is called: declared global and assigned, or changed in place."""
+    names = _names(stmt)
+    declared = {n for node in ast.walk(stmt) if isinstance(node, ast.Global) for n in node.names}
+    out: set = set()
+    for node in ast.walk(stmt):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)) and node.id in declared:
+            out.add(node.id)
+        elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            out.add(_root_name(node))
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):   # CACHE.update(..), register(TABLE)
+            out |= _handed(node.value)
+    return out & names
+
+
+def _changes(names: set, definitions: dict) -> set[str]:
+    """Module names that calling what `names` lead to may change."""
+    return set().union(*(_writes(stmt) for name in _reached(names, definitions) for stmt in definitions.get(name, ())),
+                       set())
+
+
 def _touches(stmt, needed: set, imported: set, definitions: dict) -> bool:
     """Whether the function's behaviour may depend on the statement having run."""
     if _binds(stmt) & needed or "*" in _binds(stmt):
@@ -71,9 +125,9 @@ def _touches(stmt, needed: set, imported: set, definitions: dict) -> bool:
     if isinstance(stmt, _DEFINITIONS):   # a registering decorator, or a subclass of a class that is used
         outer = [*stmt.decorator_list, *getattr(stmt, "bases", [])]
         names = set().union(*(_names(x) for x in outer)) if outer else set()
-        return bool(names & needed & set(definitions)) or bool((_reached(names, definitions) - names) & (needed - imported))
-    names = _names(stmt)   # `init()`, where init() fills a table the function reads
-    return bool((_reached(names, definitions) - names) & (needed - imported))
+        return bool(names & needed & set(definitions)) or bool(_changes(names, definitions) & (needed - imported))
+    # `init()`, where init() fills a table the function reads; a line that only calls the function does not count
+    return bool(_changes(_names(stmt), definitions) & (needed - imported))
 
 
 def _survey(body: list, target: str) -> tuple[set, set, dict, list]:
@@ -103,7 +157,7 @@ def _survey(body: list, target: str) -> tuple[set, set, dict, list]:
 def sliced(source: str, target: str) -> str | None:
     """The source of `target` and what it uses, or None when the file does not define it."""
     try:
-        body = ast.parse(source).body
+        body = _body(source)
     except SyntaxError:
         return None
     if not any(target in _binds(stmt) for stmt in body):
@@ -131,7 +185,7 @@ def load(file: Path, name: str, target: str, cause: BaseException, only: bool = 
     """A module holding `target` and what it uses. Raises `cause`, the file's own error, when that cannot be had."""
     try:
         source = file.read_text(encoding="utf-8")
-        body = ast.parse(source).body
+        body = _body(source)
     except (OSError, UnicodeDecodeError, SyntaxError):
         raise cause
     if not any(target in _binds(stmt) for stmt in body):

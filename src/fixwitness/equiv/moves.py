@@ -74,7 +74,7 @@ def _from_use(tree, name: str) -> str | None:
     def is_it(n):
         return isinstance(n, ast.Name) and n.id == name
 
-    loop_vars, scalar_use = set(), False
+    loop_vars, scalar_use, numbers = set(), False, _numeric_params(tree)
     for n in ast.walk(tree):
         if isinstance(n, ast.Attribute) and is_it(n.value) and n.attr in _FRAME_ATTRS:
             return None
@@ -93,8 +93,9 @@ def _from_use(tree, name: str) -> str | None:
                     return "int"
         operands = [n.left, *n.comparators] if isinstance(n, ast.Compare) else \
             [n.left, n.right] if isinstance(n, ast.BinOp) else []
-        if any(is_it(x) for x in operands) and any(
-                isinstance(x, ast.Constant) and type(x.value) in (int, float) for x in operands):
+        if any(is_it(x) for x in operands) and any(   # `x - 1`, or `x - lag` where `lag=0`
+                (isinstance(x, ast.Constant) and type(x.value) in (int, float))
+                or (isinstance(n, ast.BinOp) and isinstance(x, ast.Name) and x.id in numbers) for x in operands):
             scalar_use = True
     for n in ast.walk(tree):
         if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id in loop_vars \
@@ -118,6 +119,27 @@ def _names_column(tree, name: str) -> bool:
                 and any(is_it(a) for a in n.args):
             return True
     return False
+
+
+def names_column(fn, name: str) -> bool:
+    """`_names_column` for a function object."""
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, SyntaxError):
+        return False
+    return _names_column(tree, name)
+
+
+def _numeric_params(tree) -> set[str]:
+    """Parameters whose default is a number."""
+    out = set()
+    for f in ast.walk(tree):
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            plain = f.args.posonlyargs + f.args.args
+            pairs = list(zip(plain[len(plain) - len(f.args.defaults):], f.args.defaults)) \
+                + list(zip(f.args.kwonlyargs, f.args.kw_defaults))
+            out |= {a.arg for a, d in pairs if isinstance(d, ast.Constant) and type(d.value) in (int, float)}
+    return out
 
 
 def read_shapes(fn) -> dict:
@@ -250,7 +272,11 @@ def _plain(v, depth: int):
     if hasattr(v, "tolist") and not isinstance(v, (str, bytes)):
         return _plain(v.tolist(), depth + 1)
     if isinstance(v, float):
-        return None if v != v else v + 0.0
+        if v != v:
+            return None
+        # as in a table: pandas holds whole numbers beside a gap as floats, and sums may differ in the last digits
+        v = float(f"{v:.12g}") + 0.0
+        return int(v) if v.is_integer() and abs(v) < 2**53 else v
     if v is None or isinstance(v, (bool, int, str, bytes)):
         return v
     return str(v)

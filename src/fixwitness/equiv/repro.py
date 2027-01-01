@@ -187,6 +187,14 @@ def _imports_by_literal_name(nodes: list[ast.AST]) -> set[int]:
     return out
 
 
+def _assigns(fn, names: list[str]) -> bool:
+    """`global X` only matters when X is then assigned; reading a module constant needs no declaration to be pure."""
+    return any(isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)) and n.id in names
+               or isinstance(n, (ast.Import, ast.ImportFrom)) and any((a.asname or a.name) in names for a in n.names)
+               or isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef)) and n is not fn and n.name in names
+               for n in ast.walk(fn))
+
+
 def check_purity(source: str, func_name: str | None = None) -> str | None:
     """Conservatively check a Python source string for file/network/env/time/random/global impurity.
 
@@ -251,7 +259,8 @@ def check_purity(source: str, func_name: str | None = None) -> str | None:
             shadowed = frozenset(x.arg for x in [*a.posonlyargs, *a.args, *a.kwonlyargs, *filter(None, [a.vararg, a.kwarg])])
 
         for node in ast.walk(root_node):
-            if isinstance(node, ast.Global):
+            if isinstance(node, ast.Global) and (not isinstance(root_node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                                                 or _assigns(root_node, node.names)):
                 return "mutates global state"
             reach = _check_reach(node, local_aliases, local_imported, shadowed)
             if reach:
