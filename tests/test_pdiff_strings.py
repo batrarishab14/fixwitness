@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import random
 import unittest
 

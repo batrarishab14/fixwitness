@@ -1,10 +1,13 @@
 """Changed output columns are reported even when the queries cannot be run."""
 import unittest
 
+import pytest
+
 from fixwitness.outcolumns import changed_columns, only_layout_changed, output_columns
 
 
 class Names(unittest.TestCase):
+    @pytest.mark.needs("sqlglot")
     def test_renamed_and_removed_columns(self):
         msg = changed_columns("SELECT a, b AS total FROM t", "SELECT a, b AS sum_b FROM t")
         self.assertIn("removed total", msg)

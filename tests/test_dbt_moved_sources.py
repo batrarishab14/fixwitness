@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("sqlglot")
+
 from fixwitness.dbtcheck import _moved_sources
 
 

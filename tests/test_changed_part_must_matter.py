@@ -28,6 +28,7 @@ def test_result_changing_edit_is_never_pass(name):
     assert r["verdict"] not in ("equivalent", "PASS"), (name, r.get("verdict"), r.get("detail"))
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_real_equivalent_rewrite_keeps_pass():
     r = verify_sql("select id from a where k > 1", "select id from a where k >= 2", SCHEMA, dialect="duckdb")
     assert r["verdict"] in ("equivalent", "PASS"), r.get("detail")
@@ -53,6 +54,7 @@ KEEP_PASS = {
 }
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 @pytest.mark.parametrize("name", sorted(KEEP_PASS))
 def test_correct_rewrite_keeps_pass(name):
     old, new = KEEP_PASS[name]
@@ -60,6 +62,7 @@ def test_correct_rewrite_keeps_pass(name):
     assert r["verdict"] in ("equivalent", "PASS"), (name, r.get("verdict"), r.get("detail"))
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_cross_dialect_division_port_is_not_a_precision_change():
     from fixwitness import sqlequiv
     r = sqlequiv.check_equivalence("select id / 2 as h from orders", "select div(id, 2) as h from orders",
@@ -67,6 +70,7 @@ def test_cross_dialect_division_port_is_not_a_precision_change():
     assert r["verdict"] == "equivalent", r.get("detail")
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_column_inside_a_comparison_is_not_a_bare_condition():
     # A left join to a de-duplicated table that cannot fan out. The new p.code is a column of a comparison,
     # not a condition of its own; negating it tests nothing, so it must not make the PASS UNSURE.
@@ -78,6 +82,7 @@ def test_column_inside_a_comparison_is_not_a_bare_condition():
     assert r["verdict"] == "equivalent", r.get("detail")
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_change_in_a_column_the_result_never_uses_keeps_pass():
     # dbt-utils: `select *` -> `select 1` under count(*); the literal can never change the output.
     from fixwitness import sqlequiv
@@ -87,6 +92,7 @@ def test_change_in_a_column_the_result_never_uses_keeps_pass():
     assert r["verdict"] == "equivalent", r.get("detail")
 
 
+@pytest.mark.needs("sqlglot")
 def test_outermost_order_by_change_is_left_to_the_order_check():
     # `order by 1` -> `order by 2`: only the order changes, which the order check reports; the gate must not turn it UNSURE.
     from fixwitness import sensitivity
@@ -97,6 +103,7 @@ def test_outermost_order_by_change_is_left_to_the_order_check():
     assert not any(sensitivity._inert(l) for l in tree.find_all(sqlglot.exp.Literal))
 
 
+@pytest.mark.needs("sqlglot")
 def test_boundary_operator_swap_with_no_input_on_the_boundary_is_never_pass():
     # The queries differ only where price * 0.0825 is exactly 100.
     from fixwitness import sqlequiv
@@ -117,6 +124,7 @@ def test_sql_equiv_cli_runs_the_gates(tmp_path, capsys):
         assert code != 0 and "EQUIVALENT" not in out.split("\n")[0], (new, out[:300])
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_same_leading_statements_still_compare_the_last():
     from fixwitness import sqlequiv
     r = sqlequiv.check_equivalence("create temp table x as select 1 as c;\nselect id from a where k > 1",

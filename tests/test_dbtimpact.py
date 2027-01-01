@@ -1,5 +1,9 @@
 """Tests for dbt_impact: downstream impact from compiled manifests with generated inputs."""
 
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import json
 import shutil
 import tempfile

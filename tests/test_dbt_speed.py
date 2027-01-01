@@ -3,10 +3,11 @@ import signal
 
 import pytest
 
+pytest.importorskip("sqlglot")
+
 from fixwitness import coverage, dbtimpact, dbtworker
 
 pytest.importorskip("duckdb")
-pytest.importorskip("sqlglot")
 
 from fixwitness.equiv import sql_adapter  # noqa: E402
 

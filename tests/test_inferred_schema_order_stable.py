@@ -1,4 +1,5 @@
 """The inferred schema must not depend on PYTHONHASHSEED (it decided verdicts on a dbt pair)."""
+import pytest
 import json
 import os
 import subprocess
@@ -22,6 +23,7 @@ def _run(seed):
     return json.loads(out)
 
 
+@pytest.mark.needs("sqlglot")
 def test_inferred_schema_order_is_sorted_and_seed_independent():
     runs = [_run(s) for s in (0, 1, 7)]
     assert runs[0] == runs[1] == runs[2]

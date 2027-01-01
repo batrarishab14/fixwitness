@@ -1,6 +1,7 @@
 """Two things that stop a first try on a public dbt project."""
 
 import pytest
+pytest.importorskip("sqlglot")
 
 from fixwitness import dbtcheck
 from fixwitness.discover import query_tables

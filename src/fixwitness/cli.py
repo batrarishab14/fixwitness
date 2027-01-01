@@ -941,16 +941,21 @@ def _no_command(args: argparse.Namespace) -> int:
     return 0
 
 
+# module name -> the package that provides it, for the optional dependencies
+_OPTIONAL = {"sqlglot": "sqlglot", "duckdb": "duckdb", "jinja2": "jinja2", "yaml": "pyyaml", "pandas": "pandas",
+             "polars": "polars", "pyarrow": "pyarrow", "pyspark": "pyspark", "psycopg": "psycopg[binary]"}
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["dbt-impact"]:   # its own argument parser (fixwitness.dbtimpact.main); every flag passed through as is
-        from fixwitness import dbtimpact
-        return dbtimpact.main(argv[1:])
-    if argv[:1] in (["dbt-check"], ["dbt"]):    # its own argument parser (fixwitness.dbtcheck.main); `dbt` is short for it
-        from fixwitness import dbtcheck
-        return dbtcheck.main(argv[1:])
-    args = build_parser().parse_args(argv)
     try:
+        if argv[:1] == ["dbt-impact"]:   # its own argument parser (fixwitness.dbtimpact.main); every flag passed through as is
+            from fixwitness import dbtimpact
+            return dbtimpact.main(argv[1:])
+        if argv[:1] in (["dbt-check"], ["dbt"]):    # its own argument parser (fixwitness.dbtcheck.main); `dbt` is short for it
+            from fixwitness import dbtcheck
+            return dbtcheck.main(argv[1:])
+        args = build_parser().parse_args(argv)
         return args.func(args)
     except (ConfigError, RunConfigError, SampleError) as exc:
         import os as _os
@@ -974,6 +979,8 @@ def main(argv: list[str] | None = None) -> int:
 def _friendly(exc: Exception) -> str:
     """One or two lines for an exception that no command handled: what failed, and the next step."""
     import json as _json
+    if isinstance(exc, ModuleNotFoundError) and exc.name in _OPTIONAL:
+        return f"this needs {_OPTIONAL[exc.name]}, which is not installed: pip install {_OPTIONAL[exc.name]}"
     if isinstance(exc, FileNotFoundError):
         return f"file not found: {exc.filename or exc}. Check the path (you are in {Path.cwd()})."
     if isinstance(exc, (IsADirectoryError, NotADirectoryError)):

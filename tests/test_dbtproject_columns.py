@@ -2,6 +2,7 @@
 import json
 
 import pytest
+pytest.importorskip("sqlglot")
 
 from fixwitness import dbtproject
 from fixwitness.dbtrender import Project, RenderError, render_model

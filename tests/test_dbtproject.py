@@ -1,5 +1,9 @@
 """Tests for warehouse-free dbtproject impact, catalog merge, and renderer extensions."""
 
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import subprocess
 import tempfile
 import unittest

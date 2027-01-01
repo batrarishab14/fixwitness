@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
+  a stack trace.
 - `equiv` / `check-edit` (pandas): when column types were guessed and the only difference is the old code rejecting a
   guessed type, the answer is now unverified, not different.
 - `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no

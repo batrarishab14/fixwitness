@@ -1,4 +1,5 @@
 """Schema inference through shapes real dbt packages compile to (date spines, filtered CTE chains)."""
+import pytest
 from fixwitness import standalone
 
 SPINE = """
@@ -11,12 +12,14 @@ select o.id, r.generated_number from orders o cross join rawdata r where r.gener
 """
 
 
+@pytest.mark.needs("sqlglot")
 def test_union_columns_are_matched_by_position():
     schema, _notes, problems = standalone._infer_sql_schema_collect(SPINE, dialect="duckdb")
     assert problems == []
     assert schema == {"orders": {"id": "integer"}}
 
 
+@pytest.mark.needs("sqlglot")
 def test_cte_column_is_not_assigned_to_an_unrelated_source_table():
     sql = """
     with history as (select ticket_id from history_data),

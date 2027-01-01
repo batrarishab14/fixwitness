@@ -1,4 +1,5 @@
 """Inputs and settings that could make two different queries read as the same."""
+import pytest
 import shutil
 import unittest
 from pathlib import Path
@@ -16,12 +17,14 @@ except Exception:
 
 
 class NanAndDecimals(unittest.TestCase):
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_nan_is_not_null(self):
         r = sqlequiv.check_equivalence(
             "select id, x from t", "select id, case when x is null then cast('NaN' as double) else x end as x from t",
             {"t": {"id": "integer", "x": "number"}})
         self.assertEqual(r["verdict"], "different")
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_a_value_between_two_integers_is_tried_on_a_decimal_column(self):
         r = sqlequiv.check_equivalence("select id from t where amt > 40", "select id from t where amt >= 41",
                                        {"t": {"id": "integer", "amt": "number"}})
