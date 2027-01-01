@@ -1,5 +1,9 @@
 """Per-model time limit: a check that runs too long stops with verdict `unverified` and a plain reason,
 instead of hanging (seen on large dbt_quickbooks and dbt_netsuite models). Off by default."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import time
 
 from fixwitness import sqlequiv

@@ -1,8 +1,11 @@
 """Regression tests."""
 import unittest
 
+import pytest
+
 
 class ReproDecimalScale(unittest.TestCase):
+    @pytest.mark.needs("duckdb")
     def test_diff_shows_rows_when_decimal_scale_differs(self):
         import duckdb
         from fixwitness.standalone import repro_sql

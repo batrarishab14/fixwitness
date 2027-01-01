@@ -9,6 +9,7 @@ worker processes, exactly as in an upgrade, and only the simulated behaviour cha
 3. a column dtype change with equal values (int64 -> float64) was lost at the worker boundary
 4. inputs that crash on both versions were not counted, so PASS could rest on a handful of compared inputs
 """
+import pytest
 import json
 import os
 import sys
@@ -370,10 +371,12 @@ class SqlPartialCrashTests(unittest.TestCase):
             finally:
                 upgradecheck._DuckSide = orig
 
+    @pytest.mark.needs("sqlglot")
     def test_mostly_failing_sql_inputs_are_not_a_pass(self):
         r = self._run(lambda rows: len(rows) != 1)
         self.assertEqual(r["verdict"], "unverified", r)
 
+    @pytest.mark.needs("sqlglot")
     def test_sql_counts_both_failed_inputs(self):
         r = self._run(lambda rows: len(rows) == 1)
         self.assertEqual(r["verdict"], "pass", r)

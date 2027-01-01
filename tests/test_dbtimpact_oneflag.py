@@ -4,6 +4,10 @@ Before this, --planner existed only on `sql-equiv` and --warehouse-rules only on
 both on for the same check. These tests pin: each flag works alone, both work together, the planner reaches the input
 generator, flag off is byte-identical to before, and `fixwitness dbt-impact` is a real subcommand."""
 
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import contextlib
 import io
 import json

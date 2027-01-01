@@ -1,6 +1,7 @@
 import json
 
 import pytest
+pytest.importorskip("sqlglot")
 
 from fixwitness import dbtcheck
 

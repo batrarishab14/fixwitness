@@ -1,6 +1,7 @@
 """REACH-D: get_relation from declared relations, target.* from declared values, nested package macros, seed refs,
 and the inactive dbt.string_literal shim. Hand-built manifests; no dbt install, no warehouse."""
 import pytest
+pytest.importorskip("sqlglot")
 
 from fixwitness import dbtproject, dbtrender, dbtshims
 

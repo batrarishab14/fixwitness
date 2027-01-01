@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+pytest.importorskip("sqlglot")
 
 from fixwitness import dbtcheck, dbtimpact, depsfallback
 from fixwitness.equiv import engine

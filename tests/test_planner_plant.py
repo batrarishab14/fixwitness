@@ -1,5 +1,6 @@
 # the implementation must make them pass without editing them.
 """Regression tests."""
+import pytest
 import csv
 import io
 import json
@@ -145,6 +146,7 @@ class PlantValueTypeTest(unittest.TestCase):
         self.assertFalse(planner._fits_kind("integer", True))
         self.assertTrue(planner._fits_kind("number", 2.5))
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_rank_filter_on_timestamp_order_is_not_an_error(self):
         from fixwitness import sqlequiv
         schema = {"s": {"id": "integer", "k": "integer", "started_at": "timestamp"}}

@@ -1,4 +1,8 @@
 """A change no compiled model shows must not read as SAME, and compile-only SQL must not read as a difference."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 from fixwitness.dbtimpact import dbt_impact
 
 

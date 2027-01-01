@@ -17,6 +17,7 @@ def _force(monkeypatch, names=("dbt.date_trunc", "dbt.dateadd", "dbt.hash", "dbt
     monkeypatch.setattr(dbtshims, "active", lambda n: n in names)
 
 
+@pytest.mark.needs("jinja2")
 @pytest.mark.parametrize("text,frag", [
     ("{{ dbt.date_trunc('month', 'd') }}", "date_trunc('month', d)"),
     ("{{ dbt.dateadd('day', 1, 'd') }}", "interval 1 day"),
@@ -30,6 +31,7 @@ def test_dbt_namespace_renders_with_manifest(monkeypatch, text, frag):
     assert frag in render_model("select " + text, Project(None))
 
 
+@pytest.mark.needs("jinja2")
 def test_project_macro_does_not_shadow_dbt_namespace(monkeypatch):
     _force(monkeypatch)
     m = _manifest({"macro.myproj.date_trunc": {"name": "date_trunc", "package_name": "myproj",
@@ -38,12 +40,14 @@ def test_project_macro_does_not_shadow_dbt_namespace(monkeypatch):
     assert "SHADOW" not in out and "date_trunc('day', d)" in out
 
 
+@pytest.mark.needs("jinja2")
 def test_unverified_shim_stays_off(monkeypatch):
     monkeypatch.setattr(dbtshims, "active", lambda n: False)
     with pytest.raises(RenderError, match="not known without a real dbt run"):
         render_model("select {{ dbt.date_trunc('day', 'd') }}", Project(None, manifest=_manifest()))
 
 
+@pytest.mark.needs("jinja2")
 def test_dispatch_root_package():
     m = _manifest({
         "macro.myproj.default__f": {"name": "default__f", "package_name": "myproj", "macro_sql": "{% macro default__f() %}D{% endmacro %}"},
@@ -57,6 +61,7 @@ def test_dispatch_root_package():
         render_model("select '{{ adapter.dispatch('f', 'nope')() }}'", p)
 
 
+@pytest.mark.needs("jinja2")
 def test_dispatch_dbt_package_only_via_shims(monkeypatch):
     _force(monkeypatch)
     p = Project(None, manifest=_manifest())
@@ -65,6 +70,7 @@ def test_dispatch_dbt_package_only_via_shims(monkeypatch):
         render_model("select {{ adapter.dispatch('nonesuch', 'dbt')() }}", p)
 
 
+@pytest.mark.needs("jinja2")
 def test_dbt_version_and_target_info():
     p = Project(None, manifest=_manifest())
     assert render_model("select '{{ dbt_version }}'", p) == "select '1.12.8'"

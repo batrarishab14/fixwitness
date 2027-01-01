@@ -1,5 +1,9 @@
 """Regression tests."""
 
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import shutil
 import subprocess
 import sys
