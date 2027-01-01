@@ -177,7 +177,11 @@ class RealSqlServer(unittest.TestCase):
     def test_a_temporary_table_left_behind_is_compared(self):
         base = "CREATE TABLE #kept (id {kind}); INSERT INTO #kept SELECT order_id FROM orders"
         rec = self.run_check(base.format(kind="int"), base.format(kind="bigint"))
-        self.assertNotEqual(rec["verdict"], "equivalent", rec)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
+        self.assertIn("column types changed", rec["detail"])
+        result = "SELECT CAST(NULL AS {}) AS x FROM orders"
+        rec = self.run_check(result.format("int"), result.format("decimal(10,2)"))
+        self.assertIn("number -> decimal", rec["detail"], rec)
 
     def test_divide_by_zero_on_an_empty_table_is_found(self):
         rec = self.run_check("SELECT 1.0 * COUNT(amount) / COUNT(*) FROM orders",

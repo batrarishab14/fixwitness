@@ -312,6 +312,18 @@ class Db2(Engine):
 
 ENGINES = {c.name: c for c in (SqlServer, MySql, Oracle, Db2)}
 
+TSQL = ("tsql", "mssql", "sqlserver")
+
+
+def engine_for(dialect: str | None, url: str | None = None) -> tuple[str, str] | None:
+    """(engine, url) to run a T-SQL check on, when a SQL Server is available: one given by --engine-url, or by
+    FIXWITNESS_ENGINE_URL. DuckDB has not been measured against T-SQL, so without one there is no verdict.
+    A server is never started here: starting one accepts the image's licence terms."""
+    url = url or os.environ.get("FIXWITNESS_ENGINE_URL")
+    if (dialect or "").lower() in TSQL and url and urlparse(url).scheme in TSQL:
+        return "sqlserver", url
+    return None
+
 
 def _with_size(kind: str, chars, precision, scale) -> str:
     kind = str(kind).lower()
