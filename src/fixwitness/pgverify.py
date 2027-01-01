@@ -376,6 +376,7 @@ def _homes(old_refs: list, new_refs: list, search_path: list) -> tuple[dict, lis
 
 def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s, world) -> dict:
     from fixwitness import sqlequiv
+    from fixwitness.constraints import parse_constraints
     from fixwitness.standalone import InferenceError, infer_sql_schema
     (old_q, old_wrap), (new_q, new_wrap) = split_file(old_text), split_file(new_text)
     old_refs, new_refs = check_query(old_q), check_query(new_q)
@@ -414,6 +415,7 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s,
     if declared:
         schema = _typed(schema, declared, (old_q, new_q))
     schemas = homes
+    constraints = parse_constraints(schema_text, "postgres") if schema_text else None
 
     with pglocal.cluster() as con:
         version = con.info.server_version
@@ -425,7 +427,8 @@ def _check(old_text, new_text, schema_text, max_inputs, seed, ordered, budget_s,
         with pgrun.local(state):
             def check(o, n, columns=None):
                 return sqlequiv.check_equivalence(o, n, columns or schema, "postgres", "postgres", max_inputs, seed,
-                                                  ordered, prove=False, require_coverage=True, literal_gate=True)
+                                                  ordered, prove=False, require_coverage=True, literal_gate=True,
+                                                  constraints=constraints)
             rec = check(old_q, new_q)
             if rec["verdict"] in ("equivalent", "different"):
                 from fixwitness import whrules

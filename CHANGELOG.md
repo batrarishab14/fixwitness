@@ -6,6 +6,8 @@
 - `airflow`: columns handed to PostGIS functions get shapes, MySQL casts and conditions filled in at run time are listed
   instead of refused, and a changed column name is shown even when no rows are returned. Adding a schema to a table name is
   not reported as a difference.
+- PostgreSQL checks (`--postgres-local`, `check-edit --dialect postgres`): fixed false differences from inputs that
+  repeat a declared primary or unique key or leave a NOT NULL column empty.
 - `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.
 - `equiv`: a fitted method given fewer columns is tried early, so a slow machine no longer runs out of time first.
 - `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other
@@ -159,6 +161,8 @@
 - Postgres SQL runs on a real local Postgres and Databricks/Spark SQL on a local Spark (`--postgres-local`,
   `--spark-local`), and SQL written inside Python files (Airflow operators, database hooks) is checked:
   [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
+- `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
+  entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
 
 ## 0.4.0 (23 November 2026)
 
