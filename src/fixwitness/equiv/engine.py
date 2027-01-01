@@ -407,6 +407,14 @@ def _declared_list(name: str, f) -> list:
 def verify_change(path: str, base: str = "HEAD", before_path: str | None = None, schema=None,
                   sample_path: str | None = None, n: int = 3, ordered: bool = False,
                   adapter_name: str | None = None, _use_constraints: bool = True, planner: bool = False) -> dict:
+    res = _run_checks(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints, planner)
+    if before_path and "base" in res:   # compared with a file, not with a git revision: name the file
+        res["base"] = before_path
+    return res
+
+
+def _run_checks(path: str, base: str, before_path: str | None, schema, sample_path: str | None, n: int, ordered: bool,
+                   adapter_name: str | None, _use_constraints: bool, planner: bool) -> dict:
     """Compare `path` in the working tree with its `base` version (or `before_path`).
 
     Constraints declared in SCHEMA (not_null / unique / min, see pyconstraints) keep generated frames legal. A FAIL that
