@@ -6,6 +6,8 @@
 - `try`: passes over commits dbt cannot compile, and imports or builds the project's own package when it is not
   installed.
 - `version-diff`: a version that crashes, or a function that returns nothing, is UNVERIFIED (exit 3), not PASS.
+- `verify`: rewrites with subqueries, wrapped sources, `IS NULL` cases and named-dialect window order now get a verdict.
+- Python checks: code that names the integer limits (`sys.maxsize`, `np.iinfo`) is also run on floats past them.
 - `upgrade sqlserver QUERY.sql --schema tables.sql --from 110 --to 160`: runs a script under two database compatibility
   levels on one throwaway SQL Server and shows the rows on which the results differ. It never reports success.
 - `upgrade mysql`, `postgres` and `sqlserver` also try geometry written as text, long documents for full-text queries
