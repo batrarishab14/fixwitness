@@ -88,8 +88,8 @@ class CreateInsertSelect(unittest.TestCase):
         self.assertEqual(rec["status"], "UNSURE")
 
     def test_the_gate_still_reads_the_file_as_given(self):
-        sql = "INSERT INTO x SELECT a, ROW_NUMBER() OVER (ORDER BY a) AS n FROM t"
-        rec = run(sql, sql.replace("OVER (", "OVER (PARTITION BY a "), "bigquery")
+        sql = "INSERT INTO x SELECT a / b AS n FROM t"
+        rec = run(sql, sql.replace("a / b", "b / a"), "bigquery")
         self.assertEqual(rec["status"], "UNSURE")
         self.assertIn("dialect gate", rec["detail"])
 
