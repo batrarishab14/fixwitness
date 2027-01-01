@@ -2,6 +2,10 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify --engine mysql`: upgrade scripts and schema files with loader-style comments, zero-date defaults or already
+  applied statements now run, and the answer says what was left out.
+- `verify --engine`: upgrade scripts are run when `--schema` already holds the columns or indexes they add; spacing in a
+  definition is no longer a change.
 - `airflow`: statements with numbered parameters (`$1`) can run.
 - `airflow`: when the SQL is unchanged, changes to the schedule, tasks, task settings and task order are named
   (`SETTINGS_CHANGED`).
