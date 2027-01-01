@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `airflow`: a difference that depends on whether a guessed timestamp column stores a time zone is not claimed.
 - `airflow`: columns handed to PostGIS functions get shapes, MySQL casts and conditions filled in at run time are listed
   instead of refused, and a changed column name is shown even when no rows are returned. Adding a schema to a table name is
   not reported as a difference.

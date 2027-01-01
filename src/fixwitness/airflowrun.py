@@ -125,6 +125,7 @@ class _World:
         self.written: set = set()
         self.schemas: set = set()
         self.stubs: dict = {}
+        self.zone = "timestamp"   # the type tried for a column that is moved between time zones
         self.names = list(dict.fromkeys(n.lower() for q in queries for n in re.findall(r"\bfwx_\w+", q)))
         self.filled: dict = {}   # run-time name -> the literal it was given
         self.banned: set = set()
@@ -391,7 +392,12 @@ class _Bench:
         shaped = {m.lower() for q in queries
                   for pair in re.findall(r"(?i)\bst_\w+\s*\(\s*(?:\w+\.)?(\w+)\s*[,)](?:\s*(?:\w+\.)?(\w+)\s*\))?", q)
                   for m in pair if m}
+        zoned = _zoned(queries)
         for key, columns in self.world.tables.items():
+            for name in [n for n in columns if n.lower() in zoned and key not in self.world.fixed]:
+                before, columns[name] = columns[name], self.world.zone
+                if self.run(queries, {})[0] != "OK":
+                    columns[name] = before
             for name in [n for n, kind in columns.items() if kind == "text" and n.lower() in read | shaped]:
                 if key not in self.world.fixed:
                     columns[name] = "geometry" if name.lower() in shaped else "timestamp"
@@ -616,8 +622,10 @@ def _witness(bench, rows, a, b) -> dict:
             "old": {k: left.get(k) for k in keys}, "new": {k: right.get(k) for k in keys}}
 
 
-def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inputs: int, deadline: float) -> tuple:
+def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inputs: int, deadline: float,
+             zone: str = "timestamp") -> tuple:
     world = _World(old + new, declared, len(old))
+    world.zone = zone
     bench = _Bench(con, world)
     for queries in (old, new):
         if queries:
@@ -737,6 +745,11 @@ def _schema_added(old: list[str], new: list[str]) -> str | None:
     return None
 
 
+def _zoned(queries: list[str]) -> set:
+    """Columns the statements move between time zones, which means one thing with a stored zone and another without."""
+    return {m.lower() for q in queries for m in re.findall(r"(?i)\b(?!now\b)(\w+)\)?\s+at\s+time\s+zone\b", q)}
+
+
 def _column_change(witness: dict) -> str | None:
     """Set when the only difference is the column list of what is returned."""
     if set(witness["old"]) != {"returned"} or set(witness["new"]) != {"returned"}:
@@ -849,6 +862,18 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                 note = pgsetup.install(con, definitions)
                 con.execute("SET statement_timeout TO '10s'")
             witness, ran, world, clean = _execute(con, a, b, declared, seed, inputs, deadline)
+            guessed = sorted(c for c in _zoned(a + b) if any(c in columns and key not in world.fixed
+                                                             for key, columns in world.tables.items()))
+            if witness and guessed:   # the difference has to hold whether or not the column stores a zone
+                try:
+                    confirmed = _execute(con, list(originals[0]), list(originals[1]), declared, seed, inputs,
+                                         time.monotonic() + budget_s, zone="timestamptz")[0]
+                except _No:
+                    confirmed = None
+                if not confirmed:
+                    return Result(STATEMENTS, f"the rows differ only for one of the two types {', '.join(guessed)} could have "
+                                  "(with or without a time zone); give the table definitions with --schema or --setup",
+                                  **listed)
     except pglocal.Unavailable as why:
         return Result(UNVERIFIED, str(why), **listed)
     except _No as why:
@@ -860,7 +885,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         if "does not exist" in str(why) and "function" in str(why) and all(call.match(airflowsql._strip_comments(q)) for q in a + b):
             return Result(STATEMENTS, "the file calls stored functions differently; their code is not in the file, "
                           "so no rows were compared (give them with --setup)", **listed)
-        if any(_OTHER_DATABASE.search(q) for q in a + b):
+        if "cross-database references" in str(why) or any(_OTHER_DATABASE.search(q) for q in a + b):
             return Result(STATEMENTS, "the statements are written for a database other than Postgres (such as SQL Server or "
                           "BigQuery), so they cannot be run and no rows were compared", **listed)
         if any("fwx_join_" in q or _WHOLE_CONDITION.search(q) for q in a + b) or "syntax error" in str(why) and any(re.search(r"\bfwx_", q) for q in a + b):
