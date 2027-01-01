@@ -188,6 +188,45 @@ def table_name_values(missing: list[str], *texts: str) -> dict[str, str]:
     return offered
 
 
+_ADDS = re.compile(r"(?i)\badd\s+(?:(?P<index>(?:unique|fulltext|spatial)(?:\s+(?:index|key))?\b|(?:index|key)\b)|column\b)?\s*"
+                   r"(?:if\s+not\s+exists\s+)?[`\[\"]?(?P<name>\w+)")
+_NOT_COLUMNS = {"index", "key", "primary", "unique", "constraint", "fulltext", "spatial", "foreign", "check",
+                "partition", "period", "column"}
+
+
+def _added(text: str) -> set[tuple[str, str, str]]:
+    """{(kind, table, name)} of the columns and indexes a script adds to a table."""
+    found = set()
+    for statement in _NOISE.sub(" ", text).split(";"):
+        altered = re.search(r"(?i)\balter\s+(?:ignore\s+|online\s+)?table\s+(?:if\s+exists\s+)?([\w.`\[\]\"]+)", statement)
+        if altered:
+            table = altered.group(1).strip('`[]"')
+            for m in _ADDS.finditer(statement, altered.end()):
+                if m.group("name").lower() not in _NOT_COLUMNS:
+                    found.add(("index" if m.group("index") else "column", table, m.group("name")))
+        made = re.search(r"(?i)\bcreate\s+(?:unique\s+|fulltext\s+|spatial\s+)?(?:(?:non)?clustered\s+)?index\s+"
+                         r"[`\[\"]?(\w+)[`\]\"]?\s+on\s+([\w.`\[\]\"]+)", statement)
+        if made:
+            found.add(("index", made.group(2).strip('`[]"'), made.group(1)))
+    return found
+
+
+def added_by_both(old: str, new: str, schema_text: str, engine) -> tuple[list[str], list[str]]:
+    """Statements that take out of the test schema the columns and indexes both scripts add, and their names. A
+    schema written after the change already holds them, so neither script could run: as with a table both create,
+    the scripts are left to make them."""
+    statements, names = [], []
+    for kind, table, name in sorted(_added(old) & _added(new)):
+        if not re.search(r"(?<![\w@])" + re.escape(name) + r"(?!\w)", _NOISE.sub(" ", schema_text), re.I):
+            continue
+        if kind == "column":
+            statements.append(f"ALTER TABLE {engine.quote(table)} DROP COLUMN {engine.quote(name)}")
+        else:
+            statements.append(f"DROP INDEX {engine.quote(name)} ON {engine.quote(table)}")
+        names.append(f"{table}.{name}")
+    return statements, names
+
+
 _DROP = re.compile(r"(?i)\bdrop\s+(table|view|materialized\s+view|procedure|proc|function|trigger|index|sequence|"
                    r"synonym|type|schema)\s+(?:if\s+exists\s+)?([\w.#\[\]\"`]+(?:\s*,\s*[\w.#\[\]\"`]+)*)")
 
@@ -368,6 +407,12 @@ def views_used(definitions: list[str], used: str) -> dict[str, str]:
                 found[name] = body
                 texts.append(_NOISE.sub(" ", body).lower())
     return found
+
+
+def _unspaced(definitions: list[str]) -> list[str]:
+    """The definitions with no spacing around brackets and commas outside strings."""
+    return ["".join(p if p.startswith("'") else re.sub(r"\s*([(),])\s*", r"\1", p)
+                    for p in re.split(r"('(?:[^']|'')*')", d)) for d in definitions]
 
 
 def plain(text: str) -> str:
@@ -644,6 +689,7 @@ class Runner:
         self.tables: dict = {}
         self.temporary: list[str] = []    # temporary tables the scripts create; compared if still there at the end
         self.failed: list[str] = []      # statements of --schema the server rejected
+        self.left_out: list[str] = []    # columns and indexes of --schema that both scripts add themselves
         self.fresh = False               # the scripts define or alter objects, so each run needs a new space
         self._setup: list = []           # the calls that build a space, to repeat in a new one
         self._runs = 0
@@ -1031,7 +1077,7 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
         if moved and rec["verdict"] == "equivalent":
             rec.update(verdict="unverified", status="UNSURE", detail="the scripts now name a different schema, which one "
                        "test database cannot show: " + "; ".join(moved[:6]))
-        if rec["verdict"] == "equivalent" and definitions_of(old) != definitions_of(new):
+        if rec["verdict"] == "equivalent" and _unspaced(definitions_of(old)) != _unspaced(definitions_of(new)):
             rec.update(verdict="unverified", status="UNSURE", detail="same rows and columns, but a definition changed "
                        "that running does not compare (constraints, defaults, indexes, views, routines or grants)")
         elif rec["verdict"] == "equivalent" and engine_name == "mysql" and (reads_clock(old) or reads_clock(new)):
@@ -1051,6 +1097,9 @@ def _check(engine, old: str, new: str, schema_text: str, dialect, max_inputs: in
            budget_s: int) -> dict:
     runner = Runner(engine, ordered)
     rec = _compare(runner, old, new, schema_text, dialect, max_inputs, seed, budget_s)
+    if runner.left_out:
+        rec.setdefault("notes", []).append("both scripts add these, so the test tables were built without them: " +
+                                           ", ".join(runner.left_out[:8]))
     if rec["verdict"] == "equivalent" and (unseen := unseen_drops(old, new, set(runner.tables))):
         rec.update(verdict="unverified", status="UNSURE", detail="only one script drops " + ", ".join(unseen[:6]) +
                    ", which the test database does not hold, so running shows no difference either way (define it "
@@ -1077,9 +1126,12 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     deadline = time.monotonic() + budget_s
     engine = runner.engine
     definitions = split_script(schema_text, engine.name)
+    taken_out, added = added_by_both(old, new, schema_text, engine)
+    definitions += taken_out
     runner.constrained = bool(re.search(r"(?i)\b((references|primary\s+key|unique)\b|check\s*\()", _NOISE.sub(" ", schema_text)))
     runner.fresh = any(not d.lower().startswith("create table") for d in definitions_of(old) + definitions_of(new))
     old_p, new_p = split_script(old, engine.name), split_script(new, engine.name)
+    runner.left_out = added
     runner.create(definitions, _creates(old) & _creates(new))
     views = views_used(definitions, old + "\n" + new)
     tables = runner.read_tables(old + "\n" + new, views)
