@@ -2,10 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
-- `airflow`: a difference that depends on whether a guessed timestamp column stores a time zone is not claimed.
-- `airflow`: columns handed to PostGIS functions get shapes, MySQL casts and conditions filled in at run time are listed
-  instead of refused, and a changed column name is shown even when no rows are returned. Adding a schema to a table name is
-  not reported as a difference.
+- `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.
+- `check-edit`: a module that imports by name only literal, pure modules (an optional-dependency helper) is no longer refused, and a numpy `False` returned by your tests' calls is the same answer as `False`.
 - PostgreSQL checks (`--postgres-local`, `check-edit --dialect postgres`): fixed false differences from inputs that
   repeat a declared primary or unique key or leave a NOT NULL column empty.
 - `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.
@@ -19,6 +17,10 @@
 - `airflow`: stand-ins for functions used in FROM or called with named arguments, numbers named in a condition are tried as input values, and a changed call to a function that is not in the file is listed as changed statements instead of "no difference".
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
+- `airflow`: a difference that depends on whether a guessed timestamp column stores a time zone is not claimed.
+- `airflow`: columns handed to PostGIS functions get shapes, MySQL casts and conditions filled in at run time are listed
+  instead of refused, and a changed column name is shown even when no rows are returned. Adding a schema to a table name is
+  not reported as a difference.
 - pandas to Polars: a date column is no longer reported as changed, column-name arguments get column names, and two harmless edits are no longer answered "cannot tell". A check that could spend a minute reading a whole library now finishes in seconds.
 - `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
   order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash
