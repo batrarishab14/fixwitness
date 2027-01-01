@@ -70,6 +70,14 @@ def test_the_parent_of_a_change_whose_old_side_failed_is_not_tried(tmp_path, mon
     assert tried == ["c3", "c1"]   # c2's new side is the content that did not compile
 
 
+def test_no_answer_names_where_it_stopped(capsys):
+    cand = {"path": "models/x.py"}
+    tryit._no_answer([(cand, {"status": "UNVERIFIED", "reason": tryit.TOO_LONG}),
+                      (cand, {"status": "UNVERIFIED", "reason": "x: not checked: the time limit for the whole run "
+                                                                "was reached"})], print)
+    assert "2x it ran out of time (first in models/x.py)" in capsys.readouterr().out
+
+
 def test_import_root_finds_the_projects_own_package(tmp_path):
     _write(tmp_path, {"python/pyproject.toml": "", "python/tempo/__init__.py": "", "python/tempo/tsdf.py": "",
                       "python/tempo/numpy.py": "", "other/src/lib/__init__.py": "", "other/setup.py": "",
