@@ -510,7 +510,7 @@ def blocker(reason: str) -> tuple[str, str]:
             (r"dialect gate|only checked on a real", "the SQL needs its own database engine",
              "run `fixwitness verify --engine ENGINE OLD.sql NEW.sql`"),
             (r"Jinja", "the SQL is templated outside a dbt project", "check the rendered SQL with `fixwitness verify`"),
-            (r"time ran out|took too long", "it ran out of time", "run again with --budget 900")):
+            (r"time ran out|took too long|time limit", "it ran out of time", "run again with --budget 900")):
         if re.search(pattern, reason):
             return what, todo
     return "other reasons", "see the reason on each line above"
@@ -626,7 +626,11 @@ def _no_answer(tried: list, say) -> None:
         return
     say(f"\nNO ANSWER: tried {len(tried)} changes; none could be checked. This is not a pass.")
     counts = Counter(blocker(r["reason"]) for r in real)
+    where: dict[tuple[str, str], str] = {}
+    for cand, res in tried:
+        if res["status"] == "UNVERIFIED":
+            where.setdefault(blocker(res["reason"]), cand["path"])
     for (what, todo), n in counts.most_common(3):
-        say(f"  {n}x {what}. To fix: {todo}")
+        say(f"  {n}x {what} (first in {where[what, todo]}). To fix: {todo}")
     if len(tried) > len(real):
         say(f"  {len(tried) - len(real)}x the change does not alter results (comments, layout or unused code)")

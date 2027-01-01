@@ -39,6 +39,15 @@ def test_an_edit_that_can_change_rows_is_not_called_same(name):
     assert row["status"] == "DIFFERS", row
 
 
+def test_a_date_plus_an_integer_column_gets_an_answer():
+    invoices = {"invoices": _table(id="integer", issued="date", terms="integer")}
+    old = 'select id, issued + terms as due from "main"."invoices"'
+    new = 'select id, issued - terms as due from "main"."invoices"'
+    res = dbtimpact.dbt_impact(_manifest({"mart": M(old, ["invoices"])}, invoices),
+                               _manifest({"mart": M(new, ["invoices"])}, invoices))
+    assert res["models"][0]["status"] == "DIFFERS", res["models"][0]
+
+
 def test_a_null_the_upstream_model_cannot_produce_is_not_a_difference():
     staged = f"select order_id, coalesce(status, 'none') as status {ORDERS}"
     old = 'select count(status) as n from "main"."stg"'
