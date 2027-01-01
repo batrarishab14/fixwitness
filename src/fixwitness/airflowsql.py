@@ -14,7 +14,7 @@ DATE = "2024-01-05"
 _LIMIT = 200_000
 _VERB = re.compile(
     r"^(\(\s*)*(select|with|insert|update|delete|create|merge|truncate|refresh|drop|alter|call|comment|grant|revoke|"
-    r"copy|vacuum|analyze|analyse|do|lock|set|begin|commit|rollback)\b", re.I)
+    r"copy|vacuum|analyze|analyse|do|lock|set|begin|commit|rollback|msck|export)\b", re.I)
 _SHAPE = {   # what must follow the verb, so that English text ("Update the table") is not taken for SQL
     "select": r"select\b.+?(\bfrom\b|\(|::|'|\b\d)", "with": r"with\b.+?\bas\s*(not\s+materialized\s*|materialized\s*)?\(",
     "insert": r"insert\s+into\b", "update": r"update\s+[\w.\"{}]+(\s+(as\s+)?\w+)?\s+set\b", "delete": r"delete\s+from\b",
@@ -27,6 +27,7 @@ _SHAPE = {   # what must follow the verb, so that English text ("Update the tabl
     "revoke": r"revoke\b.+\bon\b.+\bfrom\b", "copy": r"copy\b.+\b(from|to)\b", "vacuum": r"vacuum\b",
     "analyze": r"analy[sz]e\b\s*[\w.\"]*\s*;?\s*$", "analyse": r"analy[sz]e\b\s*[\w.\"]*\s*;?\s*$",
     "do": r"do\s+(\$|language\b)", "lock": r"lock\s+table\b", "set": r"set\s+\w+[\w.]*\s*(=|to\b)",
+    "msck": r"msck\s+(repair\s+)?table\b", "export": r"export\s+data\b",
     "begin": r"begin\s*;?\s*$", "commit": r"commit\s*;?\s*$", "rollback": r"rollback\s*;?\s*$",
 }
 _MESSAGE_CALLS = {"debug", "info", "warning", "warn", "error", "critical", "exception", "print", "log", "fail",
@@ -383,6 +384,8 @@ def statements(source: str) -> list[Statement]:
         texts = [t.replace('\\"', '"') for t in shell] if shell else [text]
         texts = [_unblock(t) for t in texts]
         if not any(looks_like_sql(t) for t in texts):
+            if isinstance(node, ast.JoinedStr):   # a piece between two filled values is not a statement of its own
+                inner.update(v for v in node.values if isinstance(v, ast.Constant))
             continue
         inner.update(ast.walk(node))
         if _is_message(node, scopes.parent):
@@ -393,3 +396,259 @@ def statements(source: str) -> list[Statement]:
             if looks_like_sql(t):
                 found.append(Statement(t, node.lineno, tuple(sorted(noted))))
     return sorted(found, key=lambda s: s.line)
+
+
+# ---- how the file runs its tasks: schedule, tasks, their settings and their order, read without running it
+
+_WORDS_ONLY = re.compile(r"^(doc(_\w+)?|description|tags|owner|owner_links|\w*display_name)$")   # change nothing that runs
+_RENAMED = {"schedule_interval": "schedule", "timetable": "schedule", "concurrency": "max_active_tasks",
+            "DummyOperator": "EmptyOperator"}
+
+
+@dataclass
+class Shape:
+    dags: list                  # each {setting: (compared, shown)}
+    tasks: dict | None          # task id -> {setting: (compared, shown)}; None when some id cannot be told
+    edges: set | None           # (before, after); None when some end of an arrow cannot be told
+    functions: dict = field(default_factory=dict)   # name -> its code, to see a pure rename
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split()).rstrip("; ")
+
+
+def _call_name(node) -> str:
+    func = node.func if isinstance(node, ast.Call) else node
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+def _render(node, scopes, depth: int = 0) -> str:
+    """`node` as text, with names bound once replaced by what they hold and layout inside strings removed."""
+    if depth > 6:
+        return ast.unparse(node)
+    again = lambda n: _render(n, scopes, depth + 1)
+    if isinstance(node, ast.Constant):
+        return repr(_squash(node.value)) if isinstance(node.value, str) else repr(node.value)
+    if isinstance(node, ast.Name):
+        value = scopes.value(node)
+        return node.id if value is None else again(value)
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for p in node.values:
+            text = p.value if isinstance(p, ast.Constant) else again(p.value)
+            if not isinstance(p, ast.Constant):   # a part that is only known at run time says nothing about a change
+                text = text[1:-1] if text[:1] in "'\"" else "{...}"
+            parts.append(str(text))
+        return repr(_squash("".join(parts)))
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return "[" + ", ".join(map(again, node.elts)) + "]"
+    if isinstance(node, ast.Dict):
+        return "{" + ", ".join(f"{again(k) if k else '**'}: {again(v)}" for k, v in zip(node.keys, node.values)) + "}"
+    if isinstance(node, ast.Call):
+        args = [again(a) for a in node.args] + [f"{k.arg or '**'}={again(k.value)}" for k in node.keywords]
+        return f"{ast.unparse(node.func)}({', '.join(args)})"
+    return ast.unparse(node)
+
+
+_UNKNOWN = ("?", "?")   # a setting that is there, with a value only known at run time
+
+
+def _unknown(node, scopes, depth: int = 0) -> bool:
+    """Whether what `node` holds is not written in the file: a parameter, a loop variable, a name bound twice."""
+    if depth > 6 or isinstance(node, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+        return True
+    if isinstance(node, ast.Name):
+        value = scopes.value(node)
+        if value is not None:
+            return _unknown(value, scopes, depth + 1)
+        scope = scopes.scope(node)
+        while scope is not None:
+            if (scope, node.id) in scopes.bound:
+                return True
+            scope = scopes.scope(scope)
+        return False   # a function or an import, named the same way on both sides
+    if isinstance(node, ast.keyword):
+        return node.arg is None or _unknown(node.value, scopes, depth + 1)
+    return any(_unknown(c, scopes, depth + 1) for c in ast.iter_child_nodes(node) if isinstance(c, (ast.expr, ast.keyword)))
+
+
+def _settings(call, scopes, skip=()) -> dict:
+    out = {}
+    pairs = [(f"argument {i + 1}", a) for i, a in enumerate(call.args)] + [(k.arg or "**", k.value) for k in call.keywords]
+    for name, value in pairs:
+        name = _RENAMED.get(name, name)
+        if name in skip or _WORDS_ONLY.match(name):
+            continue
+        held = scopes.value(value) if isinstance(value, ast.Name) else value
+        if name in ("default_args", "params") and isinstance(held, ast.Dict) \
+                and all(isinstance(k, ast.Constant) for k in held.keys):
+            for key, item in zip(held.keys, held.values):
+                if not _WORDS_ONLY.match(str(key.value)):
+                    text = _render(item, scopes)
+                    out[f"{name}.{key.value}"] = _UNKNOWN if _unknown(item, scopes) else (text, text)
+            continue
+        if name == "**" or _unknown(value, scopes):
+            out[name] = _UNKNOWN
+            continue
+        text = _render(value, scopes)
+        out[name] = (text, value.id if name == "python_callable" and isinstance(value, ast.Name) else text)
+    return out
+
+
+def shape(source: str) -> Shape:
+    """The DAGs, tasks and arrows written in the file."""
+    tree = ast.parse(source)
+    scopes = _Scopes(tree)
+    fold = _Fold(scopes)
+    dags, tasks, ids, variables, functions = [], {}, {}, {}, {}
+    told = ordered = True
+
+    def add(task_id, settings):
+        nonlocal told
+        if task_id in tasks:
+            told = False
+        tasks[task_id] = settings
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = [s for s in node.body if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))]
+            functions[node.name] = ast.dump(node.args) + "".join(map(ast.dump, body))
+            for mark in node.decorator_list:
+                spelled = ast.unparse(mark.func if isinstance(mark, ast.Call) else mark)
+                if spelled == "task" or spelled.startswith("task."):   # a function used as a task; its arrows are calls
+                    given = _settings(mark, scopes, ("task_id",)) if isinstance(mark, ast.Call) else {}
+                    named = next((k.value for k in getattr(mark, "keywords", []) if k.arg == "task_id"), None)
+                    add(fold(named, set()) if named else node.name, {"kind": (spelled, spelled), **given})
+                    ordered = False
+        if not isinstance(node, ast.Call):
+            continue
+        name, keywords = _call_name(node), {k.arg: k.value for k in node.keywords if k.arg}
+        if name in ("DAG", "dag"):
+            settings = _settings(node, scopes)
+            if name == "DAG" and node.args:
+                settings["dag_id"] = settings.pop("argument 1")
+            dags.append(settings)
+        elif name == "override":
+            told = False
+        elif "task_id" in keywords or re.search(r"(Operator|Sensor)$", name):
+            kind = _call_name(node.func.value) if name == "partial" and isinstance(node.func, ast.Attribute) else name
+            assumed: set = set()
+            task_id = fold(keywords.get("task_id"), assumed)
+            if task_id is None or assumed:   # made in a loop or a helper: which tasks there are cannot be told
+                told = False
+                continue
+            kind = _RENAMED.get(kind, kind)
+            add(task_id, {"kind": (kind, kind), **_settings(node, scopes, ("task_id", "dag"))})
+            ids[node] = task_id
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and node.value in ids:
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    if variables.setdefault(target.id, ids[node.value]) != ids[node.value]:
+                        ordered = False
+    edges: set = set()
+
+    def ends(node) -> list:
+        nonlocal ordered
+        if node in ids:
+            return [ids[node]]
+        if isinstance(node, ast.Name) and node.id in variables:
+            return [variables[node.id]]
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [i for e in node.elts for i in ends(e)]
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.RShift, ast.LShift)):
+            left, right = ends(node.left), ends(node.right)
+            join(left, right) if isinstance(node.op, ast.RShift) else join(right, left)
+            return right
+        ordered = False
+        return []
+
+    def join(before, after):
+        edges.update((a, b) for a in before for b in after)
+
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Expr)):
+            continue
+        value = node.value
+        if isinstance(value, ast.BinOp) and isinstance(value.op, (ast.RShift, ast.LShift)):
+            ends(value)
+        elif isinstance(value, ast.Call) and _call_name(value) in ("set_upstream", "set_downstream") \
+                and isinstance(value.func, ast.Attribute) and len(value.args) == 1:
+            here, there = ends(value.func.value), ends(value.args[0])
+            join(there, here) if value.func.attr == "set_upstream" else join(here, there)
+        elif isinstance(value, ast.Call) and _call_name(value) == "chain":
+            steps = [ends(a) for a in value.args]
+            for a, b, x, y in zip(steps, steps[1:], value.args, value.args[1:]):
+                if isinstance(x, ast.List) and isinstance(y, ast.List):
+                    edges.update(zip(a, b))
+                else:
+                    join(a, b)
+        elif isinstance(value, ast.Call) and _call_name(value) == "cross_downstream":
+            ordered = False
+    return Shape(dags, tasks if told else None, edges if told and ordered else None, functions)
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> list[str]:
+    out = []
+    names = set(old) | set(new)
+    if "**" in names:   # settings handed over as a bundle: one that is not written out may still be there
+        names = set(old) & set(new)
+    for group in ("default_args", "params"):
+        if group in names:   # the whole group is filled elsewhere
+            names = {n for n in names if not n.startswith(group + ".") and n != group} \
+                | ({group} if group in old and group in new else set())
+    for name in sorted(names):
+        before, after = old.get(name), new.get(name)
+        if _UNKNOWN in (before, after):
+            continue
+        if before and after:
+            if before[0] == after[0]:
+                continue
+            if name == "python_callable":   # a function that was only renamed is not a change
+                x, y = a.functions.get(before[1]), b.functions.get(after[1])
+                if before[1] == after[1] or (x is not None and x == y):
+                    continue
+        shown = [_short(v[1]) if v else "not set" for v in (before, after)]
+        if shown[0] == shown[1]:   # a long text that differs further on
+            out.append(f"{where}{name} changed")
+        else:
+            out.append(f"{where}{name}: {shown[0]} -> {shown[1]}")
+    return out
+
+
+def run_changes(old_source: str, new_source: str) -> list[str]:
+    """What an edit changes in when and how the tasks run. Only what can be told from both files is named."""
+    a, b = shape(old_source), shape(new_source)
+    out: list = []
+    if len(a.dags) == len(b.dags) == 1:
+        out += _changed_settings(a.dags[0], b.dags[0], "", a, b)
+    else:
+        named = [{d["dag_id"][0]: d for d in s.dags if "dag_id" in d} for s in (a, b)]
+        if len(named[0]) == len(a.dags) and len(named[1]) == len(b.dags):
+            out += [f"DAG {i} removed" for i in sorted(set(named[0]) - set(named[1]))]
+            out += [f"DAG {i} added" for i in sorted(set(named[1]) - set(named[0]))]
+            for i in sorted(set(named[0]) & set(named[1])):
+                out += _changed_settings(named[0][i], named[1][i], f"DAG {i} ", a, b)
+    if a.tasks is None or b.tasks is None:
+        return out
+    gone, came = sorted(set(a.tasks) - set(b.tasks)), sorted(set(b.tasks) - set(a.tasks))
+    for task_id in list(gone):
+        twin = next((n for n in came if b.tasks[n] == a.tasks[task_id] and _UNKNOWN not in a.tasks[task_id].values()), None)
+        if twin is not None:
+            out.append(f"task {task_id} renamed to {twin}")
+            gone.remove(task_id)
+            came.remove(twin)
+    out += [f"task {t} removed" for t in gone] + [f"task {t} added" for t in came]
+    for task_id in sorted(set(a.tasks) & set(b.tasks)):
+        out += _changed_settings(a.tasks[task_id], b.tasks[task_id], f"task {task_id} ", a, b)
+    if a.edges is not None and b.edges is not None:
+        both = set(a.tasks) & set(b.tasks)
+        kept = [{e for e in s.edges if set(e) <= both} for s in (a, b)]
+        out += [f"{x} no longer runs directly before {y}" for x, y in sorted(kept[0] - kept[1])]
+        out += [f"{x} now runs directly before {y}" for x, y in sorted(kept[1] - kept[0])]
+    return out

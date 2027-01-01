@@ -5,7 +5,8 @@ and new, on a throwaway Postgres (fixwitness.pglocal) over the same generated ro
 in the tables are compared. Table definitions that were not given are learned from Postgres's own error messages.
 
 There is no "same" verdict. The answer is DIFFERENT with the rows that show it, STATEMENTS when the file runs other
-statements but no row result could be compared, or no verdict with the reason.
+statements but no row result could be compared, SETTINGS_CHANGED when the SQL is not changed but the schedule, the
+tasks, their settings or their order are, or no verdict with the reason.
 """
 from __future__ import annotations
 
@@ -20,7 +21,8 @@ from pathlib import Path
 from fixwitness import airflowsql, pglocal, pgsetup
 
 DIFFERENT, STATEMENTS, NO_DIFFERENCE, UNVERIFIED = "DIFFERENT", "STATEMENTS", "NO_DIFFERENCE_FOUND", "UNVERIFIED"
-EXIT = {DIFFERENT: 1, STATEMENTS: 3, NO_DIFFERENCE: 3, UNVERIFIED: 3}
+SETTINGS = "SETTINGS_CHANGED"
+EXIT = {DIFFERENT: 1, STATEMENTS: 3, NO_DIFFERENCE: 3, SETTINGS: 3, UNVERIFIED: 3}
 _TYPES = ["integer", "timestamp", "date", "numeric", "boolean", "text", "integer[]", "text[]", "jsonb", "interval",
           "time", "timestamptz", "bigint", "double precision", "geometry"]
 _POOL = {
@@ -36,7 +38,7 @@ _POOL = {
 }
 _QUIET = re.compile(r"(?i)^(set|begin|commit|rollback|vacuum|analy[sz]e|lock|grant|revoke|comment)\b")
 _ROWLESS = re.compile(r"(?i)^(refresh|drop\s+(index|function|type|sequence)|create\s+(unique\s+)?index|alter|call|do|"
-                      r"create\s+extension|select\s+(pg_catalog\.)?setval\s*(?=\())\b")
+                      r"create\s+extension|msck|select\s+(pg_catalog\.)?setval\s*(?=\())\b")
 _RANDOM = re.compile(r"(?i)\b(random|gen_random_uuid|uuid_generate_v4|nextval|setval|timeofday|gen_random_bytes|gen_salt)\s*\(")
 _STAR = re.compile(r"(?i)(\bselect\s+(distinct\s+)?|,\s*)(\w+\.)?\*")
 _OUTSIDE = re.compile(r"(?i)\b(dblink\w*|pg_sleep\w*|pg_read\w*|pg_ls\w*|pg_terminate\w*|pg_cancel\w*|lo_import|lo_export|set_config)\s*\(")
@@ -106,6 +108,7 @@ class Result:
     assumed: list = field(default_factory=list)
     tables: dict = field(default_factory=dict)
     inputs: int = 0
+    changes: list = field(default_factory=list)   # schedule, tasks, settings and order, when the SQL is not changed
 
     def as_dict(self) -> dict:
         return dict(self.__dict__)
@@ -303,7 +306,7 @@ def _pin_clock(sql: str) -> str:
 # a written-out VALUES list of two or more (not a single placeholder that stands for whole rows)
 _SHORT_ROW = re.compile(r"(?is)^\W*insert\s+into\s+[\w.\"]+\s*\([^()]*\)\s*values\s*\((?![^;]*\bfwx_)[^()]*,")
 _OTHER_DATABASE = re.compile(r"(?i)\bselect\s+(distinct\s+)?top\s+\(?\d|\b(getdate|charindex|dateadd|datediff|try_cast|safe_cast|"
-                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto|group_concat|ifnull)\s*\(|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto|group_concat|ifnull)\s*\(|\bexport\s+data\s+options\b|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
 
 # a condition that is all one run-time value, such as WHERE {where_sql}
 _WHOLE_CONDITION = re.compile(r"(?i)\b(where|and|or)\s+fwx_\w+\s*($|[);]|\b(and|or|group|order|limit)\b)")
@@ -492,6 +495,21 @@ class _Bench:
                     columns[f"column{len(columns) + 1}"] = "text"
                     return True
             return False
+        if code == "42601" and "more target columns than expressions" in message:
+            m = re.match(r'(?is)\W*insert\s+into\s+[\w."]+\s*\(([^()]*)\)\s*select\s+\*\s+from\s+([\w."]+)',
+                         airflowsql._strip_comments(sql))
+            if not m:
+                return False
+            wanted = [c.strip().strip('"').lower() for c in m[1].split(",")]
+            schema, _, table = m[2].replace('"', "").lower().rpartition(".")
+            key = ("" if schema == "public" else schema, table)
+            columns = world.tables.get(key)
+            if columns is None or key in world.fixed or len(columns) >= len(wanted):
+                return False
+            for name in wanted:   # SELECT * gives the columns by position: they are named for where they go
+                if len(columns) < len(wanted):
+                    columns.setdefault(name, "text")
+            return True
         if code == "42702":   # a learned column was given to two tables that are joined
             m = re.search(r'column reference "(\w+)" is ambiguous', message)
             if m:
@@ -887,6 +905,18 @@ def _project_tables(folders: list, queries: list[str]) -> dict:
     return found
 
 
+def _without_sql_change(old_source: str, new_source: str, found: str, status: Result) -> Result:
+    """`status`, or what the edit changes in how the tasks run when that can be named."""
+    try:
+        changes = airflowsql.run_changes(old_source, new_source)
+    except (RecursionError, ValueError, KeyError):
+        return status
+    if not changes:
+        return status
+    named = "; ".join(changes[:4]) + (f"; and {len(changes) - 4} more" if len(changes) > 4 else "")
+    return Result(SETTINGS, f"{found}, but the edit changes how the tasks run: {named}", changes=changes)
+
+
 def check(old_source: str, new_source: str, schema_text: str | None = None, setup: list[str] | None = None,
           seed: int = 0, inputs: int = 90, budget_s: float = 90.0) -> Result:
     try:
@@ -895,9 +925,13 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(UNVERIFIED, f"could not read a file as Python 3: {str(exc)[:160]}")
     if not old and not new:
         if _database_signs(old_source) or _database_signs(new_source):
-            return Result(UNVERIFIED, "no SQL was found in either file, but they seem to run SQL that is not written in "
-                          "them (such as a .sql file, dbt, an ORM or pandas to_sql), which is not read")
-        return Result(UNVERIFIED, "no SQL was found in either file, and nothing in them is seen to run any")
+            return _without_sql_change(
+                old_source, new_source, "the SQL they run is not written in the files and was not compared",
+                Result(UNVERIFIED, "no SQL was found in either file, but they seem to run SQL that is not written in "
+                       "them (such as a .sql file, dbt, an ORM or pandas to_sql), which is not read"))
+        return _without_sql_change(
+            old_source, new_source, "no SQL was found in either file",
+            Result(UNVERIFIED, "no SQL was found in either file, and nothing in them is seen to run any"))
     try:
         gone, came = changed(old, new)
     except _No as why:
@@ -905,7 +939,11 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     listed = dict(removed=[s.text for s in gone], added=[s.text for s in came],
                   assumed=sorted({a for s in gone + came for a in s.assumed}))
     if not gone and not came:
-        return Result(UNVERIFIED, "the SQL read from both files is the same; this says nothing about the Python around it")
+        return _without_sql_change(
+            old_source, new_source, "the SQL read from both files is the same",
+            Result(UNVERIFIED, "the SQL read from both files is the same; this says nothing about the Python around it"))
+    # how often a file writes a statement out does not say how often it runs it (two tasks may share one helper)
+    gone, came = ([*{_normal(s.text): s for s in side}.values()] for side in (gone, came))
     every = gone + came
     for s in every:
         if _OUTSIDE.search(s.text):
@@ -1075,6 +1113,9 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
 
 def render(result: Result, limit: int = 12) -> str:
     lines = [f"fixwitness airflow [{result.status}]: {result.detail}"]
+    if result.changes:
+        lines.append("\nChanged in how the tasks run:")
+        lines += [f"  {c}" for c in result.changes[:limit * 3]]
     for title, statements in (("The old file ran, the new one does not", result.removed),
                               ("The new file runs, the old one did not", result.added)):
         if statements:
