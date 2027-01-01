@@ -103,6 +103,28 @@ def _shaped_documents(script: str) -> list[str]:
 _DOT = re.compile(r"(\\.|\[(?:\\.|[^\]])*\])|\.(?:[*+?]|\{\d+(?:,\d*)?\})?")
 
 
+def xml_texts(script: str) -> list[str]:
+    """XML documents with CDATA sections and entities in the elements and attributes the script's paths name."""
+    from fixwitness.pgupgrade import xml_paths
+    tree: dict = {}
+    for path in xml_paths(script):
+        node = tree
+        for step in re.sub(r"\[[^\]]*\]", "", path).split("/"):
+            if re.fullmatch(r"@?[A-Za-z_][\w.-]*", step):
+                node = node.setdefault(step, {})
+    if not tree:
+        return []
+
+    def element(tag, children, text):
+        attributes = "".join(f' {n[1:]}="a &amp; b"' for n in children if n.startswith("@"))
+        inner = "".join(element(t, c, text) for t, c in children.items() if not t.startswith("@")) or text
+        return f"<{tag}{attributes}>{inner}</{tag}>"
+
+    tag, children = next(iter(tree.items()))
+    return [element(tag, children, text) for text in
+            ("<![CDATA[A & B]]>", "<![CDATA[x < y]]>", "R&amp;D &lt;1&gt;", "<![CDATA[plain]]>")]
+
+
 def line_breaks(script: str) -> list[str]:
     """Texts that match a pattern of the script only if `.` matches a line break."""
     from fixwitness.pgupgrade import _random_match
@@ -353,6 +375,11 @@ def touched(changes: list[Change], script: str, tables: dict, keys: dict, before
         used = {w.lower() for w in re.findall(r"\w+", blanked)}
         columns = [(t, i) for t, i, name, kind in free if kind == "text" and name in used]
         out.append((Change("line-breaks", after, re.compile("."), "text", tuple(breaks), "", ""), columns, True))
+    xml = xml_texts(plain) if before < (12,) <= after else []
+    if xml:
+        used = {w.lower() for w in re.findall(r"\w+", blanked)}
+        columns = [(t, i) for t, i, name, kind in free if kind == "xml" and name in used]
+        out.append((Change("xml-text", after, re.compile("."), "none", tuple(xml), "", ""), columns, True))
     searched = search_texts(plain)
     if searched:
         used = {w.lower() for w in re.findall(r"\w+", blanked)}
@@ -412,7 +439,8 @@ def inputs(found: list, tables: dict, bases: list):
                         return
                     kind = {"json-paths": "JSON documents", "line-breaks": "texts with line breaks",
                             "bucket-borders": "bucket borders", "search-words": "forms of the searched words",
-                            "special-numbers": "NaN and Infinity"}.get(change.id, "release-note values")
+                            "special-numbers": "NaN and Infinity",
+                            "xml-text": "XML with CDATA and entities"}.get(change.id, "release-note values")
                     note = (f"{kind} in {table}.{column[0]}" if value is None
                             else f"with {value!r} in {table}.{column[0]}")
                     yield change, note, {**base, table: new}

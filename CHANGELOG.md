@@ -157,6 +157,8 @@
 - Postgres SQL runs on a real local Postgres and Databricks/Spark SQL on a local Spark (`--postgres-local`,
   `--spark-local`), and SQL written inside Python files (Airflow operators, database hooks) is checked:
   [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
+- `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
+  entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
 
 ## 0.4.0 (23 November 2026)
 
