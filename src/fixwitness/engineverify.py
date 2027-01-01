@@ -370,6 +370,10 @@ _SYNTAX = re.compile(r"^\((102|105|109|110|120|121|156|205|319|1064|1136)\b|\bOR
 _TEXT_DEFAULT = re.compile(r"(?i)(\b(?:(?:tiny|medium|long)?(?:text|blob)|json)\b[^,\n]*?)\s+default\s+'(?:[^']|'')*'")
 
 
+# for a --schema that could only be created with zero dates allowed: a server that holds those tables allows them
+_ZERO_DATES = "SET SESSION sql_mode = REPLACE(REPLACE(@@SESSION.sql_mode, 'NO_ZERO_DATE', ''), 'NO_ZERO_IN_DATE', '')"
+
+
 def _creates(text: str) -> set[str]:
     """Names (without schema, lower-case) of the tables a piece of SQL creates."""
     bare = _NOISE.sub(" ", text)
@@ -724,6 +728,7 @@ class Runner:
         self.shared: set[str] = set()    # statements that both scripts hold
         self.skipped: dict = {}          # those of them that --schema had already applied: statement -> error
         self.uncommented: set = set()    # --schema statements that ran only without their `--text` comments
+        self.zero_dates = False          # --schema has a default that today's strict mode refuses
         self.fresh = False               # the scripts define or alter objects, so each run needs a new space
         self._setup: list = []           # the calls that build a space, to repeat in a new one
         self._runs = 0
@@ -796,6 +801,7 @@ class Runner:
             cur.execute(statement)
         except Exception as exc:
             if "Invalid default value" in str(exc):               # zero dates, from before strict mode
+                self.zero_dates = True
                 cur.execute("SET @fw_mode = @@SESSION.sql_mode, SESSION sql_mode = ''")
                 try:
                     cur.execute(statement)
@@ -843,6 +849,8 @@ class Runner:
         con = self.engine.connect()
         cur = con.cursor()
         e = self.engine
+        if self.zero_dates:
+            cur.execute(_ZERO_DATES)
         tables = list(data)
         while tables:                     # a parent cannot be emptied before its children
             stuck, why = [], None
@@ -913,6 +921,8 @@ class Runner:
         out, error = [], None
         if e.name == "mysql":
             cur.execute("SET timestamp = 1893456000")     # the same "now" for both scripts and every run
+            if self.zero_dates:
+                cur.execute(_ZERO_DATES)
         try:
             for piece in pieces:
                 try:
@@ -1171,6 +1181,9 @@ def _check(engine, old: str, new: str, schema_text: str, dialect, max_inputs: in
         rec.setdefault("notes", []).append(f"{len(runner.uncommented)} statement(s) in --schema ran only with their "
                                            "`--` comments that have no space removed, which the MySQL server itself "
                                            "does not do")
+    if runner.zero_dates:
+        rec.setdefault("notes", []).append("--schema holds defaults that MySQL's strict mode refuses today, so "
+                                           "they were allowed")
     if runner.skipped:
         first, why = next(iter(runner.skipped.items()))
         rec.setdefault("notes", []).append(f"{len(runner.skipped)} statement(s) that both scripts hold were left out "

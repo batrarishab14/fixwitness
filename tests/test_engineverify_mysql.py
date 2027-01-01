@@ -28,6 +28,13 @@ class RealMySql(unittest.TestCase):
         self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
         self.assertIn("no space", " ".join(rec["notes"]))
 
+    def test_a_table_with_new_ids_and_a_zero_date_default_can_be_filled(self):
+        schema = "create table t (id int auto_increment primary key, a int, due datetime not null default 0);"
+        script = "CREATE INDEX t_a ON t (a); SELECT a FROM t WHERE a > {};"
+        rec = self.check(script.format(1), script.format(2), schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("strict mode", " ".join(rec["notes"]))
+
     def test_new_ids_are_the_same_on_every_run(self):
         schema = "create table s (a int); create table t (id int auto_increment primary key, a int);"
         rec = self.check("INSERT INTO t (a) SELECT a FROM s;", "INSERT INTO t (a) SELECT a FROM s WHERE 1 = 1;", schema)
