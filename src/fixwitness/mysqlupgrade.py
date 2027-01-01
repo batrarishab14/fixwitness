@@ -16,7 +16,7 @@ import warnings
 
 from fixwitness import engineverify as ev
 from fixwitness import serverdb
-from fixwitness import upgradehints
+from fixwitness import upgradehints, upgradevalues
 
 CHARSET, COLLATION = "utf8mb4", "utf8mb4_general_ci"
 CLOCK = 1735689600                   # both servers see the same NOW()
@@ -60,8 +60,16 @@ class Runner(ev.Runner):
 class Values(ev.Values):
     """Also respects the column types MySQL enforces: signed ranges, UNSIGNED, ENUM, SET and JSON."""
 
+    def __init__(self, old, new, dialect, seed):
+        super().__init__(old, new, dialect, seed)
+        self.script = old
+
     def make(self, column, kind, nullable, length):
         base = kind.split("(")[0].split()[0]
+        if base in upgradevalues.GEOMETRY:
+            if nullable and self.rnd.random() < (0.02 if self.dense else self.nulls):
+                return None
+            return upgradevalues.geometry(base, self.script, "mysql", self.rnd.randrange(12))
         if base in ("enum", "set", "json"):
             if nullable and self.rnd.random() < (0.02 if self.dense else self.nulls):
                 return None
@@ -212,6 +220,7 @@ class Flavor:
 
     name = "MySQL"
     dialect = "mysql"
+    ties = True                     # the default collation makes values that differ in case or accent equal
 
     def split(self, script: str) -> list[str]:
         return ev.split_script(script, self.dialect)
@@ -400,18 +409,35 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
                             upgradehints.fractions(script, tables, keys, rows),
                             upgradehints.column_patterns(script, tables, rows))
     extra = ((None, note, data) for note, data in built)
-    for change, note, raw in itertools.chain(extra, upgradehints.inputs(touched, tables, list(bases.values()))):
+    edges = ((None, note, data) for note, data in
+             upgradevalues.derived(script, tables, keys, rows, flavor.dialect))
+    retry: list = []                    # a group of values a server refused, one row at a time
+
+    def each(items):
+        for item in items:
+            yield item
+            while retry:
+                yield retry.pop(0)
+
+    for change, note, raw in each(itertools.chain(extra, upgradehints.inputs(touched, tables, list(bases.values())),
+                                                  edges)):
         if time.monotonic() > deadline:
             break
         data = flavor.agreed(old, new, respect_keys(raw, keys, tables, renumber=False))
         held = _held(old, data)
+        edge = note.startswith("edge values")
         if held is None or held != _held(new, data):    # both servers must hold the same rows, or nothing is compared
+            if edge:
+                retry += _singles(note, raw, bases)
             continue
         a, b = pair(data)
         if "load" in (a[0], b[0]) or (a[0] == "err" and b[0] == "err"):
             continue
         tried += 1
         found = kind(a, b, data)
+        if (found and edge and flavor.ties and a[0] == b[0] == "ok"
+                and upgradevalues.folded(a[1]) == upgradevalues.folded(b[1])):
+            found = None                # which of two equal values is shown is not a change
         if a[0] == "ok":                # listed values count as reaching the script, as random rows do
             ran_ok += 1
             seen.add(repr(_unordered(a)))
@@ -445,6 +471,14 @@ def _parsed(cell):
         except ValueError:
             pass
     return cell
+
+
+def _singles(note: str, data: dict, bases: dict) -> list:
+    """The rows of a refused group, each alone, in the table whose rows were built."""
+    changed = [t for t, rows in data.items() if all(rows != base.get(t) for base in bases.values())]
+    if len(changed) != 1 or len(data[changed[0]]) < 2:
+        return []
+    return [(None, note, {**data, changed[0]: [row]}) for row in data[changed[0]]]
 
 
 def _held(runner: ev.Runner, data: dict):

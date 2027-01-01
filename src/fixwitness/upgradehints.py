@@ -328,7 +328,7 @@ def family(kind: str) -> str:
         return "other"
     if "char" in base or "text" in base or base in ("enum", "set"):
         return "text"
-    if "int" in base.split(" ")[0] and base != "interval":
+    if "int" in base.split(" ")[0] and base not in ("interval", "point", "multipoint"):
         return "integer"
     if base.split(" ")[0] in ("double", "float", "real"):
         return "float"
