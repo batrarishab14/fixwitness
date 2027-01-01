@@ -150,18 +150,26 @@ def _forget_validators(module: str) -> None:
                 funcs.discard(entry)
 
 
-def load_module(file: str | Path, name: str) -> ModuleType:
-    """Import `file`. Inside a repo with local imports: by dotted name, repo on sys.path. Else by path, as before."""
+def load_module(file: str | Path, name: str, target: str | None = None) -> ModuleType:
+    """Import `file`. Inside a repo with local imports: by dotted name, repo on sys.path. Else by path, as before.
+    With `target`, a file that does not load as a whole is loaded for that name and what it uses (partload)."""
+    from . import partload
     file = Path(file).resolve()
     root = needs_repo(file)
+    only = bool(target) and file in partload.ONLY
+    cause = ImportError(f"{file.name} reads files or calls out while it loads")
     if root is None:
+        if only:
+            return partload.load(file, name, target, cause, only=True)
         spec = importlib.util.spec_from_file_location(name, file)
         mod = importlib.util.module_from_spec(spec)
         sys.modules[name] = mod      # dataclasses, pickle and typing look the module up by name while it runs
         try:
             spec.loader.exec_module(mod)
-        except BaseException:
+        except BaseException as exc:
             sys.modules.pop(name, None)
+            if target and isinstance(exc, Exception):
+                return partload.load(file, name, target, exc)
             raise
         return mod
     entries = _search_roots(root)
@@ -176,12 +184,23 @@ def load_module(file: str | Path, name: str) -> ModuleType:
         sys.path.insert(0, str(e))
     dotted = ".".join(parts)
     try:
-        mod = importlib.import_module(dotted)
-    except ModuleNotFoundError as exc:
-        if exc.name and exc.name.split(".")[0] != parts[0] and not (entry / exc.name.split(".")[0]).exists():
-            raise ImportError(f"{file.name} needs {exc.name!r}, which is neither in the repo nor installed "
-                              f"(pip install it): {exc}") from exc
-        raise
+        if only:
+            raise cause
+        try:
+            mod = importlib.import_module(dotted)
+        except ModuleNotFoundError as exc:
+            if exc.name and exc.name.split(".")[0] != parts[0] and not (entry / exc.name.split(".")[0]).exists():
+                raise ImportError(f"{file.name} needs {exc.name!r}, which is neither in the repo nor installed "
+                                  f"(pip install it): {exc}") from exc
+            raise
+    except Exception as exc:
+        if not target:
+            raise
+        mod = partload.load(file, dotted, target, exc, only=only)
+        for loaded, other in list(sys.modules.items()):   # a neighbour taken from an installed copy is not this side's
+            where = getattr(other, "__file__", None)
+            if loaded.split(".")[0] == parts[0] and where and root not in Path(where).resolve().parents:
+                raise exc
     # A package of the same name that is already imported (installed in site-packages) wins over sys.path: both sides
     # would then run the installed code, not the two versions under comparison, and always agree.
     got = getattr(mod, "__file__", None)

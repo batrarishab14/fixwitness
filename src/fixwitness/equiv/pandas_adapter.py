@@ -22,7 +22,7 @@ import inspect
 import importlib.util
 import re
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .adapter import Table, Unrepresentable, register
@@ -81,6 +81,7 @@ class _Artifact:
     index_mode: str = "default"
     name: str = ""
     force_col_check: bool = False
+    added: dict = field(default_factory=dict)   # this side's names on library classes (namespaces)
 
 
 def to_frame(table: Table, schema: dict | None, index_mode: str = "default"):
@@ -466,8 +467,10 @@ class PandasAdapter:
         prev = [] if side == "before" else list(getattr(self, "_literals", []))
         self._literals = list(dict.fromkeys(prev + source_literals(file)))
         src_text = Path(file).read_text(encoding="utf-8")
+        from . import namespaces
         from .repoload import load_module
-        mod = load_module(file, f"fw_pandas_{side}_{abs(hash(file))}")
+        with namespaces.loading("pandas") as added:   # names this side puts on the library's classes
+            mod = load_module(file, f"fw_pandas_{side}_{abs(hash(file))}", func.split(".")[0] if func else None)
         fn = _pick(mod, func, file)
         self._schema_hint = getattr(mod, "SCHEMA", None)
         arg_temps, arg_keys = _args_hints(getattr(mod, "FIXWITNESS_ARGS", None))
@@ -482,7 +485,7 @@ class PandasAdapter:
             prev_col_s[k] = list(dict.fromkeys(prev_col_s.get(k, []) + vs))
         self._col_str_literals = prev_col_s
         mode = self.perturb_after if side == "after" and self.perturb_after else "default"
-        return _Artifact(fn, mode, f"{file}:{func}")
+        return _Artifact(fn, mode, f"{file}:{func}", added=added)
 
     def infer_schema(self, artifact: _Artifact) -> dict:
         """The module's own ``SCHEMA = {"col": "kind"}`` if it has one, else a guess from the code.
@@ -513,8 +516,9 @@ class PandasAdapter:
         return base + extra[:10] + tie_and_dense_tables(schema) + big_int_tables(schema)
 
     def run(self, artifact: _Artifact, inputs: list[Table]) -> Table:
-        from . import moves
+        from . import moves, namespaces
         from .callargs import bind, combine, frame_variants, invoke, tables_for
+        namespaces.use(artifact.added)
         tables = tables_for(artifact.fn, inputs)
         cons = getattr(self, "constraints", None)
         if cons:   # declared constraints: derived frames (shifted, duplicated keys) and every variant must be legal (pyconstraints)

@@ -2572,6 +2572,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     """Inner implementation of verify_sql."""
     from fixwitness import focus, sqlequiv
     old_text, new_text, focus_note = focus.focus(old_text, new_text)
+    from fixwitness.outcolumns import pipe_rename
+    old_text, new_text = pipe_rename(old_text, dialect), pipe_rename(new_text, dialect)
     raw_old, raw_new = old_text, new_text
     if schema_text is not None and not schema_text.strip():
         schema_text = None   # a blank --schema file (a model that reads no table has nothing to declare): infer, as without it
@@ -3128,6 +3130,11 @@ def verify_command(args) -> int:
         if getattr(args, "spark_local", False) and (args.dialect or "databricks").lower() not in ("databricks", "spark"):
             print("fixwitness verify: --spark-local needs --dialect databricks or spark", file=sys.stderr)
             return 2
+        if not getattr(args, "engine", None) and schema_text:
+            from fixwitness import serverdb
+            found = serverdb.engine_for(args.dialect, getattr(args, "engine_url", None))
+            if found:                       # DuckDB has not been measured against T-SQL: ask the real server
+                args.engine, args.engine_url = found
         if getattr(args, "engine", None):
             return _verify_on_engine(args, old.read_text(encoding="utf-8"), new.read_text(encoding="utf-8"), schema_text)
         if getattr(args, "postgres_local", False) or getattr(args, "spark_local", False):

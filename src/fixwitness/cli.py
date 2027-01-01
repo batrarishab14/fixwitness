@@ -274,19 +274,32 @@ def cmd_version_diff(args: argparse.Namespace) -> int:
     except (VersionDiffError, OSError) as exc:
         print(f"fixwitness version-diff: {exc}", file=sys.stderr)
         return 2
-    cx = res["counterexample"]
+    cx, why = res["counterexample"], None
+    if not cx:   # no difference is a PASS only when both versions ran and gave something to compare
+        total, both = res.get("inputs_run", 0), res.get("both_error_inputs", 0)
+        error = res.get("last_error") or res.get("error") or "error"
+        if res.get("all_error"):
+            why = f"the code fails on every generated input on both versions ({error}), so nothing was compared"
+        elif res.get("loud_inputs"):
+            why = f"{res['loud_inputs']} of {total} generated inputs crash on one version only ({error}): the versions do not behave the same"
+        elif res.get("returns_none"):
+            why = "the function returns None on every input, so there was no output to compare"
+        elif both * 2 > total:
+            why = f"{both} of {total} generated inputs crash on both versions ({error}), so too few were compared"
+    verdict = "FAIL" if cx else ("UNVERIFIED" if why else "PASS")
     if args.json:
-        print(json.dumps({"verdict": "FAIL" if cx else "PASS", "versions": res["versions"], "counterexample": cx},
+        print(json.dumps({"verdict": verdict, "reason": why, "versions": res["versions"], "counterexample": cx},
                          indent=2, default=repr))
     else:
         v = res["versions"]
         pair = " -> ".join(f"{v[s].get(args.stack)} (python {v[s]['python']})" for s in ("before", "after"))
         print(f"{args.stack} {pair}")
-        print("FAIL: same code, different output" if cx else "PASS: same code, same output on every generated input")
+        print("FAIL: same code, different output" if cx else
+              f"UNVERIFIED: {why}" if why else "PASS: same code, same output on every generated input")
         if cx:
             print(f"  smallest input: columns {cx['columns']}, rows {cx['rows']}")
             print(f"  before: {cx['before']}\n  after:  {cx['after']}")
-    return 1 if cx else 0
+    return {"FAIL": 1, "UNVERIFIED": 3, "PASS": 0}[verdict]
 
 
 def cmd_upgrade(args: argparse.Namespace) -> int:
@@ -860,7 +873,7 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--schema", help="SQL: a CREATE TABLE file (overrides inference). Python: 'id=int,name=str'")
     vf.add_argument("--dialect", help="sqlglot dialect of both SQL files")
     vf.add_argument("--engine", choices=("sqlserver", "mysql", "oracle", "db2"), help="SQL: run both scripts as written on this database, in a throwaway Docker container that fixwitness starts and removes (needs --schema and the database's Python driver)")
-    vf.add_argument("--engine-url", metavar="URL", help="with --engine: use a server that is already running (scheme://user@host:port, password in FIXWITNESS_ENGINE_PASSWORD). The scripts run under a new login limited to a test database, so the URL's login must be able to create one; not for db2. Use a test server")
+    vf.add_argument("--engine-url", metavar="URL", help="with --engine: use a server that is already running (scheme://user@host:port, password in FIXWITNESS_ENGINE_PASSWORD). The scripts run under a new login limited to a test database, so the URL's login must be able to create one; not for db2. With --dialect tsql and --schema, a sqlserver:// URL runs the check on that server without --engine. Use a test server")
     vf.add_argument("--postgres-local", action="store_true", help="SQL: run both queries as written on a throwaway Postgres that fixwitness creates and deletes (needs initdb/pg_ctl and psycopg); reads only, one query per file")
     vf.add_argument("--postgres-setup", action="append", metavar="PATH", help="with --postgres-local: a .sql file or folder whose CREATE FUNCTION/TYPE/DOMAIN statements are run on the throwaway server first (repeatable)")
     vf.add_argument("--var", action="append", metavar="NAME=VALUE", help="with --postgres-local or --engine: the value of {{ NAME }} (or @NAME) in both queries, for example ds=2026-01-31 (repeatable); the verdict is for that value only")

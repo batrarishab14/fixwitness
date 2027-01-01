@@ -175,14 +175,41 @@ def _quiet(body) -> set[int]:
 
 
 _DEFAULTS = {"descending": False, "reverse": False, "nulls_last": False, "ascending": True, "inplace": False}
+_GROUPBY_DEFAULTS = {"sort": True, "as_index": True, "dropna": True, "group_keys": True}   # `merge` and `concat` differ
+_AGGREGATES = {"agg", "aggregate", "sum", "mean", "median", "min", "max", "count", "nunique", "size", "first", "last",
+               "prod", "std", "var"}
+# steps and keywords that often restate what the data already is: see `_restates`
+_ORDER_STEPS = {"sort_values", "sort_index", "sort", "reset_index"}
+_TYPE_STEPS = {"astype", "cast"}
+_RESTATE_CALLS = 20   # calls on two or more rows that must show a step changes nothing before it is excused
 
 
-def _is_default(k: ast.keyword) -> bool:
+def _is_default(k: ast.keyword, method: str | None = None) -> bool:
     """A keyword that only spells out the default (or a list of it): leaving it out cannot change anything."""
-    if k.arg not in _DEFAULTS:
+    defaults = {**_DEFAULTS, **(_GROUPBY_DEFAULTS if method == "groupby" else {})}
+    if k.arg not in defaults:
         return False
     values = k.value.elts if isinstance(k.value, (ast.List, ast.Tuple)) else [k.value]
-    return all(isinstance(v, ast.Constant) and v.value is _DEFAULTS[k.arg] for v in values)
+    return all(isinstance(v, ast.Constant) and v.value is defaults[k.arg] for v in values)
+
+
+def _unseen_as_index(nodes) -> set[int]:
+    """`as_index=` of a grouping whose totals are returned as they are: whether the keys come back as columns or as
+    the index, the comparison reads them as columns, so no input can tell (the mirror of `_resets_group_keys`)."""
+    out = set()
+    outer = nodes[0] if nodes else None
+    nested = {id(x) for n in nodes if n is not outer and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+              for x in ast.walk(n)}   # what a helper defined inside returns is not what the function returns
+    for n in nodes:
+        if id(n) in nested or not (isinstance(n, ast.Return) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute)
+                and n.value.func.attr in _AGGREGATES):
+            continue
+        grouped = n.value.func.value
+        if isinstance(grouped, ast.Subscript):
+            grouped = grouped.value
+        if isinstance(grouped, ast.Call) and isinstance(grouped.func, ast.Attribute) and grouped.func.attr == "groupby":
+            out |= {id(x) for k in grouped.keywords if k.arg == "as_index" for x in (k, k.value)}
+    return out
 
 
 def _resets_group_keys(n: ast.Call) -> bool:
@@ -221,13 +248,16 @@ def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[st
             loops.add(id(n.test))   # forcing a loop test to True would never end
         elif isinstance(n, ast.comprehension):
             tests |= {id(t) for t in n.ifs}
+    unseen = _unseen_as_index(nodes)
+    quiet |= unseen
     given = {(k.arg, ast.dump(k.value)) for stmt in _body(other) for n in ast.walk(stmt) if isinstance(n, ast.Call)
              for k in n.keywords}
     if cross:   # across libraries the index is not compared, so resetting it on the returned value cannot be seen
         quiet |= {id(n.value) for n in nodes if isinstance(n, ast.Return) and _drops_index(n.value)}
     out = []
 
-    def add(label, i, make):
+    def add(label, i, make, restates=None):
+        make.restates = restates   # "order" or "type": a step that may only restate what the data already is
         out.append((label, i, make))
 
     for i, n in enumerate(nodes):
@@ -237,10 +267,12 @@ def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[st
         if isinstance(n, ast.Constant) and id(n) in tests:
             continue
         if isinstance(n, ast.Call):   # an argument the other version does not pass: leave it out again
+            method = getattr(n.func, "attr", None)
             for k in n.keywords:
-                if k.arg and (k.arg, ast.dump(k.value)) not in given and not _is_default(k):
+                if k.arg and id(k) not in unseen and (k.arg, ast.dump(k.value)) not in given and not _is_default(k, method):
                     add(f"`{k.arg}=` left out", i, lambda t, arg=k.arg: ast.Call(
-                        t.func, t.args, [x for x in t.keywords if x.arg != arg]))
+                        t.func, t.args, [x for x in t.keywords if x.arg != arg]),
+                        {"sort": "order", "dtype": "type"}.get(k.arg))
         if id(n) in tests or id(n) in loops:
             if id(n) in tests:
                 add(f"`{text}` always true", i, lambda t: ast.Constant(True))
@@ -255,7 +287,8 @@ def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[st
                 add(f"{v!r} changed", i, lambda t, v=v: ast.Constant(_OPPOSITE.get(v, v + "x")))
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr not in _NO_EFFECT \
                 and not (not ordered and n.func.attr in _ORDER_ONLY) and id(n) not in summed and not _resets_group_keys(n):
-            add(f"`{text}` skipped", i, lambda t: t.func.value)
+            add(f"`{text}` skipped", i, lambda t: t.func.value,
+                "order" if n.func.attr in _ORDER_STEPS else "type" if n.func.attr in _TYPE_STEPS else None)
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _WRAPPERS and n.args \
                 and not (not ordered and n.func.id == "sorted") and not isinstance(n.args[0], ast.Starred):
             add(f"`{text}` reduced to its first argument", i, lambda t: t.args[0])
@@ -354,11 +387,74 @@ def _perturbed(value):
     return None
 
 
+def _identical(a, b) -> bool:
+    """The same values in the same order, with the same types and labels. False when it cannot be told."""
+    if type(a) is not type(b):
+        return False
+    library = type(a).__module__.split(".")[0]
+    try:
+        if library == "pandas":
+            import pandas as pd
+            check = {pd.DataFrame: pd.testing.assert_frame_equal, pd.Series: pd.testing.assert_series_equal}.get(type(a))
+            if check is None:
+                return False
+            check(a, b, check_exact=True)
+            return True
+        if library == "polars":
+            schema = getattr(a, "schema", getattr(a, "dtype", None))
+            return schema == getattr(b, "schema", getattr(b, "dtype", None)) and bool(a.equals(b))
+        if library == "numpy":
+            import numpy as np
+            return a.dtype == b.dtype and a.shape == b.shape and bool(np.array_equal(a, b, equal_nan=a.dtype.kind in "fc"))
+    except Exception:
+        return False
+    return False
+
+
+def _restates(parsed, fn, index: int, make, run, inputs: int, deadline: float) -> bool:
+    """Whether the step gave exactly what it was given, every time it ran on rows (`x.sort_values("k")` on totals that
+    are already in that order, `.astype("float64")` on floats). Leaving such a step out then changes nothing for any
+    input of this shape, so not seeing it is not a gap. The generated tables hold unsorted and empty values, so a step
+    that does something does it on one of them."""
+    seen = {"same": 0, "other": 0}
+
+    def compare(with_step, without):
+        try:
+            rows, rows_without = len(with_step), len(without)
+        except TypeError:
+            seen["other"] += 1
+            return with_step
+        if rows or rows_without:
+            if not _identical(with_step, without):
+                seen["other"] += 1
+            elif rows > 1:
+                seen["same"] += 1
+        return with_step
+
+    code = _mutant_code(parsed, fn, index, lambda t: ast.Call(ast.Name("__fw_same__", ast.Load()), [t, make(t)], []))
+    if code is None:
+        return False
+    original, scope = fn.__code__, fn.__globals__
+    scope["__fw_same__"], fn.__code__ = compare, code
+    try:
+        for i in range(inputs):
+            if seen["other"] or time.monotonic() > deadline:
+                return False
+            try:
+                run(i)
+            except Exception:
+                continue
+    finally:
+        fn.__code__ = original
+        scope.pop("__fw_same__", None)
+    return not seen["other"] and seen["same"] >= _RESTATE_CALLS
+
+
 def blind_parts(old_fn, new_fn, run_old, run_new, old_results: list, new_results: list, ordered: bool,
-                cross: bool = False) -> tuple[list[str], int]:
+                cross: bool = False, typed: bool = False) -> tuple[list[str], int]:
     """Break every changed part and re-run. `run_old` / `run_new` run a side on one input (index) and return its
     Table; the results lists hold the unbroken outputs. Returns (parts no input can see, broken versions tried)."""
-    mutants = []   # (label, apply, undo, run, base)
+    mutants = []   # (label, apply, undo, run, base, restated)
     seen_old_names = set()
     for old, new, po, pn in _pairs(old_fn, new_fn):
         for fn, parsed, other, run, base, side in ((new, pn, po, run_new, new_results, "new"),
@@ -372,9 +468,13 @@ def blind_parts(old_fn, new_fn, run_old, run_new, old_results: list, new_results
                     continue
                 made += 1
                 original = fn.__code__
+                kind = getattr(make, "restates", None)
+                if kind == "type" and not typed:   # guessed column types may hide what a conversion does on real data
+                    kind = None
+                again = None if kind is None else (parsed, fn, index, make)
                 mutants.append((f"{label} ({side} code)",
                                 lambda fn=fn, code=code: setattr(fn, "__code__", code),
-                                lambda fn=fn, original=original: setattr(fn, "__code__", original), run, base))
+                                lambda fn=fn, original=original: setattr(fn, "__code__", original), run, base, again))
     # constants of the module that the change edited and the function reads
     old, new = _target(old_fn), _target(new_fn)
     for name in new.__code__.co_names:
@@ -387,11 +487,11 @@ def blind_parts(old_fn, new_fn, run_old, run_new, old_results: list, new_results
             continue
         mutants.append((f"the value of {name} changed",
                         lambda name=name, changed=changed: new.__globals__.__setitem__(name, changed),
-                        lambda name=name, b=b: new.__globals__.__setitem__(name, b), run_new, new_results))
+                        lambda name=name, b=b: new.__globals__.__setitem__(name, b), run_new, new_results, None))
 
     # a broken version that raises on every input only shows that the line runs, so it is no evidence either way
     blind, started, tried = [], time.monotonic(), 0
-    for label, apply, undo, run, base in mutants:
+    for label, apply, undo, run, base, again in mutants:
         if time.monotonic() - started > BUDGET:
             blind.append(f"{len(mutants) - tried} more changed parts were not tested within {int(BUDGET)} seconds")
             break
@@ -412,7 +512,9 @@ def blind_parts(old_fn, new_fn, run_old, run_new, old_results: list, new_results
                     break
             else:
                 if ran and not raised:   # raising on some inputs only: the data does tell the two apart
-                    blind.append(label)
+                    undo()
+                    if again is None or not _restates(*again, run, len(base), started + BUDGET):
+                        blind.append(label)
         finally:
             undo()
     return blind, tried
