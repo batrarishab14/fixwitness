@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.
+- `check-edit`: a module that imports by name only literal, pure modules (an optional-dependency helper) is no longer refused, and a numpy `False` returned by your tests' calls is the same answer as `False`.
 - PostgreSQL checks (`--postgres-local`, `check-edit --dialect postgres`): fixed false differences from inputs that
   repeat a declared primary or unique key or leave a NOT NULL column empty.
 - `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.

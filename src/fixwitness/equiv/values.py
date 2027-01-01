@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import inspect
 import itertools
 import math
 import random
@@ -244,6 +245,44 @@ def calls(kinds: list, n: int, seed: int = 1337) -> list:
     return out[:n]
 
 
+def _column_probes() -> list:
+    """Columns to call a returned function with: text with the usual edge cases, then all missing, then numbers."""
+    try:
+        import pandas as pd
+    except ImportError:
+        return []
+    return [lambda: pd.Series(["a@gmail.com", "b@example.org", "one two  three", " x ", ""]),
+            lambda: pd.Series(["a@gmail.com", None, "plain text"]),
+            lambda: pd.Series([None, None], dtype="object"),
+            lambda: pd.Series([1.0, 2.5, None])]
+
+
+def _probe_returned(old_fn, new_fn, factories, across: bool):
+    """When both versions return a function of one argument, call the two on sample columns. Only a difference is
+    evidence: equal results on these columns say nothing about the functions, so None keeps them incomparable."""
+    returned = []
+    for fn in (old_fn, new_fn):
+        try:
+            value = fn(*[f() for f in factories])
+            params = inspect.signature(value).parameters.values()
+        except Exception:
+            return None
+        if not inspect.isfunction(value) or len([p for p in params if p.default is p.empty]) != 1:
+            return None
+        returned.append(value)
+    probes = _column_probes()
+    for i, probe in enumerate(probes):
+        try:
+            old, new, again = (_outcome(fn, [probe()], across) for fn in (returned[0], returned[1], returned[0]))
+        except fromtests.Incomparable:
+            continue
+        # the last column is numbers: a text function failing on them in one version only is not worth reporting
+        enough = old[0] == new[0] == "returns" if i == len(probes) - 1 else "returns" in (old[0], new[0])
+        if old == again and old != new and enough:
+            return ([probe()], old, new)
+    return None
+
+
 def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> dict:
     """The result dict `equiv` reports."""
     from . import linecov
@@ -253,7 +292,7 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> di
         if changed is not None and (any(changed[0].values()) or any(changed[1].values())):
             tracer = linecov.Tracer(old_fn, new_fn)
     ran, returned = 0, 0
-    found = None
+    found, through_returned = None, False
     if tracer is not None:
         tracer.__enter__()
     try:
@@ -268,7 +307,11 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> di
                 return {"verdict": "INCONCLUSIVE", "status": "UNSURE",
                         "reason": "the old code gave two different results for the same arguments"}
             if old != new and (fromtests._has_program(old) or fromtests._has_program(new)):
-                raise fromtests.Incomparable("the results hold functions that are written differently")
+                probed = _probe_returned(old_fn, new_fn, factories, across)
+                if probed is None:
+                    raise fromtests.Incomparable("the results hold functions that are written differently")
+                if found is None:
+                    found, through_returned = probed, True
             ran += 1
             returned += new[0] == "returns"
             if old != new and found is None:
@@ -287,7 +330,7 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> di
         return {**base, "verdict": "FAIL", "status": "FAIL_DIVERGENCE", "counterexample": {
             "input": {"columns": [f"argument {i + 1}" for i in range(len(args))], "rows": rows},
             "difference": {"kind": "value", "column": None, "before": None, "after": None,
-                           "detail": _describe(old, new)}}}
+                           "detail": ("the returned function, called on this column: " if through_returned else "") + _describe(old, new)}}}
     if not returned:
         return {"verdict": "INCONCLUSIVE", "status": "UNSURE",
                 "reason": "both versions raised on every generated argument, so nothing was compared"}

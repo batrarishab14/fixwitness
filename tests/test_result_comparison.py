@@ -38,10 +38,15 @@ def test_a_change_deep_inside_a_result_is_found(tmp_path, old, new, prelude):
 
 @pytest.mark.parametrize("old, new", [
     ("(i for i in [1, 2])", "(i for i in [1, 3])"),
-    ("lambda v: v + 1", "lambda v: v + 2"),
+    ("lambda v: v", "lambda v: (v, v)[0]"),
 ])
 def test_a_result_that_cannot_be_read_is_not_the_same(tmp_path, old, new):
     assert _status(tmp_path, _returns(old), _returns(new)) == "UNVERIFIED"
+
+
+def test_returned_functions_are_told_apart_by_calling_them(tmp_path):
+    pytest.importorskip("pandas")
+    assert _status(tmp_path, _returns("lambda v: v + 1"), _returns("lambda v: v + 2")) == "DIFFERS"
 
 
 def test_a_change_to_the_argument_is_found(tmp_path):
