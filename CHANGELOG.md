@@ -2,8 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
-- `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
-  a stack trace.
+- `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.
+- `check-edit`: a module that imports by name only literal, pure modules (an optional-dependency helper) is no longer refused, and a numpy `False` returned by your tests' calls is the same answer as `False`.
 - PostgreSQL checks (`--postgres-local`, `check-edit --dialect postgres`): fixed false differences from inputs that
   repeat a declared primary or unique key or leave a NOT NULL column empty.
 - `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.
@@ -159,6 +159,10 @@
 - Postgres SQL runs on a real local Postgres and Databricks/Spark SQL on a local Spark (`--postgres-local`,
   `--spark-local`), and SQL written inside Python files (Airflow operators, database hooks) is checked:
   [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
+- `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
+  entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
+- `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
+  a stack trace.
 
 ## 0.4.0 (23 November 2026)
 
