@@ -2572,6 +2572,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
     """Inner implementation of verify_sql."""
     from fixwitness import focus, sqlequiv
     old_text, new_text, focus_note = focus.focus(old_text, new_text)
+    from fixwitness.outcolumns import pipe_rename
+    old_text, new_text = pipe_rename(old_text, dialect), pipe_rename(new_text, dialect)
     raw_old, raw_new = old_text, new_text
     if schema_text is not None and not schema_text.strip():
         schema_text = None   # a blank --schema file (a model that reads no table has nothing to declare): infer, as without it
