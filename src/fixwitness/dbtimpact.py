@@ -98,6 +98,27 @@ def _declared_columns(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmo
     return out
 
 
+def _seed_columns(g0: dbtmode.Graph, g1: dbtmode.Graph, dialect: str | None) -> dict[str, dict[str, str]]:
+    """Column kinds read from the seed files themselves ({lower table: {lower column: kind}}). Used only for a model
+    that gets no schema without them: dbt lists no columns for a seed that its yml does not document."""
+    out: dict[str, dict[str, str]] = {}
+    for g in (g0, g1):
+        for name, path in g.seeds.items():
+            for column, kind in dbtmode.seed_column_types(path).items():
+                out.setdefault(name.lower(), {})[column.lower()] = sqlequiv._nested_kind(kind, dialect)
+    return out
+
+
+def _with_seed_columns(manifest_schema: dict, seeds: dict, stated: set, reads: set[str]) -> dict:
+    """manifest_schema plus the columns of the seeds read; a type that someone wrote down stays."""
+    out = {t: {c.lower(): k for c, k in cols.items()} for t, cols in manifest_schema.items() if t.lower() not in seeds}
+    for table in seeds.keys() & reads:
+        cols = {c.lower(): k for t, listed in manifest_schema.items() if t.lower() == table for c, k in listed.items()}
+        cols.update({c: k for c, k in seeds[table].items() if (table, c) not in stated or c not in cols})
+        out[table] = cols
+    return out
+
+
 def _declared_types(raw_old: dict, raw_new: dict, g0: dbtmode.Graph, g1: dbtmode.Graph,
                     include_models: bool = False) -> dict[str, dict[str, str]]:
     """Declared SQL types of seed and source columns as written ({lower table: {lower column: data_type}})."""
@@ -906,7 +927,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
                        pin_known, planner=planner, require_coverage=require_coverage, local=local,
                        model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout), unseen=unseen,
-                       stated=stated, deadline=deadline)
+                       stated=stated, deadline=deadline, seeds=_seed_columns(g0, g1, adapter))
     _refuse_command_dependent(results, raw0, raw1, g0, g1, rd0, rd1)
     typed = _declared_types(raw0, raw1, g0, g1, include_models=local)
     # a 32-bit column stores 0.1 as 0.10000000149, so a value cast to it is not the value the check ran on
@@ -1052,7 +1073,7 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
                    pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
                    unseen: dict[str, str] | None = None, stated: set | None = None,
-                   deadline: float | None = None) -> None:
+                   deadline: float | None = None, seeds: dict | None = None) -> None:
     from fixwitness import dbtworker
     changed_now = [m for m in targets if targets[m] != "downstream"]
     started = len(results)
@@ -1060,7 +1081,7 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
                  all_constraints=all_constraints, max_cases=max_cases, seed=seed, out_dir=out_dir,
                  on_postgres=on_postgres, warehouse_rules=warehouse_rules, pin_known=pin_known, planner=planner,
                  require_coverage=require_coverage, local=local, model_timeout=model_timeout, stated=stated,
-                 deadline=deadline)
+                 deadline=deadline, seeds=seeds)
     alone = not (on_postgres or warehouse_rules)
     # the changed models first: a model downstream may take its answer from theirs
     for downstream in (False, True):
@@ -1097,7 +1118,8 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
 def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapter: str, user_schema: dict,
                manifest_schema: dict, all_constraints, max_cases: int, seed: int, out_dir, on_postgres: bool,
                warehouse_rules: bool, pin_known: bool, planner: bool, require_coverage: bool, local: bool,
-               model_timeout: float, stated: set | None = None, deadline: float | None = None) -> dict:
+               model_timeout: float, stated: set | None = None, deadline: float | None = None,
+               seeds: dict | None = None) -> dict:
     """Compare one model's old and new SQL and write the answer into `row`."""
     from fixwitness import whrules
     try:
@@ -1138,11 +1160,20 @@ def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapte
             try:
                 schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
             except standalone.InferenceError as exc:
-                if "is not deterministic" not in str(exc) or (_freeze_clock(o) == o and _freeze_clock(n) == n):
-                    raise
-                o, n = _freeze_clock(o), _freeze_clock(n)   # the same moment for both: only the edit differs
-                schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
-                notes = [*notes, f"the clock (now(), current_date) was fixed at {_FROZEN_NOW} for both versions"]
+                if "is not deterministic" in str(exc) and (_freeze_clock(o) != o or _freeze_clock(n) != n):
+                    o, n = _freeze_clock(o), _freeze_clock(n)   # the same moment for both: only the edit differs
+                    schema, src, notes = _build_model_schema(o, n, u_schema, m_schema, adapter, pin_known)
+                    notes = [*notes, f"the clock (now(), current_date) was fixed at {_FROZEN_NOW} for both versions"]
+                else:
+                    reads = checkedits._reads(o, adapter) | checkedits._reads(n, adapter)
+                    if not reads & (seeds or {}).keys():
+                        raise
+                    try:
+                        schema, src, notes = _build_model_schema(
+                            o, n, u_schema, _with_seed_columns(m_schema, seeds, stated or set(), reads), adapter, True)
+                    except standalone.InferenceError:
+                        raise exc from None
+                    notes = [*notes, "the columns of the seeds were read from their files"]
             constraints = _with_upstream_not_null(all_constraints, set(schema), bare0, bare1, schema, adapter) \
                 if local else all_constraints
         except standalone.InferenceError as exc:
