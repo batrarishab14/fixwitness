@@ -2798,7 +2798,8 @@ def _verify_sql_impl(old_text: str, new_text: str, schema_text: str | None = Non
         inferred_notes.extend(_bq_array_notes([old_text, new_text]))
     if not prep and norm_notes:
         reasons = list(dict.fromkeys(reasons + dialect_gate(gate_texts, dialect, schema)))
-    _win_eff = window_runs if window_runs is not None else bool(project_old or project_new)
+    # a named warehouse (or DuckDB itself) says how NULLs sort, so its own order is run and ties are run both ways
+    _win_eff = window_runs if window_runs is not None else bool(project_old or project_new or dialect)
     _win_lifted = False
     variants = None
     if reasons and _win_eff:

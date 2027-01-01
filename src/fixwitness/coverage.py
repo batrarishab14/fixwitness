@@ -466,6 +466,11 @@ def _pair_gaps(old, new, old_select, new_select, dialect, schema, inputs) -> lis
             cond = reached[0]
             for c in reached[1:]:
                 cond = exp.And(this=exp.Paren(this=cond), expression=exp.Paren(this=c))
+            grouped = old_select.args.get("group") is not None or any(e.find(exp.AggFunc) for e in old_select.expressions)
+            if grouped and not cond.find(exp.AggFunc):
+                # the rows are read by an aggregate: a changed result shows for certain in a group whose every row
+                # takes this branch (SUM over only NULLs is NULL, over zeros is 0), so one such group has to exist
+                cond = exp.EQ(this=exp.Min(this=_holds(cond)), expression=exp.Literal.number(1))
             result = _count(old, old_select, cond, [], dialect, schema, inputs, lambda r, t: t, ("having",))
             if not result or not result[1]:
                 gap(f"CASE RESULT {y}", result, "no generated row reaches the branch whose result changed")

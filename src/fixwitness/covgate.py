@@ -105,6 +105,119 @@ def _leaf_set(tree) -> set[str]:
     return out
 
 
+def _plain_source(query):
+    """(table, WHERE or None) when `query` only picks columns (or *) from one table and filters it, else None."""
+    from sqlglot import exp
+    if not isinstance(query, exp.Select) or _from_of(query) is None:
+        return None
+    if any(query.args.get(k) for k in ("joins", "group", "having", "distinct", "limit", "offset", "order", "qualify",
+                                       "laterals", "pivots", "windows", "sample")) or _with_of(query) is not None:
+        return None
+    table = _from_of(query).this
+    if not isinstance(table, exp.Table) or not isinstance(table.this, exp.Identifier) or \
+            any(table.args.get(k) for k in ("joins", "pivots", "sample", "laterals", "version", "hints")):
+        return None
+    if table.args.get("alias") is not None and table.args["alias"].columns:
+        return None
+    for e in query.expressions:
+        if isinstance(e, exp.Star):
+            if len(query.expressions) != 1 or any(e.args.values()):
+                return None
+            continue
+        inner = e.unalias()
+        if not isinstance(inner, exp.Column) or isinstance(inner.this, exp.Star) or e.alias_or_name.lower() != inner.name.lower():
+            return None
+    where = query.args.get("where")
+    if where is not None:
+        names = {table.alias_or_name.lower(), ""}
+        if where.find(exp.Subquery, exp.Exists, exp.Select, exp.Window, exp.AggFunc) is not None or \
+                any((c.table or "").lower() not in names for c in where.find_all(exp.Column)):
+            return None
+    return table, where
+
+
+def _using_to_on(select) -> None:
+    """`a JOIN b USING (k)` written as ON, for the first join and an inner one only: there `k` has one reading."""
+    from sqlglot import exp
+    joins, source = select.args.get("joins") or [], _from_of(select)
+    if not joins or source is None or not joins[0].args.get("using") or joins[0].args.get("side") or joins[0].args.get("method"):
+        return
+    left, right = source.this.alias_or_name, joins[0].this.alias_or_name
+    if not left or not right:
+        return
+    on = None
+    for key in joins[0].args["using"]:
+        eq = exp.EQ(this=exp.column(key.name, table=left), expression=exp.column(key.name, table=right))
+        on = eq if on is None else exp.And(this=on, expression=eq)
+    joins[0].set("using", None)
+    joins[0].set("on", on)
+
+
+def _inline_sources(tree):
+    """A copy of `tree` where a derived table, or a CTE read once, that only filters one table is folded into the query
+    that reads it (its WHERE moves up). Only where that keeps the result: an inner source, with no RIGHT or FULL join
+    beside a filter. Used to pair the parts of two queries, never to run them in place of what the user wrote."""
+    from sqlglot import exp
+    out = tree.copy()
+    for _ in range(16):
+        reads: dict = {}
+        for t in out.find_all(exp.Table):
+            if not t.db:
+                reads.setdefault(t.name.lower(), []).append(t)
+        ctes = {c.alias_or_name.lower(): c for c in out.find_all(exp.CTE)}
+        changed = False
+        for select in list(out.find_all(exp.Select)):
+            joins = select.args.get("joins") or []
+            source = _from_of(select)
+            if source is None:
+                continue
+            for join, src in [(None, source.this)] + [(j, j.this) for j in joins]:
+                cte = None
+                if isinstance(src, exp.Subquery):
+                    found = _plain_source(src.this)
+                elif isinstance(src, exp.Table) and not src.db and src.name.lower() in ctes:
+                    cte = ctes[src.name.lower()]
+                    columns = cte.args.get("alias") is not None and cte.args["alias"].columns
+                    recursive = cte.parent.args.get("recursive")
+                    found = None if columns or recursive or len(reads.get(src.name.lower(), [])) != 1 else _plain_source(cte.this)
+                    if found and found[0].name.lower() in ctes and ctes[found[0].name.lower()] is not cte:
+                        found = None   # its own source is a CTE: fold that one first
+                else:
+                    continue
+                if not found:
+                    continue
+                table, where = found
+                name = src.alias_or_name
+                if not name or (join is not None and (join.args.get("side") or join.args.get("method")) and where is not None):
+                    continue
+                if where is not None and any((j.args.get("side") or "").upper() in ("RIGHT", "FULL") for j in joins):
+                    continue
+                if where is not None:
+                    cond = where.this.copy()
+                    for col in cond.find_all(exp.Column):
+                        col.set("table", exp.to_identifier(name))
+                    outer = select.args.get("where")
+                    select.set("where", exp.Where(this=cond if outer is None else
+                                                  exp.and_(outer.this.copy(), cond, copy=False)))
+                alias = exp.TableAlias(this=exp.to_identifier(name)) if name.lower() != table.name.lower() else None
+                src.replace(exp.Table(this=table.this.copy(), db=table.args.get("db"), catalog=table.args.get("catalog"),
+                                      alias=alias))
+                if cte is not None:
+                    clause = cte.parent
+                    cte.pop()
+                    if not clause.expressions:
+                        clause.pop()
+                changed = True
+                break
+            if changed:
+                break
+        if not changed:
+            break
+    for select in out.find_all(exp.Select):
+        _using_to_on(select)
+    return out
+
+
 def _with_for(tree, select):
     from sqlglot import exp
     chain = []
@@ -454,11 +567,15 @@ def _check_projection_pair(old_tree, new_tree, osel, nsel, old_sql, new_sql, old
     if len(oexprs) != len(nexprs):
         out.append({"kind": "changed_part", "where": "SELECT projection", "reason": "number of output columns changed"})
         return
+    from fixwitness.coverage import _seeing_outer
     for pos, (oe, ne) in enumerate(zip(oexprs, nexprs)):
         oe_u, ne_u = oe.unalias(), ne.unalias()
         if _norm_expr(oe_u) == _norm_expr(ne_u):
             continue
         for side, tree, sel, expr, sql, dialect in (("old", old_tree, osel, oe_u, old_sql, old_dialect), ("new", new_tree, nsel, ne_u, new_sql, new_dialect)):
+            if isinstance(sel.parent, exp.Exists) and isinstance(expr, (exp.Literal, exp.Column, exp.Star, exp.Null)):
+                continue   # EXISTS asks only whether a row is there: a plain value it selects cannot change the answer
+            sel = _seeing_outer(sel)
             short = _short_sql(expr, dialect)
             where_label = f"{side} query, projection #{pos + 1} ({short})"
             if side not in nonempty_cache:
@@ -648,6 +765,96 @@ def _single_column(where: str, dialect) -> bool:
     return len({c.name.lower() for c in node.find_all(exp.Column)}) == 1
 
 
+def _is_null_test(where: str, dialect) -> bool:
+    """True when the condition is `column IS NULL` (or IS NOT NULL) and nothing else."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        node = sqlglot.parse_one(where, read=dialect or None)
+    except Exception:
+        return False
+    while isinstance(node, (exp.Not, exp.Paren)):
+        node = node.this
+    return isinstance(node, exp.Is) and isinstance(node.expression, exp.Null) and isinstance(node.this, exp.Column)
+
+
+def _subquery_exercised(where: str, trees: dict, dialect, schema, constraints, inputs: list) -> bool:
+    """An EXISTS or IN (SELECT ...) condition the probe report saw both true and false also has to have met the rows
+    that tell its rewrites apart: every column it reads was NULL on some input (unless declared NOT NULL) and, for IN,
+    a NULL on the left met a non-empty list and a NULL in the list met a row of the outer query."""
+    from sqlglot import exp
+    key, found = _norm_text(where, dialect), []
+    for tree in trees.values():
+        for node in tree.find_all(exp.Exists, exp.In):
+            if isinstance(node, exp.In) and node.args.get("query") is None:
+                continue
+            if _norm_expr(node) == key:
+                found.append((tree, node))
+    if not found:
+        return False
+    schema_low = _schema_lookup(schema)
+    for tree, node in found:
+        outer = node.find_ancestor(exp.Select)
+        if outer is None or _from_of(outer) is None:
+            return False
+        inner = list(node.find_all(exp.Select))
+        scopes = inner + [outer]
+        skip = {id(c) for s in inner if isinstance(s.parent, exp.Exists) for e in s.expressions for c in e.find_all(exp.Column)}
+        for col in node.find_all(exp.Column):
+            if id(col) in skip:
+                continue
+            owner = col.find_ancestor(exp.Select)
+            chain = [s for s in [owner] + scopes if s is not None]
+            table = None
+            for sel in chain:
+                aliases = _table_aliases(sel)
+                if col.table:
+                    table = aliases.get(col.table.lower())
+                else:
+                    holders = {t for t in aliases.values() if col.name.lower() in schema_low.get(t.lower(), ("", {}))[1]}
+                    table = next(iter(holders)) if len(holders) == 1 else None
+                if table:
+                    break
+            if table is None or table.lower() not in schema_low or col.name.lower() not in schema_low[table.lower()][1]:
+                return False
+            real_table, columns = schema_low[table.lower()]
+            if _col_is_not_null(col, sel, schema_low, constraints):
+                continue
+            real = columns[col.name.lower()][0]
+            if not any(row.get(real) is None for i in inputs for row in i.tables.get(real_table, [])):
+                return False
+        if isinstance(node, exp.In) and not _in_saw_nulls(tree, outer, node, dialect, schema, constraints, schema_low, inputs):
+            return False
+    return True
+
+
+def _in_saw_nulls(tree, outer, node, dialect, schema, constraints, schema_low, inputs) -> bool:
+    from sqlglot import exp
+    left, query = node.this, node.args["query"]
+    query = query.this if isinstance(query, exp.Subquery) else query
+    if not isinstance(left, exp.Column) or not isinstance(query, exp.Select) or len(query.expressions) != 1:
+        return False
+    try:
+        listed = exp.Subquery(this=query.copy(), alias=exp.TableAlias(this=exp.to_identifier("_cg_s"),
+                                                                      columns=[exp.to_identifier("_cg_v")]))
+        null_in_list = exp.Exists(this=exp.select("1").from_(listed).where("_cg_s._cg_v IS NULL", copy=False))
+        null_left = exp.and_(exp.Is(this=left.copy(), expression=exp.Null()), exp.Exists(this=query.copy()))
+        tests = [] if _col_is_not_null(left, outer, schema_low, constraints) else [null_left]
+        inner_col = query.expressions[0].unalias()
+        if not (isinstance(inner_col, exp.Column) and _col_is_not_null(inner_col, query, schema_low, constraints)):
+            tests.append(null_in_list)
+        for test in tests:
+            probe = _base_probe(tree, outer, include_where=False)
+            probe.set("expressions", [exp.alias_(exp.Count(this=exp.Star()), "_n")])
+            probe.set("where", exp.Where(this=test))
+            ran, rows, _ = _run_probe_rows(probe.sql(dialect=dialect), dialect, schema, inputs)
+            if not ran or not any(r and r[0] for r in rows):
+                return False
+    except Exception:
+        return False
+    return True
+
+
 def _covered(where: str, dialect, coverage) -> bool:
     """True when the coverage report measured changed conditions and none of its gaps is this condition."""
     if not isinstance(coverage, dict) or not coverage.get("changed"):
@@ -684,6 +891,10 @@ def blockers(old_sql, new_sql, schema, old_dialect, new_dialect, inputs, coverag
                 out.append({"kind": "not_analysed", "where": f"{side} query", "reason": f"query could not be parsed: {exc}"})
         if not parse_failed:
             old_tree, new_tree = trees["old"], trees["new"]
+            if len(_selects(old_tree)) != len(_selects(new_tree)):
+                flat_old, flat_new = _inline_sources(old_tree), _inline_sources(new_tree)
+                if len(_selects(flat_old)) == len(_selects(flat_new)):
+                    old_tree, new_tree = flat_old, flat_new
             from fixwitness import pdiff
             pd_dialect = old_dialect or new_dialect
             _, unresolved = pdiff.extract_atoms(old_sql, new_sql, schema, pd_dialect)
@@ -698,7 +909,11 @@ def blockers(old_sql, new_sql, schema, old_dialect, new_dialect, inputs, coverag
                 # "unresolved column" only means pdiff could not map the column to a base table (a CTE or an inlined
                 # model in between). The probe-based coverage report above still measured the condition on reached
                 # rows; when it found no gap for this condition, the condition was exercised and does not block.
-                if reason == "unresolved column" and _single_column(where, pd_dialect) and _covered(where, pd_dialect, coverage):
+                if (reason == "unresolved column" or _is_null_test(where, pd_dialect)) and _single_column(where, pd_dialect) \
+                        and _covered(where, pd_dialect, coverage):
+                    continue   # IS NULL has two answers, and the report saw both
+                if _covered(where, pd_dialect, coverage) and \
+                        _subquery_exercised(where, trees, pd_dialect, schema, constraints, list(inputs or [])):
                     continue
                 pair = (where, reason)
                 if pair in seen_u:
