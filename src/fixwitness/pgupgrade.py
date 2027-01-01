@@ -374,6 +374,7 @@ class Values(core.Values):
 class Flavor(core.Flavor):
     name = "PostgreSQL"
     dialect = "postgres"
+    ties = False
 
     def split(self, script):
         return split_statements(script)

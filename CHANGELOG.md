@@ -167,6 +167,8 @@
   entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
 - `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
   a stack trace.
+- `upgrade mysql` and `upgrade postgres --from --to` also derive input values from column types and the literals in
+  the script: geometry, byte strings, intervals, dates past 2038 and accent, case and repeated forms of text.
 
 ## 0.4.0 (23 November 2026)
 
