@@ -4,6 +4,10 @@
 
 - `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
   a stack trace.
+- pandas to Polars: a date column is no longer reported as changed, column-name arguments get column names, and two harmless edits are no longer answered "cannot tell". A check that could spend a minute reading a whole library now finishes in seconds.
+- `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
+  order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash
+  comparisons, summed fractions, patterns held in a column, end anchors and back-references.
 - `equiv` / `check-edit` (pandas): when column types were guessed and the only difference is the old code rejecting a
   guessed type, the answer is now unverified, not different.
 - `equiv` (pandas): fixed a false FAIL for functions whose `SCHEMA` declares the columns. The input with rows and no

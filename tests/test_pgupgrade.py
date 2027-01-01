@@ -21,8 +21,10 @@ def test_order_by_position_and_expression():
     assert flavor.order_shape("select a from t") == (None, False)
 
 
-def test_one_spelling_for_a_number():
-    assert p._number(2) == p._number(2.0) == p._number(p.decimal.Decimal("2.00")) == "2"
+def test_numbers_keep_every_printed_digit():
+    assert p.ev.printed(0.1 + 0.2) != p.ev.printed(0.3)
+    assert p.ev.printed(2.0) == p.ev.printed(2) == "2"
+    assert p.ev.printed(__import__("decimal").Decimal("2.00")) == "2.00"
 
 
 def test_text_follows_templates_and_patterns():
