@@ -248,8 +248,10 @@ def _pin_clock(sql: str) -> str:
 
 
 # written for another database: its SQL does not run on Postgres, so the change can only be listed
+# a written-out VALUES list of two or more (not a single placeholder that stands for whole rows)
+_SHORT_ROW = re.compile(r"(?is)^\W*insert\s+into\s+[\w.\"]+\s*\([^()]*\)\s*values\s*\((?![^;]*\bfwx_)[^()]*,")
 _OTHER_DATABASE = re.compile(r"(?i)\bselect\s+(distinct\s+)?top\s+\(?\d|\b(getdate|charindex|dateadd|datediff|try_cast|safe_cast|"
-                             r"sysdatetime)\s*\(|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto)\s*\(|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
 
 # a condition that is all one run-time value, such as WHERE {where_sql}
 _WHOLE_CONDITION = re.compile(r"(?i)\b(where|and|or)\s+fwx_\w+\s*($|[);]|\b(and|or|group|order|limit)\b)")
@@ -499,6 +501,15 @@ class _Bench:
                     world.unique.setdefault(key, []).append([m[1]])
                     return True
             return False
+        if code == "42830" and (m := re.search(r'referenced table "(\w+)"', message)):
+            for table, column in re.findall(r'(?i)\breferences\s+(?:\w+\.)?(\w+)\s*\(\s*(\w+)\s*\)', sql):
+                for key, columns in world.tables.items():
+                    names = [column.lower()]
+                    if key[1] == table.lower() == m[1] and key not in world.fixed and column.lower() in columns \
+                            and names not in world.unique.get(key, []):
+                        world.unique.setdefault(key, []).append(names)
+                        return True
+            return False
         if code == "42703":
             m = re.search(r'column "?(?:(\w+)\.)?(\w+)"?(?: of relation "[^"]+")? does not exist', message)
             if not m:
@@ -534,7 +545,7 @@ class _Bench:
                     state = repr(world.tables)
                     # a missing column or table is reported after the types, wherever it stands in the statement
                     if got[0] == "OK" or got[2] > done or (got[3] == sql and _first_line(got[1]) != message and state not in seen
-                                                           and (got[1].sqlstate in ("42703", "42P01")
+                                                           and (got[1].sqlstate in ("42703", "42P01", "42P10")
                                                                 or int(got[1].diag.statement_position or 0) >= position)):
                         seen.add(state)
                         return True
@@ -898,6 +909,12 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         if "does not exist" in str(why) and "function" in str(why) and all(call.match(airflowsql._strip_comments(q)) for q in a + b):
             return Result(STATEMENTS, "the file calls stored functions differently; their code is not in the file, "
                           "so no rows were compared (give them with --setup)", **listed)
+        if "more target columns than expressions" in str(why) and any(_SHORT_ROW.match(q) for q in a + b):
+            return Result(STATEMENTS, "a changed INSERT names more columns than it gives values, so it cannot run as "
+                          "written and no rows were compared", **listed)
+        if "syntax error at end of input" in str(why) and any(re.fullmatch(r"(?is)\s*insert\s+into\s*", q) for q in a + b):
+            return Result(STATEMENTS, "a changed statement is put together while the file runs (such as a column list), so "
+                          "it cannot be run and no rows were compared", **listed)
         if "cross-database references" in str(why) or any(_OTHER_DATABASE.search(q) for q in a + b):
             return Result(STATEMENTS, "the statements are written for a database other than Postgres (such as SQL Server or "
                           "BigQuery), so they cannot be run and no rows were compared", **listed)

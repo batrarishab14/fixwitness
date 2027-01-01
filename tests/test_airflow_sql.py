@@ -347,3 +347,28 @@ def test_trimming_and_case_are_tried(postgres):
 def test_two_names_for_a_column_list_are_not_a_difference(postgres):
     got = airflowrun.check('q = "INSERT INTO t ({cols}) VALUES ({marks})"', 'q = "INSERT INTO t ({cols_str}) VALUES ({marks})"')
     assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+@pytest.mark.parametrize("sql", ["CREATE TABLE t (id INT IDENTITY(1, 1), v TEXT)", "CREATE TABLE t (v DOUBLE, w TEXT)",
+                                 "CREATE TABLE t AS SELECT * FROM read_parquet('a.parquet')"])
+def test_sql_for_another_database_is_said_to_be_so(postgres, sql):
+    got = airflowrun.check(f'q = "{sql}"', f'q = """{sql} """\nr = "DELETE FROM u WHERE id = 1"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+def test_a_counter_column_and_a_conflict_key_are_learned_together(postgres):
+    sql = ("INSERT INTO t (k, n) VALUES ('a', 1) ON CONFLICT (k) DO UPDATE SET n = t.n + {}")
+    got = airflowrun.check(f'q = "{sql.format(1)}"', f'q = "{sql.format(2)}"')
+    assert got.status == airflowrun.DIFFERENT, got.detail
+
+
+def test_a_referenced_table_is_given_the_key_it_needs(postgres):
+    old = ('a = "SELECT aid, name FROM act"\n'
+           'q = "CREATE TABLE f (id int, aid int REFERENCES act(aid))"')
+    got = airflowrun.check(old, old.replace("id int, aid", "id text, aid"))
+    assert got.status != airflowrun.UNVERIFIED, got.detail
+
+
+def test_an_insert_short_of_values_is_listed(postgres):
+    got = airflowrun.check('q = "INSERT INTO t (a, b, c) VALUES (%s, %s)"', 'q = "INSERT INTO t (a, b) VALUES (%s, %s)"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
