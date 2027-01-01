@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.
+- `check-edit`: a module that imports by name only literal, pure modules (an optional-dependency helper) is no longer refused, and a numpy `False` returned by your tests' calls is the same answer as `False`.
 - `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.
 - `equiv`: a fitted method given fewer columns is tried early, so a slow machine no longer runs out of time first.
 - `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other

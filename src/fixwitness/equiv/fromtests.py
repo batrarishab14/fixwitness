@@ -86,6 +86,8 @@ def canon(v, path: tuple = ()):
         import numpy as np
         if isinstance(v, np.ndarray):
             return (name, str(v.dtype), v.shape, rec(v.tolist()))
+        if isinstance(v, (np.bool_, np.integer, np.str_)):
+            return rec(v.item())   # np.False_ and False are the same answer
         if isinstance(v, np.generic):
             return (name, str(v.dtype), rec(v.item()) if v.dtype.kind not in "Mm" else str(v))
         if isinstance(v, np.dtype):
