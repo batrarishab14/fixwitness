@@ -1470,11 +1470,19 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
     if nested_problems:
         return None, [], list(dict.fromkeys(nested_problems))
     schema: dict = {}
+    spellings: dict = {}   # a table holds one column per name whatever its case: merge what each spelling was used as
     for key in dict.fromkeys([*facts.votes, *kind_of]):
         if key[0] == "_derived" or len(key) != 2:
             continue
-        t, c = key
-        schema.setdefault(t, {})[c] = nested_kinds.get((t, c)) or kind_of.get((t, c)) or _decide(c, facts.votes.get((t, c), {}))
+        spellings.setdefault((key[0], key[1].lower()), []).append(key)
+    for keys in spellings.values():
+        t, c = keys[0]
+        votes: dict = {}
+        for k in keys:
+            for kind, n in facts.votes.get(k, {}).items():
+                votes[kind] = votes.get(kind, 0) + n
+        schema.setdefault(t, {})[c] = next((nested_kinds.get(k) or kind_of.get(k) for k in keys
+                                            if nested_kinds.get(k) or kind_of.get(k)), None) or _decide(c, votes)
     for (t, c), nk in nested_kinds.items():
         schema.setdefault(t, {})[c] = nk
     for t, cols in (declared or {}).items():
