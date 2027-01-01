@@ -6,18 +6,22 @@ The reached-rows probe (coverage._reached_probe) catches that. unittest-style so
 """
 import unittest
 
+import pytest
+
 from fixwitness import sqlequiv
 
 S = {"t": {"id": "integer", "a": "integer"}}
 
 
 class UnreachableCondition(unittest.TestCase):
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_term_made_unreachable_by_siblings_is_flagged(self):
         r = sqlequiv.check_equivalence("select id from t where a > 5 and a < 3",
                                        "select id from t where a > 5 and a < 3 and id = 7777", S)
         self.assertEqual(r["verdict"], "equivalent")
         self.assertTrue(any("never true" in g["reason"] for g in r["coverage"]["gaps"]), r["coverage"])
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_reachable_redundant_term_is_not_flagged_unreachable(self):
         r = sqlequiv.check_equivalence("select id from t where a > 5",
                                        "select id from t where a > 5 and a > 4", S)
@@ -26,6 +30,7 @@ class UnreachableCondition(unittest.TestCase):
         self.assertFalse(any("never true" in g["reason"] for g in r["coverage"]["gaps"]), r["coverage"])
         self.assertTrue(all("filtered nothing" in g["reason"] for g in r["coverage"]["gaps"]), r["coverage"])
 
+    @pytest.mark.needs("sqlglot")
     def test_verdict_unchanged_by_the_extra_probe(self):
         r = sqlequiv.check_equivalence("select id from t where a > 5 and a < 3",
                                        "select id from t where a > 5 and a < 3 and id = 7777", S)

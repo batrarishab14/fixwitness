@@ -1,4 +1,8 @@
 """dbt-impact honours the declared constraints: --schema PRIMARY KEY/UNIQUE/NOT NULL and the project's own dbt tests."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import unittest
 
 try:

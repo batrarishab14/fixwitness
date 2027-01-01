@@ -1,9 +1,9 @@
 """Two spellings of one query are the same without running it, even where its result has no fixed order."""
 import pytest
 
-from fixwitness.dbtimpact import _statement_tokens
-
 pytest.importorskip("sqlglot")
+
+from fixwitness.dbtimpact import _statement_tokens
 
 BASE = "select a.id, sum(b.x) over (order by a.d) as total from a left join b on a.id = b.id"
 

@@ -1,5 +1,9 @@
 """--lenient-dbt: env_var placeholders, seed column types translated to DuckDB, identical compiled SQL as a PASS,
 and sources with no sample compared on generated inputs. Off by default: errors and messages unchanged."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import argparse
 import contextlib
 import io

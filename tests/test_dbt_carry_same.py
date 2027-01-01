@@ -2,10 +2,11 @@ import json
 
 import pytest
 
+pytest.importorskip("sqlglot")
+
 from fixwitness import dbtimpact
 
 pytest.importorskip("duckdb")
-pytest.importorskip("sqlglot")
 
 
 def _manifest(**models):

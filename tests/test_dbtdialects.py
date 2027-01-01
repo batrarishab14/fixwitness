@@ -3,6 +3,10 @@
 Before: the offline render wrote DuckDB SQL whatever the project's warehouse, so `{{ dbt.datediff(a, b, 'day') }}` in a
 Snowflake or BigQuery project became `date_diff('day', a, b)`, was read there as "b minus a, unit = the third argument",
 could not run on any row, and dbt-impact reported SAME for a wrong edit from the inputs without rows."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import unittest
 from unittest import mock
 

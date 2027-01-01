@@ -44,6 +44,7 @@ def test_names_bound_in_separate_functions_do_not_mix():
     ''') == ["DELETE FROM x", "DELETE FROM y"]
 
 
+@pytest.mark.needs("sqlglot")
 def test_only_changed_statements_are_kept():
     old = airflowsql.statements('a = "SELECT 1 FROM t"\nb = "select a from u"\n')
     new = airflowsql.statements('a = "SELECT  1 FROM t;"\nb = "SELECT b FROM u"\n')
@@ -56,6 +57,7 @@ def test_same_sql_is_not_called_same():
     assert result.status == airflowrun.UNVERIFIED
 
 
+@pytest.mark.needs("sqlglot")
 def test_added_query_has_nothing_to_compare_with():
     result = airflowrun.check("x = 1", 'q = "SELECT a FROM t"')
     assert result.status == airflowrun.STATEMENTS and result.added == ["SELECT a FROM t"]
@@ -189,6 +191,7 @@ def test_another_run_time_value_is_not_compared_by_rows():
     assert got.status == airflowrun.STATEMENTS
 
 
+@pytest.mark.needs("sqlglot")
 def test_an_added_write_is_listed_not_compared():
     got = airflowrun.check('q = "SELECT a FROM t"', 'q = "SELECT a FROM t"\nr = "INSERT INTO log (at) SELECT now() FROM t"')
     assert got.status == airflowrun.STATEMENTS

@@ -1,5 +1,9 @@
 """dbt-impact with a dbt catalog: tables whose columns the catalog lists are pinned during schema inference, so
 `SELECT *` over them keeps its columns (off without a catalog: unchanged)."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import unittest
 
 try:

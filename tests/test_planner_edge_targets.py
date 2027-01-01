@@ -1,10 +1,13 @@
 """Planner edge targets: MIN/MAX spread groups, LIMIT ties and padded string literals (planner only)."""
 import unittest
 
+import pytest
+
 from fixwitness import planner, sqlequiv
 
 
 class PadTargetsTest(unittest.TestCase):
+    @pytest.mark.needs("sqlglot")
     def test_padded_and_upper_copies_for_a_compared_literal(self):
         schema = {"payments": {"payment_id": "integer", "payment_method": "text"}}
         sql = "with s as (select trim(payment_method) as payment_method from payments) select * from s where payment_method = 'wire'"
@@ -24,6 +27,7 @@ class TieInputsTest(unittest.TestCase):
         self.assertEqual(planner.tie_inputs(self.schema, None, None, sql, sql, "duckdb",
                                             {"products": [{"product_id": 1, "unit_price": 2.0, "active": True}]}), [])
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_dropped_tie_break_is_caught_with_planner_on(self):
         old = "select product_id from products where active = true order by unit_price desc, product_id asc limit 5"
         new = "select product_id from products where active = true order by unit_price desc limit 5"
@@ -32,6 +36,7 @@ class TieInputsTest(unittest.TestCase):
 
 
 class SpreadGroupTest(unittest.TestCase):
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_max_to_min_in_having_is_caught_with_planner_on(self):
         schema = {"invoices": {"invoice_id": "integer", "account_id": "integer", "days_to_pay": "integer"}}
         old = "select account_id from invoices group by account_id having max(days_to_pay) <= 30"
@@ -39,6 +44,7 @@ class SpreadGroupTest(unittest.TestCase):
         rec = sqlequiv.check_equivalence(old, new, schema, old_dialect="duckdb", new_dialect="duckdb", planner=True)
         self.assertEqual(rec["verdict"], "different")
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_identical_queries_stay_equivalent(self):
         schema = {"invoices": {"invoice_id": "integer", "account_id": "integer", "days_to_pay": "integer"}}
         sql = "select account_id from invoices group by account_id having max(days_to_pay) <= 30"
