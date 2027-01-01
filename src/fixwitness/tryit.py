@@ -3,7 +3,10 @@
 It takes the uncommitted edit, then walks back through the history, and checks changes one by one until one of them
 gets a real answer or the time is up. Each commit is checked in a temporary worktree. The project's declared
 dependencies (and dbt with a throwaway DuckDB profile, when there is no profile) are installed in a separate
-environment under the user cache, so the current one is left alone. When nothing can be checked it says why."""
+environment under the user cache, so the current one is left alone. When the project's own package cannot be
+imported as checked out, it is built and what the build adds (compiled modules, a generated version file) is laid
+into the temporary worktree. A change that dbt cannot compile is skipped, further back each time it happens again.
+When nothing can be checked it says why."""
 
 from __future__ import annotations
 
@@ -20,14 +23,24 @@ import sys
 import sysconfig
 import tempfile
 import time
+import zipfile
 from collections import Counter
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 SKIP_PATH = re.compile(r"(^|/)(tests?|testing|docs?|examples?|bench\w*|dbt_packages|node_modules|site-packages)/|"
                        r"(^|/)(test_[^/]*|conftest|setup|conf)\.py$|_test\.py$")
 DATA_PY = re.compile(r"^\s*(?:import|from)\s+(?:pandas|polars|pyspark)\b|\bselect\b[^\n]*\bfrom\b", re.M | re.I)
 NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 NO_MODULE = re.compile(r"No module named '([\w.]+)'|(\w+) is not installed \(pip install")
+# the project's own package is there but not installed: a module, a compiled part or its version is missing
+NOT_INSTALLED = re.compile(r"No module named '([\w.]+)'|No package metadata was found for ([\w.-]+)|"
+                           r"cannot import name '\w+' from (?:partially initialized module )?'([\w.]+)'")
+BUILD_FILES = ("pyproject.toml", "setup.py", "setup.cfg")
+BUILD_INPUTS = BUILD_FILES + ("CMakeLists.txt", "Cargo.toml", "meson.build", ".pyx", ".pxd", ".pxi", ".c", ".h",
+                              ".cpp", ".cc", ".hpp", ".rs", ".f", ".f90")
+COMPILE_FAILED = "dbt could not compile the project"
+OLD_SIDE = "fixwitness_base_"   # dbt-check's temporary folder for the old version, as its messages name it
+GIVE_UP_AFTER = 12   # dbt compile failures in a row before a project is left alone
 BIGQUERY = re.compile(r"#standardSQL|`[\w-]+(?:\.[\w-]+){1,2}`")
 DIST = {"sklearn": "scikit-learn", "yaml": "pyyaml", "cv2": "opencv-python", "PIL": "pillow"}
 SETUP_SECONDS = 150
@@ -251,12 +264,107 @@ def missing_requirement(root: Path, reason: str) -> str | None:
     return wanted if wanted in KNOWN else None
 
 
+def project_folder(tree: Path, rel: str) -> str | None:
+    """The folder (relative to the tree) that holds the build file of the package the file belongs to."""
+    for d in Path(rel).parents:
+        if any((tree / d / n).is_file() for n in BUILD_FILES):
+            return d.as_posix()
+    return None
+
+
+def import_root(tree: Path, rel: str, module: str) -> str | None:
+    """The folder (relative to the tree) to import from so that `import module` finds the project's own package, or
+    None when the module is not the project's own."""
+    folder = project_folder(tree, rel)
+    bases = [Path(folder) / "src", Path(folder)] if folder is not None else []
+    for base in [*bases, *Path(rel).parents, Path("src"), Path(".")]:
+        if (tree / base / "__init__.py").is_file() and base != Path("."):
+            continue   # inside a package: its modules are not top-level names
+        if (tree / base / module).is_dir() or (tree / base / f"{module}.py").is_file():
+            return base.as_posix()
+    return None
+
+
+def build_wheel(tree: Path, folder: str, commit: str, deadline: float, say) -> Path | None:
+    """The project built as a wheel, kept under the user cache until its build files or compiled sources change."""
+    listing = _git(tree, "ls-tree", "-r", commit, "--", folder).splitlines()
+    inputs = [ln for ln in listing if ln.endswith(BUILD_INPUTS)]
+    key = hashlib.sha256("\n".join([sys.executable, folder, *inputs]).encode()).hexdigest()[:16]
+    home = cache_dir() / f"built-{key}"
+    if kept := sorted(home.glob("*.whl")):
+        return kept[0]
+    left = deadline - time.monotonic()
+    if left < 10:
+        return None
+    say(f"setting up: building the project in {folder}" if folder != "." else "setting up: building the project")
+    home.mkdir(parents=True, exist_ok=True)
+    had_build = (tree / folder / "build").exists()
+    with tempfile.TemporaryDirectory(prefix="fixwitness_build_") as out:
+        try:
+            p = subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "-q", "-w", out,
+                                str(tree / folder)], capture_output=True, timeout=left)
+        except subprocess.TimeoutExpired:
+            return None
+        finally:
+            if not had_build:   # its copies of the sources must not be taken for the project's own files
+                shutil.rmtree(tree / folder / "build", ignore_errors=True)
+        made = sorted(Path(out).glob("*.whl"))
+        if p.returncode != 0 or not made:
+            return None
+        return Path(shutil.move(str(made[0]), str(home / made[0].name)))
+
+
+def lay_out(wheel: Path, dest: Path) -> int:
+    """Put into the import folder `dest` what the build adds: compiled modules, generated .py files and the package
+    metadata. A file that is already there is never replaced, so the code under check stays as it was committed."""
+    added = 0
+    with zipfile.ZipFile(wheel) as z:
+        for name in z.namelist():
+            parts = PurePosixPath(name).parts
+            if name.endswith("/") or name.startswith("/") or ".." in parts or parts[0].endswith(".data"):
+                continue
+            compiled = name.endswith((".so", ".pyd"))
+            if not (parts[0].endswith(".dist-info") or
+                    ((compiled or name.endswith(".py")) and (len(parts) == 1 or (dest / parts[0]).is_dir()))):
+                continue
+            target = dest / name
+            if target.exists():
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(z.read(name))
+            added += 1
+    return added
+
+
+def install_project(root: Path, tree: Path, cand: dict, module: str, env: dict, deadline: float, say) -> bool:
+    """Make the project's own package importable in the temporary worktree. True when something changed, so that the
+    check is worth running again."""
+    commit, rel = cand["commit"], cand["path"]
+    base = import_root(tree, rel, module)
+    if base is None:
+        return False
+    changed = False
+    if base not in (".", "src"):   # the checker already imports from these two, on each side from its own tree
+        others = [f for f in _git(root, "diff", "--name-only", f"{commit}~1" if commit else "HEAD",
+                                  *([commit] if commit else []), "--", base).splitlines() if f and f != rel]
+        if others:
+            return False   # both sides would import the same new helpers, which could hide a difference
+        env["PYTHONPATH"] = os.pathsep.join([str(tree / base), *filter(None, [env.get("PYTHONPATH")])])
+        changed = True
+    folder = project_folder(tree, rel)
+    if commit and folder is not None:   # never write into the user's own working copy
+        wheel = build_wheel(tree, folder, commit, deadline, say)
+        if wheel and lay_out(wheel, tree / base):
+            changed = True
+    return changed
+
+
 def has_tests(root: Path) -> bool:
     return any((root / d).is_dir() for d in ("tests", "test")) or any(root.glob("*/tests")) or any(root.glob("*/test"))
 
 
 def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra: list[str] | None = None,
-              from_tests: bool = False) -> dict:
+              from_tests: bool = False, own: str | None = None) -> dict:
     """{"status": SAME|DIFFERS|UNVERIFIED, "reason", "detail", "setup"} for one candidate."""
     commit = cand["commit"]
     env = dict(os.environ, DBT_SEND_ANONYMOUS_USAGE_STATS="false")
@@ -287,15 +395,21 @@ def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra
                 args += ["--dialect", "bigquery"]
         python, failed = environment(_missing(requirements), min(deadline, time.monotonic() + SETUP_SECONDS), say)
         env["PATH"] = str(Path(python).parent) + os.pathsep + env.get("PATH", "")
+        if own and not install_project(root, tree, cand, own, env,
+                                       min(deadline, time.monotonic() + SETUP_SECONDS), say):
+            return {"status": "UNVERIFIED", "reason": f"the project's own package `{own}` could not be built or imported"}
         left = deadline - time.monotonic()
         if left < 5:
             return {"status": "UNVERIFIED", "reason": "the time ran out while setting up"}
         kept = packages_dir(cwd) if cand["kind"] == "dbt" else None
         if kept and kept.is_dir() and not (cwd / "dbt_packages").exists():
             shutil.copytree(kept, cwd / "dbt_packages", symlinks=True)
+        allowed = min(left, TEST_SECONDS if from_tests else 180)
+        if cand["kind"] == "dbt" and allowed > 40:
+            args += ["--time-limit", str(int(allowed - 20))]   # answers for the models done, before it is stopped
         try:
             p = subprocess.run([python, "-m", "fixwitness", *args], cwd=cwd, env=env, capture_output=True, text=True,
-                               errors="replace", timeout=min(left, TEST_SECONDS if from_tests else 180))
+                               errors="replace", timeout=allowed)
         except subprocess.TimeoutExpired:
             return {"status": "UNVERIFIED", "reason": TOO_LONG}
         if kept and not kept.exists() and p.returncode == 0 and (cwd / "dbt_packages").is_dir():
@@ -310,9 +424,16 @@ def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra
             return {"status": "UNVERIFIED", "reason": text[:400]}
     out = read_result(cand["kind"], res)
     if out["status"] == "UNVERIFIED" and cand["kind"] == "python":
+        missing = None if own else NOT_INSTALLED.search(out["reason"])
+        module = next((g for g in missing.groups() if g), "").split(".")[0].replace("-", "_") if missing else ""
+        if module and (root / cand["path"]).is_file() and import_root(root, cand["path"], module) is not None:
+            again = check_one(root, cand, deadline, say, scratch, extra, from_tests, module)
+            if again["status"] != "UNVERIFIED" or not NOT_INSTALLED.search(again["reason"]):
+                return again
+            out = again
         more = None if extra else missing_requirement(root, out["reason"])
         if more:
-            return check_one(root, cand, deadline, say, scratch, [more], from_tests)
+            return check_one(root, cand, deadline, say, scratch, [more], from_tests, own)
     if note:
         out["setup"] = note
     if failed and out["status"] == "UNVERIFIED":
@@ -395,6 +516,17 @@ def blocker(reason: str) -> tuple[str, str]:
     return "other reasons", "see the reason on each line above"
 
 
+def project_tree(root: Path, commit: str, path: str) -> str:
+    """The git id of the project folder's content at a commit."""
+    return _git(root, "rev-parse", "--verify", "--quiet", f"{commit}:{'' if path == '.' else path}").strip()
+
+
+def compile_error(reason: str) -> tuple[str, str]:
+    """("old" or "new", what dbt said) for a compile failure."""
+    side = "old" if OLD_SIDE in reason else "new"
+    return side, re.sub(r"^.*?failed \(.*?\):\s*", "", reason) or reason
+
+
 def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> int:
     say = say or (lambda line: print(line, flush=True))
     start = time.monotonic()
@@ -406,15 +538,26 @@ def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> i
     root = Path(top)
     say(f"fixwitness try: looking for a change it can check (at most {int(budget)} seconds)")
     tried: list[tuple[dict, dict]] = []
-    stuck: Counter = Counter()
+    stuck: Counter = Counter()   # dbt compile failures in a row, per project
+    jump: Counter = Counter()    # changes of a project to pass over, further back where it may compile
+    broken: set[str] = set()     # contents of a project folder that dbt could not compile
     slow_tests = 0
     with tempfile.TemporaryDirectory(prefix="fixwitness_scratch_") as scratch:
         for cand in candidates(root, limit):
             if deadline - time.monotonic() < 10:
                 break
             where = (cand["kind"], cand["path"])
-            if stuck[where] >= 4:
+            if stuck[where] >= GIVE_UP_AFTER:
                 continue
+            if jump[where]:
+                jump[where] -= 1
+                continue
+            sides = {}
+            if cand["kind"] == "dbt" and cand["commit"]:
+                sides = {"old": project_tree(root, f"{cand['commit']}~1", cand["path"]),
+                         "new": project_tree(root, cand["commit"], cand["path"])}
+                if broken.intersection(filter(None, sides.values())):
+                    continue
             label = f"{cand['subject'][:70]}: {cand['path']}"
             try:
                 res = check_one(root, cand, deadline, say, Path(scratch))
@@ -429,11 +572,19 @@ def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> i
                 res = {"status": "UNVERIFIED", "reason": f"setup failed: {exc}"[:300]}
             res["reason"] = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", res["reason"]).split())
             tried.append((cand, res))
-            compile_failed = cand["kind"] == "dbt" and blocker(res["reason"])[0] == "dbt could not compile the project"
-            stuck[where] = stuck[where] + 1 if res["status"] == "UNVERIFIED" and compile_failed else 0
             if res["status"] in ("SAME", "DIFFERS"):
                 return _answer(cand, res, time.monotonic() - start, say)
             why = "nothing that changes results" if res["status"] == "VACUOUS" else res["reason"][:160]
+            if cand["kind"] == "dbt" and res["status"] == "UNVERIFIED" and blocker(res["reason"])[0] == COMPILE_FAILED:
+                stuck[where] += 1
+                if stuck[where] >= 3:   # 1, 2, 4, ... changes back: a long run of them rarely ends at the next one
+                    jump[where] = min(2 ** (stuck[where] - 3), 32)
+                side, said = compile_error(res["reason"])
+                why = f"dbt cannot compile the {side} version of this change: {said[:160]}"
+                if sides.get(side) and "took longer" not in res["reason"]:
+                    broken.add(sides[side])
+            else:
+                stuck[where] = 0
             say(f"  skipped {label}\n          {why}")
     _no_answer(tried, say)
     return 2
