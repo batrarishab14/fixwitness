@@ -2,6 +2,10 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify --engine mysql`: upgrade scripts and schema files with loader-style comments, zero-date defaults or already
+  applied statements now run, and the answer says what was left out.
+- `verify --engine`: upgrade scripts are run when `--schema` already holds the columns or indexes they add; spacing in a
+  definition is no longer a change.
 - `dbt-check`: stops at `--time-limit` (default 600 s) with a partial answer.
 - `try`: passes over commits dbt cannot compile, and imports or builds the project's own package when it is not
   installed.
