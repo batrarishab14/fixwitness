@@ -2,6 +2,14 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- Python checks: fixed a wrong "same" for functions that take any object, where records with differing keys give
+  different results; text and constants both versions name are tried, and a changed line that never ran gives no verdict.
+- `verify`: a change of `UNION ALL` to `UNION` (or the same on `INTERSECT` and `EXCEPT`) is never answered "same" when
+  no input could show it.
+- Python checks: an alias that repeats a name and a column selection before a grouping are no longer answered "cannot
+  tell".
+- `dbt-check`: a model that reads a seed with undocumented columns gets an answer when a column shares its name with a
+  `SELECT` alias.
 - `verify --engine mysql`: upgrade scripts and schema files with loader-style comments, zero-date defaults or already
   applied statements now run, and the answer says what was left out.
 - `verify --engine`: upgrade scripts are run when `--schema` already holds the columns or indexes they add; spacing in a
