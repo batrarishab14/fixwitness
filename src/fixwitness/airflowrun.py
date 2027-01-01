@@ -24,7 +24,7 @@ DIFFERENT, STATEMENTS, NO_DIFFERENCE, UNVERIFIED = "DIFFERENT", "STATEMENTS", "N
 SETTINGS = "SETTINGS_CHANGED"
 EXIT = {DIFFERENT: 1, STATEMENTS: 3, NO_DIFFERENCE: 3, SETTINGS: 3, UNVERIFIED: 3}
 _TYPES = ["integer", "timestamp", "date", "numeric", "boolean", "text", "integer[]", "text[]", "jsonb", "interval",
-          "time", "timestamptz", "bigint", "double precision", "geometry"]
+          "time", "timestamptz", "bigint", "double precision", "geometry", "uuid"]
 _POOL = {
     "text": ["a", "b", "1"], "integer": ["1", "2", "3"], "bigint": ["1", "2", "3"], "numeric": ["0.5", "1", "10"],
     "double precision": ["0.5", "1", "10"], "boolean": ["true", "false"],
@@ -35,6 +35,7 @@ _POOL = {
     "integer[]": ["{1,2}", "{3}"], "text[]": ["{a}", "{b,1}"], "jsonb": ['{"a": 1}', '{"a": 2}'],
     "geometry": ["SRID=4326;POINT(-97.74 30.27)", "SRID=4326;POINT(-97.75 30.28)", "SRID=4326;LINESTRING(-97.74 30.27,-97.75 30.28)"],
     "interval": ["1 hour", "1 day"], "time": ["00:00", "08:30", "23:59"],
+    "uuid": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"],
 }
 _QUIET = re.compile(r"(?i)^(set|begin|commit|rollback|vacuum|analy[sz]e|lock|grant|revoke|comment)\b")
 _ROWLESS = re.compile(r"(?i)^(refresh|drop\s+(index|function|type|sequence)|create\s+(unique\s+)?index|alter|call|do|"
@@ -68,6 +69,8 @@ _RESHAPES = re.compile(r"(?i)\b(create|drop|alter)\s+(or\s+replace\s+)?(temp\w*\
 _SEMANTIC = re.compile(r"aggregate function calls cannot (be nested|contain window function calls)"
                        r"|FOR UPDATE is not allowed with aggregate functions")
 _FILLED_LIMIT = re.compile(r"(?i)\blimit\s+'1'")   # quoted only where a run-time value was filled in
+_PROBE = re.compile(r"(?is)\s*select\s+(?:(?:1|version\(\)|current_database\(\)|current_schema(?:\(\))?|current_user|session_user)"
+                    r"(?:\s+as\s+\w+)?\s*,?\s*)+;?\s*")   # a check of the connection: it reads no table
 _RUNTIME_COLUMNS = re.compile(r"(?is)\W*insert\s+into\s+[\w.\"]+\s*\(\s*fwx_\w+\s*\)")
 
 
@@ -340,6 +343,11 @@ def _runtime_value(name: str, names: list[str], sql: str) -> str:
     if re.search(r"geom|point|polygon", words) or re.search(
             rf"(?i)\bst_\w+\s*\((?:[^()']|'[^']*'(?:::\w+)?|\([^()]*\))*?\b{name}\b", sql):
         return f"'SRID=4326;POINT(-97.7{4 + place % 5} 30.2{7 + place % 3})'::geometry"
+    cast = re.search(rf"(?i)\bcast\s*\(\s*{name}\s+as\s+(uuid|date|timestamp)|\b{name}\s*::\s*(uuid|date|timestamp)", sql)
+    if cast and (cast[1] or cast[2]).lower() == "uuid":
+        return f"'00000000-0000-4000-8000-{place + 1:012d}'"
+    if cast:
+        return f"'2024-01-0{5 + place % 4}'"
     if re.search(r"(^|_)(yr|year)", words):
         return f"'{2024 - place % 3}'"
     if re.search(r"date|time|(^|_)(ds|ts|day|month|start|end|since|until|from|to|after|before|at)($|_)", words):
@@ -996,10 +1004,14 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         definitions = _definitions(setup, a + b)
         declared = {**_project_tables(setup, a + b + definitions), **declared}
         spatial = spatial or any(re.search(r"(?i)\bst_\w+\s*\(|\bgeometry\b", d) for d in definitions)
+    probes = [bool(side) and all(_PROBE.fullmatch(q) for q in side) for side in (a, b)]
+    only = "statements were only added or only removed, so there is no old result to compare with"
+    if a and b and probes[0] != probes[1]:   # a connection check answers to no statement on the other side
+        a, b = [] if probes[0] else a, [] if probes[1] else b
+        only = "one side only checks the connection, so there is no old result to compare the other with"
     originals = list(a), list(b)
     deadline = time.monotonic() + budget_s
     if not a or not b:   # the other side may run these in a way that is not read, such as a .sql file or a hook method
-        only = "statements were only added or only removed, so there is no old result to compare with"
         side = "new" if b else "old"
         try:
             with pglocal.cluster(("postgis",) if spatial else ()) as con:

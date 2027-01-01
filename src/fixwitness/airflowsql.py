@@ -419,6 +419,7 @@ class Shape:
     functions: dict = field(default_factory=dict)   # name -> its code, to see a pure rename
     known: dict = field(default_factory=dict)       # the tasks whose id is written once, even when not all are
     bodies: dict = field(default_factory=dict)      # task id -> its code, for a function used as a task
+    untold: list = field(default_factory=list)      # the code that makes tasks whose id cannot be told
 
 
 def _squash(text: str) -> str:
@@ -512,6 +513,8 @@ def shape(source: str) -> Shape:
     told = ordered = True
     bodies: dict = {}
     twice: set = set()
+    untold: list = []
+    marks: set = set()   # decorators already read with their function
 
     def add(task_id, settings):
         nonlocal told
@@ -529,11 +532,17 @@ def shape(source: str) -> Shape:
                 if spelled == "task" or spelled.startswith("task."):   # a function used as a task; its arrows are calls
                     given = _settings(mark, scopes, ("task_id",)) if isinstance(mark, ast.Call) else {}
                     named = next((k.value for k in getattr(mark, "keywords", []) if k.arg == "task_id"), None)
-                    task_id = fold(named, set()) if named else node.name
+                    marks.add(mark)
+                    assumed: set = set()
+                    task_id = fold(named, assumed) if named else node.name
+                    ordered = False
+                    if task_id is None or assumed:
+                        told = False
+                        untold.append(ast.dump(node))
+                        continue
                     add(task_id, {"kind": (spelled, spelled), **given})
                     bodies[task_id] = functions[node.name]
-                    ordered = False
-        if not isinstance(node, ast.Call):
+        if not isinstance(node, ast.Call) or node in marks:
             continue
         name, keywords = _call_name(node), {k.arg: k.value for k in node.keywords if k.arg}
         if name in ("DAG", "dag"):
@@ -549,6 +558,7 @@ def shape(source: str) -> Shape:
             task_id = fold(keywords.get("task_id"), assumed)
             if task_id is None or assumed:   # made in a loop or a helper: which tasks there are cannot be told
                 told = False
+                untold.append(ast.dump(node))
                 continue
             kind = _RENAMED.get(kind, kind)
             add(task_id, {"kind": (kind, kind), **_settings(node, scopes, ("task_id", "dag"))})
@@ -600,7 +610,8 @@ def shape(source: str) -> Shape:
         elif isinstance(value, ast.Call) and _call_name(value) == "cross_downstream":
             ordered = False
     known = {k: v for k, v in tasks.items() if k is not None and k not in twice}
-    return Shape(dags, tasks if told else None, edges if told and ordered else None, functions, known, bodies)
+    return Shape(dags, tasks if told else None, edges if told and ordered else None, functions, known, bodies,
+                 sorted(untold))
 
 
 def _short(text: str) -> str:
@@ -658,6 +669,10 @@ def run_changes(old_source: str, new_source: str) -> list[str]:
     if a.tasks is None or b.tasks is None:   # which tasks there are cannot be told; those written once can be compared
         for task_id in sorted(set(a.known) & set(b.known)):
             out += _task_changes(task_id, a, b)
+        if a.untold == b.untold:   # the same code makes the other tasks, so an id the other file never names is new
+            for side, other, source, word in ((a, b, new_source, "removed"), (b, a, old_source, "added")):
+                out += [f"task {t} {word}" for t in sorted(set(side.known) - set(other.known))
+                        if not re.search(rf"(?<!\w){re.escape(t)}(?!\w)", source)]
         return out
     gone, came = sorted(set(a.tasks) - set(b.tasks)), sorted(set(b.tasks) - set(a.tasks))
 

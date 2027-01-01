@@ -287,3 +287,28 @@ def test_a_task_written_once_is_compared_when_others_come_from_a_loop():
            '    for n in names():\n        BashOperator(task_id=f"load_{n}", bash_command="load")\n')
     new = old.replace('bash_command="check"', 'bash_command="check --all"')
     assert airflowsql.run_changes(old, new) == ["task check bash_command: 'check' -> 'check --all'"]
+
+
+def test_a_task_decorator_that_names_its_id_is_one_task():
+    old = _tasks('@task(task_id="load_it")\ndef one():\n    return 1\n')
+    new = _tasks('@task(task_id="load_all")\ndef two():\n    return 2\n')
+    assert airflowsql.run_changes(old, new) == ["task load_it removed", "task load_all added"]
+
+
+def test_a_written_task_is_called_added_only_when_the_other_file_never_names_it():
+    loop = 'with DAG("d") as dag:\n    for n in names():\n        BashOperator(task_id=f"load_{n}", bash_command="load")\n'
+    more = loop + '    BashOperator(task_id="archive", bash_command="go")\n'
+    assert airflowsql.run_changes(loop, more) == ["task archive added"]
+    assert airflowsql.run_changes(more, loop) == ["task archive removed"]
+    assert airflowsql.run_changes(loop + "# archive\n", more) == []
+
+
+def test_a_connection_check_is_not_compared_with_a_write(postgres):
+    result = _check(["SELECT current_database(), current_user"], ["INSERT INTO t (a) VALUES (1)"])
+    assert result.status == airflowrun.STATEMENTS, result.detail
+
+
+def test_values_cast_by_the_statement_are_filled_with_that_type(postgres):
+    old = ["SELECT count(*) FROM runs WHERE kind = 'a'"]
+    new = ["SELECT count(*) FROM runs WHERE kind = 'a' AND run_id = CAST(:run AS uuid) AND at >= CAST(:ws AS timestamptz)"]
+    assert _check(old, new).status != airflowrun.UNVERIFIED
