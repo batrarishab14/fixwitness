@@ -99,6 +99,18 @@ class Loaders(unittest.TestCase):
         for kept in ("'\n--kept'", "--1;", "-- note"):
             self.assertIn(kept, cleaned)
 
+    def test_a_table_altered_before_the_script_creates_it_was_there_already(self):
+        script = "ALTER TABLE app.t ADD b int; CREATE TABLE app.t (a int); CREATE TABLE u (a int); ALTER TABLE u ADD b int;"
+        self.assertEqual(engineverify._creates_anew(script), {"u"})
+
+    def test_a_comment_after_code_with_no_space_is_removed_outside_strings_only(self):
+        text = "name varchar(20)\t  --name used\n, b int DEFAULT ' --x', c int --1\n"
+        cut, found = engineverify.bare_comments(text, engineverify._STRING_OR_TRAILING)
+        self.assertEqual(found, 1)
+        self.assertNotIn("--name", cut)
+        self.assertIn("' --x'", cut)
+        self.assertIn("--1", cut)
+
 
 class CaseInsensitive(FileEngine):
     name = "sqlserver"                               # the rules for a case-insensitive collation apply

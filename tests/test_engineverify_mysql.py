@@ -22,6 +22,12 @@ class RealMySql(unittest.TestCase):
         return engineverify.verify_engine(old, new, "mysql", schema, url=os.environ["FIXWITNESS_MYSQL_URL"],
                                           max_inputs=10)
 
+    def test_a_table_with_a_comment_after_code_and_no_space_is_created(self):
+        schema = "create table t (a int  --the amount\n, due datetime not null default '0000-00-00 00:00:00'\n);"
+        rec = self.check("SELECT a FROM t WHERE a > 1;", "SELECT a FROM t WHERE a > 2;", schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("no space", " ".join(rec["notes"]))
+
     def test_new_ids_are_the_same_on_every_run(self):
         schema = "create table s (a int); create table t (id int auto_increment primary key, a int);"
         rec = self.check("INSERT INTO t (a) SELECT a FROM s;", "INSERT INTO t (a) SELECT a FROM s WHERE 1 = 1;", schema)

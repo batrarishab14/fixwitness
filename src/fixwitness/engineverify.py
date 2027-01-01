@@ -251,9 +251,10 @@ _MYSQL = re.compile(r"""(?i:^[ \t]*delimiter[ \t][^\n]*)|'(?:[^'\\]|\\.|'')*'|"(
 
 _STRING_OR_BARE = re.compile(r"('(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|`[^`]*`|/\*.*?\*/|(?:\#|--\s)[^\n]*)|"
                              r"^[ \t]*--(?=[A-Za-z])[^\n]*", re.S | re.M)
+_STRING_OR_TRAILING = re.compile(_STRING_OR_BARE.pattern + r"|(?<=[ \t,(])--(?=[A-Za-z])[^\n]*", re.S | re.M)
 
 
-def bare_comments(text: str) -> tuple[str, int]:
+def bare_comments(text: str, pattern: re.Pattern = _STRING_OR_BARE) -> tuple[str, int]:
     """The script without lines that start `--` with no space, and how many there were. MySQL does not read them as
     comments, but the loaders of projects that write them drop them; as a statement they can only fail."""
     found = 0
@@ -264,7 +265,7 @@ def bare_comments(text: str) -> tuple[str, int]:
             return m.group(1)
         found += 1
         return ""
-    return _STRING_OR_BARE.sub(one, text), found
+    return pattern.sub(one, text), found
 
 
 def mysql_text(text: str) -> str:
@@ -375,6 +376,18 @@ def _creates(text: str) -> set[str]:
     found = re.findall(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?([\w.#\[\]\"`]+)", bare)
     found += re.findall(r"(?i)\bselect\b[^;]*?\binto\s+([\w.#\[\]\"`]+)\s", bare)
     return {n.split(".")[-1].strip('[]"`').lower() for n in found}
+
+
+def _creates_anew(text: str) -> set[str]:
+    """The tables a script creates and has not altered before that: only those can be missing when it starts."""
+    bare, out = _NOISE.sub(" ", text), set()
+    for name in _creates(text):
+        to_it = r"(?:[\w\[\]\"`]+\.)?[\[\"`]?" + re.escape(name) + r"(?![\w$#])"
+        altered = re.search(r"(?i)\balter\s+table\s+(?:if\s+exists\s+)?" + to_it, bare)
+        made = re.search(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?" + to_it, bare)
+        if not (altered and made and altered.start() < made.start()):
+            out.add(name)
+    return out
 
 
 def reads_clock(text: str) -> bool:
@@ -710,6 +723,7 @@ class Runner:
         self.left_out: list[str] = []    # columns and indexes of --schema that both scripts add themselves
         self.shared: set[str] = set()    # statements that both scripts hold
         self.skipped: dict = {}          # those of them that --schema had already applied: statement -> error
+        self.uncommented: set = set()    # --schema statements that ran only without their `--text` comments
         self.fresh = False               # the scripts define or alter objects, so each run needs a new space
         self._setup: list = []           # the calls that build a space, to repeat in a new one
         self._runs = 0
@@ -766,24 +780,36 @@ class Runner:
                 if made and made <= made_by_script or _SERVER.search(_NOISE.sub(" ", statement)):
                     continue
                 try:
-                    try:
+                    if mysql:
+                        self._create_mysql(cur, statement)
+                    else:
                         cur.execute(statement)
-                    except Exception as exc:
-                        if mysql and "Invalid default value" in str(exc):    # zero dates, from before strict mode
-                            cur.execute("SET @fw_mode = @@SESSION.sql_mode, SESSION sql_mode = ''")
-                            try:
-                                cur.execute(statement)
-                            finally:
-                                cur.execute("SET SESSION sql_mode = @fw_mode")
-                        elif not (mysql and "can't have a default value" in str(exc)):
-                            raise
-                        else:
-                            cur.execute(_TEXT_DEFAULT.sub(r"\1", statement))    # MariaDB allows these defaults
                 except Exception as exc:
                     if re.match(r"\s*create\s+(or\s+replace\s+)?table", _NOISE.sub(" ", statement), re.I) \
                             and "already" not in str(exc).lower():
                         self.failed.append(_short(exc))
         con.close()
+
+    def _create_mysql(self, cur, statement: str) -> None:
+        """Run a --schema statement, allowing what MySQL rejects today in schema files that install elsewhere."""
+        try:
+            cur.execute(statement)
+        except Exception as exc:
+            if "Invalid default value" in str(exc):               # zero dates, from before strict mode
+                cur.execute("SET @fw_mode = @@SESSION.sql_mode, SESSION sql_mode = ''")
+                try:
+                    cur.execute(statement)
+                finally:
+                    cur.execute("SET SESSION sql_mode = @fw_mode")
+            elif "can't have a default value" in str(exc):        # MariaDB allows these defaults
+                cur.execute(_TEXT_DEFAULT.sub(r"\1", statement))
+            else:
+                # `name varchar(20)  --note`: only once the server has refused it, as `1 --x` is arithmetic
+                cut, found = bare_comments(statement, _STRING_OR_TRAILING)
+                if not found or "syntax" not in str(exc).lower():
+                    raise
+                self.uncommented.add(statement)
+                self._create_mysql(cur, cut)
 
     def define(self, table: str, columns: list[tuple[str, str]]) -> None:
         """(Re)create an input table with these columns."""
@@ -1141,6 +1167,10 @@ def _check(engine, old: str, new: str, schema_text: str, dialect, max_inputs: in
            budget_s: int) -> dict:
     runner = Runner(engine, ordered)
     rec = _compare(runner, old, new, schema_text, dialect, max_inputs, seed, budget_s)
+    if runner.uncommented:
+        rec.setdefault("notes", []).append(f"{len(runner.uncommented)} statement(s) in --schema ran only with their "
+                                           "`--` comments that have no space removed, which the MySQL server itself "
+                                           "does not do")
     if runner.skipped:
         first, why = next(iter(runner.skipped.items()))
         rec.setdefault("notes", []).append(f"{len(runner.skipped)} statement(s) that both scripts hold were left out "
@@ -1181,7 +1211,7 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     old_p, new_p = split_script(old, engine.name), split_script(new, engine.name)
     runner.left_out = added
     runner.shared = {plain(p) for p in old_p} & {plain(p) for p in new_p}
-    runner.create(definitions, _creates(old) & _creates(new))
+    runner.create(definitions, _creates_anew(old) & _creates_anew(new))
     views = views_used(definitions, old + "\n" + new)
     tables = runner.read_tables(old + "\n" + new, views)
     if engine.name in ("sqlserver", "mysql"):
