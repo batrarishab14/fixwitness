@@ -559,6 +559,10 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
         cands = [(n, src) for n, (_, src) in scope.selected_sources.items()]
     if cands and not col.table and (len(cands) > 1 or col.name in facts.params):
         owners = _possible_owners(col.name, cands, scope, facts.declared)
+        if owners is None and not col.name in facts.params:
+            from fixwitness.sqlreadings import owner_of
+            assumed = owner_of(col.name, cands)
+            owners = [assumed] if assumed else None
         if owners is None:
             facts.problems.append(f"column {col.name} is not qualified and more than one table is in scope")
             return []
@@ -737,8 +741,8 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
                 return _extend_field_keys(arr_keys, ("[]",), facts)
             return []
         _names_u = _unnest_names(sel)
-        if _usage_infer() and (_names_u is None or (col.table and col.table.lower() in _names_u)):
-            # opt-in: UNNEST(arr) AS e, `e.field` reads a field of the array's element struct
+        if (col.table and _names_u and col.table.lower() in _names_u) or (_usage_infer() and _names_u is None):
+            # UNNEST(arr) AS e: `e.field` reads a field of the array's element struct (without an alias: opt-in)
             arr_keys = _unnest_array_keys(sel, n, scope, facts, depth)
             if arr_keys:
                 return _extend_field_keys(arr_keys, ("[]", col.name), facts)
@@ -1464,6 +1468,10 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
                     fk = _decide(p[-1], {})   # opt-in: no evidence, so the field name decides (text when it says nothing)
                     usage_guesses.append(f"{t}.{c}.{field_name} {fk}")
                     field_kinds[p] = fk
+                    continue
+                from fixwitness.sqlreadings import only_passed_through
+                if only_passed_through(sqls, dialect, p[-1]):   # carried to the output: any type gives the same answer
+                    field_kinds[p] = _decide(p[-1], {})
                     continue
                 nested_problems.append(f"struct field {c}.{field_name} has no provable type")
                 missing = True
@@ -2309,6 +2317,10 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
         from fixwitness.transfer import WAREHOUSES, transfer_notes
         if dialect in WAREHOUSES:
             notes = transfer_notes(list(texts), dialect)
+            if dialect == "bigquery" and len(notes) > 1:   # what bqexact emulates no longer keeps a verdict back
+                from fixwitness import bqexact
+                from fixwitness.transfer import PREFIX
+                notes = bqexact.unhandled(notes, PREFIX) or [notes[0].rsplit("; ", 1)[0] + "; no construct known to differ was found in the SQL"]
             only_head = len(notes) == 1 and notes[0].endswith("no construct known to differ was found in the SQL")
             if only_head and _round_trips(texts, dialect):
                 pass   # every construct maps to DuckDB through sqlglot and none is a known difference: run (the verdict keeps its transfer note)
@@ -2473,6 +2485,17 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         "sqls": (old_text, new_text), "star_active": False,
         "inferred_star": set(), "star_unresolved_msg": None, "usage_infer": usage_infer,
     }
+    from fixwitness import sqlreadings
+    pairs = sqlreadings.function_pairs(old_text, new_text, dialect)
+    if pairs:
+        per_function = sqlreadings.combined(pairs, lambda a, b: verify_sql(
+            a, b, schema_text, dialect, max_cases, seed, ordered, prove, project_old, project_new, model_name, manifest_old,
+            manifest_new, dbt_parse, emit_schema_template, shared_lineage, null_order_runs, window_runs, usage_infer,
+            catalog, time_budget_seconds))
+        if per_function is not None:
+            return per_function
+    ambiguous: dict = {}
+    seen_token = sqlreadings.AMBIGUOUS.set(ambiguous)
     token = _STAR_CTX.set(ctx)
     try:
         from fixwitness.equiv.sql_adapter import time_budget
@@ -2482,7 +2505,15 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                                    shared_lineage, null_order_runs, window_runs, catalog)
     finally:
         _STAR_CTX.reset(token)
+        sqlreadings.AMBIGUOUS.reset(seen_token)
     _downgrade_vacuous_pass(rec)
+    if rec.get("status") == "NEEDS_SCHEMA" and ambiguous and sqlreadings.OWNERS.get() is None and not schema_text:
+        again = sqlreadings.every_owner(lambda: verify_sql(
+            old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove, project_old, project_new, model_name,
+            manifest_old, manifest_new, dbt_parse, emit_schema_template, shared_lineage, null_order_runs, window_runs,
+            usage_infer, catalog, time_budget_seconds), rec, ambiguous)
+        if again is not rec:
+            return again
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
         rec["status"] = "NEEDS_SCHEMA"
         rec["detail"] = f"nothing was run: {ctx['star_unresolved_msg']}"
@@ -3055,6 +3086,8 @@ def repro_sql(rec: dict) -> str:
                 if dia == "bigquery":
                     from fixwitness.sql import shift_unnest_offsets
                     shift_unnest_offsets(_t, schema)   # same rewrite the run used, so the repro replays the same rows
+                    from fixwitness.bqexact import emulate
+                    _t = emulate(_t)
                 q = _t.sql(dialect="duckdb")
             except Exception:
                 pass
@@ -3197,7 +3230,11 @@ def verify_command(args) -> int:
         if args.json:
             print(json.dumps(rec, indent=2))
         else:
-            rendered = sqlequiv.render(rec).replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1)
+            if rec.get("verdict") == "different" and "counterexample" not in rec:   # read from the SQL: nothing was run
+                rendered = f"fixwitness sql-equiv: DIFFERENT - {rec.get('detail', '')}"
+            else:
+                rendered = sqlequiv.render(rec)
+            rendered = rendered.replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1)
             head, *rest = rendered.splitlines()
             print(head)
             for w in rec.get("warnings", []):
