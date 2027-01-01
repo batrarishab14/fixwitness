@@ -230,7 +230,7 @@ def _templates(sql: str, assumed: set) -> str:
     def param(m):
         before = sql[max(0, m.start() - 60):m.start()]
         assumed.add("query parameters given fixed values")
-        dated = _DATEISH.search(m.group("name") or "") or re.search(
+        dated = _DATEISH.search(m.groupdict().get("name") or "") or re.search(
             r"(?i)(date|time|dt|day|month)\w*(\W*(=|<|>|between|and|::)\W*|\s+between\s+\S+\s+and\s+)$", before)
         value = f"'{DATE}'" if dated else "'1'"
         if re.search(r"(?i)\b(any|all)\s*\(\s*$", before):   # the parameter is a list
@@ -273,7 +273,10 @@ def _templates(sql: str, assumed: set) -> str:
     sql = re.sub(r"(?i)(\b(?:in|values)\s+)(fwx_\w+)\b(?![.(])",
                  lambda m: m[0] if m.string[:m.start()].count("'") % 2 else m[1] + "('1')", sql)
     sql = re.sub(r"(?i)((?:=|<>|!=|<=|>=|<|>|\bin\s*\(|\bbetween\b|\blike\b|\blimit\b)\s*)(fwx_\w+)\b(?![.(])", value, sql)
-    return re.sub(r"(?<!%)%(\((?P<name>[\w:.-]+)\))?s", param, sql).replace("%%", "%")
+    sql = re.sub(r"(?<!%)%(\((?P<name>[\w:.-]+)\))?s", param, sql).replace("%%", "%")
+    if re.match(r"(?is)\s*(create|prepare)\b", sql):   # there $1 is an argument of the thing being defined
+        return sql
+    return re.sub(r"(?s)('(?:[^']|'')*'|\$(\w*)\$.*?\$\2\$)|\$\d+\b", lambda m: m[0] if m[1] else param(m), sql)
 
 
 def _strip_comments(sql: str) -> str:
