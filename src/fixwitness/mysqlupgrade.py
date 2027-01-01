@@ -435,6 +435,8 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
             continue
         tried += 1
         found = kind(a, b, data)
+        if edge and found == "order":
+            found = None                # unusual text sorts differently with each server image's collation library
         if (found and edge and flavor.ties and a[0] == b[0] == "ok"
                 and upgradevalues.folded(a[1]) == upgradevalues.folded(b[1])):
             found = None                # which of two equal values is shown is not a change
