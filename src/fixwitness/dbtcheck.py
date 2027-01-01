@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from fixwitness import dbtimpact, dbtmode, dbtoverrides, dbtunit, incremental
@@ -49,6 +50,9 @@ RETRY_DIRECT = ("TOO_DEEP", "NEEDS_SCHEMA", "UNSURE", "UPSTREAM_MISSING_RELATION
 DIRECT_NOTE = "checked on the rows of the tables it reads directly (upstream models not applied)"
 POSTGRES_HINT = (" To run it on Postgres itself: --postgres-url postgres://USER@HOST:PORT/DB (use a throwaway database; "
                  "generated rows go into temporary tables).")
+
+
+DEFAULT_TIME_LIMIT = 600.0   # dbt-check's whole run, in seconds
 
 
 class CheckError(Exception):
@@ -530,9 +534,10 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
           schema_text: str | None = None, dialect: str | None = None, max_cases: int = 200, seed: int = 1337,
           planner: bool = False, warehouse_rules: bool = False, local: bool = False,
           catalog: str | Path | None = None, postgres_url: str | None = None, direct: bool = True,
-          real_types: bool = True, build_upstream: bool = False) -> dict:
+          real_types: bool = True, build_upstream: bool = False, time_limit: float = 0) -> dict:
     """The dbt-impact result for the project against its base, with "answer" on the result and on each model row,
     and `unit_test` / `unit_test_skipped` on each different model. Raises CheckError on a setup problem."""
+    deadline = time.time() + time_limit if time_limit else None   # compiling counts towards it
     project = Path(project_dir)
     if manifest is None and not (project / "dbt_project.yml").is_file():
         raise CheckError(f"no dbt_project.yml in {project.resolve()}: run from the dbt project folder or pass --project-dir")
@@ -594,7 +599,7 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                                         max_cases=max_cases, seed=seed, out_dir=str(tdp / records),
                                         old_catalog=cat0, new_catalog=cat1, planner=planner,
                                         warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=only_local, only=only,
-                                        render_failed=unreached)
+                                        render_failed=unreached, deadline=deadline)
             sides = [json.loads(Path(p).read_text(encoding="utf-8")) for p in (old_m, new_m)]
             _refuse_compile_sql(found, *sides, unrendered)
             _refuse_mixed_incremental(found, *sides)
@@ -608,7 +613,8 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
         if left_out:
             res["not_checked"] = [*(res.get("not_checked") or []),
                                   "nodes that do not compile on this warehouse and were left out: " + ", ".join(left_out)]
-        if direct and not local and any(_retry(r) for r in res.get("models") or []):
+        if direct and not local and (deadline is None or time.time() < deadline) \
+                and any(_retry(r) for r in res.get("models") or []):
             _merge_direct(res, impact("records_direct", True))
             dbtimpact.carry_same(res)
         _hint_postgres(res, postgres_url)
@@ -662,7 +668,8 @@ def check(project_dir: str | Path = ".", *, base: str | None = None, state: str 
                 return dbtimpact.dbt_impact.__wrapped__(str(a), str(b), schema_text=schema_text, dialect=dialect,
                                             max_cases=max_cases, seed=seed, out_dir=str(tdp / "records_inc"),
                                             old_catalog=types[0], new_catalog=types[1], planner=planner,
-                                            warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=True)
+                                            warehouse_rules=warehouse_rules, postgres_url=postgres_url, local=True,
+                                            deadline=deadline)
 
             with _base_worktree(project, base or "HEAD") as old_project:
                 incremental.check_incremental(res, project, old_project, old_m, new_m, tdp,
@@ -855,6 +862,9 @@ def main(argv: list[str] | None = None) -> int:
                    "with its upstream models inlined")
     p.add_argument("--postgres-url", default=None, metavar="URL", help="a Postgres project: run old and new on this "
                    "server as written (postgres://USER@HOST:PORT/DB, password from PGPASSWORD). Use a throwaway database")
+    p.add_argument("--time-limit", type=float, default=DEFAULT_TIME_LIMIT, metavar="SECONDS",
+                   help="stop checking after this long and report the answers reached; models not reached are "
+                        f"unverified (default {int(DEFAULT_TIME_LIMIT)}, 0 = no limit)")
     p.add_argument("--comment", default=None, metavar="FILE", help="also write the pull-request comment (Markdown) here")
     p.add_argument("--json", action="store_true", dest="as_json", help="print the full result as JSON")
     p.add_argument("--fail-on", choices=("different", "unverified", "never"), default=None,
@@ -867,7 +877,8 @@ def main(argv: list[str] | None = None) -> int:
                     dialect=a.dialect, max_cases=a.max_cases, seed=a.seed, planner=a.planner,
                     warehouse_rules=a.warehouse_rules, local=a.local, catalog=a.catalog,
                     postgres_url=a.postgres_url or os.environ.get("FIXWITNESS_POSTGRES_URL") or None,
-                    direct=not a.no_direct, real_types=not a.no_column_types, build_upstream=a.build_upstream)
+                    direct=not a.no_direct, real_types=not a.no_column_types, build_upstream=a.build_upstream,
+                    time_limit=a.time_limit)
     except CheckError as exc:
         print(f"fixwitness dbt-check: {exc}", file=sys.stderr)
         return 2

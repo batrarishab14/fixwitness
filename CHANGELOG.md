@@ -2,7 +2,14 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `dbt-check`: stops at `--time-limit` (default 600 s) with a partial answer.
+- `try`: passes over commits dbt cannot compile, and imports or builds the project's own package when it is not
+  installed.
 - `version-diff`: a version that crashes, or a function that returns nothing, is UNVERIFIED (exit 3), not PASS.
+- `upgrade sqlserver QUERY.sql --schema tables.sql --from 110 --to 160`: runs a script under two database compatibility
+  levels on one throwaway SQL Server and shows the rows on which the results differ. It never reports success.
+- `upgrade mysql`, `postgres` and `sqlserver` also try geometry written as text, long documents for full-text queries
+  and times around a written time.
 - `verify`: a BigQuery query that spells one column two ways (`itemid`, `ITEMID`) no longer fails every generated input.
 - `verify` / `equiv --before`: Python results name the old file instead of `None` or `HEAD`.
 - `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.

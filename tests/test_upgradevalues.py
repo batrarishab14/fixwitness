@@ -29,3 +29,11 @@ def test_ties_fold_together():
 
 def test_interval_columns_get_half_minutes():
     assert "00:02:30" in uv.pool("interval", "select extract(epoch from t) from c", "postgres")
+
+
+def test_parsed_columns_long_documents_and_written_times():
+    assert "POINT(1.0 2.0)" in uv.pool("varchar", "select ST_GeomFromText(wkt) from t", "mysql", "wkt")
+    assert any(len(v.split()) > 60 for v in uv.pool("text", "select ts_headline(body, to_tsquery('quick & cat')) "
+                                                            "from t", "postgres", "body"))
+    times = uv.pool("datetime", "select * from t where at >= '2024-06-01 09:00:00+05:00'", "mysql")
+    assert any(v.hour == 4 for v in times)

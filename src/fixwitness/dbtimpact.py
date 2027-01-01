@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 import tempfile
 from pathlib import Path
 
@@ -403,6 +404,15 @@ def _build_model_schema(old_sql: str, new_sql: str, user_schema: dict, manifest_
 # Per-model time limit: each model's check gets this many seconds by default (0 = no limit). Large dbt projects
 # (dbt_quickbooks, dbt_netsuite) had models that ran for over an hour and stalled the whole run.
 DEFAULT_MODEL_TIMEOUT = 300.0
+OUT_OF_TIME = "not checked: the time limit for the whole run was reached"
+
+
+def _left(deadline: float | None, model_timeout: float) -> float:
+    """Seconds the next check may take: the model's own limit, and no more than is left of the whole run's."""
+    if deadline is None:
+        return model_timeout
+    left = max(deadline - time.time(), 0.001)   # 0 would mean "no limit"
+    return min(model_timeout, left) if model_timeout else left
 
 
 def _compare_model(old_sql: str, new_sql: str, schema: dict, inputs_source: str, notes: list[str],
@@ -715,11 +725,13 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                pin_known: bool | None = None, postgres_url: str | None = None,
                warehouse_rules: bool = False, planner: bool = False,
                require_coverage: bool = False, local: bool = False, model_timeout: float | None = None,
-               only: set[str] | None = None) -> dict:
+               only: set[str] | None = None, deadline: float | None = None) -> dict:
     """Downstream impact between two compiled dbt manifests, using generated source inputs.
 
     `model_timeout`: seconds each model's check may take (default DEFAULT_MODEL_TIMEOUT, 300; 0 = no limit). A model
     that reaches it is UNVERIFIED with reason_code TIMEOUT, and the rest of the run goes on.
+    `deadline` (time.time() value): the end of the whole run. Models not answered by then are UNVERIFIED with reason_code
+    TIMEOUT, and the answers reached until then are returned.
 
     `postgres_url` (off by default): for a Postgres project, run old and new on that Postgres server (see
     fixwitness.pgrun) instead of declining with "a DuckDB result has not been measured against it".
@@ -778,7 +790,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
     unseen = [] if any(m in g0.models and m in g1.models for m in changed) else _changes_no_model_shows(raw0, raw1)
     if unseen and not on_postgres_requested(postgres_url, adapter):
         compared = _compare_tests(unseen, raw0, raw1, g0, g1, adapter, user_schema, all_constraints, max_cases, seed,
-                                  DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout))
+                                  _left(deadline, DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout)))
         if any(r["status"] == "DIFFERS" for r in compared):
             return _summarise(compared, g0, g1, [], local=local)
     if unseen:
@@ -894,7 +906,7 @@ def dbt_impact(old_manifest: str | Path | dict, new_manifest: str | Path | dict,
                        manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules,
                        pin_known, planner=planner, require_coverage=require_coverage, local=local,
                        model_timeout=DEFAULT_MODEL_TIMEOUT if model_timeout is None else float(model_timeout), unseen=unseen,
-                       stated=stated)
+                       stated=stated, deadline=deadline)
     _refuse_command_dependent(results, raw0, raw1, g0, g1, rd0, rd1)
     typed = _declared_types(raw0, raw1, g0, g1, include_models=local)
     # a 32-bit column stores 0.1 as 0.10000000149, so a value cast to it is not the value the check ran on
@@ -1039,14 +1051,16 @@ def _statement_tokens(sql: str, dialect: str) -> list | None:
 def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g0, g1, adapter, user_schema,
                    manifest_schema, all_constraints, max_cases, seed, out_dir, on_postgres, warehouse_rules=False,
                    pin_known=False, planner=False, require_coverage=False, local=False, model_timeout: float = 0,
-                   unseen: dict[str, str] | None = None, stated: set | None = None) -> None:
+                   unseen: dict[str, str] | None = None, stated: set | None = None,
+                   deadline: float | None = None) -> None:
     from fixwitness import dbtworker
     changed_now = [m for m in targets if targets[m] != "downstream"]
     started = len(results)
     check = dict(bare0=bare0, bare1=bare1, adapter=adapter, user_schema=user_schema, manifest_schema=manifest_schema,
                  all_constraints=all_constraints, max_cases=max_cases, seed=seed, out_dir=out_dir,
                  on_postgres=on_postgres, warehouse_rules=warehouse_rules, pin_known=pin_known, planner=planner,
-                 require_coverage=require_coverage, local=local, model_timeout=model_timeout, stated=stated)
+                 require_coverage=require_coverage, local=local, model_timeout=model_timeout, stated=stated,
+                 deadline=deadline)
     alone = not (on_postgres or warehouse_rules)
     # the changed models first: a model downstream may take its answer from theirs
     for downstream in (False, True):
@@ -1083,7 +1097,7 @@ def _check_targets(targets, results, failed_map, failed_closure, bare0, bare1, g
 def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapter: str, user_schema: dict,
                manifest_schema: dict, all_constraints, max_cases: int, seed: int, out_dir, on_postgres: bool,
                warehouse_rules: bool, pin_known: bool, planner: bool, require_coverage: bool, local: bool,
-               model_timeout: float, stated: set | None = None) -> dict:
+               model_timeout: float, stated: set | None = None, deadline: float | None = None) -> dict:
     """Compare one model's old and new SQL and write the answer into `row`."""
     from fixwitness import whrules
     try:
@@ -1112,6 +1126,9 @@ def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapte
             row["same_columns"] = True
             row.update(status="SAME", proved=True, inputs=0, evidence="identical statement",
                        reason="the same query: only comments, spacing or an optional join keyword differ")
+            return row
+        if deadline is not None and time.time() >= deadline:
+            row.update(status="UNVERIFIED", reason_code="TIMEOUT", reason=OUT_OF_TIME)
             return row
         try:
             if local:
@@ -1147,12 +1164,14 @@ def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapte
                 return row
         with whrules.emulating(rules) if rules else contextlib.nullcontext():
             res = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
-                                      planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
+                                      planner=planner, require_coverage=require_coverage,
+                                      time_limit=_left(deadline, model_timeout))
             if rules and whrules.tie_sensitive([o, n], adapter):
                 rec_f = res.get("record")
                 with whrules.reversed_rows():
                     back = _compare_model(o, n, schema, src, notes, adapter, max_cases, seed, constraints,
-                                      planner=planner, require_coverage=require_coverage, time_limit=model_timeout)
+                                      planner=planner, require_coverage=require_coverage,
+                                      time_limit=_left(deadline, model_timeout))
                 res = whrules.judge_two_orders(res, back)
                 if rec_f is not None and res.get("status") in ("SAME", "DIFFERS"):
                     res["record"] = rec_f
@@ -1177,7 +1196,7 @@ def _check_one(row: dict, m: str, role: str, *, bare0: dict, bare1: dict, adapte
                                       + res["reason"])
         if res["status"] == "SAME" and not res.get("proved"):
             res = _check_cast_inputs(res, o, n, schema, src, notes, adapter, max_cases, seed, constraints,
-                                     stated or set(), model_timeout)
+                                     stated or set(), _left(deadline, model_timeout))
         rec = res.pop("record", None)
         row.update(res)
         if res["status"] == "SAME" and role != "downstream":

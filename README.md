@@ -126,6 +126,7 @@ pip install "fixwitness-data[duckdb,dialects] @ git+https://github.com/batrarish
 | Library or engine upgrade, code unchanged (`fixwitness upgrade pandas|polars|duckdb|postgres`) | works; 6 of 8 documented release-note changes caught, 2 more reported as loud (the API was removed, so the code crashes after the upgrade) and 0 of 6 controls flagged; see [measured results](docs/RESULTS.md); PostgreSQL only run with the same version on both sides here |
 | MySQL upgrade (`fixwitness upgrade mysql QUERY.sql --schema schema.sql`, 5.7 to 8.4 by default, needs Docker) | early: 9, 5, 4 and 10 of 10 documented breaks caught on four unseen sets, 0 of 40 safe queries flagged; it never reports success (no difference exits 2); see [measured results](docs/RESULTS.md) |
 | PostgreSQL upgrade by image (`fixwitness upgrade postgres QUERY.sql --schema schema.sql --from 11 --to 17`, needs Docker) | early: 5 to 9 of 10 documented breaks caught on each of seven unseen sets (the latest, 9), 1 of 70 safe queries flagged on first runs (3 of the first 60 are flagged by the current version, on NaN or badly formed text); it never reports success (no difference exits 2); see [measured results](docs/RESULTS.md) |
+| SQL Server compatibility level (`fixwitness upgrade sqlserver QUERY.sql --schema schema.sql --from 110 --to 160`, needs Docker) | new: on two practice sets, first runs caught 5 and 9 of 10 changes and flagged 1 and 0 of 10 safe queries; no separate final set has been run; see [measured results](docs/RESULTS.md) |
 | A fix or refactor to a dbt model, SQL file or script (`fixwitness check`) | works |
 
 **Numbers:** see [measured results](docs/RESULTS.md), with who wrote the cases and whether the tool was tuned on them.
@@ -371,7 +372,8 @@ git checkout models/marts/orders.sql && dbt run --empty && dbt test --select tes
 ```
 
 On your own project: run `fixwitness dbt-check` in the project folder after editing (it uses your profile to compile only;
-models never run on your data). Exit code 0 same, 1 different, 2 unverified. *Unverified* is never a pass: the line says
+models never run on your data). It stops checking after 600 seconds (`--time-limit`, 0 for no limit) and reports the
+answers reached; the other models are unverified. Exit code 0 same, 1 different, 2 unverified. *Unverified* is never a pass: the line says
 what is missing. For an incremental model whose
 edit is inside `is_incremental()`, it also compiles both versions as an incremental run (in a temporary copy of the
 project, with `{{ this }}` as a generated input): different rows are reported as *different*; no difference stays
@@ -785,6 +787,19 @@ On 30 newer breaks that raise no error (both servers) the two checks caught 26 a
 (run once). On a second new set, after later changes, they caught 27 and flagged none (run once; see
 [measured results](docs/RESULTS.md)). Numbers are compared with every digit the server prints, so a
 version that only prints a floating-point value differently counts as a difference.
+
+## Upgrading SQL Server compatibility level (`fixwitness upgrade sqlserver`)
+
+```bash
+pip install pymssql sqlglot             # and Docker
+fixwitness upgrade sqlserver report.sql --schema schema.sql --from 110 --to 160
+```
+
+One throwaway SQL Server holds two databases that differ only in `COMPATIBILITY_LEVEL` (100 to 160). The same rows go
+into both, the script runs as written, and a reported difference comes with the rows and a script that reproduces it. A
+difference that comes and goes with the query plan is dropped, so which of two tied rows wins is not checked. This
+checks a change of level, not a move to a newer server. As with MySQL, it never reports success: no difference exits 2.
+It is new and has been measured on practice sets only (see [measured results](docs/RESULTS.md)).
 
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
 
