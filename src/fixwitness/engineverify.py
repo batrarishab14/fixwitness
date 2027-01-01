@@ -988,8 +988,9 @@ class Runner:
         return out if self.ordered else sorted(out)
 
 
-# MySQL: table exists, unknown table, column exists, index exists, nothing to drop
-_ALREADY = (1050, 1051, 1060, 1061, 1091)
+# MySQL: table exists, unknown table, column exists, index exists, second primary key, nothing to drop, foreign
+# key exists
+_ALREADY = (1050, 1051, 1060, 1061, 1068, 1091, 1826)
 
 
 # pymssql names a result column's type only by a number that stands for a family of types

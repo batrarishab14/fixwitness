@@ -35,6 +35,15 @@ class RealMySql(unittest.TestCase):
         self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
         self.assertIn("strict mode", " ".join(rec["notes"]))
 
+    def test_a_primary_or_foreign_key_that_is_already_there_is_left_out(self):
+        schema = ("create table p (id int primary key); create table c (p int, constraint fk_c foreign key (p) "
+                  "references p (id));")
+        script = ("ALTER TABLE p ADD PRIMARY KEY (id); ALTER TABLE c ADD CONSTRAINT fk_c FOREIGN KEY (p) "
+                  "REFERENCES p (id); SELECT p FROM c WHERE p > {};")
+        rec = self.check(script.format(1), script.format(2), schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("left out", " ".join(rec["notes"]))
+
     def test_new_ids_are_the_same_on_every_run(self):
         schema = "create table s (a int); create table t (id int auto_increment primary key, a int);"
         rec = self.check("INSERT INTO t (a) SELECT a FROM s;", "INSERT INTO t (a) SELECT a FROM s WHERE 1 = 1;", schema)
