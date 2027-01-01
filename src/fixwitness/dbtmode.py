@@ -1150,6 +1150,34 @@ def seed_table(paths: list[Path], dest: Path, stored: list[str] | None = None) -
     return dest
 
 
+_SEED_KINDS = (("bigint", re.compile(r"[+-]?\d+")),
+               ("double", re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")),
+               ("date", re.compile(r"\d{4}-\d\d-\d\d")),
+               ("timestamp", re.compile(r"\d{4}-\d\d-\d\d([ T]\d\d:\d\d(:\d\d(\.\d+)?)?)?")),
+               ("boolean", re.compile(r"(?i)true|false")))
+
+
+def seed_column_types(path: Path) -> dict[str, str]:
+    """{column: SQL type} of a seed file: the header, each typed by the values below it. A column with no value, or
+    with values of mixed shapes, is text."""
+    import csv
+    import itertools
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as fh:
+            rows = list(itertools.islice(csv.reader(fh), 10001))
+    except (OSError, UnicodeDecodeError, csv.Error):
+        return {}
+    if not rows:
+        return {}
+    out: dict[str, str] = {}
+    for i, name in enumerate(rows[0]):
+        values = [r[i].strip() for r in rows[1:] if i < len(r) and r[i].strip().lower() not in AGATE_NULLS]
+        kind = next((k for k, shape in _SEED_KINDS if values and all(shape.fullmatch(v) for v in values)), "varchar")
+        if name:
+            out[name] = kind
+    return out
+
+
 def seed_sample(path: Path, dest: Path) -> Path:
     """The seed itself, or its header and first SEED_ROWS rows when it is longer."""
     import csv

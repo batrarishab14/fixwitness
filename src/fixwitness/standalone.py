@@ -1074,7 +1074,8 @@ def _collect(tree, facts: _Facts):
             if _names_select_alias(col, scope, facts):
                 continue   # GROUP BY k / HAVING k / ORDER BY k after `expr AS k`: not an input column
             keys = _resolve(col, scope, facts)
-            if facts.lateral_alias and any(k[0] != "_derived" for k in keys) and _may_be_select_alias(col, scope):
+            if facts.lateral_alias and any(k[0] != "_derived" for k in keys) and _may_be_select_alias(col, scope) \
+                    and not _a_source_has(col.name, scope, facts):
                 # a source column wins when there is one, else the SELECT's own alias: the SQL cannot say which,
                 # and inventing the column made two different queries agree
                 facts.problems.append(f"column {col.name} is also a SELECT alias, so it may not be an input column")
@@ -1152,13 +1153,20 @@ def _names_select_alias(col, scope, facts: _Facts) -> bool:
                and not any(c.name.lower() == name for c in e.this.find_all(exp.Column))
                for e in select.expressions):
         return False
+    return not _a_source_has(name, scope, facts)
+
+
+def _a_source_has(name: str, scope, facts: _Facts) -> bool:
+    """A declared table, CTE or subquery in scope has a column of this name, which the database takes before an alias."""
+    from sqlglot import exp
+    low = name.lower()
     for _, src in scope.selected_sources.values():
         if isinstance(src, exp.Table):
-            if any(c.lower() == name for c in (facts.declared or {}).get(src.name, {})):
-                return False
-        elif any(n.lower() == name for n in getattr(src.expression, "named_selects", [])):
-            return False   # a CTE or subquery in scope has a column of that name
-    return True
+            if any(c.lower() == low for c in (facts.declared or {}).get(src.name, {})):
+                return True
+        elif any(n.lower() == low for n in getattr(src.expression, "named_selects", [])):
+            return True
+    return False
 
 
 def _evidence(col, key, scope, facts: _Facts):
