@@ -212,3 +212,10 @@ def test_values_only_known_at_run_time_are_not_called_changed():
     made = ('def build(spec):\n    extra = spec["args"]\n    with DAG(spec["id"], **extra) as dag:\n'
             '        BashOperator(task_id="t", bash_command=f"run {spec[\'x\']}")\n')
     assert airflowsql.run_changes(fixed, made) == []
+
+
+def test_numbered_parameters_are_given_values():
+    assert _found('conn.fetch("SELECT a FROM t WHERE id = ANY($1::int[]) AND dt >= $2", ids, cutoff)') == \
+        ["SELECT a FROM t WHERE id = ANY('{1}'::int[]) AND dt >= '2024-01-05'"]
+    assert _found('q = "CREATE FUNCTION f(int) RETURNS int AS $$ SELECT $1 $$ LANGUAGE sql"') == \
+        ["CREATE FUNCTION f(int) RETURNS int AS $$ SELECT $1 $$ LANGUAGE sql"]
