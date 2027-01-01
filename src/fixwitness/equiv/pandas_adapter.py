@@ -177,7 +177,7 @@ def to_table(result, cross_framework: bool = False) -> Table:
         cols = ["/".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in df.columns]
         rows = [tuple(_py(v) for v in r) for r in df.itertuples(index=False, name=None)]
         if cross_framework:  # a pandas NaN is a polars null
-            rows = [tuple(None if isinstance(v, float) and v != v else v for v in r) for r in rows]
+            rows = [tuple(None if isinstance(v, float) and v != v else midnight_as_date(v) for v in r) for r in rows]
         dtypes = None if cross_framework else ("pandas", [_dtype_name(d) for d in df.dtypes])
         return Table(cols, rows, dtypes=dtypes)
     if not (inspect.isroutine(result) or isinstance(result, (type, functools.partial))) and getattr(result, "__dict__", None):
@@ -193,6 +193,14 @@ def to_table(result, cross_framework: bool = False) -> Table:
             return Table(["value"], [(result_text(result),)])
         return Table(["value"], [(str(_py(result)),)])   # the printed form; the values inside are in parts (observe.py)
     return Table(["value"], [(_py(result),)])
+
+
+def midnight_as_date(v):
+    """pandas has no date type: across libraries a naive timestamp at midnight is the date."""
+    from datetime import datetime, time
+    if isinstance(v, datetime) and v.tzinfo is None and v.time() == time() and not getattr(v, "nanosecond", 0):
+        return v.date()
+    return v
 
 
 def _py(v):
