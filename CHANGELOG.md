@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- Python checks: code that names the integer limits (`sys.maxsize`, `np.iinfo`) is also run on floats past them.
 - `verify`: a BigQuery query that spells one column two ways (`itemid`, `ITEMID`) no longer fails every generated input.
 - `verify` / `equiv --before`: Python results name the old file instead of `None` or `HEAD`.
 - `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.

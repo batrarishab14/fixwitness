@@ -56,11 +56,16 @@ def _literal_values(literals) -> list:
     return out
 
 
+_INTEGER_LIMITS = re.compile(r"\bsys\.maxsize\b|\biinfo\(")
+_PAST_INT64 = [1e20, -1e20]
+
+
 def source_literals(path: str) -> list:
     """Numeric constants written in a Python source file (for boundary values around them)."""
     import ast
     try:
-        tree = ast.parse(open(path, encoding="utf-8").read())
+        source = open(path, encoding="utf-8").read()
+        tree = ast.parse(source)
     except (OSError, SyntaxError, ValueError):
         return []
     out = []
@@ -68,7 +73,8 @@ def source_literals(path: str) -> list:
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
             if abs(node.value) < 2**31 and node.value not in out:
                 out.append(node.value)
-    return out[:20]
+    # code that names the integer limits behaves differently past them, where only floats go
+    return (_PAST_INT64 if _INTEGER_LIMITS.search(source) else []) + out[:20]
 
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
