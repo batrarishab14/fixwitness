@@ -161,6 +161,8 @@
   [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
 - `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
   entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
+- `upgrade mysql` and `upgrade postgres --from --to` also derive input values from column types and the literals in
+  the script: geometry, byte strings, intervals, dates past 2038 and accent, case and repeated forms of text.
 
 ## 0.4.0 (23 November 2026)
 

@@ -782,7 +782,8 @@ release notes say behave differently, and lists such changes it could not reprod
 libraries, planner changes and server settings are not checked.
 
 On 30 newer breaks that raise no error (both servers) the two checks caught 26 and flagged none of 30 safe queries
-(run once; see [measured results](docs/RESULTS.md)). Numbers are compared with every digit the server prints, so a
+(run once). On a second new set, after later changes, they caught 27 and flagged none (run once; see
+[measured results](docs/RESULTS.md)). Numbers are compared with every digit the server prints, so a
 version that only prints a floating-point value differently counts as a difference.
 
 ## Upgrading pandas, Polars, DuckDB or PostgreSQL (`fixwitness upgrade`)
