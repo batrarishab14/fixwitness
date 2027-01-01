@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `airflow`: columns handed to PostGIS functions get shapes, MySQL casts and conditions filled in at run time are listed
+  instead of refused, and a changed column name is shown even when no rows are returned. Adding a schema to a table name is
+  not reported as a difference.
 - `equiv`: a fitted method given fewer columns is tried early, so a slow machine no longer runs out of time first.
 - `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other
   databases or with column lists built at run time are listed instead of refused; unrelated results are not paired.

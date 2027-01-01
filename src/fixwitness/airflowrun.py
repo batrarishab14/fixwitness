@@ -247,7 +247,10 @@ def _pin_clock(sql: str) -> str:
 
 # written for another database: its SQL does not run on Postgres, so the change can only be listed
 _OTHER_DATABASE = re.compile(r"(?i)\bselect\s+(distinct\s+)?top\s+\(?\d|\b(getdate|charindex|dateadd|datediff|try_cast|safe_cast|"
-                             r"sysdatetime)\s*\(|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+                             r"sysdatetime)\s*\(|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+
+# a condition that is all one run-time value, such as WHERE {where_sql}
+_WHOLE_CONDITION = re.compile(r"(?i)\b(where|and|or)\s+fwx_\w+\s*($|[);]|\b(and|or|group|order|limit)\b)")
 
 _TYPED = {"boolean": "true", "json": "{}", "jsonb": "{}", "uuid": "00000000-0000-0000-0000-000000000001",
           "date": _NOW[:10], "time": "12:00", "interval": "1 day"}
@@ -384,10 +387,14 @@ class _Bench:
         read = {m.lower() for q in queries
                 for pair in re.findall(r"(?i)\bdate\s*\(\s*(?:\w+\.)?(\w+)\s*\)|\b(\w+)::(?:date|timestamp)\b", q)
                 for m in pair if m}
+        # likewise a column handed to a PostGIS function: text is cast to geometry only once there are rows
+        shaped = {m.lower() for q in queries
+                  for pair in re.findall(r"(?i)\bst_\w+\s*\(\s*(?:\w+\.)?(\w+)\s*[,)](?:\s*(?:\w+\.)?(\w+)\s*\))?", q)
+                  for m in pair if m}
         for key, columns in self.world.tables.items():
-            for name in [n for n, kind in columns.items() if kind == "text" and n.lower() in read]:
+            for name in [n for n, kind in columns.items() if kind == "text" and n.lower() in read | shaped]:
                 if key not in self.world.fixed:
-                    columns[name] = "timestamp"
+                    columns[name] = "geometry" if name.lower() in shaped else "timestamp"
                     if self.run(queries, {})[0] != "OK":
                         columns[name] = "text"
 
@@ -716,6 +723,20 @@ def _unpaired_reads(witness: dict, old: list[str], new: list[str]) -> bool:
     return reads[0] != reads[1] or (witness["old"]["returned"] is None) != (witness["new"]["returned"] is None)
 
 
+def _schema_added(old: list[str], new: list[str]) -> str | None:
+    """A table one version names with a schema and the other without: the search path may make them one table, while
+    the test database has two."""
+    def named(queries):
+        return {tuple(m.replace('"', "").lower().rpartition(".")[::2]) for q in queries for m in re.findall(
+            r"(?i)\b(?:from|join|into|update|table)\s+(?:if\s+(?:not\s+)?exists\s+)?([\w.\"]+)", airflowsql._strip_comments(q))}
+    a, b = named(old), named(new)
+    for mine, theirs in ((a - b, b - a), (b - a, a - b)):
+        for schema, table in mine:
+            if not schema and any(s and t == table for s, t in theirs):
+                return table
+    return None
+
+
 def _column_change(witness: dict) -> str | None:
     """Set when the only difference is the column list of what is returned."""
     if set(witness["old"]) != {"returned"} or set(witness["new"]) != {"returned"}:
@@ -842,7 +863,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         if any(_OTHER_DATABASE.search(q) for q in a + b):
             return Result(STATEMENTS, "the statements are written for a database other than Postgres (such as SQL Server or "
                           "BigQuery), so they cannot be run and no rows were compared", **listed)
-        if any("fwx_join_" in q for q in a + b) or "syntax error" in str(why) and any(re.search(r"\bfwx_", q) for q in a + b):
+        if any("fwx_join_" in q or _WHOLE_CONDITION.search(q) for q in a + b) or "syntax error" in str(why) and any(re.search(r"\bfwx_", q) for q in a + b):
             return Result(STATEMENTS, "a changed statement is put together while the file runs (such as a column list), so "
                           "it cannot be run and no rows were compared", **listed)
         return Result(UNVERIFIED, str(why), **listed)
@@ -870,6 +891,9 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(STATEMENTS, "the two versions fill a value in at run time in different ways, so their rows cannot be "
                       "compared", tables=tables, inputs=ran, **listed)
     extra = f" ({others} other changed statements were not run)" if others else ""
+    if witness and (table := _schema_added(a, b)):
+        return Result(STATEMENTS, f"one version names the table {table} with a schema and the other without; they may be the "
+                      f"same table, so this is not called a difference{extra}", tables=tables, inputs=ran, **listed)
     if witness and _unpaired_reads(witness, a, b):
         return Result(STATEMENTS, "one version reads back more results than the other and the tables end up the same, so "
                       f"their rows cannot be paired{extra}", witness=witness, tables=tables, inputs=ran, **listed)
@@ -915,6 +939,9 @@ def render(result: Result, limit: int = 12) -> str:
             for name, value in result.witness[side].items():
                 rows = value[1] if isinstance(value, tuple) else value
                 lines.append(f"  {name}:" + (" (not there)" if rows is None else " (no rows)" if not rows else ""))
+                other = result.witness.get("new" if side == "old" else "old", {}).get(name)
+                if isinstance(value, tuple) and isinstance(other, tuple) and value[0] != other[0]:
+                    lines.append(f"    columns: {', '.join(value[0])}")
                 lines += [f"    {r}" for r in (rows or [])[:limit]]
     if result.assumed:
         lines.append("\nAssumed: " + "; ".join(result.assumed))
