@@ -2,8 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
-- `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
-  entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
+- `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.
 - `equiv`: a fitted method given fewer columns is tried early, so a slow machine no longer runs out of time first.
 - `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other
   databases or with column lists built at run time are listed instead of refused; unrelated results are not paired.
@@ -156,6 +155,8 @@
 - Postgres SQL runs on a real local Postgres and Databricks/Spark SQL on a local Spark (`--postgres-local`,
   `--spark-local`), and SQL written inside Python files (Airflow operators, database hooks) is checked:
   [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
+- `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
+  entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
 
 ## 0.4.0 (23 November 2026)
 
