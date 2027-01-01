@@ -2,8 +2,14 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify --engine sqlserver`: scripts that read the current time run with it fixed; named arguments of `EXEC` are not
+  asked for; a byte-order mark is ignored.
 - `airflow`: a changed earlier query is no longer covered by a "no difference" answer, a task is reported as renamed only
   when its code is the same, and examples no longer depend on a small made-up `LIMIT` or a skipped first row.
+- `verify --engine mysql`: upgrade scripts and schema files with loader-style comments, zero-date defaults or already
+  applied statements now run, and the answer says what was left out.
+- `verify --engine`: upgrade scripts are run when `--schema` already holds the columns or indexes they add; spacing in a
+  definition is no longer a change.
 - `airflow`: statements with numbered parameters (`$1`) can run.
 - `airflow`: when the SQL is unchanged, changes to the schedule, tasks, task settings and task order are named
   (`SETTINGS_CHANGED`).
