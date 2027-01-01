@@ -7,6 +7,17 @@ from fixwitness import engineverify
 
 @unittest.skipUnless(os.environ.get("FIXWITNESS_MYSQL_URL"), "needs a MySQL server")
 class RealMySql(unittest.TestCase):
+    def test_what_the_schema_already_holds_and_old_defaults_do_not_stop_a_run(self):
+        schema = ("--Orders\nCREATE TABLE orders (order_id int not null, amount int, "
+                  "due datetime not null default '0000-00-00 00:00:00');")
+        script = "DROP INDEX gone ON orders; SELECT order_id FROM orders WHERE amount > {}"
+        rec = engineverify.verify_engine(script.format(1), script.format(2), "mysql", schema,
+                                         url=os.environ["FIXWITNESS_MYSQL_URL"])
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
+        notes = " ".join(rec["notes"])
+        self.assertIn("left out", notes)
+        self.assertIn("no space", notes)
+
     def check(self, old, new, schema):
         return engineverify.verify_engine(old, new, "mysql", schema, url=os.environ["FIXWITNESS_MYSQL_URL"],
                                           max_inputs=10)

@@ -91,6 +91,15 @@ class UpgradeScripts(unittest.TestCase):
         self.assertNotEqual(engineverify._unspaced(["default 'a ('"]), engineverify._unspaced(["default 'a('"]))
 
 
+class Loaders(unittest.TestCase):
+    def test_a_dash_line_with_no_space_is_read_as_a_comment_outside_strings(self):
+        text = "--Dictionary\nSELECT '\n--kept', 5\n--1;\n  --noqa:disable=LT09\nSELECT 1; -- note"
+        cleaned, found = engineverify.bare_comments(text)
+        self.assertEqual(found, 2)
+        for kept in ("'\n--kept'", "--1;", "-- note"):
+            self.assertIn(kept, cleaned)
+
+
 class CaseInsensitive(FileEngine):
     name = "sqlserver"                               # the rules for a case-insensitive collation apply
 
