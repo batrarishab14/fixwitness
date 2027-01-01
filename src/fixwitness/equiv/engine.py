@@ -21,7 +21,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import hardsame
+from . import hardsame, partload
 from .callargs import FRAMES_DERIVED_LIMIT as FRAMES_DERIVED, FRAMES_INFERRED_LIMIT as FRAMES_INFERRED, set_arg_override
 from .declared import frames_of as declared_frames
 from .adapter import ADAPTER_API_VERSION, KINDS, Table, StackUnavailable, Unrepresentable, adapters_for, _REGISTRY
@@ -420,6 +420,7 @@ def _run_checks(path: str, base: str, before_path: str | None, schema, sample_pa
     Constraints declared in SCHEMA (not_null / unique / min, see pyconstraints) keep generated frames legal. A FAIL that
     only appears without them is returned as status ILLEGAL_INPUT (verdict ILLEGAL_INPUT), never PASS."""
     from . import callargs, declared, moves
+    partload.ONLY.clear()
     callargs.set_planner(planner)
     try:
         res = _verify_with_constraints(path, base, before_path, schema, sample_path, n, ordered, adapter_name, _use_constraints,
@@ -618,9 +619,19 @@ def _packed_column_change(before: Table, after: Table) -> str | None:
     return None
 
 
+def _impure(file: Path, source: str, func: str | None) -> str | None:
+    """check_purity, and where only statements the function does not use are to blame, those are not run."""
+    impure = check_purity(source, func)
+    part = partload.sliced(source, func.split(".")[0]) if impure and func else None
+    if part is not None and check_purity(part, func) is None:
+        partload.ONLY.add(Path(file).resolve())
+        return None
+    return impure
+
+
 def _plain_values(path: str, after_file: Path, func: str, base: str, before_path: str | None, n: int) -> dict | None:
     """The result for a function of plain values (see values.py), or None when the target is not one."""
-    from . import values
+    from . import namespaces, values
     from .repoload import base_tree, load_module, needs_repo
     try:
         new_source = after_file.read_text(encoding="utf-8")
@@ -646,13 +657,16 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
             return None
         where = {"path": path, "base": base}
         for label, file in (("before", before_file), ("after", after_file)):
-            impure = check_purity(file.read_text(encoding="utf-8"), func)
+            impure = _impure(file, file.read_text(encoding="utf-8"), func)
             if impure:
                 return _inconclusive(f"impure or nondeterministic {label} function: {impure}", **where)
-        fns = []
+        fns, added = [], {}
         for side, file in (("before", before_file), ("after", after_file)):
             try:
-                mod = load_module(str(file), f"fw_values_{side}_{abs(hash(str(file)))}")
+                library = next((lib for lib in ("pandas", "polars") if _imports(file, lib)), "")
+                with namespaces.loading(library) as names:
+                    mod = load_module(str(file), f"fw_values_{side}_{abs(hash(str(file)))}", func.split(".")[0])
+                added.update(names)
                 if "." in func:
                     cls_name, attr = func.split(".", 1)
                     cls = getattr(mod, cls_name)
@@ -661,6 +675,8 @@ def _plain_values(path: str, after_file: Path, func: str, base: str, before_path
                     fns.append(getattr(mod, func))
             except Exception as exc:
                 return _inconclusive(f"could not load code: {exc}", **where)
+        if added:
+            return None   # each side has its own names on a library's classes: the frame path switches them per call
         moved = _imports(before_file, "pandas") and _imports(after_file, "polars") and not _imports(after_file, "pandas")
         result = {**values.compare(fns[0], fns[1], kinds, n, across=moved), **where}
         if str(result.get("reason", "")).startswith("both versions raised on every"):
@@ -785,7 +801,8 @@ def _agree_on_tidy(adapter_b, art_b, adapter, art_a, sch, ordered, unnamed: bool
     return ran >= 20
 
 
-def _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered) -> list:
+def _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered,
+                 typed: bool = False) -> list:
     from .callargs import set_arg_override
     runs = [(inp, arg_of.get(i), before_out[i], after_out[i]) for i, inp in enumerate(kept)] + tables_seen
     ran = lambda out: None if out.columns == ["__error__"] else out
@@ -799,7 +816,7 @@ def _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, 
     try:
         blind, _ = hardsame.blind_parts(art_b.fn, art_a.fn, runner(adapter_b, art_b), runner(adapter, art_a),
                                         [ran(r[2]) for r in runs], [ran(r[3]) for r in runs], ordered,
-                                        cross=adapter_b is not adapter)
+                                        cross=adapter_b is not adapter, typed=typed)
     finally:
         set_arg_override(None)
     return blind
@@ -884,7 +901,7 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 if side_label == "before" and not ordered and _sorts_output(src):
                     ordered = True      # the old code orders its result on purpose: row order is part of the contract
                     auto_ordered = True
-                impure = check_purity(src, sfx.lstrip(":") or None)
+                impure = _impure(fpath, src, sfx.lstrip(":") or None)
                 if impure:
                     return _inconclusive(f"impure or nondeterministic {side_label} function: {impure}",
                                          path=path, adapter=pair_adapter_name)
@@ -1208,8 +1225,13 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 status = "UNSURE"
         blind: list = []
         if probe and verdict == "PASS" and not vacuous:
-            blind = _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered)
+            blind = _blind_parts(adapter_b, art_b, adapter, art_a, kept, before_out, after_out, arg_of, tables_seen, ordered,
+                                 typed=bool(schema))   # column types the user gave, not ones read out of the code
         limits = [line_note] if line_note else []
+        for side, art in (("old", art_b), ("new", art_a)):
+            scope = getattr(getattr(art, "fn", None), "__globals__", {})
+            if scope.get("__fw_partial__"):
+                limits.append(f"only the function and what it uses were loaded from the {side} file: {scope['__fw_partial__']}")
         if adapter_b is not adapter and getattr(adapter_b, "_edited", None):
             limits.append(f"the old code also changes its argument {', '.join(sorted(adapter_b._edited))} in place; that is not "
                           "compared, so check that no caller relies on it")
@@ -1262,6 +1284,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 if _q is not None and _q.annotation is not _inspect.Parameter.empty and _fp[0] not in _FRAME_PARAM_NAMES:
                     gaps.append(f"{_fp[0]} is annotated {_ann(_q)!r}, not as a table, but was given a DataFrame")
             gaps += [f"{nm} is an optional parameter of a type the generator cannot build (only its None path ran)" for nm in _OPT]
+            from .callargs import BUILT
+            own = getattr(art_a.fn, "__fw_built__", None)
+            gaps += [f"{nm} was built by fixwitness with a few made-up values, which can show a difference but not that "
+                     "there is none" for nm in [*BUILT, *([own] if own else [])]]
         if gaps:
             result["gaps"] = gaps
         if cons:
@@ -1279,6 +1305,10 @@ def _verify_change(path, base, before_path, schema, sample_path, n, ordered, ada
                 result["limits"] = [FRAMES_INFERRED if x == FRAMES_DERIVED else x for x in result["limits"]]
             if arg_runs:
                 result["limits"].append("arguments varied from literals in your code: " + ", ".join(arg_params))
+        left_out = [getattr(getattr(art, "fn", None), "__globals__", {}).get("__fw_left_out__", []) for art in (art_b, art_a)]
+        if left_out[0] != left_out[1] and result["verdict"] == "PASS":
+            return _inconclusive("no difference in the function, but a line outside it that was not run differs between "
+                                 "the two versions", path=path, adapter=pair_adapter_name, limits=limits)
         if vacuous and result["verdict"] == "PASS":
             return _inconclusive(vacuous, path=path, adapter=pair_adapter_name)
         if blind and result["verdict"] == "PASS" and not gaps:   # an argument that cannot be built is the better reason
