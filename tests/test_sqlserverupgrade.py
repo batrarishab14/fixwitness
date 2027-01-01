@@ -25,6 +25,7 @@ def test_listed_changes_load_and_name_the_level_they_start_at():
 
 
 def test_only_a_written_order_is_compared():
+    pytest.importorskip("sqlglot")
     assert s.Flavor().order_shape("select a, b from t") == (None, False)
     assert s.Flavor().order_shape("select a, b from t order by 2") == (["b"], False)
 

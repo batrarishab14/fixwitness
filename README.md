@@ -790,7 +790,7 @@ version that only prints a floating-point value differently counts as a differen
 ## Upgrading SQL Server compatibility level (`fixwitness upgrade sqlserver`)
 
 ```bash
-pip install pymssql                     # and Docker
+pip install pymssql sqlglot             # and Docker
 fixwitness upgrade sqlserver report.sql --schema schema.sql --from 110 --to 160
 ```
 
