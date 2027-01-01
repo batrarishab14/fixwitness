@@ -3,6 +3,10 @@
 ## 0.6.0 (not yet published to PyPI)
 
 - Python checks: code that names the integer limits (`sys.maxsize`, `np.iinfo`) is also run on floats past them.
+- `upgrade sqlserver QUERY.sql --schema tables.sql --from 110 --to 160`: runs a script under two database compatibility
+  levels on one throwaway SQL Server and shows the rows on which the results differ. It never reports success.
+- `upgrade mysql`, `postgres` and `sqlserver` also try geometry written as text, long documents for full-text queries
+  and times around a written time.
 - `verify`: a BigQuery query that spells one column two ways (`itemid`, `ITEMID`) no longer fails every generated input.
 - `verify` / `equiv --before`: Python results name the old file instead of `None` or `HEAD`.
 - `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.
@@ -21,6 +25,10 @@
 - `airflow`: values filled in while the file runs and `:name` parameters are given made-up ones; tables with no named column get rows; an `UPDATE` no longer fails while column types are learned.
 - `fixwitness airflow OLD.py NEW.py`: reads the SQL of an edited Airflow file without running it and shows the input rows on which the changed statements differ on a local Postgres.
 - `airflow`: a difference that depends on whether a guessed timestamp column stores a time zone is not claimed.
+- `airflow`: rows with different spacing and letter case are tried when the SQL trims or changes case, and two versions
+  that name different run-time placeholders are listed rather than called different.
+- `airflow`: more statements are answered: SQL written for another database and inserts that cannot run are
+  reported as such, and referenced keys and counter columns are learned.
 - `airflow`: columns handed to PostGIS functions get shapes, MySQL casts and conditions filled in at run time are listed
   instead of refused, and a changed column name is shown even when no rows are returned. Adding a schema to a table name is
   not reported as a difference.

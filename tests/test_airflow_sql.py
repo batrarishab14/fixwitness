@@ -336,3 +336,39 @@ def test_a_difference_that_depends_on_a_guessed_time_zone_is_not_claimed(postgre
     assert got.status == airflowrun.STATEMENTS and "time zone" in got.detail, got.detail
     zoned = airflowrun.check(old, new, schema_text="CREATE TABLE t (id int, seen_at timestamptz)")
     assert zoned.status == airflowrun.NO_DIFFERENCE, zoned.detail
+
+
+def test_trimming_and_case_are_tried(postgres):
+    old = "q = \"SELECT d FROM t WHERE d <> '' AND d <> 'UNKNOWN'\""
+    got = airflowrun.check(old, "q = \"SELECT d FROM t WHERE NULLIF(BTRIM(d), '') IS NOT NULL AND LOWER(BTRIM(d)) <> 'unknown'\"")
+    assert got.status == airflowrun.DIFFERENT, got.detail
+
+
+def test_two_names_for_a_column_list_are_not_a_difference(postgres):
+    got = airflowrun.check('q = "INSERT INTO t ({cols}) VALUES ({marks})"', 'q = "INSERT INTO t ({cols_str}) VALUES ({marks})"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+@pytest.mark.parametrize("sql", ["CREATE TABLE t (id INT IDENTITY(1, 1), v TEXT)", "CREATE TABLE t (v DOUBLE, w TEXT)",
+                                 "CREATE TABLE t AS SELECT * FROM read_parquet('a.parquet')"])
+def test_sql_for_another_database_is_said_to_be_so(postgres, sql):
+    got = airflowrun.check(f'q = "{sql}"', f'q = """{sql} """\nr = "DELETE FROM u WHERE id = 1"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
+
+
+def test_a_counter_column_and_a_conflict_key_are_learned_together(postgres):
+    sql = ("INSERT INTO t (k, n) VALUES ('a', 1) ON CONFLICT (k) DO UPDATE SET n = t.n + {}")
+    got = airflowrun.check(f'q = "{sql.format(1)}"', f'q = "{sql.format(2)}"')
+    assert got.status == airflowrun.DIFFERENT, got.detail
+
+
+def test_a_referenced_table_is_given_the_key_it_needs(postgres):
+    old = ('a = "SELECT aid, name FROM act"\n'
+           'q = "CREATE TABLE f (id int, aid int REFERENCES act(aid))"')
+    got = airflowrun.check(old, old.replace("id int, aid", "id text, aid"))
+    assert got.status != airflowrun.UNVERIFIED, got.detail
+
+
+def test_an_insert_short_of_values_is_listed(postgres):
+    got = airflowrun.check('q = "INSERT INTO t (a, b, c) VALUES (%s, %s)"', 'q = "INSERT INTO t (a, b) VALUES (%s, %s)"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
