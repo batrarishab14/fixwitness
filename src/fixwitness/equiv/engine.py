@@ -722,7 +722,8 @@ def _richer_tables(adapter_b, art_b, adapter, art_a, sch, ordered, changed, seen
     runs = [(t, None) for t in tables]
     methods = [a.fn for a in (art_b, art_a) if getattr(a.fn, "__fw_can_drop__", False)]
     if len(methods) == 2:   # fitted on every column, then given one column less
-        runs += [(t, i) for t in tables[:20] for i in range(min(len(sch), 6))]
+        # right after the first tables, so that the time limit does not cut them off on a slow machine
+        runs[20:20] = [(t, i) for t in tables[:20] for i in range(min(len(sch), 6))]
     started = time.monotonic()
     try:
         for t, drop in runs:
