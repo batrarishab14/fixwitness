@@ -2478,8 +2478,7 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
         rec["status"] = "NEEDS_SCHEMA"
         rec["detail"] = f"nothing was run: {ctx['star_unresolved_msg']}"
-    nothing_run = rec.get("status") == "NEEDS_SCHEMA" or str(rec.get("detail", "")).startswith("nothing was run")
-    if nothing_run and rec.get("verdict") == "unverified" and not (project_old or project_new or manifest_old or manifest_new):
+    if rec.get("status") == "NEEDS_SCHEMA" and not (project_old or project_new or manifest_old or manifest_new):
         from fixwitness.outcolumns import changed_columns, only_layout_changed
         renamed = changed_columns(old_text, new_text, dialect)
         if only_layout_changed(old_text, new_text, dialect):

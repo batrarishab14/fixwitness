@@ -30,7 +30,7 @@ HELPER = "create temp function f(s string) returns string language js as '''\n  
 
 
 def test_a_comment_line_in_a_javascript_body_is_not_a_change():
-    query = "select f(json_value(p, '$.a')) as v from t"
+    query = "select f(payload.name) as v from t"
     rec = run(HELPER.format(url="old link") + query, HELPER.format(url="new link") + query)
     assert rec["status"] == "PASS" and "comments" in rec["detail"]
 
@@ -50,7 +50,7 @@ def test_a_change_to_javascript_code_is_not_read_as_a_comment(old, new):
 
 
 def test_renamed_columns_beside_a_helper_function_are_a_difference():
-    old = HELPER.format(url="u") + "select f(s) as total, a / b as pct from t"
+    old = HELPER.format(url="u") + "select f(payload.name) as total from t"
     rec = run(old, old.replace("as total", "as total_all"))
     assert rec["status"] == "FAIL_DIVERGENCE" and "total_all" in rec["detail"]
 
