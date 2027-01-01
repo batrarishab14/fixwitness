@@ -65,6 +65,32 @@ class Drops(unittest.TestCase):
         self.assertEqual(rec["status"], "PASS", rec)
 
 
+class UpgradeScripts(unittest.TestCase):
+    SCHEMA_AFTER = "CREATE TABLE orders (order_id int not null, amount int, note varchar(10));"
+    SCRIPT = "ALTER TABLE orders ADD COLUMN note varchar(10); UPDATE orders SET note = 'x' WHERE amount > {};"
+
+    def test_columns_both_scripts_add_are_left_to_the_scripts(self):
+        rec = check(self.SCRIPT.format(2), self.SCRIPT.format(3), self.SCHEMA_AFTER)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
+        self.assertIn("orders.note", rec["notes"][0])
+
+    def test_what_is_added_is_read_from_both_forms(self):
+        text = ("ALTER TABLE `a` ADD b int, ADD COLUMN c int, ADD UNIQUE KEY d (b), ADD CONSTRAINT e CHECK (b > 0);"
+                "CREATE INDEX f ON a (c); ALTER TABLE a ADD PRIMARY KEY (b); ALTER TABLE a ADD UNIQUE g (b), ADD keyword int")
+        self.assertEqual(engineverify._added(text), {("column", "a", "b"), ("column", "a", "c"),
+                                                     ("index", "a", "d"), ("index", "a", "f"),
+                                                     ("index", "a", "g"), ("column", "a", "keyword")})
+
+    def test_a_column_only_one_script_adds_stays_in_the_schema(self):
+        plain = "UPDATE orders SET amount = 1;"
+        statements, _ = engineverify.added_by_both(self.SCRIPT.format(2), plain, self.SCHEMA_AFTER, FileEngine("h", 1, "u", "p"))
+        self.assertEqual(statements, [])
+
+    def test_spacing_in_a_definition_is_no_change(self):
+        self.assertEqual(engineverify._unspaced(["primary key(a, b)"]), engineverify._unspaced(["primary key (a,b)"]))
+        self.assertNotEqual(engineverify._unspaced(["default 'a ('"]), engineverify._unspaced(["default 'a('"]))
+
+
 class CaseInsensitive(FileEngine):
     name = "sqlserver"                               # the rules for a case-insensitive collation apply
 
