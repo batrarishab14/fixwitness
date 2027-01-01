@@ -1,4 +1,5 @@
 """Queries that keep only recent rows (relative to now) still get inputs that reach the change."""
+import pytest
 import sys
 from pathlib import Path
 
@@ -10,6 +11,7 @@ SCHEMA = {"m": {"metric": "text", "dim": "text", "v": "number", "bucket_end": "t
 FILTER = "where bucket_end >= cast(date_trunc('day', current_timestamp) as timestamp) + cast(-7 as integer) * interval '1 day'"
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_partition_change_under_last_7_days_filter_is_found():
     # Elementary dbt-data-reliability c11e511c7: the training window gained `dimension` in PARTITION BY
     old = f"select metric, dim, avg(v) over (partition by metric) as a from m {FILTER}"

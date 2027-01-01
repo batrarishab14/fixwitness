@@ -163,6 +163,8 @@
   [docs/SQL_ENGINES.md](docs/SQL_ENGINES.md).
 - `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
   entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
+- `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
+  a stack trace.
 
 ## 0.4.0 (23 November 2026)
 

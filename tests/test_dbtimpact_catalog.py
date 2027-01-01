@@ -1,4 +1,8 @@
 """merge_catalog: catalog.json column types fill the empty columns of manifest seeds and sources; declared ones win."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import unittest
 
 from fixwitness import dbtimpact

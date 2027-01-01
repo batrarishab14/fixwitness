@@ -1,4 +1,5 @@
 """A changed SQL file with no sample data gets a verdict (FAIL on a difference; never PASS on guessed types)."""
+import pytest
 import os
 import subprocess
 import sys
@@ -39,6 +40,7 @@ class NoDataFallback(unittest.TestCase):
         finally:
             os.chdir(cwd)
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_difference_is_fail(self):
         d = self.repo("select customer, count(*) as n from orders group by customer",
                       "select customer, count(amount) as n from orders group by customer")
@@ -46,6 +48,7 @@ class NoDataFallback(unittest.TestCase):
         self.assertEqual(r["verdict"], "FAIL", r)
         self.assertIn("inferred", r["reason"])
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_equivalent_rewrite_is_not_pass(self):
         d = self.repo("select customer, count(*) as n from orders group by customer",
                       "select customer, count(*) as n from orders group by customer order by customer")

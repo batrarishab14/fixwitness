@@ -1,6 +1,10 @@
 """dbt-impact per-model time limit: a model whose check runs past its limit is UNVERIFIED with reason_code TIMEOUT,
 the rest of the run goes on, and the default is 300 seconds per model (0 turns the limit off)."""
 
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import time
 import unittest
 from unittest import mock

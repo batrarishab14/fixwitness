@@ -8,6 +8,7 @@ def _v(a, b, **kw):
     return verify_sql(a, b, **kw)
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_config_with_macro_and_lowercase_literals_renders():
     q = CFG % "id" + "select id, x from {{ ref('t') }}"
     r = _v(q, q)
@@ -15,6 +16,7 @@ def test_config_with_macro_and_lowercase_literals_renders():
     assert not [n for n in r["notes"] if n.startswith("config changed")]
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_config_change_is_noted_not_silent():
     body = "select id, x from {{ ref('t') }}"
     r = _v(CFG % "id" + body, CFG % "id2" + body)
@@ -22,6 +24,7 @@ def test_config_change_is_noted_not_silent():
     assert any(n.startswith("config changed, not checked: unique_key") and "can change the built table" in n for n in r["notes"])
 
 
+@pytest.mark.needs("duckdb", "sqlglot")
 def test_changed_body_still_differs():
     a = CFG % "id" + "select id, x from {{ ref('t') }} where x > 1"
     b = CFG % "id" + "select id, x from {{ ref('t') }} where x > 2"
@@ -46,6 +49,7 @@ def test_strip_config_calls_balanced_and_quoted():
     assert _strip_config_calls("{{ config( broken }} select 1") == "{{ config( broken }} select 1"
 
 
+@pytest.mark.needs("duckdb", "jinja2", "sqlglot")
 def test_run_started_at_and_modules_pytz_render_with_a_project(tmp_path):
     (tmp_path / "dbt_project.yml").write_text(
         "name: p\nversion: '1'\nmodel-paths: ['models']\nvars:\n  last_run: '{{ run_started_at.astimezone(modules.pytz.timezone(\"UTC\")) }}'\n")
@@ -55,6 +59,7 @@ def test_run_started_at_and_modules_pytz_render_with_a_project(tmp_path):
     assert r["verdict"] == "different"
 
 
+@pytest.mark.needs("duckdb", "jinja2", "sqlglot")
 def test_underscore_project_macro_renders(tmp_path):
     (tmp_path / "dbt_project.yml").write_text("name: p\nversion: '1'\nmodel-paths: ['models']\nmacro-paths: ['macros']\n")
     (tmp_path / "macros").mkdir()

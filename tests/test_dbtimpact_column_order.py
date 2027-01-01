@@ -1,4 +1,8 @@
 """Regression tests."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import unittest
 
 from fixwitness import dbtimpact

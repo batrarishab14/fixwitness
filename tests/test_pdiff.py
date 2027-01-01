@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import json
 import unittest
 

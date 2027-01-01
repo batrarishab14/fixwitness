@@ -1,6 +1,10 @@
 """SQL written for SQLite, checked on DuckDB (`--dialect sqlite`): every translation is measured against a real SQLite,
 and every refusal names a construct where the two engines differ. Also: the integer-division gate no longer stops a
 division that is a real division on every engine, and a large declared schema is scoped to what the queries use."""
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import sqlite3
 import sqlglot
 import unittest

@@ -1,5 +1,9 @@
 """unique / not_null tests declared on a dbt source are rules on the inputs, like tests on a seed."""
 
+import pytest
+
+pytest.importorskip("sqlglot")
+
 import unittest
 
 try:

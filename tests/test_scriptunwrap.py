@@ -1,15 +1,19 @@
 import unittest
 
+import pytest
+
 from fixwitness import scriptunwrap
 from fixwitness.standalone import verify_sql
 
 
 class UnwrapTests(unittest.TestCase):
+    @pytest.mark.needs("sqlglot")
     def test_drop_then_ctas_gives_the_select(self):
         sql, note = scriptunwrap.unwrap("DROP TABLE IF EXISTS t; CREATE TABLE t AS SELECT a FROM x;", "postgres")
         self.assertEqual(sql.upper().replace("\n", " ").strip(), "CREATE TABLE T AS SELECT A FROM X")
         self.assertTrue(note)
 
+    @pytest.mark.needs("sqlglot")
     def test_view_and_or_replace(self):
         sql, note = scriptunwrap.unwrap("DROP VIEW IF EXISTS v; CREATE OR REPLACE VIEW v AS SELECT a FROM x", None)
         self.assertTrue(note)
@@ -22,6 +26,7 @@ class UnwrapTests(unittest.TestCase):
     def test_plain_select_unchanged(self):
         self.assertEqual(scriptunwrap.unwrap("SELECT a FROM x", None), ("SELECT a FROM x", None))
 
+    @pytest.mark.needs("duckdb", "sqlglot")
     def test_verify_compares_the_select_inside_a_script(self):
         schema = "CREATE TABLE x (a INTEGER, b INTEGER);"
         old = "DROP TABLE IF EXISTS t; CREATE TABLE t AS SELECT a, b FROM x WHERE a >= 0;"
