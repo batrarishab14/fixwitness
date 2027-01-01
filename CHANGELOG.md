@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.
 - pandas to Polars: a date column is no longer reported as changed, column-name arguments get column names, and two harmless edits are no longer answered "cannot tell". A check that could spend a minute reading a whole library now finishes in seconds.
 - `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
   order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash

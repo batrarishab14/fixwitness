@@ -133,6 +133,9 @@ def _check_reach(node: ast.AST, aliases: dict[str, str], imported: dict[str, str
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("getattr", "vars"):
         first = node.args[0] if node.args else None
         if isinstance(first, ast.Name) and first.id in aliases and first.id not in shadowed:
+            if node.func.id == "getattr" and aliases[first.id] == "hashlib" and len(node.args) > 1 \
+                    and not isinstance(node.args[1], ast.Constant):
+                return None   # picking a hash algorithm by name
             if node.func.id == "vars" or not (len(node.args) > 1 and isinstance(node.args[1], ast.Constant)
                                               and node.args[1].value not in _REACHED_MODULES):
                 return f"calls {node.func.id}() on module {aliases[first.id]}"
