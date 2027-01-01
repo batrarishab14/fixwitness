@@ -226,6 +226,54 @@ def _drops_index(n) -> bool:
             and [(k.arg, getattr(k.value, "value", None)) for k in n.keywords] == [("drop", True)] and not n.args)
 
 
+_GROUP_STEPS = {"groupBy", "groupby", "group_by"}
+_REDUCERS = {"sum", "avg", "mean", "max", "min"}
+_COLUMN_AGGREGATES = _REDUCERS | {"count", "countDistinct", "count_distinct", "first", "last", "stddev", "variance"}
+
+
+def _text(n) -> str | None:
+    return n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else None
+
+
+def _one_column(n) -> str | None:
+    """The column of `F.sum("c")`, `F.sum(F.col("c"))` or `F.sum("c").alias("x")`; None for anything else."""
+    if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "alias":
+        n = n.func.value
+    if not (isinstance(n, ast.Call) and len(n.args) == 1 and not n.keywords
+            and getattr(n.func, "attr", getattr(n.func, "id", None)) in _COLUMN_AGGREGATES):
+        return None
+    arg = n.args[0]
+    if isinstance(arg, ast.Call) and len(arg.args) == 1 and getattr(arg.func, "attr", getattr(arg.func, "id", None)) == "col":
+        arg = arg.args[0]
+    return _text(arg)
+
+
+def _unused_projections(nodes) -> set[int]:
+    """`x.select("k", "v").groupBy("k").sum("v")`: the grouping returns only its keys and the named aggregates, so a
+    select that holds all of them cannot change the result, whatever other columns the data has."""
+    out = set()
+    for n in nodes:
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and not n.keywords and n.args):
+            continue
+        grouped = n.func.value
+        if not (isinstance(grouped, ast.Call) and getattr(grouped.func, "attr", None) in _GROUP_STEPS):
+            continue
+        select = grouped.func.value
+        if not (isinstance(select, ast.Call) and getattr(select.func, "attr", None) == "select" and not select.keywords):
+            continue
+        kept = {_text(a) for a in select.args}
+        if n.func.attr in _REDUCERS:
+            used = [_text(a) for a in n.args]   # without names they take every column
+        elif n.func.attr == "agg":
+            used = [_one_column(a) for a in n.args]
+        else:
+            continue
+        keys = [_text(a) for a in grouped.args]
+        if None not in kept and "*" not in kept and keys and all(c is not None and c in kept for c in keys + used):
+            out.add(id(select))
+    return out
+
+
 def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[str, int, object]]:
     """[(label, index of the node in ast.walk order, replacement maker)] for the parts of `node` not in `other`."""
     seen = {ast.dump(n) for stmt in _body(other) for n in ast.walk(stmt)}
@@ -251,6 +299,7 @@ def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[st
             tests |= {id(t) for t in n.ifs}
     unseen = _unseen_as_index(nodes)
     quiet |= unseen
+    projections = _unused_projections(nodes)
     given = {(k.arg, ast.dump(k.value)) for stmt in _body(other) for n in ast.walk(stmt) if isinstance(n, ast.Call)
              for k in n.keywords}
     if cross:   # across libraries the index is not compared, so resetting it on the returned value cannot be seen
@@ -258,7 +307,7 @@ def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[st
     out = []
 
     def add(label, i, make, restates=None):
-        make.restates = restates   # "order" or "type": a step that may only restate what the data already is
+        make.restates = restates   # "order", "type" or "name": a step that may only restate what is already so
         out.append((label, i, make))
 
     for i, n in enumerate(nodes):
@@ -287,9 +336,10 @@ def _mutations(node, other, ordered: bool, cross: bool = False) -> list[tuple[st
             elif isinstance(v, str) and v:
                 add(f"{v!r} changed", i, lambda t, v=v: ast.Constant(_OPPOSITE.get(v, v + "x")))
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr not in _NO_EFFECT \
-                and not (not ordered and n.func.attr in _ORDER_ONLY) and id(n) not in summed and not _resets_group_keys(n):
-            add(f"`{text}` skipped", i, lambda t: t.func.value,
-                "order" if n.func.attr in _ORDER_STEPS else "type" if n.func.attr in _TYPE_STEPS else None)
+                and not (not ordered and n.func.attr in _ORDER_ONLY) and id(n) not in summed and not _resets_group_keys(n) \
+                and id(n) not in projections:
+            add(f"`{text}` skipped", i, lambda t: t.func.value, "order" if n.func.attr in _ORDER_STEPS else
+                "type" if n.func.attr in _TYPE_STEPS else "name" if n.func.attr == "alias" else None)
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _WRAPPERS and n.args \
                 and not (not ordered and n.func.id == "sorted") and not isinstance(n.args[0], ast.Starred):
             add(f"`{text}` reduced to its first argument", i, lambda t: t.args[0])
@@ -412,6 +462,18 @@ def _identical(a, b) -> bool:
     return False
 
 
+def _same_name(a, b) -> bool:
+    """Whether a Polars expression or column already had the name that `alias` gave it."""
+    if type(a) is not type(b) or type(a).__module__.split(".")[0] != "polars":
+        return False
+    try:
+        if type(a).__name__ == "Expr":
+            return a.meta.output_name() == b.meta.output_name()
+        return type(a).__name__ == "Series" and a.name == b.name
+    except Exception:   # the name depends on the data it is applied to
+        return False
+
+
 def _restates(parsed, fn, index: int, make, run, inputs: int, deadline: float) -> bool:
     """Whether the step gave exactly what it was given, every time it ran on rows (`x.sort_values("k")` on totals that
     are already in that order, `.astype("float64")` on floats). Leaving such a step out then changes nothing for any
@@ -420,6 +482,9 @@ def _restates(parsed, fn, index: int, make, run, inputs: int, deadline: float) -
     seen = {"same": 0, "other": 0}
 
     def compare(with_step, without):
+        if make.restates == "name":   # an expression has no rows: its name is all that `alias` sets
+            seen["same" if _same_name(with_step, without) else "other"] += 1
+            return with_step
         try:
             rows, rows_without = len(with_step), len(without)
         except TypeError:
