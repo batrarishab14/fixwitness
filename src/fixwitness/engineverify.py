@@ -148,6 +148,9 @@ def missing_parameters(text: str, engine: str) -> list[str]:
     if engine not in ("oracle", "db2"):
         declared = {n.lower() for n in re.findall(r"(?:declare|set|,|into)\s+@(\w+)", bare, re.I)}
         declared |= {n.lower() for n in re.findall(r"@(\w+)\s*(?::=|(?:n?varchar|int|bigint|date|datetime|decimal|numeric|bit|float|table)\b)", bare, re.I)}
+        declared |= {n.lower() for n in re.findall(r"@(\w+)\s+(?:as\s+)?(?:smallint|tinyint|uniqueidentifier|datetime2|smalldatetime|datetimeoffset|"
+                                                   r"money|n?char|n?text|xml|sysname|varbinary)\b", bare, re.I)}
+        declared |= {n.lower() for n in re.findall(r"\bexec(?:ute)?\s+[\w.\[\]]+\s+@(\w+)\s*=", bare, re.I)}
         found += ["@" + n for n in re.findall(r"(?<![@\w])@(\w+)", bare) if n.lower() not in declared]
     else:
         found += ["@" + n for n in re.findall(r"(?<![@\w])@(\w+)\.", bare)]
@@ -348,6 +351,30 @@ def _split_oracle(text: str) -> list[str]:
                 break
         parts.append(text[at:stop].strip())
         at = after
+
+
+_TSQL_NOW = re.compile(r"('(?:[^']|'')*'|\"[^\"]*\"|\[[^\]]*\]|--[^\n]*|/\*.*?\*/)|(?<![\w.@#])(?:(getdate|getutcdate|"
+                       r"sysdatetime|sysutcdatetime|sysdatetimeoffset)\s*\(\s*\)|(current_timestamp)\b)", re.S | re.I)
+# one value for each function, so that a script that swaps one for another still differs
+_TSQL_TIMES = {"getdate": ("2030-01-01T00:00:00", "datetime"), "getutcdate": ("2030-01-01T05:00:00", "datetime"),
+               "sysdatetime": ("2030-01-01T00:00:00.0000001", "datetime2"),
+               "sysutcdatetime": ("2030-01-01T05:00:00.0000001", "datetime2"),
+               "sysdatetimeoffset": ("2030-01-01T00:00:00.0000001-05:00", "datetimeoffset")}
+
+
+def fixed_clock(text: str) -> tuple[str, int]:
+    """T-SQL with the functions that read the current time replaced by fixed values, and how many were. SQL Server
+    has no setting for "now", and both scripts and every run need the same one."""
+    found = 0
+
+    def one(m):
+        nonlocal found
+        if m.group(1) is not None:
+            return m.group(1)
+        found += 1
+        value, kind = _TSQL_TIMES[(m.group(2) or "getdate").lower()]
+        return f"CAST('{value}' AS {kind})"
+    return _TSQL_NOW.sub(one, text), found
 
 
 def check_text(text: str, engine: str = "") -> None:
@@ -1120,6 +1147,9 @@ def _result(verdict: str, status: str, detail: str, **more) -> dict:
 def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: str | None = None,
                   max_inputs: int = 40, seed: int = 1337, ordered: bool = False, budget_s: int = 600,
                   url: str | None = None, variables: dict[str, str] | None = None) -> dict:
+    # a byte-order mark, as editors on Windows write it, is not part of the script
+    old_text, new_text = old_text.lstrip("\ufeff"), new_text.lstrip("\ufeff")
+    schema_text = schema_text and schema_text.lstrip("\ufeff")
     moved = moved_schemas(old_text, new_text)
     try:
         old, new = (fill(t, dict(variables or {})) for t in (old_text, new_text))
@@ -1143,6 +1173,10 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
                 " ".join(f"--var {k}={v}" for k, v in offered.items())
             return _result("unverified", "NEEDS_INPUT", f"nothing was run: give a value for {', '.join(missing[:8])} "
                            f"(--var NAME=VALUE){hint}", **({"suggested_vars": offered} if offered else {}))
+        clocks = 0
+        if engine_name == "sqlserver":
+            (old, a), (new, b), (schema, c) = fixed_clock(old), fixed_clock(new), fixed_clock(schema)
+            clocks = a + b + c
         check_text(old, engine_name)
         check_text(new, engine_name)
         if not schema_text and not (_creates(old) and _creates(new)):    # self-contained scripts need none
@@ -1158,9 +1192,12 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
         if rec["verdict"] == "equivalent" and _unspaced(definitions_of(old)) != _unspaced(definitions_of(new)):
             rec.update(verdict="unverified", status="UNSURE", detail="same rows and columns, but a definition changed "
                        "that running does not compare (constraints, defaults, indexes, views, routines or grants)")
-        elif rec["verdict"] == "equivalent" and engine_name == "mysql" and (reads_clock(old) or reads_clock(new)):
+        elif rec["verdict"] == "equivalent" and (clocks or engine_name == "mysql" and (reads_clock(old) or
+                                                                                      reads_clock(new))):
             rec.update(verdict="unverified", status="UNSURE", detail="no difference with the clock held at one fixed "
                        "time, but the scripts use the current time and other times were not tried")
+        if clocks:
+            rec.setdefault("notes", []).append("the current time was read as a fixed time on 1 January 2030")
         if dropped_lines:
             rec.setdefault("notes", []).append(f"{dropped_lines} line(s) starting with -- and no space were read as "
                                                "comments, which the MySQL server itself does not do")

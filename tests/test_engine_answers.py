@@ -99,6 +99,18 @@ class Loaders(unittest.TestCase):
         for kept in ("'\n--kept'", "--1;", "-- note"):
             self.assertIn(kept, cleaned)
 
+    def test_the_sql_server_clock_is_fixed_outside_strings(self):
+        text = "SELECT GETDATE(), getutcdate (), CURRENT_TIMESTAMP, 'getdate()', t.current_timestamp FROM t -- getdate()"
+        fixed, found = engineverify.fixed_clock(text)
+        self.assertEqual(found, 3)
+        self.assertIn("'getdate()'", fixed)
+        self.assertIn("-- getdate()", fixed)
+        self.assertNotEqual(engineverify.fixed_clock("GETDATE()")[0], engineverify.fixed_clock("GETUTCDATE()")[0])
+
+    def test_named_arguments_and_declared_names_are_not_asked_for(self):
+        text = "EXEC sys.sp_executesql @statement = N'x'; CREATE PROCEDURE p @id uniqueidentifier AS SELECT @id + @other"
+        self.assertEqual(engineverify.missing_parameters(text, "sqlserver"), ["@other"])
+
     def test_a_table_altered_before_the_script_creates_it_was_there_already(self):
         script = "ALTER TABLE app.t ADD b int; CREATE TABLE app.t (a int); CREATE TABLE u (a int); ALTER TABLE u ADD b int;"
         self.assertEqual(engineverify._creates_anew(script), {"u"})

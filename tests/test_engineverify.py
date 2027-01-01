@@ -149,6 +149,14 @@ class Definitions(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("FIXWITNESS_ENGINE_URL"), "no SQL Server given")
 class RealSqlServer(unittest.TestCase):
+    def test_the_current_time_is_fixed_for_both_scripts(self):
+        schema = "CREATE TABLE t (id int, d datetime NOT NULL DEFAULT (GETUTCDATE()));"
+        script = "SELECT id, GETDATE() AS read_at FROM t WHERE id > {}"
+        rec = engineverify.verify_engine("\ufeff" + script.format(1), script.format(2), "sqlserver", schema,
+                                         url=os.environ["FIXWITNESS_ENGINE_URL"])
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("fixed time", " ".join(rec["notes"]))
+
     def run_check(self, old, new):
         return engineverify.verify_engine(old, new, "sqlserver", SCHEMA, url=os.environ["FIXWITNESS_ENGINE_URL"])
 
