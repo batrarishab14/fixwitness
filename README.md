@@ -372,7 +372,8 @@ git checkout models/marts/orders.sql && dbt run --empty && dbt test --select tes
 ```
 
 On your own project: run `fixwitness dbt-check` in the project folder after editing (it uses your profile to compile only;
-models never run on your data). Exit code 0 same, 1 different, 2 unverified. *Unverified* is never a pass: the line says
+models never run on your data). It stops checking after 600 seconds (`--time-limit`, 0 for no limit) and reports the
+answers reached; the other models are unverified. Exit code 0 same, 1 different, 2 unverified. *Unverified* is never a pass: the line says
 what is missing. For an incremental model whose
 edit is inside `is_incremental()`, it also compiles both versions as an incremental run (in a temporary copy of the
 project, with `{{ this }}` as a generated input): different rows are reported as *different*; no difference stays

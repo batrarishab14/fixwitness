@@ -274,19 +274,32 @@ def cmd_version_diff(args: argparse.Namespace) -> int:
     except (VersionDiffError, OSError) as exc:
         print(f"fixwitness version-diff: {exc}", file=sys.stderr)
         return 2
-    cx = res["counterexample"]
+    cx, why = res["counterexample"], None
+    if not cx:   # no difference is a PASS only when both versions ran and gave something to compare
+        total, both = res.get("inputs_run", 0), res.get("both_error_inputs", 0)
+        error = res.get("last_error") or res.get("error") or "error"
+        if res.get("all_error"):
+            why = f"the code fails on every generated input on both versions ({error}), so nothing was compared"
+        elif res.get("loud_inputs"):
+            why = f"{res['loud_inputs']} of {total} generated inputs crash on one version only ({error}): the versions do not behave the same"
+        elif res.get("returns_none"):
+            why = "the function returns None on every input, so there was no output to compare"
+        elif both * 2 > total:
+            why = f"{both} of {total} generated inputs crash on both versions ({error}), so too few were compared"
+    verdict = "FAIL" if cx else ("UNVERIFIED" if why else "PASS")
     if args.json:
-        print(json.dumps({"verdict": "FAIL" if cx else "PASS", "versions": res["versions"], "counterexample": cx},
+        print(json.dumps({"verdict": verdict, "reason": why, "versions": res["versions"], "counterexample": cx},
                          indent=2, default=repr))
     else:
         v = res["versions"]
         pair = " -> ".join(f"{v[s].get(args.stack)} (python {v[s]['python']})" for s in ("before", "after"))
         print(f"{args.stack} {pair}")
-        print("FAIL: same code, different output" if cx else "PASS: same code, same output on every generated input")
+        print("FAIL: same code, different output" if cx else
+              f"UNVERIFIED: {why}" if why else "PASS: same code, same output on every generated input")
         if cx:
             print(f"  smallest input: columns {cx['columns']}, rows {cx['rows']}")
             print(f"  before: {cx['before']}\n  after:  {cx['after']}")
-    return 1 if cx else 0
+    return {"FAIL": 1, "UNVERIFIED": 3, "PASS": 0}[verdict]
 
 
 def cmd_upgrade(args: argparse.Namespace) -> int:
