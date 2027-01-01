@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import inspect
 
+from . import objects
+
 # columns given to a method that names none itself (it takes whatever frame it is fitted on)
 DEFAULT_SCHEMA = {"a": "float", "b": "int", "c": "float", "d": "str"}
 
@@ -20,10 +22,16 @@ def method_target(mod, name: str):
     params = inspect.signature(cls).parameters
     needed = [p.name for p in params.values()
               if p.default is p.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)]
+    positional, made = [], {}
     if needed:
-        raise ValueError(f"{cls_name}() needs {', '.join(needed)}: write a function that builds it and calls {method}, "
-                         "or use --from-tests")
-    kwargs = {"random_state": 0} if "random_state" in params else {}
+        try:
+            positional, made = objects.arguments(cls)
+        except Exception:
+            raise ValueError(f"{cls_name}() needs {', '.join(needed)}: write a function that builds it and calls {method}, "
+                             "or use --from-tests") from None
+        if positional:
+            raise ValueError(f"{cls_name}() takes positional arguments only: write a function that builds it")
+    kwargs = {**made, **({"random_state": 0} if "random_state" in params else {})}
     fit = getattr(cls, "fit", None) if method not in ("fit", "fit_transform") else None
     takes_y = False
     if fit is not None or method in ("fit", "fit_transform"):
@@ -67,6 +75,7 @@ def method_target(mod, name: str):
 
     built = f"{cls_name}({', '.join(f'{k}={v!r}' for k, v in kwargs.items())})"
     call.__fw_drop__ = None
+    call.__fw_built__ = f"self ({cls_name})" if needed else None
     call.__fw_can_drop__ = fit is not None and not one_column and series_args is None
     call.__fw_lines__ = inspect.unwrap(getattr(cls, method))   # whose changed lines a PASS must have run
     call.__name__ = method

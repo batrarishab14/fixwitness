@@ -17,6 +17,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from . import moves, parseable
+from . import objects
 from .adapter import Table, Unrepresentable
 
 FRAMES_DERIVED_LIMIT = "frames after the first are derived from the first (shifted and duplicated keys), not independent data"
@@ -105,6 +106,8 @@ def series_schema(fn_old, fn_new) -> dict:
 def frame_params(fn) -> list[str]:
     ps = [p for p in inspect.signature(fn).parameters.values() if p.name not in moves.shapes()]
     named = [p.name for p in ps if any(w in _ann(p) for w in _FRAME_WORDS)]
+    if not named:   # an object of the code's own class is not the table
+        ps = [p for p in ps if objects.buildable(fn, p.name) is None]
     if not named and moves.shapes():   # the table is already built as records or arrays: a plain value is not a second one
         ps = [p for p in ps if not re.search(r"\b(str|int|float|bool)\b", _ann(p), re.I)]
     return named or ([ps[0].name] if ps else [])
@@ -189,6 +192,7 @@ def set_planner(on: bool) -> None:
 OPTIONAL_AS_NONE: list[str] = []   # optional parameters of an unknown type that were left as None in this check
 
 
+BUILT: list[str] = []   # arguments that are objects of the checked code's classes, built in this check (objects)
 GUESSED_BY_NAME: list[str] = []   # unannotated parameters filled from what their name says they hold
 
 
@@ -219,6 +223,8 @@ def reset_dict_args() -> None:
     GUESSED_BY_NAME.clear()
     _DICT_ARGS.clear()
     OPTIONAL_AS_NONE.clear()
+    BUILT.clear()
+    objects.reset()
 
 
 def _is_dict_ann(ann: str) -> bool:
@@ -445,6 +451,17 @@ def bind(fn, frames: list, schema: dict, extra: dict | None = None) -> dict:
         if p.name in given:
             kwargs[p.name] = copy.deepcopy(given[p.name])
             continue
+        if p.default is inspect.Parameter.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD) \
+                and (cls := objects.buildable(fn, p.name)) is not None:
+            choice = _ARG_OVERRIDE.get(p.name)
+            try:
+                kwargs[p.name] = objects.build(cls, choice if isinstance(choice, objects.Pick) else 0)
+            except Exception:   # it cannot be built from its annotations: as for any other type
+                pass
+            else:
+                if f"{p.name} ({cls.__name__})" not in BUILT:
+                    BUILT.append(f"{p.name} ({cls.__name__})")
+                continue
         if p.kind is p.VAR_KEYWORD and ("**" + p.name) in _ARG_OVERRIDE:   # a variant for **kwargs: its entries become keyword arguments
             kwargs.update(copy.deepcopy(_ARG_OVERRIDE["**" + p.name]))
             continue
@@ -539,6 +556,9 @@ def shape_variants(fn, schema: dict, table) -> list[dict]:
                 repl = {"int": 20, "float": 20.5, "str": "Y"}[schema[c]]
                 out.append({"**" + p.name: {c: {vals[0]: None, **({vals[1]: repl} if len(vals) > 1 else {})}}})
                 out.append({"**" + p.name: {c: {vals[0]: repl}}})
+    for p in params:
+        if p.default is inspect.Parameter.empty and p.name not in given and objects.buildable(fn, p.name) is not None:
+            out += [{p.name: objects.Pick(k)} for k in range(1, objects.PICKS)]
     fp = frame_params(fn)
     if len(fp) == 1:
         p0 = next((p for p in params if p.name == fp[0]), None)
