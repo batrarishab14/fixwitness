@@ -142,3 +142,11 @@ def test_insert_of_every_column_gives_the_source_its_columns(postgres):
     insert = "INSERT INTO t (a, b, c) SELECT * FROM s"
     result = _check([insert], [insert + " ON CONFLICT DO NOTHING", "DELETE FROM t WHERE a = '1'"])
     assert result.status == airflowrun.DIFFERENT, result.detail
+
+
+def test_two_copies_moved_into_one_helper_do_not_change_the_row_count(postgres):
+    one = "INSERT INTO runs (a, b) VALUES (%s, %s)"
+    new = "INSERT INTO runs (a) VALUES (%s)"
+    result = _check([one, one], [new])
+    assert result.status == airflowrun.DIFFERENT, result.detail
+    assert len(result.witness["old"]['"runs"']) == 1 and len(result.witness["new"]['"runs"']) == 1

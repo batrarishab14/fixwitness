@@ -921,6 +921,8 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                   assumed=sorted({a for s in gone + came for a in s.assumed}))
     if not gone and not came:
         return Result(UNVERIFIED, "the SQL read from both files is the same; this says nothing about the Python around it")
+    # how often a file writes a statement out does not say how often it runs it (two tasks may share one helper)
+    gone, came = ([*{_normal(s.text): s for s in side}.values()] for side in (gone, came))
     every = gone + came
     for s in every:
         if _OUTSIDE.search(s.text):
