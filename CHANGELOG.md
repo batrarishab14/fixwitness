@@ -4,6 +4,7 @@
 
 - `upgrade mysql` and `upgrade postgres --from --to` also try GeoJSON documents, XML with CDATA sections and
   entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
+- pandas to Polars: a date column is no longer reported as changed, column-name arguments get column names, and two harmless edits are no longer answered "cannot tell". A check that could spend a minute reading a whole library now finishes in seconds.
 - `upgrade mysql` and `upgrade postgres --from --to` compare numbers with every printed digit, notice a changed row
   order when the ordering column is not selected, compare only rows both servers accept, and try rows for hash
   comparisons, summed fractions, patterns held in a column, end anchors and back-references.

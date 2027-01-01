@@ -566,7 +566,7 @@ def limits(fn, schema: dict, cross: bool) -> list[str]:
     if len(fp) > 1:
         out.append(FRAMES_DERIVED_LIMIT)
     if cross:
-        out.append("pandas index is not compared, NaN is treated as null, a Series name is ignored (pandas to Polars)")
+        out.append("pandas index is not compared, NaN is treated as null, a Series name is ignored, a timestamp at midnight equals the date (pandas to Polars)")
     return out
 
 

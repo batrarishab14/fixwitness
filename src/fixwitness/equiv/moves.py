@@ -103,6 +103,23 @@ def _from_use(tree, name: str) -> str | None:
     return "float" if scalar_use else None
 
 
+_TAKES_COLUMNS = {"set_index", "get_column", "col", "groupby", "group_by", "sort_values", "drop_duplicates", "pivot"}
+
+
+def _names_column(tree, name: str) -> bool:
+    """True when the code uses the parameter as a column name: `df[name]`, `df.set_index(name)`, `pl.col(name)`."""
+    def is_it(n):
+        return isinstance(n, ast.Name) and n.id == name
+
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Subscript) and is_it(n.slice):
+            return True
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in _TAKES_COLUMNS \
+                and any(is_it(a) for a in n.args):
+            return True
+    return False
+
+
 def read_shapes(fn) -> dict:
     """{parameter: kind} for the required parameters of the old function that do not take a table."""
     try:
@@ -118,6 +135,8 @@ def read_shapes(fn) -> dict:
             continue
         a = _annotation(p)
         kind = _from_annotation(a) if a else _from_use(tree, p.name)
+        if kind == "str" and _names_column(tree, p.name):
+            continue   # it takes a column name, which the plain binding chooses, not a value from the data
         if kind:
             out[p.name] = kind
     return out
