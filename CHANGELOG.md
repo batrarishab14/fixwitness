@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify`: a BigQuery query that spells one column two ways (`itemid`, `ITEMID`) no longer fails every generated input.
+- `verify` / `equiv --before`: Python results name the old file instead of `None` or `HEAD`.
 - `equiv` / `check-edit`: when both versions return a function, the two are called on sample columns and a difference is reported; `check-edit` no longer prints empty `null` results for returned values.
 - `check-edit`: a module that imports by name only literal, pure modules (an optional-dependency helper) is no longer refused, and a numpy `False` returned by your tests' calls is the same answer as `False`.
 - PostgreSQL checks (`--postgres-local`, `check-edit --dialect postgres`): fixed false differences from inputs that
@@ -169,6 +171,8 @@
   entities, characters added to newer Unicode versions and characters whose `unaccent` rules changed.
 - `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
   a stack trace.
+- `upgrade mysql` and `upgrade postgres --from --to` also derive input values from column types and the literals in
+  the script: geometry, byte strings, intervals, dates past 2038 and accent, case and repeated forms of text.
 
 ## 0.4.0 (23 November 2026)
 
