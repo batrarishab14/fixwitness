@@ -310,3 +310,29 @@ def test_a_delete_that_never_removes_a_row_is_not_no_difference(postgres):
     old = 'q = "DELETE FROM t WHERE a = 1 AND a = 2"'
     got = airflowrun.check(old, 'q = "DELETE FROM t WHERE a = 3 AND a = 4"')
     assert got.status == airflowrun.UNVERIFIED, got.detail
+
+
+def test_a_renamed_column_is_shown_when_no_rows_are_returned(postgres):
+    old = 'q = "CREATE TABLE out AS SELECT a AS marcket FROM t"'
+    got = airflowrun.check(old, 'q = "CREATE TABLE out AS SELECT a AS market FROM t"')
+    assert got.status == airflowrun.DIFFERENT and "columns: market" in airflowrun.render(got), airflowrun.render(got)
+
+
+def test_a_condition_that_is_all_run_time_text_is_recognised():
+    assert airflowrun._WHOLE_CONDITION.search("SELECT a FROM t WHERE fwx_where_sql")
+    assert not airflowrun._WHOLE_CONDITION.search("SELECT a FROM t WHERE fwx_col = 1")
+
+
+def test_adding_a_schema_to_a_table_is_not_called_a_difference(postgres):
+    got = airflowrun.check('q = "SELECT a FROM t"', 'q = "SELECT a FROM s.t"')
+    assert got.status == airflowrun.STATEMENTS and "with a schema" in got.detail, got.detail
+
+
+def test_a_difference_that_depends_on_a_guessed_time_zone_is_not_claimed(postgres):
+    old = "q = \"SELECT id FROM t WHERE (seen_at AT TIME ZONE 'Asia/Seoul')::date = '2024-01-05'\""
+    new = ("q = \"SELECT id FROM t WHERE seen_at >= ('2024-01-05'::date::timestamp AT TIME ZONE 'Asia/Seoul') "
+           "AND seen_at < (('2024-01-05'::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul')\"")
+    got = airflowrun.check(old, new)
+    assert got.status == airflowrun.STATEMENTS and "time zone" in got.detail, got.detail
+    zoned = airflowrun.check(old, new, schema_text="CREATE TABLE t (id int, seen_at timestamptz)")
+    assert zoned.status == airflowrun.NO_DIFFERENCE, zoned.detail
