@@ -573,6 +573,8 @@ def render(res: dict) -> str:
             lines.append(f"Smallest input, table {t}:\n" + "\n".join("  " + l for l in body.strip().splitlines()))
         for key, label in (("old_result", "Old result"), ("new_result", "New result")):
             v = res.get(key)
+            if v is None:   # a returned value: the reason line already shows both sides
+                continue
             body = v if isinstance(v, str) else json.dumps(v, default=repr)
             lines.append(f"{label}:\n" + "\n".join("  " + l for l in body.strip().splitlines()))
         lines.append("Do not ship this edit unless the request explicitly asked for this change in output. "

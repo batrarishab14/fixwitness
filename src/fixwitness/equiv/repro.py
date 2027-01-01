@@ -11,11 +11,11 @@ import math as _math
 _IMPURE_MODULES = {
     "requests", "urllib", "urllib3", "httpx", "aiohttp", "socket",
     "subprocess", "shutil", "tempfile", "sqlite3", "pickle", "shelve",
-    "ftplib", "smtplib", "boto3", "botocore", "secrets", "importlib", "ctypes",
+    "ftplib", "smtplib", "boto3", "botocore", "secrets", "ctypes",
 }
 
 # Standard library modules import each other (`re.enum.sys`), so these names are refused wherever they hang off a module.
-_REACHED_MODULES = _IMPURE_MODULES | {"os", "sys", "builtins", "__builtins__", "bltns", "_os", "_sys", "_builtins"}
+_REACHED_MODULES = _IMPURE_MODULES | {"importlib", "os", "sys", "builtins", "__builtins__", "bltns", "_os", "_sys", "_builtins"}
 _ESCAPE_DUNDERS = {"__globals__", "__builtins__", "__subclasses__"}
 
 _IMPURE_BUILTINS = {"open", "input", "exec", "eval", "compile", "__import__"}
@@ -27,7 +27,8 @@ _IMPURE_DOTTED_PREFIXES = (
     "os.rename", "os.mkdir", "os.makedirs", "os.rmdir", "os.chdir", "os.getcwd",
     "os.urandom", "os.path.",
     "pathlib.Path", "glob.", "shutil.", "tempfile.", "sqlite3.", "pickle.",
-    "subprocess.",
+    "subprocess.", "importlib.import_module", "importlib.__import__", "importlib.reload", "importlib.machinery.",
+    "importlib.util.",
     "requests.", "urllib.", "urllib3.", "httpx.", "aiohttp.", "socket.",
     "random.", "numpy.random.", "secrets.",
 )
@@ -161,6 +162,31 @@ def _follow_module_names(nodes: list[ast.AST], aliases: dict[str, str], imported
                     imported[target.id] = dotted
 
 
+def _imports_by_literal_name(nodes: list[ast.AST]) -> set[int]:
+    """`importlib.import_module(x)` calls that only ever load a literal, pure module: a literal name, or a helper's
+    first parameter when every call of the helper passes one (`import_or_none("dask.dataframe")`)."""
+    def pure(n) -> bool:
+        return isinstance(n, ast.Constant) and isinstance(n.value, str) and not set(n.value.split(".")) & _REACHED_MODULES
+
+    def imports(n) -> bool:
+        return (isinstance(n, ast.Call) and len(n.args) == 1 and not n.keywords
+                and ast.unparse(n.func) == "importlib.import_module")
+
+    calls = [n for root in nodes for n in ast.walk(root) if isinstance(n, ast.Call)]
+    out = {id(n) for n in calls if imports(n) and pure(n.args[0])}
+    for fn in nodes:
+        if not isinstance(fn, ast.FunctionDef) or not fn.args.args:
+            continue
+        first = fn.args.args[0].arg
+        if any(isinstance(n, ast.Name) and n.id == first and isinstance(n.ctx, ast.Store) for n in ast.walk(fn)):
+            continue
+        uses = [c for c in calls if isinstance(c.func, ast.Name) and c.func.id == fn.name]
+        named = [n for root in nodes for n in ast.walk(root) if isinstance(n, ast.Name) and n.id == fn.name]
+        if uses and len(uses) == len(named) and all(c.args and pure(c.args[0]) for c in uses):
+            out |= {id(n) for n in ast.walk(fn) if imports(n) and isinstance(n.args[0], ast.Name) and n.args[0].id == first}
+    return out
+
+
 def check_purity(source: str, func_name: str | None = None) -> str | None:
     """Conservatively check a Python source string for file/network/env/time/random/global impurity.
 
@@ -208,6 +234,7 @@ def check_purity(source: str, func_name: str | None = None) -> str | None:
                     queue.append(helper)
 
     inspect_nodes: list[ast.AST] = list(module_stmts) + list(targets)
+    named = _imports_by_literal_name(inspect_nodes)
     for root_node in inspect_nodes:
         local_aliases = dict(aliases)
         local_imported = dict(imported)
@@ -233,7 +260,7 @@ def check_purity(source: str, func_name: str | None = None) -> str | None:
                 dotted = _dotted_name(node, local_aliases, local_imported, shadowed)
                 if dotted and (dotted.startswith("os.environ") or dotted in ("sys.stdin", "sys.argv")):
                     return f"accesses {dotted}"
-            if isinstance(node, ast.Call):
+            if isinstance(node, ast.Call) and id(node) not in named:
                 if isinstance(node.func, ast.Name):
                     name = node.func.id
                     if name in local_imported:
