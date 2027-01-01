@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `airflow`: a changed earlier query is no longer covered by a "no difference" answer, a task is reported as renamed only
+  when its code is the same, and examples no longer depend on a small made-up `LIMIT` or a skipped first row.
 - `airflow`: statements with numbered parameters (`$1`) can run.
 - `airflow`: when the SQL is unchanged, changes to the schedule, tasks, task settings and task order are named
   (`SETTINGS_CHANGED`).
