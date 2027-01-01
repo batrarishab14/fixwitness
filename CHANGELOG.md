@@ -2,6 +2,15 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `airflow`: statements with numbered parameters (`$1`) can run.
+- `airflow`: when the SQL is unchanged, changes to the schedule, tasks, task settings and task order are named
+  (`SETTINGS_CHANGED`).
+- `airflow`: `MSCK` and `EXPORT DATA` scripts are read; `INSERT ... SELECT *` can run; moving repeated statements into
+  one helper no longer changes the rows shown.
+- `airflow`: catalog queries run against made-up catalog tables; random values and new UUIDs are fixed; more statements
+  are compared or listed with the reason; "no SQL was found" says whether some may be unread.
+- Python checks and pandas to Polars: more library moves get an answer; results that are always empty no longer count as
+  the same.
 - `dbt-check`: stops at `--time-limit` (default 600 s) with a partial answer.
 - `try`: passes over commits dbt cannot compile, and imports or builds the project's own package when it is not
   installed.
