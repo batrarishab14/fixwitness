@@ -4,6 +4,9 @@
 
 - `dbt-check`, `dbt-impact` and `check-edits` without sqlglot now say which package to install instead of failing with
   a stack trace.
+- PostgreSQL checks (`--postgres-local`, `check-edit --dialect postgres`): fixed false differences from inputs that
+  repeat a declared primary or unique key or leave a NOT NULL column empty.
+- `check-edit`: a function that picks a hash algorithm with `getattr(hashlib, name)` is no longer treated as impure, so your tests' calls are tried on it.
 - `equiv`: a fitted method given fewer columns is tried early, so a slow machine no longer runs out of time first.
 - `airflow`: strings appended later are part of their statement; a list built as text is read; statements for other
   databases or with column lists built at run time are listed instead of refused; unrelated results are not paired.
