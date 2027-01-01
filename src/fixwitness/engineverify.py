@@ -154,6 +154,59 @@ def missing_parameters(text: str, engine: str) -> list[str]:
     return sorted(set(found))
 
 
+def unmatched_values(text: str, variables: dict[str, str]) -> list[str]:
+    """--var values that none of the script's `{@name == "..."}` branches ask for. Every such branch is then left
+    out, which often leaves a statement that cannot run. A lone on/off switch is not reported."""
+    tested: dict[str, list[str]] = {}
+    for name, value in re.findall(r"@(\w+)\s*==\s*(\"[^\"]*\"|'[^']*'|[\w.]+)", text):
+        tested.setdefault(name.lower(), []).append(value.strip("\"'"))
+    given = {k.lower(): v for k, v in variables.items()}
+    return [f"{name}={given[name]} is none of the values the script tests for ({', '.join(dict.fromkeys(values))}), "
+            "so those blocks were left out" for name, values in tested.items()
+            if name in given and len({v.lower() for v in values}) > 1
+            and given[name].strip("\"'").lower() not in {v.lower() for v in values}]
+
+
+_TABLE_PLACE = re.compile(r"(?is)(?:\b(?:from|join|into|update|table(?:\s+if\s+(?:not\s+)?exists)?)\s+|"
+                          r"object_id\s*\(\s*N?'(?P<temp>tempdb\.\.)?)(?:[\[\"]?@?\w+[\]\"]?\.){0,2}$")
+
+
+def table_name_values(missing: list[str], *texts: str) -> dict[str, str]:
+    """A value to offer for each missing parameter that the scripts only ever use as the name of a table. It is
+    offered, not applied: the scripts may treat a temporary and an ordinary table differently."""
+    offered = {}
+    for parameter in missing:
+        if not parameter.startswith("@"):
+            continue
+        name, places = parameter[1:], []
+        for text in texts:
+            bare = re.sub(r"--[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+            places += [_TABLE_PLACE.search(bare[: m.start()][-160:])
+                       for m in re.finditer(r"(?<!@)@" + re.escape(name) + r"(?!\w)", bare, re.I)]
+        if places and all(places):
+            offered[name] = ("#" if any(p.group("temp") for p in places) else "") + "fw_" + name
+    return offered
+
+
+_DROP = re.compile(r"(?i)\bdrop\s+(table|view|materialized\s+view|procedure|proc|function|trigger|index|sequence|"
+                   r"synonym|type|schema)\s+(?:if\s+exists\s+)?([\w.#\[\]\"`]+(?:\s*,\s*[\w.#\[\]\"`]+)*)")
+
+
+def _drops(text: str) -> set[tuple[str, str]]:
+    found = set()
+    for kind, names in _DROP.findall(_NOISE.sub(" ", text)):
+        kind = " ".join(kind.lower().split()).replace("procedure", "proc")
+        found |= {(kind, n.strip().split(".")[-1].strip('[]"`').lower()) for n in names.split(",")}
+    return found
+
+
+def unseen_drops(old: str, new: str, tables: set[str]) -> list[str]:
+    """Objects that only one of the scripts drops and that the test database does not hold. `DROP ... IF EXISTS`
+    then does nothing on either side, so running cannot show the difference."""
+    seen = {t.split(".")[-1].lower() for t in tables} | _creates(old) | _creates(new)
+    return sorted(f"{kind} {name}" for kind, name in _drops(old) ^ _drops(new) if kind != "table" or name not in seen)
+
+
 _MYSQL = re.compile(r"""(?i:^[ \t]*delimiter[ \t][^\n]*)|'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`|(?:\#|--(?=\s|$))[^\n]*|/\*.*?\*/""", re.S | re.M)
 
 
@@ -249,6 +302,11 @@ def check_text(text: str, engine: str = "") -> None:
     changing = _CHANGING.search(_CLOCK.sub(" ", bare) if engine == "mysql" else bare)
     if changing:
         raise Refused(f"{changing.group(0).rstrip('( ')}: the result changes between runs")
+
+
+# the server could not parse the statement, or its column lists do not match
+_SYNTAX = re.compile(r"^\((102|105|109|110|120|121|156|205|319|1064|1136)\b|\bORA-009(00|06|07|13|17|23|33|36|47)\b|"
+                     r"\bSQL0(104|117|421)N\b")
 
 
 _TEXT_DEFAULT = re.compile(r"(?i)(\b(?:(?:tiny|medium|long)?(?:text|blob)|json)\b[^,\n]*?)\s+default\s+'(?:[^']|'')*'")
@@ -761,7 +819,7 @@ class Runner:
                 cur.execute(piece)
                 while True:
                     if cur.description:
-                        cols = [(d[0].lower(), str(d[1])) for d in cur.description]
+                        cols = [(d[0].lower(), _result_type(e.name, d[1])) for d in cur.description]
                         out.append((f"result {len(out) + 1}", cols, self._rows(cur.fetchall())))
                     if not (getattr(cur, "nextset", None) and e.name in ("sqlserver", "mysql") and cur.nextset()):
                         break
@@ -814,6 +872,24 @@ class Runner:
         return out if self.ordered else sorted(out)
 
 
+# pymssql names a result column's type only by a number that stands for a family of types
+_MSSQL_KINDS = {1: "text", 2: "binary", 3: "number", 4: "date or time", 5: "decimal"}
+
+
+def _result_type(engine: str, code) -> str:
+    return _MSSQL_KINDS.get(code, str(code)) if engine == "sqlserver" else str(code)
+
+
+def _one_spelling(result: tuple, ordered: bool):
+    """The values of a result with letter case and trailing spaces set aside, as a case-insensitive collation does."""
+    if result[0] != "ok":
+        return result[0]
+    fold = lambda v: re.sub(r"\s+'$", "'", v.casefold())
+    arrange = list if ordered else sorted          # with --ordered, the order of rows is part of the answer
+    return [(label, [c[0] for c in cols], arrange(tuple(fold(v) for v in r) for r in rows))
+            for label, cols, rows in result[1]]
+
+
 def _values_only(result: tuple):
     """The rows without column types."""
     if result[0] != "ok":
@@ -845,6 +921,17 @@ def _type_changes(a: tuple, b: tuple) -> list[str]:
     new = {x[0]: x[1] for x in b[1]}
     return [f"{label}.{c[0]} {c[1]} -> {n[1]}" for label, cols, _ in a[1]
             for c, n in zip(cols, new.get(label, [])) if c[1] != n[1]]
+
+
+def _data_types_differ(change: str) -> bool:
+    """`label.column old -> new`: more than whether the column may be NULL."""
+    old, _, new = change.rpartition(" -> ")
+    return not old.endswith(" " + new.removesuffix(" not null")) and \
+        not old.removesuffix(" not null").endswith(" " + new.removesuffix(" not null"))
+
+
+def _typed(result: tuple) -> str:
+    return "\n".join(f"{label} ({', '.join(f'{c[0]} {c[1]}' for c in cols)})" for label, cols, _ in result[1])
 
 
 def _show(result: tuple, other: tuple) -> str:
@@ -927,8 +1014,11 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
         missing = missing_parameters(old, engine_name) or []
         missing = sorted(set(missing) | set(missing_parameters(new, engine_name)))
         if missing:
+            offered = table_name_values(missing, old, new)
+            hint = "" if not offered else ". Used only as a table name, so a made-up one will do: " + \
+                " ".join(f"--var {k}={v}" for k, v in offered.items())
             return _result("unverified", "NEEDS_INPUT", f"nothing was run: give a value for {', '.join(missing[:8])} "
-                           "(--var NAME=VALUE)")
+                           f"(--var NAME=VALUE){hint}", **({"suggested_vars": offered} if offered else {}))
         check_text(old, engine_name)
         check_text(new, engine_name)
         if not schema_text and not (_creates(old) and _creates(new)):    # self-contained scripts need none
@@ -947,6 +1037,9 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
         elif rec["verdict"] == "equivalent" and engine_name == "mysql" and (reads_clock(old) or reads_clock(new)):
             rec.update(verdict="unverified", status="UNSURE", detail="no difference with the clock held at one fixed "
                        "time, but the scripts use the current time and other times were not tried")
+        unmatched = dict.fromkeys(n for t in (old_text, new_text) for n in unmatched_values(t, dict(variables or {})))
+        if unmatched:
+            rec["detail"] += ". Note: " + "; ".join(unmatched)
         return rec
     except Refused as exc:
         return _result("unverified", "UNSURE", f"nothing was run: {exc}")
@@ -958,6 +1051,10 @@ def _check(engine, old: str, new: str, schema_text: str, dialect, max_inputs: in
            budget_s: int) -> dict:
     runner = Runner(engine, ordered)
     rec = _compare(runner, old, new, schema_text, dialect, max_inputs, seed, budget_s)
+    if rec["verdict"] == "equivalent" and (unseen := unseen_drops(old, new, set(runner.tables))):
+        rec.update(verdict="unverified", status="UNSURE", detail="only one script drops " + ", ".join(unseen[:6]) +
+                   ", which the test database does not hold, so running shows no difference either way (define it "
+                   "in --schema)")
     if rec.get("guessed"):
         listed = "; ".join(f"{t.replace('fw_temp_', '#')}({', '.join(c)})" for t, c in rec.pop("guessed").items())
         rec["detail"] += f" (definitions guessed for {listed})"
@@ -1002,6 +1099,9 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     behind = "".join("\n;\n" + re.split(r"(?i)\bas\b", body, maxsplit=1)[-1] for body in views.values())   # joins, literals
     values = Values(old + behind, new + behind, dialect, seed)
     ran_ok, seen, failures, types, unstable, total, load_errors = 0, set(), {}, set(), 0, 0, ""
+    new_failures: dict = {}
+    retyped = None                       # the first input that showed a column with another data type
+    either_way = 0                       # inputs on which both scripts picked letter case arbitrarily
     outputs: list = []
     filled: dict = {}                    # (output, column) -> whether it ever held a value
 
@@ -1015,6 +1115,22 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
             except Exception:
                 pass                      # run() reports why the rows cannot be loaded
         return data
+
+    def repeated(data, a, b):
+        """The same answers again, also with the rows stored in reverse order. Returns (they are, and the runs)."""
+        again, reverse = pair(data), pair({t: r[::-1] for t, r in data.items()})
+        same = again == (a, b) and _values_only(reverse[0]) == _values_only(a) \
+            and _values_only(reverse[1]) == _values_only(b)
+        return same, again, reverse
+
+    def only_spelling(a, b, again, reverse):
+        """Both scripts answer alike apart from letter case, and each picks the case by chance: a case-insensitive
+        collation treats the values as one, so this input cannot tell the scripts apart."""
+        if engine.name not in ("sqlserver", "mysql") or len(
+                {repr(_one_spelling(r, runner.ordered)) for r in (a, b, *again, *reverse)}) != 1:
+            return False
+        return all(len({repr(_values_only(r)) for r in (side, again[i], reverse[i])}) > 1
+                   for i, side in enumerate((a, b)))
 
     for label, data in datasets(tables, values, max_inputs if tables else 1):
         if time.monotonic() > deadline:
@@ -1031,14 +1147,16 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
         total += 1
         if a[0] == "err" and b[0] == "err":
             failures[a[1]] = failures.get(a[1], 0) + 1
+            new_failures[b[1]] = new_failures.get(b[1], 0) + 1
             if total >= 6 and not ran_ok:
                 break
             continue
         if _values_only(a) != _values_only(b):
-            # confirm: the same answers again, also with the rows stored in reverse order
-            back = {t: r[::-1] for t, r in data.items()}
-            again, reverse = pair(data), pair(back)
-            if again != (a, b) or _values_only(reverse[0]) != _values_only(a) or _values_only(reverse[1]) != _values_only(b):
+            same, again, reverse = repeated(data, a, b)
+            if not same:
+                if only_spelling(a, b, again, reverse):
+                    either_way += 1
+                    continue
                 unstable += 1
                 if unstable >= 3:
                     return _result("unverified", "UNSURE", "a script gives different results on the same rows (row "
@@ -1082,13 +1200,33 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
             for label, cols, rows in a[1] + b[1]:
                 for i, c in enumerate(cols):
                     filled[label, c[0]] = filled.get((label, c[0]), False) or any(r[i] != "NULL" for r in rows)
-            types.update(_type_changes(a, b))
-    if not ran_ok and not unstable:
+            changes = _type_changes(a, b)
+            types.update(changes)
+            if retyped is None and any(map(_data_types_differ, changes)):
+                retyped = (label, data, a, b)
+    if not ran_ok and not unstable and not either_way:
         why = max(failures, key=failures.get) if failures else load_errors or "no input could be loaded"
+        other = max(new_failures, key=new_failures.get) if new_failures else why
         if re.search(r"invalid object name|doesn't exist|does not exist|is an undefined name|ORA-00942", why, re.I):
             return _result("unverified", "NEEDS_SCHEMA", f"neither script ran: {why} Add the definition (or the script "
                            "that creates it) to --schema", inputs_run=total)
+        unreadable = _SYNTAX.search(why) and _SYNTAX.search(other)
+        if other != why:
+            why += f"; the new one: {other}"
+        if unreadable:
+            why += " (the server cannot read either script as filled in, so there is nothing to compare)"
         return _result("unverified", "UNSURE", f"neither script ran: {why}", inputs_run=total)
+    if retyped:                           # a fact about the columns, however little of the change was exercised
+        label, data, a, b = retyped
+        detail = "the column types changed: " + "; ".join(sorted(filter(_data_types_differ, types))[:8])
+        if guessed:
+            return _result("unverified", "UNSURE", f"{detail}; with guessed table definitions this may not be real "
+                           "(give them in --schema)", inputs_run=total)
+        shown = {t: ", ".join(c[0] for c in runner.tables[t]) + "\n" +
+                 ("\n".join(", ".join(cell(v) for v in r) for r in data[t][:12]) or "(no rows)") for t in data}
+        return _result("different", "FAIL_DIVERGENCE", detail, inputs_run=total,
+                       counterexample={"label": label, "tables": shown, "old_result": _typed(a), "new_result": _typed(b)},
+                       repro_sql=_repro(runner, data, old, new))
     only_drops = outputs and all(cols == [("dropped", "")] for _, cols, _ in outputs)
     if unstable:
         return _result("unverified", "UNSURE", "a difference appeared that did not repeat on the same rows",
@@ -1105,10 +1243,11 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
                        f"{', '.join(idle[:5])}, which was NULL or absent in every output row, so it was not tested",
                        inputs_run=total)
     if types:
-        return _result("unverified", "UNSURE", "same values, but the column types changed: "
-                       + "; ".join(sorted(types)[:8]), inputs_run=total)
+        return _result("unverified", "UNSURE", "same values and data types, but whether a column may be NULL "
+                       "changed: " + "; ".join(sorted(types)[:8]), inputs_run=total)
     if not tables:
         return _result("equivalent", "PASS", "the scripts read no tables and leave the same results and tables behind",
                        inputs_run=total)
+    left_out = f"; {either_way} inputs left out, where the database picks letter case by chance" if either_way else ""
     return _result("equivalent", "PASS", f"no difference on {ran_ok} inputs, the old script gave {len(seen)} different "
-                   "outputs on them (not a proof)", inputs_run=total)
+                   f"outputs on them (not a proof){left_out}", inputs_run=total)
