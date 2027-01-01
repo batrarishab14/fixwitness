@@ -65,7 +65,9 @@ _OTHER_CATALOG = re.compile(r"(?i)\b(pg_catalog|information_schema)\.\w+\b(?!\s*
                             r"\bpg_stat\w*\b(?!\s*\()")
 _RESHAPES = re.compile(r"(?i)\b(create|drop|alter)\s+(or\s+replace\s+)?(temp\w*\s+|unlogged\s+|materialized\s+)?(table|view|schema)\b"
                        r"|\bselect\b[^;]*\binto\s+(temp\w*\s+)?(?!strict\b)\w+[\w.]*\s+from\b")
-_SEMANTIC = re.compile(r"aggregate function calls cannot (be nested|contain window function calls)")
+_SEMANTIC = re.compile(r"aggregate function calls cannot (be nested|contain window function calls)"
+                       r"|FOR UPDATE is not allowed with aggregate functions")
+_FILLED_LIMIT = re.compile(r"(?i)\blimit\s+'1'")   # quoted only where a run-time value was filled in
 _RUNTIME_COLUMNS = re.compile(r"(?is)\W*insert\s+into\s+[\w.\"]+\s*\(\s*fwx_\w+\s*\)")
 
 
@@ -421,7 +423,7 @@ class _Bench:
                 for key in sorted(made):
                     cur.execute(f"SELECT * FROM {_name(key)}")
                     state["created " + _name(key)] = (tuple(d[0] for d in cur.description), sorted(repr(tuple(r)) for r in cur.fetchall()))
-                return "OK", returned[-1:], state
+                return "OK", returned[-1:], state, returned
         except self.con.Error as exc:
             return "ERR", exc, done, sql
         finally:
@@ -692,12 +694,16 @@ def _differs(bench, old, new, rows):
     return None, a, b
 
 
-def _repeatable(bench, old, new, rows) -> bool:
+def _every_read(got) -> tuple:
+    return sorted(got[3], key=repr), got[2]
+
+
+def _repeatable(bench, old, new, rows, part=lambda got: (got[1], got[2])) -> bool:
     """The same answers again with the input rows in reverse order: a difference that depends on row order is not one."""
     turned = {k: list(reversed(v)) for k, v in rows.items()}
     for queries in (old, new):
         a, b = bench.run(queries, rows), bench.run(queries, turned)
-        if a[0] != "OK" or b[0] != "OK" or (a[1], a[2]) != (b[1], b[2]):
+        if a[0] != "OK" or b[0] != "OK" or part(a) != part(b):
             return False
     return True
 
@@ -736,6 +742,7 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
              zone: str = "timestamp") -> tuple:
     world = _World(old + new, declared, len(old))
     world.zone = zone
+    world.other_reads = False   # some query returns what none on the other side does, though the last ones agree
     bench = _Bench(con, world)
     for queries in (old, new):
         if queries:
@@ -762,6 +769,8 @@ def _execute(con, old: list[str], new: list[str], declared: dict, seed: int, inp
             before = untouched[2] if untouched[0] == "OK" else {}
             returned = any(got[1] and got[1][0][1] or any(v and v != before.get(k) for k, v in got[2].items())
                            for got in (a, b))
+        if not different and not world.other_reads and _every_read(a)[0] != _every_read(b)[0]:
+            world.other_reads = _repeatable(bench, old, new, rows, _every_read)
         if different:
             if not _repeatable(bench, old, new, rows):
                 unsteady = True
@@ -1022,6 +1031,16 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                     return Result(STATEMENTS, f"the rows differ only for one of the two types {', '.join(guessed)} could have "
                                   "(with or without a time zone); give the table definitions with --schema or --setup",
                                   **listed)
+            if witness and any(_FILLED_LIMIT.search(q) for q in a + b):   # and with a batch that holds every row
+                try:
+                    unlimited = _execute(con, *([_FILLED_LIMIT.sub("LIMIT 1000000", q) for q in side] for side in originals),
+                                         declared, seed, inputs, time.monotonic() + budget_s, zone="timestamp")[0]
+                except _No:
+                    unlimited = None
+                if not unlimited:
+                    return Result(STATEMENTS, "the rows differ only when the LIMIT that the file fills in at run time is "
+                                  "small, so no difference is claimed", **listed)
+                witness = unlimited
     except pglocal.Unavailable as why:
         return Result(UNVERIFIED, str(why), **listed)
     except _No as why:
@@ -1107,6 +1126,10 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         what = columns or f"the old and new statements give different rows on the same input.{how}"
         return Result(DIFFERENT, f"{what}{extra}",
                       witness=witness, tables=tables, inputs=ran, **listed)
+    if world.other_reads:
+        return Result(STATEMENTS, "the tables and the last result are the same, but a query on one side returns what none "
+                      f"on the other does; which query answers which is not known, so no difference is claimed{extra}",
+                      tables=tables, inputs=ran, **listed)
     return Result(NO_DIFFERENCE, f"no different rows on {ran} generated inputs; this does not prove the edit is harmless{extra}",
                   tables=tables, inputs=ran, **listed)
 
