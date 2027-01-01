@@ -99,14 +99,46 @@ def variants(text: str) -> list[str]:
                                f"{text} {text}", text + "s", f"{text}-1", f"1 {accented}"]))
 
 
-def pool(kind: str, script: str, dialect: str) -> list:
+_SEARCH = r"(?i)\b(?:to_tsvector|ts_headline|ts_rank\w*)\s*\("
+_FROM_WKT = r"(?i)\bst_\w*(?:fromtext|fromwkt)\s*\(\s*(?:\w+\.)?{column}\b"
+
+
+def well_known_texts(script: str) -> list[str]:
+    """Geometry as text, for a column the script parses."""
+    out = []
+    for x, y in _points(script)[:6]:
+        out += [f"POINT({x} {y})", f"LINESTRING({x} {y},{x + 1} {y + 1})"]
+    return out
+
+
+def parsed_as_geometry(script: str, column: str) -> bool:
+    return bool(re.search(_FROM_WKT.format(column=re.escape(column)), script))
+
+
+def documents(script: str) -> list[str]:
+    """Long texts holding the words a full-text query searches for, apart and side by side."""
+    words = [w for text in re.findall(r"(?i)to_tsquery\s*\(\s*(?:'[^']*'\s*,\s*)?'((?:[^']|'')*)'", script)
+             for w in re.findall(r"[^\W\d_]{3,}", text)][:3]
+    if not words:
+        return []
+    filler = " ".join(["we checked the file again and sent a note"] * 4)
+    apart = f" {filler} ".join(words)
+    together = " ".join(words)
+    return [f"{filler} {together} {filler} {apart} {filler} {together}",
+            f"{apart} {filler} {together}", f"{filler} {apart} {filler}",
+            f"{words[0]} {filler} {together} {filler} {words[-1]}"]
+
+
+def pool(kind: str, script: str, dialect: str, column: str = "") -> list:
     """The values to try in a column of this type."""
     base, group = kind.lower().split("(")[0].strip(), family(kind)
     texts, numbers = literals(script)
     if group == "geometry":
         return [geometry(kind, script, dialect, n) for n in range(len(_points(script)))]
     if group == "text":
-        return list(_TEXTS) + [v for t in texts for v in variants(t)]
+        parsed = well_known_texts(script) if column and parsed_as_geometry(script, column) else []
+        long = documents(script) if re.search(_SEARCH, script) else []
+        return parsed + long + list(_TEXTS) + [v for t in texts for v in variants(t)]
     if group == "binary":
         words = list(_TEXTS) + [v for t in texts for v in variants(t)]
         return [w.encode() for w in words] + [b"\x00", b"\xff", b"\x00\x00\x00\x01", bytes(range(16))]
@@ -134,7 +166,15 @@ def pool(kind: str, script: str, dialect: str) -> list:
                 pass
         if group == "date":
             return days
-        return [dt.datetime.combine(d, t) for d in days for t in (dt.time(), dt.time(23, 59, 59))]
+        near = []
+        # a written time, with or without an offset: the rows that a shift of the clock moves across it
+        for text in re.findall(r"'(\d{4}-\d\d-\d\d[ T]\d\d:\d\d(?::\d\d)?)", script):
+            try:
+                written = dt.datetime.fromisoformat(text)
+            except ValueError:
+                continue
+            near += [written + dt.timedelta(hours=h) for h in (0, -1, 1, -3, 3, -5, 5, -6, 6, -12, 12)]
+        return near + [dt.datetime.combine(d, t) for d in days for t in (dt.time(), dt.time(23, 59, 59))]
     if group == "json":
         keys = list(dict.fromkeys(re.findall(r"\$\.\"?(\w+)", script)))[:3] or ["a"]
         return ["{" + ", ".join(f'"{k}": {v}' for k in keys) + "}" for v in
@@ -151,7 +191,7 @@ def pool(kind: str, script: str, dialect: str) -> list:
     return []
 
 
-def derived(script: str, tables: dict, keys: dict, bases: list, dialect: str):
+def derived(script: str, tables: dict, keys: dict, bases: list, dialect: str, pool=None):
     """(note, data): one column, with the columns it is joined to, holding a group of its type's values."""
     used = {w.lower() for w in re.findall(r"\w+", script)}
     joined = ev.column_hints(script)[1]
@@ -163,7 +203,7 @@ def derived(script: str, tables: dict, keys: dict, bases: list, dialect: str):
                 group = joined.get(name.lower(), name.lower())
                 if name.lower() not in used or not base.get(table) or (table, at) in done:
                     continue
-                values = pool(kind, script, dialect)
+                values = (pool or globals()["pool"])(kind, script, dialect, name)
                 if length and length > 0 and family(kind) in ("text", "binary"):
                     values = list(dict.fromkeys(v[:length] for v in values))
                 places = [(t, i) for t, cols in tables.items() for i, c in enumerate(cols)

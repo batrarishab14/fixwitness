@@ -21,7 +21,7 @@ from fixwitness import upgradehints, upgradevalues
 CHARSET, COLLATION = "utf8mb4", "utf8mb4_general_ci"
 CLOCK = 1735689600                   # both servers see the same NOW()
 _UNREPEATABLE = re.compile(r"(?i)\b(rand|uuid|uuid_short|sysdate)\s*\(")
-_INFRASTRUCTURE = re.compile(r"^\(?(20\d\d|1205|3024)\b|timed out|Lost connection|gone away|statement timeout|"
+_INFRASTRUCTURE = re.compile(r"^\(?(20\d\d\d?|1205|3024)\b|timed out|Lost connection|gone away|statement timeout|"
                              r"server closed the connection", re.I)
 _WIDTH = re.compile(r"\b(tinyint|smallint|mediumint|int|bigint)\(\d+\)")
 _PLAIN = ("a", "b", "A", " a", "1", "")          # the shared generator's filler strings
@@ -70,6 +70,9 @@ class Values(ev.Values):
             if nullable and self.rnd.random() < (0.02 if self.dense else self.nulls):
                 return None
             return upgradevalues.geometry(base, self.script, "mysql", self.rnd.randrange(12))
+        if upgradevalues.parsed_as_geometry(self.script, column) and ("char" in base or "text" in base):
+            texts = upgradevalues.well_known_texts(self.script)
+            return self.rnd.choice(texts[::2])           # points, which every geometry function takes
         if base in ("enum", "set", "json"):
             if nullable and self.rnd.random() < (0.02 if self.dense else self.nulls):
                 return None
@@ -220,6 +223,9 @@ class Flavor:
 
     name = "MySQL"
     dialect = "mysql"
+    caveat = ("This does not show the upgrade is safe: in tests on known breaking changes, this check missed as many "
+              "as 6 in 10")
+    pool = staticmethod(upgradevalues.pool)
     ties = True                     # the default collation makes values that differ in case or accent equal
 
     def split(self, script: str) -> list[str]:
@@ -410,7 +416,7 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
                             upgradehints.column_patterns(script, tables, rows))
     extra = ((None, note, data) for note, data in built)
     edges = ((None, note, data) for note, data in
-             upgradevalues.derived(script, tables, keys, rows, flavor.dialect))
+             upgradevalues.derived(script, tables, keys, rows, flavor.dialect, flavor.pool))
     retry: list = []                    # a group of values a server refused, one row at a time
 
     def each(items):
@@ -462,8 +468,7 @@ def compare(old: ev.Runner, new: ev.Runner, script: str, schema_text: str, befor
         return ev._result("unverified", "UNSURE", why, changes=changes)
     # never a success: the rows that break may not have been generated, so a caller must not read this as safe
     return ev._result("unverified", "UNSURE", f"could not confirm: no difference between {name} {before} and {after} on "
-                      f"{total} generated inputs. This does not show the upgrade is safe: in tests on known breaking "
-                      "changes, this check missed as many as 6 in 10", inputs_run=total, changes=changes)
+                      f"{total} generated inputs. {flavor.caveat}", inputs_run=total, changes=changes)
 
 
 def _parsed(cell):
