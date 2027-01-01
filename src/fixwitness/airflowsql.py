@@ -14,7 +14,7 @@ DATE = "2024-01-05"
 _LIMIT = 200_000
 _VERB = re.compile(
     r"^(\(\s*)*(select|with|insert|update|delete|create|merge|truncate|refresh|drop|alter|call|comment|grant|revoke|"
-    r"copy|vacuum|analyze|analyse|do|lock|set|begin|commit|rollback)\b", re.I)
+    r"copy|vacuum|analyze|analyse|do|lock|set|begin|commit|rollback|msck|export)\b", re.I)
 _SHAPE = {   # what must follow the verb, so that English text ("Update the table") is not taken for SQL
     "select": r"select\b.+?(\bfrom\b|\(|::|'|\b\d)", "with": r"with\b.+?\bas\s*(not\s+materialized\s*|materialized\s*)?\(",
     "insert": r"insert\s+into\b", "update": r"update\s+[\w.\"{}]+(\s+(as\s+)?\w+)?\s+set\b", "delete": r"delete\s+from\b",
@@ -27,6 +27,7 @@ _SHAPE = {   # what must follow the verb, so that English text ("Update the tabl
     "revoke": r"revoke\b.+\bon\b.+\bfrom\b", "copy": r"copy\b.+\b(from|to)\b", "vacuum": r"vacuum\b",
     "analyze": r"analy[sz]e\b\s*[\w.\"]*\s*;?\s*$", "analyse": r"analy[sz]e\b\s*[\w.\"]*\s*;?\s*$",
     "do": r"do\s+(\$|language\b)", "lock": r"lock\s+table\b", "set": r"set\s+\w+[\w.]*\s*(=|to\b)",
+    "msck": r"msck\s+(repair\s+)?table\b", "export": r"export\s+data\b",
     "begin": r"begin\s*;?\s*$", "commit": r"commit\s*;?\s*$", "rollback": r"rollback\s*;?\s*$",
 }
 _MESSAGE_CALLS = {"debug", "info", "warning", "warn", "error", "critical", "exception", "print", "log", "fail",
@@ -383,6 +384,8 @@ def statements(source: str) -> list[Statement]:
         texts = [t.replace('\\"', '"') for t in shell] if shell else [text]
         texts = [_unblock(t) for t in texts]
         if not any(looks_like_sql(t) for t in texts):
+            if isinstance(node, ast.JoinedStr):   # a piece between two filled values is not a statement of its own
+                inner.update(v for v in node.values if isinstance(v, ast.Constant))
             continue
         inner.update(ast.walk(node))
         if _is_message(node, scopes.parent):

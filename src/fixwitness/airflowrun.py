@@ -36,7 +36,7 @@ _POOL = {
 }
 _QUIET = re.compile(r"(?i)^(set|begin|commit|rollback|vacuum|analy[sz]e|lock|grant|revoke|comment)\b")
 _ROWLESS = re.compile(r"(?i)^(refresh|drop\s+(index|function|type|sequence)|create\s+(unique\s+)?index|alter|call|do|"
-                      r"create\s+extension|select\s+(pg_catalog\.)?setval\s*(?=\())\b")
+                      r"create\s+extension|msck|select\s+(pg_catalog\.)?setval\s*(?=\())\b")
 _RANDOM = re.compile(r"(?i)\b(random|gen_random_uuid|uuid_generate_v4|nextval|setval|timeofday|gen_random_bytes|gen_salt)\s*\(")
 _STAR = re.compile(r"(?i)(\bselect\s+(distinct\s+)?|,\s*)(\w+\.)?\*")
 _OUTSIDE = re.compile(r"(?i)\b(dblink\w*|pg_sleep\w*|pg_read\w*|pg_ls\w*|pg_terminate\w*|pg_cancel\w*|lo_import|lo_export|set_config)\s*\(")
@@ -303,7 +303,7 @@ def _pin_clock(sql: str) -> str:
 # a written-out VALUES list of two or more (not a single placeholder that stands for whole rows)
 _SHORT_ROW = re.compile(r"(?is)^\W*insert\s+into\s+[\w.\"]+\s*\([^()]*\)\s*values\s*\((?![^;]*\bfwx_)[^()]*,")
 _OTHER_DATABASE = re.compile(r"(?i)\bselect\s+(distinct\s+)?top\s+\(?\d|\b(getdate|charindex|dateadd|datediff|try_cast|safe_cast|"
-                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto|group_concat|ifnull)\s*\(|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto|group_concat|ifnull)\s*\(|\bexport\s+data\s+options\b|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
 
 # a condition that is all one run-time value, such as WHERE {where_sql}
 _WHOLE_CONDITION = re.compile(r"(?i)\b(where|and|or)\s+fwx_\w+\s*($|[);]|\b(and|or|group|order|limit)\b)")
@@ -492,6 +492,21 @@ class _Bench:
                     columns[f"column{len(columns) + 1}"] = "text"
                     return True
             return False
+        if code == "42601" and "more target columns than expressions" in message:
+            m = re.match(r'(?is)\W*insert\s+into\s+[\w."]+\s*\(([^()]*)\)\s*select\s+\*\s+from\s+([\w."]+)',
+                         airflowsql._strip_comments(sql))
+            if not m:
+                return False
+            wanted = [c.strip().strip('"').lower() for c in m[1].split(",")]
+            schema, _, table = m[2].replace('"', "").lower().rpartition(".")
+            key = ("" if schema == "public" else schema, table)
+            columns = world.tables.get(key)
+            if columns is None or key in world.fixed or len(columns) >= len(wanted):
+                return False
+            for name in wanted:   # SELECT * gives the columns by position: they are named for where they go
+                if len(columns) < len(wanted):
+                    columns.setdefault(name, "text")
+            return True
         if code == "42702":   # a learned column was given to two tables that are joined
             m = re.search(r'column reference "(\w+)" is ambiguous', message)
             if m:

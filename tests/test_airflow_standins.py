@@ -118,3 +118,27 @@ def test_statements_that_cannot_run_are_listed_with_the_reason(postgres):
 def test_reading_all_of_an_unknown_table_lists_the_statements(postgres):
     result = _check(["SELECT * FROM public.price"], ["SELECT * FROM public.nst"])
     assert result.status == airflowrun.STATEMENTS, result.detail
+
+
+def test_a_script_that_starts_with_msck_is_read_whole():
+    got = _found('''
+        def load(name):
+            run(f"""
+                MSCK REPAIR TABLE silver.{name};
+                INSERT INTO gold.{name}
+                SELECT * FROM silver.{name};
+            """)
+    ''')
+    assert len(got) == 1 and got[0].startswith("MSCK") and "SELECT * FROM silver.fwx_name" in got[0]
+
+
+def test_export_data_is_read_and_listed(postgres):
+    query = "EXPORT DATA OPTIONS(uri='gs://b/f') AS SELECT a FROM `p.d.t` AS x LEFT JOIN `p.d.u` AS y ON x.a = y.a"
+    result = _check([query], [query.replace("LEFT JOIN", "INNER JOIN")])
+    assert result.status == airflowrun.STATEMENTS and "other than Postgres" in result.detail, result.detail
+
+
+def test_insert_of_every_column_gives_the_source_its_columns(postgres):
+    insert = "INSERT INTO t (a, b, c) SELECT * FROM s"
+    result = _check([insert], [insert + " ON CONFLICT DO NOTHING", "DELETE FROM t WHERE a = '1'"])
+    assert result.status == airflowrun.DIFFERENT, result.detail
