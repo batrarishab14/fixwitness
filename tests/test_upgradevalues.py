@@ -25,3 +25,7 @@ def test_joined_columns_get_the_same_values():
 def test_ties_fold_together():
     assert uv.folded([("Été ",)]) == uv.folded([("ete",)])
     assert uv.folded([(1,)]) != uv.folded([(2,)])
+
+
+def test_interval_columns_get_half_minutes():
+    assert "00:02:30" in uv.pool("interval", "select extract(epoch from t) from c", "postgres")

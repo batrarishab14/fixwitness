@@ -139,6 +139,11 @@ def pool(kind: str, script: str, dialect: str) -> list:
         keys = list(dict.fromkeys(re.findall(r"\$\.\"?(\w+)", script)))[:3] or ["a"]
         return ["{" + ", ".join(f'"{k}": {v}' for k in keys) + "}" for v in
                 ("1", "1.0", "0.1234567890123456789", "true", '"true"', "null", '"a"', '"A"', "[1, 2]", "{}", "1e3")]
+    if base == "interval":
+        halves = [f"00:{m:02d}:30" for m in (0, 1, 2, 3)]          # ties for rounding to whole minutes
+        return halves + ["-00:02:30", "00:00:00.5", "90 seconds", "36 hours", "1.5 days", "30 days", "1 month",
+                         "1 year", "1 year 2 months 3 days 04:05:06.7", "-1 month 1 day"] + [
+                             t for t in texts if re.search(r"(?i)\d\s*(sec|min|hour|day|week|mon|year)", t)]
     if base == "year":
         return [1901, 1970, 2000, 2038, 2155]
     if base == "time":
