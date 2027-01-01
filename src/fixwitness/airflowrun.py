@@ -125,6 +125,7 @@ class _World:
         self.written: set = set()
         self.schemas: set = set()
         self.stubs: dict = {}
+        self.folds = any(re.search(r"(?i)\b(trim|btrim|ltrim|rtrim|lower|upper|initcap|ilike)\b", q) for q in queries)
         self.zone = "timestamp"   # the type tried for a column that is moved between time zones
         self.names = list(dict.fromkeys(n.lower() for q in queries for n in re.findall(r"\bfwx_\w+", q)))
         self.filled: dict = {}   # run-time name -> the literal it was given
@@ -489,6 +490,15 @@ class _Bench:
                     world.tables[(schema, table)] = {}
                     return True
             return False
+        if code == "42703" and (m := re.search(r'column "(\w+)" referenced in foreign key constraint does not exist', message)):
+            for schema, table in re.findall(rf'(?i)\breferences\s+(?:(\w+)\.)?(\w+)\s*\(\s*{m[1]}\b', sql):
+                key = (schema.lower(), table.lower())
+                columns = world.tables.get(key)
+                if columns is not None and key not in world.fixed and m[1] not in columns:
+                    columns[m[1]] = "integer"
+                    world.unique.setdefault(key, []).append([m[1]])
+                    return True
+            return False
         if code == "42703":
             m = re.search(r'column "?(?:(\w+)\.)?(\w+)"?(?: of relation "[^"]+")? does not exist', message)
             if not m:
@@ -550,7 +560,10 @@ class _Bench:
                     base = kind.split("(")[0].strip().lower()
                     pool = list(_POOL.get(base, _POOL["text"]))
                     if base == "text":
-                        pool += sorted(self.world.literals.get(column.lower(), ()))
+                        named = sorted(self.world.literals.get(column.lower(), ()))
+                        pool += named
+                        if self.world.folds:   # spacing and letter case are what these functions change
+                            pool += ["", " ", " a ", "A"] + [v for n in named for v in (n.lower(), n.upper(), f" {n} ")]
                     elif base in ("integer", "numeric", "bigint", "double precision", "date", "timestamp"):
                         pool += [v for v in sorted(self.world.literals.get(column.lower(), ()))
                                  if re.fullmatch(r"-?\d+" if base in ("integer", "bigint") else r"[\d.:\- ]+", v)]
@@ -911,7 +924,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     if unknown:   # what a stand-in gives for other arguments says nothing about what the real function does
         return Result(STATEMENTS, f"the edit changes how {', '.join(n + '()' for n in unknown)} is called; that code is not "
                       "in the file, so its rows cannot be compared (give it with --setup)", tables=tables, inputs=ran, **listed)
-    stand_ins = [{n for q in side for n in re.findall(r"'(fwx_\w+)'", q)} for side in originals]
+    stand_ins = [{n for q in side for n in re.findall(r"\bfwx_\w+", q)} for side in originals]
     if witness and stand_ins[0] != stand_ins[1]:   # e.g. '{ids}' on one side and a %s parameter on the other
         return Result(STATEMENTS, "the two versions fill a value in at run time in different ways, so their rows cannot be "
                       "compared", tables=tables, inputs=ran, **listed)

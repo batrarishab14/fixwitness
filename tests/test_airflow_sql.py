@@ -336,3 +336,14 @@ def test_a_difference_that_depends_on_a_guessed_time_zone_is_not_claimed(postgre
     assert got.status == airflowrun.STATEMENTS and "time zone" in got.detail, got.detail
     zoned = airflowrun.check(old, new, schema_text="CREATE TABLE t (id int, seen_at timestamptz)")
     assert zoned.status == airflowrun.NO_DIFFERENCE, zoned.detail
+
+
+def test_trimming_and_case_are_tried(postgres):
+    old = "q = \"SELECT d FROM t WHERE d <> '' AND d <> 'UNKNOWN'\""
+    got = airflowrun.check(old, "q = \"SELECT d FROM t WHERE NULLIF(BTRIM(d), '') IS NOT NULL AND LOWER(BTRIM(d)) <> 'unknown'\"")
+    assert got.status == airflowrun.DIFFERENT, got.detail
+
+
+def test_two_names_for_a_column_list_are_not_a_difference(postgres):
+    got = airflowrun.check('q = "INSERT INTO t ({cols}) VALUES ({marks})"', 'q = "INSERT INTO t ({cols_str}) VALUES ({marks})"')
+    assert got.status == airflowrun.STATEMENTS, got.detail
