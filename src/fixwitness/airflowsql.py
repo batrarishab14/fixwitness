@@ -229,8 +229,13 @@ def _templates(sql: str, assumed: set) -> str:
     def param(m):
         before = sql[max(0, m.start() - 60):m.start()]
         assumed.add("query parameters given fixed values")
-        dated = _DATEISH.search(m.group("name") or "") or re.search(r"(?i)(date|time|dt|day|month)\w*\W*(=|<|>|between|and|::)\W*$", before)
+        dated = _DATEISH.search(m.group("name") or "") or re.search(
+            r"(?i)(date|time|dt|day|month)\w*(\W*(=|<|>|between|and|::)\W*|\s+between\s+\S+\s+and\s+)$", before)
         value = f"'{DATE}'" if dated else "'1'"
+        if re.search(r"(?i)\b(any|all)\s*\(\s*$", before):   # the parameter is a list
+            return "'{" + (DATE if dated else "1") + "}'"
+        if re.search(r"(?i)\bin\s*$", before):   # `IN %s` is given a tuple
+            return f"({value})"
         head = re.sub(r"--[^\n]*|/\*.*?\*/", " ", sql[:m.start()], flags=re.S)
         columns = re.search(r"(?is)\binsert\s+into\s+[\w.\"]+\s*\(([^()]*)\)\s*values\s*$", head)
         if columns:   # execute_values: one placeholder stands for the whole list of rows
@@ -278,6 +283,16 @@ def looks_like_sql(text: str) -> bool:
     body = _strip_comments(text)
     verb = _VERB.match(body)
     return bool(verb) and bool(re.match(_SHAPE[verb[2].lower()], body[verb.start(2):], re.I | re.S))
+
+
+_BLOCK = re.compile(r"(?is)begin(?:\s+(?:transaction|work))?\s*;?\s*"
+                    r"(?=(?:truncate|delete|insert|update|merge)\b)(.*?)(?:\bend\b\s*;?\s*/?\s*)?$")
+
+
+def _unblock(text: str) -> str:
+    """The statements inside `BEGIN ... END` (or after `BEGIN;`), read as if they were written alone."""
+    m = _BLOCK.match(_strip_comments(text))
+    return m[1].strip() if m and looks_like_sql(m[1]) else text
 
 
 def _is_message(node, parent) -> bool:
@@ -366,6 +381,7 @@ def statements(source: str) -> list[Statement]:
             continue
         shell = [a or b for a, b in _SHELL.findall(text)]
         texts = [t.replace('\\"', '"') for t in shell] if shell else [text]
+        texts = [_unblock(t) for t in texts]
         if not any(looks_like_sql(t) for t in texts):
             continue
         inner.update(ast.walk(node))
