@@ -99,3 +99,16 @@ def test_a_switched_table_is_not_a_difference_by_itself():
     assert pgverify.verify_postgres(old, old.replace("orders", "stg_orders"))["status"] == "UNSURE"
     changed = pgverify.verify_postgres(old, old.replace("orders", "stg_orders").replace("> 40", "> 4"))
     assert changed["status"] == "FAIL_DIVERGENCE" and "assuming stg_orders" in changed["detail"]
+
+
+@pytest.mark.parametrize("key,new,expected", [
+    (" primary key", "SELECT visit_id, 1::bigint AS n FROM visits", "UNSURE"),
+    ("", "SELECT visit_id, 1::bigint AS n FROM visits", "FAIL_DIVERGENCE"),
+    (" primary key", "SELECT visit_id, 2::bigint AS n FROM visits", "FAIL_DIVERGENCE"),
+])
+def test_declared_key_limits_the_inputs(key, new, expected):
+    _need_postgres()
+    schema = f"create table visits (visit_id bigint{key}, fee numeric(10,2));"
+    old = "SELECT visit_id, count(*) AS n FROM visits GROUP BY visit_id"
+    rec = pgverify.verify_postgres(old, new, schema)
+    assert rec["status"] == expected, rec["detail"]
