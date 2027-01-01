@@ -150,3 +150,65 @@ def test_two_copies_moved_into_one_helper_do_not_change_the_row_count(postgres):
     result = _check([one, one], [new])
     assert result.status == airflowrun.DIFFERENT, result.detail
     assert len(result.witness["old"]['"runs"']) == 1 and len(result.witness["new"]['"runs"']) == 1
+
+
+DAG_FILE = """
+from airflow import DAG
+from airflow.operators.bash import BashOperator
+TAG = "stocks"
+def load():
+    \"\"\"Load the rows.\"\"\"
+    return 1
+with DAG("daily", schedule="@daily", default_args={"retries": 1, "owner": "ann"}, tags=["a"]) as dag:
+    a = BashOperator(task_id="run", bash_command=f"dbt run --select tag:{TAG}")
+    b = BashOperator(task_id="test", bash_command="dbt test")
+    c = PythonOperator(task_id="load", python_callable=load)
+    a >> b >> c
+"""
+
+
+@pytest.mark.parametrize("old, new, says", [
+    ('schedule="@daily"', 'schedule_interval="@hourly"', "schedule: '@daily' -> '@hourly'"),
+    ('"retries": 1', '"retries": 3', "default_args.retries: 1 -> 3"),
+    ('TAG = "stocks"', 'TAG = "weather"', "task run bash_command"),
+    ("a >> b >> c", "a >> c >> b", "load now runs directly before test"),
+    ('    b = BashOperator(task_id="test", bash_command="dbt test")\n    c', "    c", "task test removed"),
+])
+def test_a_change_in_how_tasks_run_is_named(old, new, says):
+    edited = DAG_FILE.replace(old, new)
+    if "removed" in says:
+        edited = edited.replace("a >> b >> c", "a >> c")
+    changes = airflowsql.run_changes(DAG_FILE, edited)
+    assert any(says in c for c in changes), changes
+
+
+@pytest.mark.parametrize("old, new", [
+    ('"owner": "ann"', '"owner": "bob"'),
+    ('tags=["a"]', 'tags=["b"], description="daily load"'),
+    ('schedule="@daily"', 'schedule_interval="@daily"'),
+    ("Load the rows.", "Load every row."),
+    ('f"dbt run --select tag:{TAG}"', '"dbt run  --select tag:stocks"'),
+    ("a >> b >> c", "a >> b\n    b >> c"),
+    ("def load():", "def load_all():\n    return 1\ndef load():"),
+])
+def test_words_layout_and_spelling_are_not_named_as_changes(old, new):
+    assert airflowsql.run_changes(DAG_FILE, DAG_FILE.replace(old, new)) == []
+
+
+def test_tasks_made_in_a_loop_are_not_guessed_at():
+    loop = "for t in NAMES:\n    BashOperator(task_id=t, bash_command='x')\n"
+    assert airflowsql.run_changes(DAG_FILE, DAG_FILE + loop) == []
+
+
+def test_the_command_answers_with_the_change_when_the_sql_is_the_same():
+    result = airflowrun.check(DAG_FILE, DAG_FILE.replace('"@daily"', '"@hourly"'))
+    assert result.status == airflowrun.SETTINGS and "schedule" in result.detail, result.detail
+    assert "Changed in how the tasks run" in airflowrun.render(result)
+    assert airflowrun.check(DAG_FILE, DAG_FILE + "# note\n").status == airflowrun.UNVERIFIED
+
+
+def test_values_only_known_at_run_time_are_not_called_changed():
+    fixed = 'with DAG("load", default_args={"retries": 0}) as dag:\n    BashOperator(task_id="t", bash_command="run a")\n'
+    made = ('def build(spec):\n    extra = spec["args"]\n    with DAG(spec["id"], **extra) as dag:\n'
+            '        BashOperator(task_id="t", bash_command=f"run {spec[\'x\']}")\n')
+    assert airflowsql.run_changes(fixed, made) == []
