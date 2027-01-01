@@ -2,6 +2,7 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify`: rewrites with subqueries, wrapped sources, `IS NULL` cases and named-dialect window order now get a verdict.
 - Python checks: code that names the integer limits (`sys.maxsize`, `np.iinfo`) is also run on floats past them.
 - `upgrade sqlserver QUERY.sql --schema tables.sql --from 110 --to 160`: runs a script under two database compatibility
   levels on one throwaway SQL Server and shows the rows on which the results differ. It never reports success.
