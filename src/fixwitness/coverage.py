@@ -1021,14 +1021,14 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
             gaps.append(_unmeasured(label, err))
 
     for side, (tree, dialect) in trees.items():
-        for sel in _selects(tree):
-            if _from_of(sel) is None:
-                for a in _atoms(sel):
-                    if a.text not in texts[other[side]] and not _dead_case(a):
-                        changed += 1
-                        unmeasured(f"{side} query, {a.kind.upper()} {a.expr.sql(dialect=dialect)}", "no FROM to read rows from")
-                continue
-            sel = _seeing_outer(sel)
+        for own in _selects(tree):
+            one_row = _from_of(own) is None
+            if one_row:
+                if not _atoms(own):
+                    continue
+                from sqlglot import exp   # a test in a SELECT with no FROM is still true or false: read it over one row
+                own.from_(exp.select(exp.alias_(exp.Literal.number(1), "fw_one")).subquery("fw_one"), copy=False)
+            sel = _seeing_outer(own)
             for idx, a in enumerate(_atoms(sel)):
                 if a.text in texts[other[side]]:
                     continue
@@ -1104,6 +1104,8 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     unmeasured(f"{side} query, {note[0]}", note[1])
                 if gap:
                     gaps.append({"where": f"{side} query, {gap.pop('label')}", **gap})
+            if one_row:
+                own.set("from_" if "from_" in own.args else "from", None)
     # a QUALIFY that is new or different must have removed a row on some input; a dedupe nothing was duplicated for is untested
     q_texts = {s: {_strip(sel.args["qualify"].this).sql().lower() for sel in _selects(t) if sel.args.get("qualify") is not None}
                for s, (t, _) in trees.items()}
