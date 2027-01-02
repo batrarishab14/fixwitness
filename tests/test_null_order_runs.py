@@ -52,7 +52,9 @@ class NullOrderRuns(unittest.TestCase):
     def test_named_warehouse_runs_only_its_own_convention(self):
         rec = run(OLD, NEW, dialect="duckdb")
         self.assertEqual([r["convention"] for r in rec["null_order_runs"]], ["nulls_are_last"])
-        self.assertEqual(rec["status"], "PASS")
+        # no difference under this convention, and still not "same": one side has a LIMIT the other lacks
+        self.assertEqual(rec["status"], "UNSURE")
+        self.assertIn("LIMIT or OFFSET", rec["detail"])
 
     def test_equivalent_rewrite_passes_every_convention(self):
         rec = run(OLD_EQ, NEW_EQ)

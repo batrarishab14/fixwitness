@@ -173,7 +173,7 @@ smallest input found (join keys shared, 2 rows per key in every table (fan-out);
 ```
 
 `NOT IN` and `NOT EXISTS` look interchangeable and are not when the compared column has a NULL. A rewrite that is the same returns
-`EQUIVALENT - no difference on N generated inputs` (the count varies by query; 210 in the run below) and exit code 0. Try it: `fixwitness sql-equiv new.sql left.sql --schema schema.sql`, where `left.sql` holds `select o.id from orders o left join customers c on c.customer = o.customer where c.customer is null` (a `NOT EXISTS` and an anti-join are the same; `NOT IN` is not).
+`EQUIVALENT` and exit code 0. Try it: `fixwitness sql-equiv new.sql swapped.sql --schema schema.sql`, where `swapped.sql` holds `select o.id from orders o where not exists (select 1 from customers c where o.customer = c.customer)`. A rewrite that changes the kind of join gets no `EQUIVALENT`, even when no input shows a difference: against `left.sql`, which holds `select o.id from orders o left join customers c on c.customer = o.customer where c.customer is null`, the answer is `UNVERIFIED` and exit code 2.
 For a migration add `--old-dialect snowflake --new-dialect bigquery`. Exit codes: 0 equivalent, 1 different, 2 error.
 Snowflake and BigQuery SQL is run on DuckDB after translation, not on the warehouse; results carry a `dialect transfer:` note listing where that may differ. What was measured and what was not: [docs/DIALECT_COMPAT.md](docs/DIALECT_COMPAT.md).
 
@@ -276,7 +276,7 @@ difference: value differs in column amount: 0.0 -> nan
 | `INCONCLUSIVE` or an error (Python) | 2 | The engine gave no PASS or FAIL (any verdict other than `PASS` and `FAIL` exits 2), for example no adapter handles the file (for example: `INCONCLUSIVE: no registered adapter handles this file` for a `.py` file that does not import pandas, polars or PySpark). | A pass. | Read the message; `--json` prints the full result. |
 | Usage error (both) | 2 | A file is missing, or the two files are not both `.sql` or both `.py`. | | Fix the command. |
 
-**`WARN_FINOPS` lines.** When a check ran, the output can carry advisory lines, `CROSS_PRODUCT`, `FAN_OUT` or `DROPPED_PARTITION_FILTER`, that measure the row counts of the joins on the generated inputs. They never change the status or the exit code. Example: `fixwitness verify new.sql left.sql --schema schema.sql` (the NOT EXISTS and anti-join pair of the quickstart) prints `PASS` with `WARN_FINOPS FAN_OUT: new query introduces join row amplification (2.5x vs 0.5x in old) ...`, exit code 0.
+**`WARN_FINOPS` lines.** When a check ran, the output can carry advisory lines, `CROSS_PRODUCT`, `FAN_OUT` or `DROPPED_PARTITION_FILTER`, that measure the row counts of the joins on the generated inputs. They never change the status or the exit code.
 
 Example output for the SQL statuses:
 
