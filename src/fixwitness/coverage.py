@@ -1000,7 +1000,7 @@ def _merge_gaps(old_selects, new_selects) -> list:
 def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, inputs) -> dict:
     """`inputs`: list of objects with .tables ({table: rows}) as made by sqlequiv.generate_inputs."""
     import sqlglot
-    from fixwitness.sqlequiv import _run
+    from fixwitness.sqlequiv import _coming, _run
     trees = {}
     for side, sql, d in (("old", old_sql, old_dialect), ("new", new_sql, new_dialect)):
         try:
@@ -1041,7 +1041,7 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
                     continue
                 rows = true_n = false_n = ran = 0
                 err = None
-                for inp in inputs:
+                for inp in _coming(inputs, lambda i: i.tables, [(probe_sql, dialect)], schema):
                     r = _run(probe_sql, dialect, schema, inp.tables)
                     if r[0] != "ok":
                         err = r[1]

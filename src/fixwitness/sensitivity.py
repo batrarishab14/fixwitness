@@ -260,10 +260,12 @@ def _boundary_swaps(o, n) -> list:
     return out
 
 
-def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs, run, compare) -> list[str]:
+def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs, run, compare,
+                coming=None) -> list[str]:
     """Descriptions of changed parts no input could tell apart; [] when each was shown to matter (or cannot be mutated).
 
-    `run(sql, dialect, schema, tables)` and `compare(a, b)` are sqlequiv's own, so a mutant is judged the way a verdict is."""
+    `run(sql, dialect, schema, tables)` and `compare(a, b)` are sqlequiv's own, so a mutant is judged the way a verdict is.
+    `coming(inputs, tables_of, queries, schema)`, also sqlequiv's, runs the next inputs' queries ahead on idle cores."""
     lo, ln = _live_sql(old_sql, schema, dialect), _live_sql(new_sql, schema, dialect)
     if lo is not None and ln is not None:
         if lo == ln:
@@ -308,7 +310,8 @@ def blind_parts(old_sql: str, new_sql: str, schema, dialect: str | None, inputs,
             target.replace(m)
             mut_sql = holder.sql(dialect=dialect)
             ran = False
-            for i, inp in enumerate(inputs):
+            ahead_of = [(mut_sql, dialect)] + ([] if (side, 0) in base_out else [(base_sql, dialect)])
+            for i, inp in enumerate(coming(inputs, lambda x: x.tables, ahead_of, schema) if coming else inputs):
                 if (side, i) not in base_out:
                     base_out[(side, i)] = run(base_sql, dialect, schema, inp.tables)
                 a = base_out[(side, i)]
