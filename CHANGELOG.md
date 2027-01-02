@@ -16,6 +16,9 @@
   asked for; a byte-order mark is ignored.
 - `airflow`: a changed earlier query is no longer covered by a "no difference" answer, a task is reported as renamed only
   when its code is the same, and examples no longer depend on a small made-up `LIMIT` or a skipped first row.
+- `verify --engine oracle`: scripts that read the current time run with it fixed.
+- `verify --engine mysql`: a `--schema` too wide for utf8mb4 is built in latin1, and tables that point at each other
+  can be emptied between runs.
 - `verify --engine mysql`: upgrade scripts and schema files with loader-style comments, zero-date defaults or already
   applied statements now run, and the answer says what was left out.
 - `verify --engine`: upgrade scripts are run when `--schema` already holds the columns or indexes they add; spacing in a
