@@ -138,3 +138,63 @@ def test_a_failed_install_is_tried_again_on_the_next_run(tmp_path, monkeypatch):
     deadline = tryit.time.monotonic() + 120
     python, failed = tryit.environment(["no-such-package-xyz"], deadline, lambda line: None)
     assert failed == ["no-such-package-xyz"] and not list(tmp_path.rglob("done.json"))
+
+
+def test_a_requirement_for_another_python_does_not_hide_the_one_for_this_python(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "x"\ndependencies = ["pandas>=1; python_version<\'3.0\'", '
+        '"pandas>=2; python_version>=\'3.0\'", "pandas"]\n')
+    got = tryit.declared_dependencies(tmp_path)
+    assert got == ["pandas>=1; python_version<'3.0'", "pandas>=2; python_version>='3.0'", "pandas"]
+    assert tryit.missing_requirement(tmp_path, "No module named 'pandas'") == "pandas"
+
+
+def test_a_complete_environment_is_used_again_for_a_smaller_need(tmp_path, monkeypatch):
+    python = tmp_path / "python"
+    python.write_text("")
+    monkeypatch.setattr(tryit, "_READY", {str(python): {"a>=1", "b"}})
+    assert tryit.environment(["b"], 0, lambda line: None) == (str(python), [])
+
+
+def test_a_file_that_is_too_slow_is_left_alone(tmp_path, monkeypatch, capsys):
+    code = "import pandas\ndef f(df):\n    return df.head({})\n"
+    root = _repo(tmp_path, [{"a.py": code.format(n)} for n in range(5)])
+    asked = []
+
+    def slow(root, cand, *args, **kwargs):
+        asked.append(cand["commit"])
+        return {"status": "UNVERIFIED", "reason": tryit.TOO_LONG}
+
+    monkeypatch.setattr(tryit, "check_one", slow)
+    assert tryit.run(str(root), budget=100) == 2
+    assert len(asked) == 1
+
+
+def test_a_run_of_dbt_changes_that_do_not_run_is_passed_over(tmp_path, monkeypatch):
+    versions = [{"dbt_project.yml": "name: p\n", "models/a.sql": "select 0\n"}]
+    versions += [{"models/a.sql": f"select {n}\n"} for n in range(1, 21)]
+    root = _repo(tmp_path, versions)
+    asked = []
+
+    def broken(root, cand, *args, **kwargs):
+        asked.append(cand["commit"])
+        return {"status": "UNVERIFIED", "reason": "a: column o.id names an unknown table alias."}
+
+    monkeypatch.setattr(tryit, "check_one", broken)
+    assert tryit.run(str(root), budget=100) == 2
+    assert 5 <= len(asked) <= 8   # 20 changes: the first three, then every third or fourth
+
+
+def test_a_function_that_crashes_on_generated_inputs_gets_the_tests_inputs_a_few_times(tmp_path, monkeypatch):
+    code = "import pandas\ndef f(df):\n    return df.head({})\n"
+    root = _repo(tmp_path, [{f"m{i}.py": code.format(0) for i in range(6)} | {"tests/test_m.py": "def test(): pass\n"},
+                            {f"m{i}.py": code.format(1) for i in range(6)}])
+    asked = []
+
+    def crashes(root, cand, deadline, say, scratch, extra=None, from_tests=False, own=None):
+        asked.append(from_tests)
+        return {"status": "UNVERIFIED", "reason": "f: the old code crashed on all 84 generated inputs (KeyError: 'date')"}
+
+    monkeypatch.setattr(tryit, "check_one", crashes)
+    assert tryit.run(str(root), budget=100) == 2
+    assert asked.count(False) == 6 and asked.count(True) == tryit.CRASH_RETRIES
