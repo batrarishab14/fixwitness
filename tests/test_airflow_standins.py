@@ -343,3 +343,34 @@ def test_a_task_id_written_in_several_dags_is_compared_dag_by_dag():
     old = "".join(f'def {n}():\n    with DAG("{n}") as dag:\n        Ask(task_id="ask", prompt="{n}")\n' for n in ("one", "two"))
     new = old.replace('prompt="two"', 'prompt="two, by region"')
     assert airflowsql.run_changes(old, new) == ["task ask (in two) prompt: 'two' -> 'two, by region'"]
+
+
+def test_a_column_type_that_changes_is_not_called_the_same(postgres):
+    load = "INSERT INTO t (y) SELECT y FROM s"
+    result = _check(["CREATE TABLE IF NOT EXISTS t (y INT NOT NULL)", load], ["CREATE TABLE IF NOT EXISTS t (y VARCHAR(10) NOT NULL)", load])
+    assert result.status != airflowrun.NO_DIFFERENCE, result.detail
+
+
+def test_a_statement_both_files_write_is_not_listed_however_often():
+    one = airflowsql.statements('hook.run("DELETE FROM t")\n')
+    two = airflowsql.statements('hook.run("DELETE FROM t")\nhook.run("delete from t;")\n')
+    assert airflowrun.changed(one, two) == ([], []) == airflowrun.changed(two, one)
+
+
+def test_settings_handed_over_as_a_written_dictionary_are_read():
+    old = 'config = {"dag_id": "d", "schedule": "0 0 * * 1"}\nwith DAG(**config) as dag:\n    pass\n'
+    assert airflowsql.run_changes(old, old.replace("0 0", "0 2")) == ["schedule: '0 0 * * 1' -> '0 2 * * 1'"]
+
+
+def test_the_command_a_bash_task_returns_is_compared():
+    old = _tasks('EXE = "dbt"\n@task.bash\ndef build():\n    return "dbt run"\n')
+    assert airflowsql.run_changes(old, old.replace('return "dbt run"', 'return "{} run".format(EXE)')) == []
+    assert airflowsql.run_changes(old, old.replace('return "dbt run"', 'return f"{EXE} run --full-refresh"')) == \
+        ["task build bash_command: 'dbt run' -> 'dbt run --full-refresh'"]
+
+
+def test_a_task_is_called_removed_when_the_loop_could_not_make_it():
+    loop = 'with DAG("d") as dag:\n    BashOperator(task_id="check_schema", bash_command="a")\n' \
+           '    for n in names():\n        BashOperator(task_id=f"stg__{n}", bash_command="load")\n'
+    new = loop.replace('"check_schema"', '"check_quality"').replace('stg__', 'stg_')
+    assert airflowsql.run_changes(loop, new) == ["task check_schema removed", "task check_quality added"]

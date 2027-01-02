@@ -491,7 +491,13 @@ def _unknown(node, scopes, depth: int = 0) -> bool:
 
 def _settings(call, scopes, skip=()) -> dict:
     out = {}
-    pairs = [(f"argument {i + 1}", a) for i, a in enumerate(call.args)] + [(k.arg or "**", k.value) for k in call.keywords]
+    pairs = [(f"argument {i + 1}", a) for i, a in enumerate(call.args)]
+    for k in call.keywords:
+        bundle = scopes.value(k.value) if k.arg is None and isinstance(k.value, ast.Name) else None
+        if isinstance(bundle, ast.Dict) and all(isinstance(x, ast.Constant) and isinstance(x.value, str) for x in bundle.keys):
+            pairs += [(x.value, v) for x, v in zip(bundle.keys, bundle.values)]   # `**config`, written out in the file
+        else:
+            pairs.append((k.arg or "**", k.value))
     for name, value in pairs:
         name = _RENAMED.get(name, name)
         if name in skip or _WORDS_ONLY.match(name):
@@ -510,6 +516,31 @@ def _settings(call, scopes, skip=()) -> dict:
         text = _render(value, scopes)
         out[name] = (text, value.id if name == "python_callable" and isinstance(value, ast.Name) else text)
     return out
+
+
+def _id_pattern(node) -> str | None:
+    """What an id built as f"load_{name}" can come out as; None when it could be anything."""
+    if not isinstance(node, ast.JoinedStr) or not any(isinstance(p, ast.Constant) for p in node.values):
+        return None
+    return "".join(re.escape(str(p.value)) if isinstance(p, ast.Constant) else ".*" for p in node.values)
+
+
+def _cannot_make(other: Shape, mine: Shape, task_id: str) -> bool:
+    """Whether none of the code in `other` whose ids cannot be told could make `task_id`, beyond what `mine` has too."""
+    shared = {code for code, _ in mine.untold}
+    return all(code in shared or pattern is not None and not re.fullmatch(pattern, task_id) for code, pattern in other.untold)
+
+
+def _returned_command(function, fold) -> dict:
+    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    if len(returns) != 1 or returns[0].value is None:
+        return {}
+    assumed: set = set()
+    text = fold(returns[0].value, assumed)
+    if text is None or assumed:   # part of it is only known at run time
+        return {"bash_command": _UNKNOWN}
+    written = repr(_squash(text))   # as an operator's own command is held
+    return {"bash_command": (written, written)}
 
 
 def shape(source: str) -> Shape:
@@ -549,8 +580,10 @@ def shape(source: str) -> Shape:
                     ordered = False
                     if task_id is None or assumed:
                         told = False
-                        untold.append(ast.dump(node))
+                        untold.append((ast.dump(node), _id_pattern(named)))
                         continue
+                    if spelled == "task.bash":   # what the function returns is the command the task runs
+                        given.update(_returned_command(node, fold))
                     add(task_id, {"kind": (spelled, spelled), **given})
                     bodies[task_id] = functions[node.name]
         if not isinstance(node, ast.Call) or node in marks:
@@ -569,7 +602,7 @@ def shape(source: str) -> Shape:
             task_id = fold(keywords.get("task_id"), assumed)
             if task_id is None or assumed:   # made in a loop or a helper: which tasks there are cannot be told
                 told = False
-                untold.append(ast.dump(node))
+                untold.append((ast.dump(node), _id_pattern(keywords.get("task_id"))))
                 continue
             kind = _RENAMED.get(kind, kind)
             add(task_id, {"kind": (kind, kind), **_settings(node, scopes, ("task_id", "dag"))})
@@ -624,7 +657,7 @@ def shape(source: str) -> Shape:
             ordered = False
     known = {k: v for k, v in tasks.items() if k is not None and k not in twice}
     return Shape(dags, tasks if told else None, edges if told and ordered else None, functions, known, bodies,
-                 sorted(untold),
+                 untold,
                  {key: made[0] for key, made in placed.items() if key[1] in twice and len(made) == 1})
 
 
@@ -662,8 +695,9 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
 
 def _task_changes(task_id: str, a: Shape, b: Shape) -> list[str]:
     old, new = a.known[task_id], b.known[task_id]
-    if (task_id in a.bodies) != (task_id in b.bodies):   # a function used as a task gives its command itself
-        old, new = ({k: v for k, v in side.items() if k not in _FROM_FUNCTION} for side in (old, new))
+    if (task_id in a.bodies) != (task_id in b.bodies):   # a function used as a task gives some of these itself
+        hidden = [k for k in _FROM_FUNCTION if k not in old or k not in new]
+        old, new = ({k: v for k, v in side.items() if k not in hidden} for side in (old, new))
     return _changed_settings(old, new, f"task {task_id} ", a, b)
 
 
@@ -685,10 +719,9 @@ def run_changes(old_source: str, new_source: str) -> list[str]:
             out += _task_changes(task_id, a, b)
         for key in sorted(set(a.repeated) & set(b.repeated)):
             out += _changed_settings(a.repeated[key], b.repeated[key], f"task {key[1]} (in {key[0]}) ", a, b)
-        if a.untold == b.untold:   # the same code makes the other tasks, so an id the other file never names is new
-            for side, other, source, word in ((a, b, new_source, "removed"), (b, a, old_source, "added")):
-                out += [f"task {t} {word}" for t in sorted(set(side.known) - set(other.known))
-                        if not re.search(rf"(?<!\w){re.escape(t)}(?!\w)", source)]
+        for side, other, source, word in ((a, b, new_source, "removed"), (b, a, old_source, "added")):
+            out += [f"task {t} {word}" for t in sorted(set(side.known) - set(other.known))
+                    if not re.search(rf"(?<!\w){re.escape(t)}(?!\w)", source) and _cannot_make(other, side, t)]
         return out
     gone, came = sorted(set(a.tasks) - set(b.tasks)), sorted(set(b.tasks) - set(a.tasks))
 

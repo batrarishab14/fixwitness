@@ -143,20 +143,15 @@ def _split(sql: str) -> list[str]:
 
 
 def changed(old: list, new: list) -> tuple[list, list]:
-    """(statements only the old file has, statements only the new file has), each as often as it is extra."""
+    """(statements only the old file has, statements only the new file has). One both files write is in neither list,
+    however often each writes it: that does not say how often it runs."""
     a = [(part, s) for s in old for part in _split(s.text)]
     b = [(part, s) for s in new for part in _split(s.text)]
 
     def extra(mine, theirs):
-        left = collections.Counter(_normal(p) for p, _ in theirs)
-        out = []
-        for part, s in mine:
-            key = _normal(part)
-            if left[key]:
-                left[key] -= 1
-            elif not _QUIET.match(airflowsql._strip_comments(part)):
-                out.append(airflowsql.Statement(part.strip(), s.line, s.assumed))
-        return out
+        seen = {_normal(p) for p, _ in theirs}
+        return [airflowsql.Statement(part.strip(), s.line, s.assumed) for part, s in mine
+                if _normal(part) not in seen and not _QUIET.match(airflowsql._strip_comments(part))]
 
     return extra(a, b), extra(b, a)
 
@@ -209,6 +204,19 @@ def _replaced(a: list[str], b: list[str]) -> bool:
     old, new = _values(a), _values(b)
     zones = [{z.lower() for q in side for z in re.findall(r"(?i)\bat\s+time\s+zone\s+'([^']+)'", q)} for side in (a, b)]
     return bool(old - new and new - old) or zones[0] != zones[1]
+
+
+_DEFINES = re.compile(r"(?is)^\s*(alter\b|create\s+(unique\s+)?index\b"
+                      r"|create\s+(or\s+replace\s+)?((global|local|temp|temporary|unlogged)\s+)*table\b(?!.*\bas\s*\(?\s*(select|with)\b))")
+
+
+def _definitions_changed(removed: list[str], added: list[str]) -> bool:
+    """A table or index is defined differently, which rows put into it need not show."""
+    def defined(queries):
+        plain = (re.sub(r"[\s\"]+", "", airflowsql._strip_comments(q).lower()).replace("ifnotexists", "").rstrip(";")
+                 for q in queries if _DEFINES.match(airflowsql._strip_comments(q)))
+        return set(plain)
+    return defined(removed) != defined(added)
 
 
 def _unwrap_copy(sql: str) -> str:
@@ -1202,6 +1210,9 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(STATEMENTS, "the tables and the last result are the same, but a query on one side returns what none "
                       f"on the other does; which query answers which is not known, so no difference is claimed{extra}",
                       tables=tables, inputs=ran, **listed)
+    if _definitions_changed(listed["removed"], listed["added"]):
+        return Result(STATEMENTS, "the edit changes how a table or index is defined, which rows do not show, so no claim is "
+                      f"made{extra}", tables=tables, inputs=ran, **listed)
     if _replaced(a, b):
         return Result(STATEMENTS, "no generated row told the two apart, although the edit changes a value or a time zone "
                       f"written in the statements, so no claim is made{extra}", tables=tables, inputs=ran, **listed)
