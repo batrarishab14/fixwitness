@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import collections
 import re
+import sys
 from dataclasses import dataclass, field
 
 DATE = "2024-01-05"
@@ -564,6 +565,71 @@ def _cannot_make(other: Shape, mine: Shape, task_id: str) -> bool:
     return all(code in shared or pattern is not None and not re.fullmatch(pattern, task_id) for code, pattern in other.untold)
 
 
+_LIBRARIES = {"airflow", "pendulum", "cosmos", "astro", "pandas", "numpy", "requests", "boto3", "psycopg2", "sqlalchemy",
+              "yaml", "pyspark", "google", "great_expectations", "snowflake", "duckdb", "dotenv"}   # none makes your tasks
+
+
+def _at_this_level(body):
+    """The nodes of a DAG's own lines; what is written inside a function there runs later, as part of a task."""
+    left = list(ast.iter_child_nodes(body))
+    while left:
+        node = left.pop(0)
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            yield node
+            left = list(ast.iter_child_nodes(node)) + left
+
+
+def _helper_calls(tree) -> list:
+    """Calls, inside a DAG, to a function imported from the project's own code: it may make tasks of any name."""
+    theirs = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                top = (getattr(node, "module", None) or alias.name).split(".")[0]
+                if getattr(node, "level", 0) or top not in sys.stdlib_module_names | _LIBRARIES:
+                    theirs.add(alias.asname or alias.name.split(".")[0])
+    bodies = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.With) and any(isinstance(i.context_expr, ast.Call) and
+                                              _call_name(i.context_expr) in ("DAG", "TaskGroup") for i in node.items):
+            bodies.append(node)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                ast.unparse(m.func if isinstance(m, ast.Call) else m).split(".")[-1] in ("dag", "task_group")
+                for m in node.decorator_list):
+            bodies.append(node)
+    dags = {t.id for n in ast.walk(tree) if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
+            and _call_name(n.value) == "DAG" for t in n.targets if isinstance(t, ast.Name)}
+
+    def helper(node) -> bool:
+        if not isinstance(node, ast.Call):
+            return False
+        root = node.func
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        return isinstance(root, ast.Name) and root.id in theirs
+
+    placed = []   # written where a task goes: on a line of its own, beside an arrow, or handed the DAG
+    for body in bodies:
+        here = list(_at_this_level(body))
+        arrows = [n for n in here if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.RShift, ast.LShift))]
+        ends = [e for a in arrows for side in (a.left, a.right)
+                for e in (side.elts if isinstance(side, (ast.List, ast.Tuple)) else [side])]
+        named = {e.id for e in ends if isinstance(e, ast.Name)}
+        placed += [e for e in ends if helper(e)]
+        for node in here:
+            if isinstance(node, ast.Expr) and helper(node.value):
+                placed.append(node.value)
+            elif isinstance(node, ast.Assign) and helper(node.value) and any(
+                    isinstance(n, ast.Name) and n.id in named for target in node.targets for n in ast.walk(target)):
+                placed.append(node.value)
+    for node in ast.walk(tree):
+        if helper(node) and any(isinstance(a, ast.Name) and a.id in dags
+                                for a in [*node.args, *(k.value for k in node.keywords)]):
+            placed.append(node)
+    return [n for n in dict.fromkeys(placed) if not (re.search(r"(Operator|Sensor)$", _call_name(n)) or
+                                                    any(k.arg == "task_id" for k in n.keywords))]
+
+
 def _returned_command(function, fold) -> dict:
     returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
     if len(returns) != 1 or returns[0].value is None:
@@ -643,6 +709,9 @@ def shape(source: str) -> Shape:
                 placed[owners[node], task_id].append(tasks[task_id])
             ids[node] = task_id
 
+    for node in _helper_calls(tree):
+        told = False
+        untold.append((ast.dump(node), None))
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and node.value in ids:
             for target in node.targets:
@@ -698,6 +767,46 @@ def _short(text: str) -> str:
     return text if len(text) <= 60 else text[:57] + "..."
 
 
+_PRESETS = {"'@hourly'": "'0 * * * *'", "'@daily'": "'0 0 * * *'", "'@weekly'": "'0 0 * * 0'",
+            "'@monthly'": "'0 0 1 * *'", "'@yearly'": "'0 0 1 1 *'", "'@annually'": "'0 0 1 1 *'"}
+# what Airflow uses when a DAG's default_args leave these out
+_DEFAULTS = {"depends_on_past": "False", "wait_for_downstream": "False", "do_xcom_push": "True",
+             "trigger_rule": "'all_success'"}
+
+
+def _same_value(name: str, text: str) -> str:
+    """One way of writing a value that can be written in several: midnight or UTC left out or written, a span of
+    time in other units, a cron preset."""
+    if name in ("schedule", "schedule_interval"):
+        text = _PRESETS.get(text, text)
+    text = re.sub(r", tz(info)?=('UTC'|pendulum\.timezone\('UTC'\)|timezone\.utc)(?=\))", "", text)
+    text = re.sub(r"\b(pendulum|datetime)\.(?=(datetime|timedelta|duration)\()", "", text)
+    units = {"weeks": 604800, "days": 86400, "hours": 3600, "minutes": 60, "seconds": 1,
+             "milliseconds": 0.001, "microseconds": 0.000001}
+    order = ["days", "seconds", "microseconds", "milliseconds", "minutes", "hours", "weeks"]   # as timedelta takes them
+
+    def span(m):
+        total = 0.0
+        for i, part in enumerate(p for p in m[2].split(", ") if p):
+            unit, _, number = part.rpartition("=")
+            unit = unit or (order[i] if i < len(order) else "?")
+            if unit not in units or not re.fullmatch(r"\d+(\.\d+)?", number):
+                return m[0]
+            total += float(number) * units[unit]
+        return f"timedelta({total:g})"
+
+    text = re.sub(r"\b(timedelta|duration)\(([^()]*)\)", span, text)
+
+    def midnight(m):
+        parts = [p for p in m[2].split(", ") if not re.fullmatch(r"(hour|minute|second|microsecond)=0", p)]
+        parts = [re.sub(r"^(year|month|day)=", "", p) for p in parts]
+        while len(parts) > 3 and parts[3] == "0":
+            del parts[3]
+        return f"{m[1]}({', '.join(parts)})"
+
+    return re.sub(r"\b(datetime)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)", midnight, text)
+
+
 def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> list[str]:
     out = []
     names = set(old) | set(new)
@@ -714,8 +823,11 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
             continue
         if _UNKNOWN in (before, after):
             continue
+        group, _, key = name.rpartition(".")
+        if group == "default_args" and bool(before) != bool(after) and (before or after)[0] == _DEFAULTS.get(key):
+            continue
         if before and after:
-            if before[0] == after[0]:
+            if _same_value(key, before[0]) == _same_value(key, after[0]):
                 continue
             if name == "python_callable":   # a function that was only renamed is not a change
                 x, y = a.functions.get(before[1]), b.functions.get(after[1])
