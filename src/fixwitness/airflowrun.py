@@ -971,7 +971,7 @@ def _zoned(queries: list[str]) -> set:
     return {m.lower() for q in queries for m in re.findall(r"(?i)\b(?!now\b)(\w+)\)?\s+at\s+time\s+zone\b", q)}
 
 
-def _column_change(witness: dict) -> str | None:
+def _column_change(witness: dict, queries: list[str] = ()) -> str | None:
     """Set when the only difference is the column list of what is returned."""
     if set(witness["old"]) != {"returned"} or set(witness["new"]) != {"returned"}:
         return None
@@ -979,6 +979,18 @@ def _column_change(witness: dict) -> str | None:
     if not old or not new or old[0] == new[0]:
         return None
     gone, came = [c for c in old[0] if c not in new[0]], [c for c in new[0] if c not in old[0]]
+    text = " ".join(queries)
+
+    def said(name: str) -> str:
+        """A column the SQL gives no name gets one from the server (count for COUNT(*)), which differs by database."""
+        if name == "?column?":
+            return "an unnamed column"
+        word = rf"(?i)(?<!\w){re.escape(name)}(?!\w)"
+        if re.search(word + r"\s*\(", text) and not re.search(word + r"(?!\s*\()", text):
+            return f"an unnamed {name}(...) column"
+        return name
+
+    gone, came = [said(c) for c in gone], [said(c) for c in came]
     parts = ([f"no longer returned: {', '.join(gone)}"] if gone else []) + ([f"newly returned: {', '.join(came)}"] if came else [])
     return "the columns returned changed (" + ("; ".join(parts) or "same names, new order") + ")"
 
@@ -1230,7 +1242,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                       f"a way that is not read, so this is not called a difference{extra}",
                       witness=witness, tables=tables, inputs=ran, **listed)
     if witness:
-        columns = _column_change(witness)
+        columns = _column_change(witness, a + b)
         star = any(_STAR.search(q) for q in a + b) and any(k not in world.fixed for k in world.tables)
         named = [n for side in ("old", "new") for n in witness[side].get("returned", ((), ()))[0]] if columns else []
         if columns and (star or any(n.startswith("fwx_") for n in named)):

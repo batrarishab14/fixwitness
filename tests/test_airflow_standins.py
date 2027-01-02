@@ -405,3 +405,19 @@ def test_a_renamed_run_time_table_beside_quoted_parts_is_seen_as_filled_alike():
     two = airflowsql.statements('hook.run(f"COPY {table} FROM \'{uri}\'")\n')
     gone, came = airflowrun.changed(one, two)
     assert airflowrun._filled_alike(gone, came) == ([], [], True)
+
+
+def test_sql_written_in_a_message_line_is_not_taken_as_run():
+    source = ('def text(relation, name):\n'
+              '    lines = [f"run {name}"]\n'
+              '    lines.append(f"  select * from {relation}")\n'
+              '    return "\\n".join(lines)\n')
+    assert airflowsql.statements(source) == []
+    assert len(airflowsql.statements('queries = []\nqueries.append("select * from t")\n')) == 1
+
+
+def test_a_column_the_sql_gives_no_name_is_not_named():
+    witness = {"old": {"returned": (("count",), [(0,)])}, "new": {"returned": (("n",), [(0,)])}}
+    queries = ["SELECT COUNT(*) FROM t", "SELECT COUNT(*) AS n FROM t"]
+    assert airflowrun._column_change(witness, queries) == \
+        "the columns returned changed (no longer returned: an unnamed count(...) column; newly returned: n)"
