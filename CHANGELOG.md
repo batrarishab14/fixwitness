@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify` (BigQuery): more edits get an answer without table definitions; a difference in output columns no longer
+  crashes the report.
 - Python checks: fixed a wrong "same" for functions that take any object, where records with differing keys give
   different results; text and constants both versions name are tried, and a changed line that never ran gives no verdict.
 - `verify`: a change of `UNION ALL` to `UNION` (or the same on `INTERSECT` and `EXCEPT`) is never answered "same" when
