@@ -52,7 +52,9 @@ def run(check, todo: list, args: dict, allowed: bool) -> None:
         for row, model, role in todo:
             check(row, model, role, **args)
         return
-    from fixwitness import proofenvelope, semantics
+    from fixwitness import ahead, proofenvelope, semantics
+    # the models share the cores: each worker runs its inputs ahead only on its share of them
+    env = dict(os.environ, **{ahead.THREADS_ENV: str(max(1, ahead.thread_count() // workers))})
     shared = {"args": args, "tool": proofenvelope.current_tool(), "semantics": semantics.ENABLED}
     limit = args.get("model_timeout") or 0
     running: set = set()
@@ -65,7 +67,7 @@ def run(check, todo: list, args: dict, allowed: bool) -> None:
                 # -P: the folder being checked is never on the worker's import path
                 proc = subprocess.Popen([sys.executable, "-P", "-c", _START, str(Path(__file__).resolve().parents[1]),
                                          str(job), str(out)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                        stderr=subprocess.DEVNULL)
+                                        stderr=subprocess.DEVNULL, env=env)
                 running.add(proc)
                 try:
                     proc.communicate(timeout=3 * limit + 120 if limit else None)
