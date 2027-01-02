@@ -60,3 +60,38 @@ def test_gate_leaves_matching_and_unchanged_queries_alone():
 
 def test_gate_takes_back_same_when_a_side_cannot_be_read():
     assert _gate("select a from t", "select (((")["verdict"] == "unverified"
+
+
+KEYS = {"t": {"unique": [["id"]], "not_null": ["id"], "primary_key": None}, "u": {"unique": [["k"]], "not_null": [], "primary_key": None}}
+
+
+@pytest.mark.parametrize("old,new", [
+    ("select distinct id, a from t", "select id, a from t"),
+    ("select t.id, t.a, sum(v.n) from t join v on v.k = t.id group by t.id, t.a",
+     "select t.id, t.a, sum(v.n) from t join v on v.k = t.id group by t.id"),
+    ("select sum(o.n) from o", "select sum(o.n) from o left join (select distinct code from p) q on o.c = q.code"),
+    ("select o.a, count(distinct o.id) from o group by o.a",
+     "select o.a, count(distinct o.id) from o left join p on p.a = o.a group by o.a"),
+    ("select o.a from o", "select o.a from o left join u on u.k = o.a"),
+    ("select o.a from o", "select o.a, t.b from o left join t on t.id = o.a"),
+    ("with c as (select o.a, t.b from o left join t on t.id = o.a) select sum(a) from c", "select sum(a) from o"),
+])
+def test_rewrites_that_cannot_change_the_rows(old, new):
+    parse = lambda q: sqlglot.parse(q, read="postgres")
+    assert coverage.shape(parse(old), KEYS) == coverage.shape(parse(new), KEYS)
+
+
+@pytest.mark.parametrize("old,new", [
+    ("select distinct a from t", "select a from t"),
+    ("select distinct k from u", "select k from u"),                  # a unique column that may be NULL can repeat
+    ("select distinct id from t join v on v.k = t.id", "select id from t join v on v.k = t.id"),
+    ("select sum(o.n) from o", "select sum(o.n) from o left join p on o.c = p.code"),
+    ("select sum(o.n) from o", "select sum(o.n) from o left join (select distinct code, z from p) q on o.c = q.code"),
+    ("select o.a from o", "select o.a from o left join p on p.a = o.a"),
+    ("select o.a, count(*) from o group by o.a", "select o.a, count(*) from o left join p on p.a = o.a group by o.a"),
+    ("select o.a from o", "select o.a from o left join u on u.k = o.a where u.k is null"),
+    ("select sum(o.a) from o", "select sum(o.a) from o left join t on t.id > o.a"),
+])
+def test_changes_a_declared_key_does_not_excuse(old, new):
+    parse = lambda q: sqlglot.parse(q, read="postgres")
+    assert coverage.shape(parse(old), KEYS) != coverage.shape(parse(new), KEYS)

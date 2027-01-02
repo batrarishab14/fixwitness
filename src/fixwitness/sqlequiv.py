@@ -2961,7 +2961,7 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
             a = sanitize_refs(old_sql, schema, old_dialect)   # a db.schema.table name fails on every input, and a mutant
             b = sanitize_refs(new_sql, schema, new_dialect)   # that never runs tests nothing, so the gate said nothing
         _apply_sensitivity_gate(record, a, b, old_dialect, new_dialect)
-        _apply_shape_gate(record, old_sql, new_sql, old_dialect, new_dialect)   # last: a gate above may name a closer reason
+        _apply_shape_gate(record, old_sql, new_sql, old_dialect, new_dialect, constraints)   # last: a gate above may name a closer reason
     token = _COLUMNS_BY_NAME.set(bool(columns_by_name))
     try:
         found = _look_wider(record, (old_sql, new_sql, schema, old_dialect, new_dialect, max_inputs, seed, ordered,
@@ -3155,7 +3155,8 @@ def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str |
     record["literal_gate"] = {"version": 2, "gaps": hit}
 
 
-def _apply_shape_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None) -> None:
+def _apply_shape_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None,
+                      constraints: dict | None = None) -> None:
     """No `equivalent` unless set operators, DISTINCT and GROUP BY keys, LIMIT and OFFSET, window frames and join kinds match
     once CTEs are written out. Generated inputs can miss the rows that tell two such queries apart."""
     if record.get("verdict") != "equivalent" or record.get("static"):
@@ -3165,7 +3166,7 @@ def _apply_shape_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str
     import sqlglot
     from fixwitness import coverage
     try:
-        old, new = (coverage.shape(sqlglot.parse(q.strip().rstrip(";"), read=d))
+        old, new = (coverage.shape(sqlglot.parse(q.strip().rstrip(";"), read=d), constraints)
                     for q, d in ((old_sql, old_dialect), (new_sql, new_dialect)))
         changed = sorted({part for part, _ in (old - new) + (new - old)})
     except Exception as exc:

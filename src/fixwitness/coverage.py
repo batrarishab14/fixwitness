@@ -720,11 +720,127 @@ def _members_only(select) -> bool:
     return behind and not select.args.get("limit") and not any(select.find_all(exp.AggFunc))
 
 
-def shape(trees) -> Counter:
+def _declared_keys(constraints) -> dict:
+    """{table: [(columns, never null)]} for each declared primary key and unique constraint."""
+    out: dict = {}
+    for table, info in (constraints or {}).items():
+        solid = {c.lower() for c in info.get("not_null") or []}
+        keys = [(frozenset(c.lower() for c in u), {c.lower() for c in u} <= solid) for u in info.get("unique") or [] if u]
+        if info.get("primary_key"):
+            keys.append((frozenset(c.lower() for c in info["primary_key"]), True))
+        out.setdefault(table.lower(), []).extend(keys)
+    return out
+
+
+def _adds_no_rows(select, join, ctes: dict, declared: dict) -> str:
+    """How a LEFT JOIN leaves the rows as they were. "unread": no column of it is used and it repeats nothing that could show,
+    so it can be left out altogether. "once": it matches each row at most once and its columns are only shown. "": neither."""
+    from sqlglot import exp
+    item, on = join.this, join.args.get("on")
+    if str(join.args.get("side") or "").upper() != "LEFT" or join.args.get("method") or join.args.get("kind") not in (None, "", "OUTER"):
+        return ""
+    if on is None or not isinstance(item, (exp.Table, exp.Subquery)) or not item.alias_or_name:
+        return ""
+    alias = item.alias_or_name.lower()
+
+    def outside(node):
+        for child in node.iter_expressions():
+            if child is not join and not isinstance(child, exp.With):
+                yield child
+                yield from outside(child)
+
+    shown = {id(n) for e in select.expressions for n in e.walk()}
+    read = False
+    for node in outside(select):
+        if isinstance(node, exp.Column) and (not node.table or node.table.lower() == alias):
+            if id(node) not in shown:
+                return ""   # a filter, a key or another join may depend on it
+            read = True
+        if isinstance(node, exp.Star) and not isinstance(node.parent, (exp.Count, exp.Column)):
+            return ""
+    # each row matches at most once
+    matched = set()
+    for term in _split_and(on):
+        term = term.unnest()
+        if isinstance(term, exp.EQ):
+            for a, b in ((term.this, term.expression), (term.expression, term.this)):
+                if isinstance(a, exp.Column) and a.table.lower() == alias and not (isinstance(b, exp.Column) and b.table.lower() == alias):
+                    matched.add(a.name.lower())
+    body, once = item.this if isinstance(item, exp.Subquery) else None, "unread" if not read else "once"
+    if isinstance(item, exp.Table) and not item.args.get("db"):
+        if item.name.lower() in ctes:
+            body = ctes[item.name.lower()][0]
+        elif any(key <= matched for key, _ in declared.get(item.name.lower(), [])):
+            return once
+    if isinstance(body, exp.Select) and not any(isinstance(e, exp.Star) or e.find(exp.Explode, exp.Unnest) for e in body.expressions):
+        group, distinct = body.args.get("group"), body.args.get("distinct")
+        if distinct is not None and distinct.args.get("on") is None and {n.lower() for n in body.named_selects} <= matched:
+            return once
+        if group is not None and group.expressions and all(isinstance(g, exp.Column) for g in group.expressions):
+            names = {e.unalias().name.lower(): e.alias_or_name.lower() for e in body.expressions
+                     if isinstance(e.unalias(), exp.Column)}
+            if {names.get(g.name.lower()) for g in group.expressions} <= matched:
+                return once
+    # or a repeated row cannot show: everything is DISTINCT, grouped, or counted in ways that ignore repeats
+    own = [a for a in select.find_all(exp.AggFunc) if a.find_ancestor(exp.Select) is select]
+    if read or select.find(exp.Window, exp.Anonymous) or not (own or select.args.get("distinct") or select.args.get("group")):
+        return ""
+    return "unread" if all(isinstance(a, (exp.Min, exp.Max)) or isinstance(a.this, exp.Distinct) for a in own) else ""
+
+
+def _keyed_entry(select, joins: list, ctes: dict, declared: dict):
+    """(the DISTINCT / GROUP BY keys that matter, whether they merge anything). A column of a table whose declared key is
+    already among the keys splits no group; DISTINCT over one table's declared key merges no rows."""
+    from sqlglot import exp
+    frm = _from_of(select)
+    sources = ([frm.this] if frm is not None else []) + [j.this for j in joins]
+    tables = {t.alias_or_name.lower(): t.name.lower() for t in sources
+              if isinstance(t, exp.Table) and not t.args.get("db") and t.name.lower() not in ctes}
+    group, distinct, shown = select.args.get("group"), select.args.get("distinct"), list(select.expressions)
+    if not declared or not tables or distinct is not None and distinct.args.get("on") is not None:
+        return _merge_keys(select), True
+    named = {e.alias.lower(): e.unalias() for e in shown if isinstance(e, exp.Alias)}
+
+    def column(node):
+        if isinstance(node, exp.Literal) and not node.is_string and node.this.isdigit() and 0 < int(node.this) <= len(shown):
+            node = shown[int(node.this) - 1]
+        node = node.unalias().unnest()
+        if not isinstance(node, exp.Column):
+            return None
+        if not node.table and node.name.lower() in named and node.name.lower() != named[node.name.lower()].sql().lower():
+            node = named[node.name.lower()]
+            if not isinstance(node, exp.Column):
+                return None
+        alias = node.table.lower() or (next(iter(tables)) if len(sources) == 1 else "")
+        return (alias, node.name.lower()) if alias in tables else None
+
+    items = list(group.expressions) if group is not None else shown
+    have = {c for c in map(column, items) if c}
+    fixed = {}   # alias -> the declared key found among the keys
+    for alias, table in tables.items():
+        for key, never_null in declared.get(table, []):
+            if never_null and all((alias, c) in have for c in key):
+                fixed[alias] = key
+                break
+    aggregates = any(a.find_ancestor(exp.Select) is select and a.find_ancestor(exp.Window) is None
+                     for e in shown for a in e.find_all(exp.AggFunc))
+    if len(sources) == 1 and fixed and not aggregates and not any(e.find(exp.Explode, exp.Unnest) for e in shown):
+        return None, False
+    if group is not None and fixed and not any(group.args.get(k) for k in ("rollup", "cube", "grouping_sets", "all", "totals")):
+        trimmed = select.copy()
+        trimmed.args["group"].set("expressions", [g.copy() for g in items
+                                                  if not (column(g) and column(g)[0] in fixed and column(g)[1] not in fixed[column(g)[0]])])
+        return _merge_keys(trimmed), True
+    return _merge_keys(select), True
+
+
+def shape(trees, constraints=None) -> Counter:
     """The parts of a query that decide which rows come out and how often: set operators with ALL, DISTINCT, DISTINCT ON and
     GROUP BY keys, LIMIT and OFFSET, window frames and join kinds, each counted with every CTE written out where it is read."""
     from sqlglot import exp
     found: Counter = Counter()
+    declared = _declared_keys(constraints)
+    quiet: set = set()   # joins that repeat no row
 
     def visit(node, ctes: dict, open_: frozenset) -> None:
         with_ = node.args.get("with_") or node.args.get("with")
@@ -736,10 +852,16 @@ def shape(trees) -> Counter:
         if isinstance(node, (exp.Union, exp.Intersect, exp.Except)):
             found["set operator", type(node).__name__.upper() + ("" if node.args.get("distinct") else " ALL")] += 1
         elif isinstance(node, exp.Select):
+            joins = node.args.get("joins") or []
+            how = [_adds_no_rows(node, j, ctes, declared) for j in joins]
+            idle = [j for j, h in zip(joins, how) if h == "unread"]
+            quiet.update(id(j) for j, h in zip(joins, how) if h == "once")
             distinct = node.args.get("distinct")
             if (distinct is not None or node.args.get("group") is not None) and not _members_only(node):
                 on = distinct is not None and distinct.args.get("on") is not None
-                found["DISTINCT ON" if on else "DISTINCT or GROUP BY keys", ", ".join(sorted(_merge_keys(node) or ()))] += 1
+                keys, merges = _keyed_entry(node, [j for j in joins if not any(j is i for i in idle)], ctes, declared)
+                if merges:
+                    found["DISTINCT ON" if on else "DISTINCT or GROUP BY keys", ", ".join(sorted(keys or ()))] += 1
         elif isinstance(node, (exp.Limit, exp.Offset, exp.Fetch)):
             found["LIMIT or OFFSET", node.sql().lower()] += 1
         elif isinstance(node, exp.WindowSpec):
@@ -750,7 +872,7 @@ def shape(trees) -> Counter:
             method, side, kind = (str(node.args.get(k) or "").upper() for k in ("method", "side", "kind"))
             if kind in ("INNER", "OUTER", "CROSS", "STRAIGHT_JOIN"):   # a comma, CROSS or inner join differs only by condition
                 kind = ""
-            if method or side or kind:
+            if (method or side or kind) and id(node) not in quiet:
                 found["join kind", " ".join(w for w in (method, side, kind) if w)] += 1
         if isinstance(node, exp.Table) and not node.args.get("db"):
             name = node.name.lower()
@@ -758,8 +880,9 @@ def shape(trees) -> Counter:
                 body, seen, cte = ctes[name]
                 if id(cte) not in open_:
                     visit(body, seen, open_ | {id(cte)})
+        skip = idle if isinstance(node, exp.Select) else []
         for child in node.iter_expressions():
-            if not isinstance(child, exp.With):
+            if not isinstance(child, exp.With) and not any(child is j for j in skip):
                 visit(child, ctes, open_)
 
     for tree in trees:
