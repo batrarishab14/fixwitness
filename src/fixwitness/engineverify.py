@@ -362,9 +362,18 @@ _TSQL_TIMES = {"getdate": ("2030-01-01T00:00:00", "datetime"), "getutcdate": ("2
                "sysdatetimeoffset": ("2030-01-01T00:00:00.0000001-05:00", "datetimeoffset")}
 
 
-def fixed_clock(text: str) -> tuple[str, int]:
-    """T-SQL with the functions that read the current time replaced by fixed values, and how many were. SQL Server
-    has no setting for "now", and both scripts and every run need the same one."""
+_ORACLE_NOW = re.compile(r"('(?:[^']|'')*'|\"[^\"]*\"|--[^\n]*|/\*.*?\*/)|(?<![\w.@#$:])(sysdate|systimestamp|"
+                         r"current_date|current_timestamp|localtimestamp)\b(?![\w$#])(?!\s*\()", re.S | re.I)
+_ORACLE_TIMES = {"sysdate": "TO_DATE('2030-01-01 00:00:00', 'YYYY-MM-DD HH24:MI:SS')",
+                 "current_date": "TO_DATE('2030-01-01 05:00:00', 'YYYY-MM-DD HH24:MI:SS')",
+                 "systimestamp": "TO_TIMESTAMP_TZ('2030-01-01 00:00:00.000001 +00:00', 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')",
+                 "current_timestamp": "TO_TIMESTAMP_TZ('2030-01-01 05:00:00.000001 +05:00', 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')",
+                 "localtimestamp": "TO_TIMESTAMP('2030-01-01 05:00:00.000002', 'YYYY-MM-DD HH24:MI:SS.FF')"}
+
+
+def fixed_clock(text: str, engine: str = "sqlserver") -> tuple[str, int]:
+    """The script with the functions that read the current time replaced by fixed values, and how many were. SQL
+    Server and Oracle have no setting for "now" that a test login may use, and every run needs the same one."""
     found = 0
 
     def one(m):
@@ -372,9 +381,11 @@ def fixed_clock(text: str) -> tuple[str, int]:
         if m.group(1) is not None:
             return m.group(1)
         found += 1
+        if engine == "oracle":
+            return _ORACLE_TIMES[m.group(2).lower()]
         value, kind = _TSQL_TIMES[(m.group(2) or "getdate").lower()]
         return f"CAST('{value}' AS {kind})"
-    return _TSQL_NOW.sub(one, text), found
+    return (_ORACLE_NOW if engine == "oracle" else _TSQL_NOW).sub(one, text), found
 
 
 def check_text(text: str, engine: str = "") -> None:
@@ -756,6 +767,7 @@ class Runner:
         self.skipped: dict = {}          # those of them that --schema had already applied: statement -> error
         self.uncommented: set = set()    # --schema statements that ran only without their `--text` comments
         self.zero_dates = False          # --schema has a default that today's strict mode refuses
+        self.narrow = False              # --schema has tables too wide for MySQL's default character set
         self.fresh = False               # the scripts define or alter objects, so each run needs a new space
         self._setup: list = []           # the calls that build a space, to repeat in a new one
         self._runs = 0
@@ -787,6 +799,9 @@ class Runner:
         mysql = self.engine.name == "mysql"
         if mysql:                     # a schema file may name a parent table after its child
             cur.execute("SET foreign_key_checks = 0")
+        if self.narrow:
+            cur.execute(f"ALTER DATABASE {self.engine.space} CHARACTER SET latin1")
+        failed = len(self.failed)
         for batch in schema_statements:
             # everything goes into the test database, and nothing outside it is touched
             if self.engine.name in ("mysql", "sqlserver"):
@@ -820,6 +835,17 @@ class Runner:
                     if re.match(r"\s*create\s+(or\s+replace\s+)?table", _NOISE.sub(" ", statement), re.I) \
                             and "already" not in str(exc).lower():
                         self.failed.append(_short(exc))
+        # a key or row that is too long in utf8mb4 fitted on the server these tables come from, so build them all in
+        # latin1: one table alone could not keep its foreign keys
+        if mysql and not self.narrow and any(f.startswith(("(1071,", "(1118,")) for f in self.failed[failed:]):
+            cur.execute("SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = database()")
+            for name, kind in cur.fetchall():
+                cur.execute(f"DROP {'VIEW' if kind == 'VIEW' else 'TABLE'} IF EXISTS {self.engine.quote(name)}")
+            con.close()
+            del self.failed[failed:]
+            self._setup.pop()
+            self.narrow = True
+            return self.create(schema_statements, made_by_script)
         con.close()
 
     def _create_mysql(self, cur, statement: str) -> None:
@@ -878,7 +904,7 @@ class Runner:
         e = self.engine
         if self.zero_dates:
             cur.execute(_ZERO_DATES)
-        tables = list(data)
+        tables, unchecked = list(data), False
         while tables:                     # a parent cannot be emptied before its children
             stuck, why = [], None
             for table in tables:
@@ -888,8 +914,13 @@ class Runner:
                     stuck.append(table)
                     why = exc
             if len(stuck) == len(tables):
-                raise why
+                if e.name != "mysql" or unchecked:
+                    raise why
+                cur.execute("SET foreign_key_checks = 0")     # tables that point at each other, or at themselves
+                unchecked = True
             tables = stuck
+        if unchecked:
+            cur.execute("SET foreign_key_checks = 1")
         took: dict = {table: [] for table in data}
         pending = []                      # (table, row) still to be put in
         for table, rows in data.items():
@@ -1174,8 +1205,8 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
             return _result("unverified", "NEEDS_INPUT", f"nothing was run: give a value for {', '.join(missing[:8])} "
                            f"(--var NAME=VALUE){hint}", **({"suggested_vars": offered} if offered else {}))
         clocks = 0
-        if engine_name == "sqlserver":
-            (old, a), (new, b), (schema, c) = fixed_clock(old), fixed_clock(new), fixed_clock(schema)
+        if engine_name in ("sqlserver", "oracle"):
+            (old, a), (new, b), (schema, c) = (fixed_clock(t, engine_name) for t in (old, new, schema))
             clocks = a + b + c
         check_text(old, engine_name)
         check_text(new, engine_name)
@@ -1222,6 +1253,9 @@ def _check(engine, old: str, new: str, schema_text: str, dialect, max_inputs: in
     if runner.zero_dates:
         rec.setdefault("notes", []).append("--schema holds defaults that MySQL's strict mode refuses today, so "
                                            "they were allowed")
+    if runner.narrow:
+        rec.setdefault("notes", []).append("tables in --schema are too wide for MySQL's default utf8mb4 character set, "
+                                           "so the test database used latin1")
     if runner.skipped:
         first, why = next(iter(runner.skipped.items()))
         rec.setdefault("notes", []).append(f"{len(runner.skipped)} statement(s) that both scripts hold were left out "
