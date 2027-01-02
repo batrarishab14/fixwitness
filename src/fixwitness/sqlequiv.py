@@ -3104,7 +3104,7 @@ def _apply_sensitivity_gate(record: dict, old_sql: str, new_sql: str, old_dialec
     from fixwitness import sensitivity
     dialect = old_dialect or new_dialect
     blind = sensitivity.blind_parts(old_sql, new_sql, schema, dialect, inputs, _run,
-                                    lambda a, b: compare(a, b, ordered))
+                                    lambda a, b: compare(a, b, ordered), _coming)
     if blind:
         record["verdict"] = "unverified"
         record["detail"] = (f"no difference on {record.get('inputs_run')} generated inputs, but no input could tell apart the "
