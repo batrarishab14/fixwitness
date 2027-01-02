@@ -2421,6 +2421,33 @@ def _unordered_numbering(sql: str, dialect: str | None) -> bool:
     return False
 
 
+def _same_but_for_numbers(old: tuple, new: tuple, sqls: tuple, dialects: tuple) -> bool:
+    """The two results differ only in output columns that number rows with nothing to order by (`ROW_NUMBER() OVER ()`):
+    which row gets which number is the engine's choice."""
+    import sqlglot
+    from sqlglot import exp
+    from fixwitness.equiv.types import normalize_cell
+    if old[0] != "ok" or new[0] != "ok":
+        return False
+    free: set = set()
+    try:
+        for sql, dialect in zip(sqls, dialects):
+            tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=dialect)
+            for position, shown in enumerate(getattr(tree, "selects", [])):
+                node = shown.unalias()
+                if isinstance(node, exp.Window) and isinstance(node.this, (exp.RowNumber, exp.Ntile)) \
+                        and not any(o.find(exp.Column) for o in (node.args["order"].expressions if node.args.get("order") else [])):
+                    free.add(position)
+    except Exception:
+        return False
+    a, b = old[1], new[1]
+    if not free or len(a.columns) != len(b.columns) or max(free) >= len(a.columns):
+        return False
+    keep = [i for i in range(len(a.columns)) if i not in free]
+    rows = [sorted(repr([normalize_cell(r[i]) for i in keep]) for r in t.rows) for t in (a, b)]
+    return rows[0] == rows[1]
+
+
 def _depends_on_row_order(sql: str, dialect: str | None, schema, tables) -> bool:
     """The same rows stored in another order give another answer."""
     first = _run(sql, dialect, schema, tables)
@@ -3317,7 +3344,8 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
                         data_errors.add((side, r[1]))
         why = compare(o, n, ordered)
         if why and numbering and (_depends_on_row_order(old_sql, old_dialect, schema, inp.tables)
-                                  or _depends_on_row_order(new_sql, new_dialect, schema, inp.tables)):
+                                  or _depends_on_row_order(new_sql, new_dialect, schema, inp.tables)
+                                  or _same_but_for_numbers(o, n, (old_sql, new_sql), (old_dialect, new_dialect))):
             arbitrary += 1   # the engine chose which row got which number, so this difference is not evidence
             why = None
         if why:
