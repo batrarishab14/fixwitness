@@ -219,6 +219,34 @@ def _definitions_changed(removed: list[str], added: list[str]) -> bool:
     return defined(removed) != defined(added)
 
 
+def _filled_alike(gone: list, came: list) -> tuple[list, list, bool]:
+    """Without the statements that differ only where one file fills a name in while it runs and the other writes more
+    of it: `FROM stg_{t}` and `FROM stg_orders` may be one and the same, so neither is called removed or added."""
+    written = lambda normal: len(re.sub(r"fwx_\w+", "", normal))
+
+    def shape_of(text: str):
+        parts, holes = [""], 0
+        for i, token in enumerate(_normal(text).split(" ")):
+            parts[-1] += " " if i else ""
+            if token.startswith("'"):   # a placeholder in quotes stands for a value, not for a name
+                parts[-1] += token
+                continue
+            first, *more = re.split(r"fwx_\w+", token)
+            parts[-1] += first
+            parts += more
+            holes += len(more)
+        if not holes or len("".join(parts).split()) < 2:
+            return None
+        return re.compile(r"\w+(?: \. \w+)*".join(map(re.escape, parts)))
+
+    old, new = [(s, _normal(s.text), shape_of(s.text)) for s in gone], [(s, _normal(s.text), shape_of(s.text)) for s in came]
+    alike = [(i, j) for i, (_, x, p) in enumerate(old) for j, (_, y, q) in enumerate(new)
+             if p and written(y) > written(x) and p.fullmatch(y) or q and written(x) > written(y) and q.fullmatch(x)]
+    left, right = {i for i, _ in alike}, {j for _, j in alike}
+    return ([s for i, (s, _, _) in enumerate(old) if i not in left],
+            [s for j, (s, _, _) in enumerate(new) if j not in right], bool(alike))
+
+
 def _unwrap_copy(sql: str) -> str:
     m = re.match(r"(?is)^copy\s*\((.*)\)\s*to\b.*$", airflowsql._strip_comments(sql))
     return m[1] if m else sql
@@ -1018,8 +1046,15 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         gone, came = changed(old, new)
     except _No as why:
         return Result(UNVERIFIED, str(why))
+    gone, came, blurred = _filled_alike(gone, came)
     listed = dict(removed=[s.text for s in gone], added=[s.text for s in came],
                   assumed=sorted({a for s in gone + came for a in s.assumed}))
+    if blurred:   # what is left cannot be compared without knowing what the filled-in statements stand for
+        why = "parts of some statements are filled in while the file runs, so they may be the same as ones the other " \
+              "file writes out"
+        if not gone and not came:
+            return _without_sql_change(old_source, new_source, why, Result(UNVERIFIED, why + "; no rows were compared"))
+        return Result(STATEMENTS, why + "; those are not listed and no rows were compared", **listed)
     if not gone and not came:
         return _without_sql_change(
             old_source, new_source, "the SQL read from both files is the same",
