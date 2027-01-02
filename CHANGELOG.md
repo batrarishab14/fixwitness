@@ -230,6 +230,8 @@
   definition is no longer answered "no difference"; task ids repeated across DAGs are compared per DAG.
 - `airflow`: a query the new file may build at run time is no longer listed as removed or added; SQL written in a
   message line is not read as run; a changed command with a run-time part and added parameters are named.
+- `airflow`: a table emptied in a loop is no longer listed as not emptied, a start date rewritten without its midnight
+  is not listed as changed, and added or removed tasks are named beside the row comparison.
 
 ## 0.4.0 (23 November 2026)
 
