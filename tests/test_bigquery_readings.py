@@ -22,6 +22,9 @@ class UnqualifiedColumns(unittest.TestCase):
         self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec.get("detail"))
         self.assertTrue(any("every reading" in n for n in rec["notes"]))
 
+    def test_no_difference_under_assumed_owners_is_not_reported_as_same(self):
+        self.assertEqual(status(self.Q, self.Q.replace("total > 100", "100 < total"))["status"], "NEEDS_SCHEMA")
+
     def test_readings_that_disagree_stay_unanswered(self):
         # `flag = 1` can add a row only if `flag` belongs to the left table: on the right it is NULL where nothing matched
         old = "SELECT a.id FROM a LEFT JOIN b ON a.id = b.id WHERE b.id IS NOT NULL OR flag = 1"

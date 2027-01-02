@@ -219,9 +219,6 @@ def translate(sql: str, dialect: str | None, engine: str, tables: set[str] | Non
     if dialect == "bigquery" and engine != "warehouse":
         shift_unnest_offsets(tree, schema)
         spread_unaliased_unnest(tree, schema)
-        if engine == "duckdb":
-            from fixwitness.bqexact import emulate
-            tree = emulate(tree)
     if schema and engine != "warehouse":
         from fixwitness.semantics import adjust
         tree, found = adjust(tree, dialect, schema)

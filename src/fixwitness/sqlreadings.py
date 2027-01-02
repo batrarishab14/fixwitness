@@ -1,8 +1,9 @@
 """What can still be decided about two queries when no table definitions are given.
 
-Three cases: a file of several functions is compared function by function; an unqualified column that more than one
-table could own is tried with each owner, and answered only if every reading agrees; a struct field that both queries
-only pass through needs no proven type, because its type cannot change the result."""
+Three cases: a file of several functions is compared function by function; in BigQuery SQL, an unqualified column that
+more than one table could own is tried with each owner, and a difference is reported only if every reading shows one;
+a struct field that both BigQuery queries only pass through needs no proven type, because its type cannot change the
+result."""
 
 from __future__ import annotations
 
@@ -24,7 +25,8 @@ def owner_of(name: str, candidates: list):
 
 
 def every_owner(run, first: dict, ambiguous: dict) -> dict:
-    """`run()` again under each way of giving the ambiguous columns an owner. One verdict for all, or `first` stands."""
+    """`run()` again under each way of giving the ambiguous columns an owner. A difference under every one of them is
+    reported; anything else leaves `first` standing, since "no difference" under assumed owners proves nothing."""
     names = sorted(ambiguous)
     options = [sorted(ambiguous[n]) for n in names]
     total = 1
@@ -39,12 +41,12 @@ def every_owner(run, first: dict, ambiguous: dict) -> dict:
             records.append(run())
         finally:
             OWNERS.reset(token)
-        if records[-1].get("status") not in ("PASS", "FAIL_DIVERGENCE") or records[-1]["status"] != records[0].get("status"):
+        if records[-1].get("status") != "FAIL_DIVERGENCE":
             return first
     which = ", ".join(names)
     rec = records[0]
     rec.setdefault("notes", []).append(
-        f"no table definitions: which table holds {which} is not written, so every reading was run ({total}) and all agree")
+        f"no table definitions: which table holds {which} is not written, so every reading was run ({total}) and each differs")
     return rec
 
 

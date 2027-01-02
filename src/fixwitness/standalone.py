@@ -1470,7 +1470,8 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
                     field_kinds[p] = fk
                     continue
                 from fixwitness.sqlreadings import only_passed_through
-                if only_passed_through(sqls, dialect, p[-1]):   # carried to the output: any type gives the same answer
+                if (dialect or "").lower() == "bigquery" and only_passed_through(sqls, dialect, p[-1]):
+                    # carried to the output: any type gives the same answer
                     field_kinds[p] = _decide(p[-1], {})
                     continue
                 nested_problems.append(f"struct field {c}.{field_name} has no provable type")
@@ -2317,10 +2318,6 @@ def dialect_gate(texts: list, dialect: str | None, schema: dict) -> list:
         from fixwitness.transfer import WAREHOUSES, transfer_notes
         if dialect in WAREHOUSES:
             notes = transfer_notes(list(texts), dialect)
-            if dialect == "bigquery" and len(notes) > 1:   # what bqexact emulates no longer keeps a verdict back
-                from fixwitness import bqexact
-                from fixwitness.transfer import PREFIX
-                notes = bqexact.unhandled(notes, PREFIX) or [notes[0].rsplit("; ", 1)[0] + "; no construct known to differ was found in the SQL"]
             only_head = len(notes) == 1 and notes[0].endswith("no construct known to differ was found in the SQL")
             if only_head and _round_trips(texts, dialect):
                 pass   # every construct maps to DuckDB through sqlglot and none is a known difference: run (the verdict keeps its transfer note)
@@ -2507,7 +2504,8 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         _STAR_CTX.reset(token)
         sqlreadings.AMBIGUOUS.reset(seen_token)
     _downgrade_vacuous_pass(rec)
-    if rec.get("status") == "NEEDS_SCHEMA" and ambiguous and sqlreadings.OWNERS.get() is None and not schema_text:
+    if rec.get("status") == "NEEDS_SCHEMA" and (dialect or "").lower() == "bigquery" and ambiguous \
+            and sqlreadings.OWNERS.get() is None and not schema_text:
         again = sqlreadings.every_owner(lambda: verify_sql(
             old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove, project_old, project_new, model_name,
             manifest_old, manifest_new, dbt_parse, emit_schema_template, shared_lineage, null_order_runs, window_runs,
@@ -3086,8 +3084,6 @@ def repro_sql(rec: dict) -> str:
                 if dia == "bigquery":
                     from fixwitness.sql import shift_unnest_offsets
                     shift_unnest_offsets(_t, schema)   # same rewrite the run used, so the repro replays the same rows
-                    from fixwitness.bqexact import emulate
-                    _t = emulate(_t)
                 q = _t.sql(dialect="duckdb")
             except Exception:
                 pass

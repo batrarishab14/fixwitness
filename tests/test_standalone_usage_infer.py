@@ -42,8 +42,8 @@ class UsageInfer(unittest.TestCase):
 
     def test_unqualified_ambiguous_column_still_refused_with_flag(self):
         from fixwitness.standalone import verify_sql
-        q = "SELECT a.id FROM a LEFT JOIN b ON a.id = b.id WHERE b.id IS NOT NULL"
-        rec = verify_sql(q, q + " OR x = 1", dialect="bigquery", usage_infer=True)
+        q = "SELECT x FROM a JOIN b ON a.id = b.id"
+        rec = verify_sql(q, q + " WHERE 1 = 1", dialect="bigquery", usage_infer=True)
         self.assertEqual(rec["status"], "NEEDS_SCHEMA")
 
 
