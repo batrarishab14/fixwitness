@@ -30,6 +30,8 @@ def changed_parts(old_sql: str, new_sql: str, dialect: str | None):
     from sqlglot.diff import Insert, Keep, Move, Remove, Update, diff
     o = sqlglot.parse_one(old_sql.strip().rstrip(";"), read=dialect)
     n = sqlglot.parse_one(new_sql.strip().rstrip(";"), read=dialect)
+    from fixwitness.coverage import _ordered
+    o, n = _ordered(o), _ordered(n)   # a condition written the other way round is not a changed part
     out: list[tuple[str, object]] = []
     _LOGICAL = _logical()   # a bare column is a changed condition only where it is used as one (`and f`, `on b.f`)
     for e in diff(o, n, delta_only=True):

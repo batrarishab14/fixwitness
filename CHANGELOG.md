@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `check-edit`: `a >= b` written as `b <= a`, or `AND` and `OR` terms in another order, no longer count as a changed
+  condition that has to be exercised.
 - `sql-equiv` and `check-edit`: "same" now also needs matching set operators (with or without `ALL`), `DISTINCT` and
   `DISTINCT ON`, `GROUP BY` keys, `LIMIT` and `OFFSET`, join kinds, aggregate functions, window partitions, orders and
   frames, and the `ORDER BY` that picks rows for `LIMIT` or `DISTINCT ON`; otherwise the answer is "unverified" and names
@@ -246,7 +248,6 @@
   that was not read is said to be unread, and the `--json` lists are now `only_in_old` and `only_in_new`.
 - `try` answers on more projects within its time budget.
 - Checks of one query or model run on idle cores and finish sooner (`FIXWITNESS_THREADS=1` turns this off).
-
 
 ## 0.4.0 (23 November 2026)
 

@@ -27,9 +27,46 @@ def _from_of(select):
     return select.args.get("from_") or select.args.get("from")
 
 
+def _ordered(expr):
+    """The operands of =, <>, <, >, AND and OR put in one order, comments dropped. Writing a condition the other way
+    round cannot change its value, so the two spellings are the same condition. Order is decided with table names still on."""
+    from sqlglot import exp
+    mirror = {exp.EQ: exp.EQ, exp.NEQ: exp.NEQ, exp.GT: exp.LT, exp.LT: exp.GT, exp.GTE: exp.LTE, exp.LTE: exp.GTE}
+
+    def text(node) -> str:
+        return node.sql(comments=False).lower()
+
+    def visit(node):
+        for child in list(node.iter_expressions()):
+            new = visit(child)
+            if new is not child:
+                child.replace(new)
+        if type(node) in mirror and text(node.this) > text(node.expression):
+            return mirror[type(node)](this=node.expression.copy(), expression=node.this.copy())
+        if isinstance(node, (exp.And, exp.Or)) and not isinstance(node.parent, type(node)):
+            kind, terms, stack = type(node), [], [node]
+            while stack:
+                part = stack.pop()
+                if type(part) is kind:
+                    stack += [part.this, part.expression]
+                else:
+                    terms.append(part)
+            terms.sort(key=text)
+            joined = terms[0].copy()
+            for term in terms[1:]:
+                joined = kind(this=joined, expression=term.copy())
+            return joined
+        return node
+
+    plain = expr.copy()
+    for node in plain.walk():
+        node.comments = None
+    return visit(plain)
+
+
 def _strip(expr):
     from sqlglot import exp
-    c = expr.copy()
+    c = _ordered(expr)
     for col in c.find_all(exp.Column):
         col.set("table", None)
     return c
