@@ -44,6 +44,13 @@ GIVE_UP_AFTER = 12   # dbt compile failures in a row before a project is left al
 BIGQUERY = re.compile(r"#standardSQL|`[\w-]+(?:\.[\w-]+){1,2}`")
 DIST = {"sklearn": "scikit-learn", "yaml": "pyyaml", "cv2": "opencv-python", "PIL": "pillow"}
 SETUP_SECONDS = 150
+DBT_SECONDS = 180   # most time for one dbt change
+CHECK_SECONDS = 60   # and for one Python or SQL file: a slow one must not use up the run
+# dbt compiled the project but the queries do not run: a half-finished change, usually one of several in a row
+# generated inputs do not fit the function (a method's object, an indexed frame): the project's tests may hold ones that do
+CRASHED = re.compile(r"crashed on all \d+ generated inputs")
+CRASH_RETRIES = 3   # such retries that may end without an answer before no more are made
+BROKEN_QUERY = re.compile(r"names an unknown table alias|fails on ordinary rows|failed on every generated input")
 TOO_LONG = "the check took too long"
 TEST_SECONDS = 45   # most time for one attempt to take a function's inputs from the project's tests
 # the function needs an object or a value that cannot be generated; the project's tests may already build one
@@ -144,26 +151,32 @@ def declared_dependencies(root: Path, optional: bool = False) -> list[str]:
         cfg = (root / "setup.cfg").read_text(encoding="utf-8")
         for block in re.findall(r"^install_requires\s*=\s*\n((?:[ \t]+.*\n?)+)", cfg, re.M):
             found += [ln.strip() for ln in block.splitlines()]
-    out: dict[str, str] = {}
+    out: dict[tuple[str, str], str] = {}
     for req in found:
         m = NAME.match(req)
         if m and not req.startswith(("-", "#")) and "://" not in req and m[1].lower() != "fixwitness-data":
-            out.setdefault(m[1].lower().replace("_", "-"), req.strip())
+            # one per name and marker: `pandas>=1; python_version<'3.12'` must not hide the line for newer Pythons
+            out.setdefault((m[1].lower().replace("_", "-"), req.partition(";")[2].strip()), req.strip())
     return list(out.values())
 
 
 _PARTLY: dict[str, list[str]] = {}
+_READY: dict[str, set[str]] = {}   # environments complete in this run: python -> what was installed in it
 
 
 def environment(requirements: list[str], deadline: float, say) -> tuple[str, list[str]]:
     """(python, requirements that did not install). A cached environment that also sees this one's packages."""
     if not requirements:
         return sys.executable, []
+    for python, has in _READY.items():   # an older change usually needs what a newer one did, or less
+        if has.issuperset(requirements) and Path(python).is_file():
+            return python, []
     key = hashlib.sha256("\n".join([sys.executable, *sorted(requirements)]).encode()).hexdigest()[:16]
     home = cache_dir() / key
     python = home / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     done = home / "done.json"
     if done.is_file():
+        _READY[str(python)] = set(requirements)
         return str(python), []
     if key in _PARTLY:   # tried in this run already
         return str(python), _PARTLY[key]
@@ -192,6 +205,7 @@ def environment(requirements: list[str], deadline: float, say) -> tuple[str, lis
         _PARTLY[key] = failed   # not kept on disk: a network error must not stay with the project
     else:
         done.write_text("[]")
+        _READY[str(python)] = set(requirements)
     return str(python), failed
 
 
@@ -253,7 +267,8 @@ def missing_requirement(root: Path, reason: str) -> str | None:
     wanted = DIST.get(module, module).lower().replace("_", "-")
     for req in declared_dependencies(root, optional=True):
         if NAME.match(req)[1].lower().replace("_", "-") == wanted:
-            return wanted if "==" in req else req   # an exact old pin in a docs or dev list breaks the set up
+            # an exact old pin in a docs or dev list breaks the set up, and a marker may rule this Python out
+            return wanted if "==" in req or ";" in req else req
     try:
         import tomllib
         own = (tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8")).get("project") or {}).get("name")
@@ -404,7 +419,7 @@ def check_one(root: Path, cand: dict, deadline: float, say, scratch: Path, extra
         kept = packages_dir(cwd) if cand["kind"] == "dbt" else None
         if kept and kept.is_dir() and not (cwd / "dbt_packages").exists():
             shutil.copytree(kept, cwd / "dbt_packages", symlinks=True)
-        allowed = min(left, TEST_SECONDS if from_tests else 180)
+        allowed = min(left, TEST_SECONDS if from_tests else DBT_SECONDS if cand["kind"] == "dbt" else CHECK_SECONDS)
         if cand["kind"] == "dbt" and allowed > 40:
             args += ["--time-limit", str(int(allowed - 20))]   # answers for the models done, before it is stopped
         try:
@@ -541,13 +556,15 @@ def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> i
     stuck: Counter = Counter()   # dbt compile failures in a row, per project
     jump: Counter = Counter()    # changes of a project to pass over, further back where it may compile
     broken: set[str] = set()     # contents of a project folder that dbt could not compile
-    slow_tests = 0
+    slow: set[tuple] = set()     # Python and SQL files whose check did not finish
+    unrunnable: Counter = Counter()   # dbt changes in a row whose queries do not run, per project
+    slow_tests = crash_retries = 0
     with tempfile.TemporaryDirectory(prefix="fixwitness_scratch_") as scratch:
         for cand in candidates(root, limit):
             if deadline - time.monotonic() < 10:
                 break
             where = (cand["kind"], cand["path"])
-            if stuck[where] >= GIVE_UP_AFTER:
+            if stuck[where] >= GIVE_UP_AFTER or where in slow:
                 continue
             if jump[where]:
                 jump[where] -= 1
@@ -561,8 +578,11 @@ def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> i
             label = f"{cand['subject'][:70]}: {cand['path']}"
             try:
                 res = check_one(root, cand, deadline, say, Path(scratch))
+                crashed = bool(CRASHED.search(res["reason"]))
                 if res["status"] == "UNVERIFIED" and cand["kind"] == "python" and slow_tests < 2 \
-                        and NEEDS_TESTS.search(res["reason"]) and has_tests(root):
+                        and (NEEDS_TESTS.search(res["reason"]) or crashed and crash_retries < CRASH_RETRIES) \
+                        and has_tests(root):
+                    crash_retries += crashed
                     again = check_one(root, cand, deadline, say, Path(scratch), from_tests=True)
                     if again["status"] == "DIFFERS":   # inputs from tests never show "same"
                         res = {**again, "setup": "inputs taken from your project's tests"}
@@ -585,6 +605,14 @@ def run(path: str = ".", budget: float = 300.0, limit: int = 300, say=None) -> i
                     broken.add(sides[side])
             else:
                 stuck[where] = 0
+                if cand["kind"] == "dbt" and res["status"] == "UNVERIFIED" and BROKEN_QUERY.search(res["reason"]):
+                    unrunnable[where] += 1
+                    if unrunnable[where] >= 3:   # 1, 2, 3, 3 ... changes back
+                        jump[where] = min(unrunnable[where] - 2, 3)
+                else:
+                    unrunnable[where] = 0
+                    if cand["kind"] != "dbt" and res["reason"] == TOO_LONG:
+                        slow.add(where)
             say(f"  skipped {label}\n          {why}")
     _no_answer(tried, say)
     return 2

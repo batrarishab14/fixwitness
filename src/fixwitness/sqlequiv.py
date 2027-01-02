@@ -2231,10 +2231,22 @@ def _run(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], n
     return _nan_is_not_null(_run_engine(sql, dialect, schema, tables, notes))
 
 
+def _coming(items: list, tables_of, queries: list, schema):
+    """The items in order, their queries run ahead on idle cores (see fixwitness.ahead) when they run on DuckDB here."""
+    from fixwitness import ahead, nativeengine, pgrun
+    if budget_left() is not None or any(nativeengine.current(d) is not None or pgrun.active(d) for _, d in queries):
+        return items   # a real server's connection, or a budget that interrupts: one query at a time
+    return ahead.over(items, tables_of, queries,
+                      lambda sql, dialect, tables, notes: _run_engine(sql, dialect, schema, tables, notes))
+
+
 def _run_engine(sql: str, dialect: str | None, schema, tables: dict[str, list[dict]], notes: list | None = None):
     from fixwitness.equiv.sql_adapter import execute
-    from fixwitness import nativeengine, pgrun, whrules
+    from fixwitness import ahead, nativeengine, pgrun, whrules
     _stop_if_abandoned()
+    done = ahead.take(sql, dialect, tables, notes)
+    if done is not None:
+        return done[0]
     rows = {t: [tuple(r[c] for c in schema[t]) for r in tables.get(t, [])] for t in schema}
     if whrules.rows_reversed():   # dbt-impact --warehouse-rules: the second run, ties broken the other way
         rows = {t: list(reversed(rs)) for t, rs in rows.items()}
@@ -3302,7 +3314,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
     order_candidate: dict | None = None
     unobserved_order_diff = False
     timed_out = False
-    for inp in inputs:
+    for inp in _coming(inputs, lambda i: i.tables, [(old_sql, old_dialect), (new_sql, new_dialect)], schema):
         left = budget_left()
         if ran >= 1 and left is not None and left <= 0:
             timed_out = True
@@ -3484,7 +3496,7 @@ def _illegal_track(old_sql, new_sql, od, nd, schema, constraints, illegal, order
     shrinking only with the constraint broken gives `illegal_input` (the smallest input and what it breaks are shown);
     one that shrinks to a legal input is a real `different`."""
     from fixwitness.constraints import breaks
-    for inp, why in illegal:
+    for inp, why in _coming(illegal, lambda pair: pair[0].tables, [(old_sql, od), (new_sql, nd)], schema):
         o, n = _run(old_sql, od, schema, inp.tables), _run(new_sql, nd, schema, inp.tables)
         reason = compare(o, n, ordered)
         if not reason:
