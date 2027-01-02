@@ -7,6 +7,7 @@ what it assumed. Airflow date templates are filled with a fixed date. Nothing he
 from __future__ import annotations
 
 import ast
+import collections
 import re
 from dataclasses import dataclass, field
 
@@ -227,11 +228,17 @@ def _templates(sql: str, assumed: set) -> str:
         sql = re.sub(r"\{%.*?%\}", " ", sql, flags=re.S)
     sql = re.sub(r"\{\{(.*?)\}\}", jinja, sql, flags=re.S)
 
+    def cast_to_a_date(m):
+        return re.match(r"(?i)\s*\)?\s*::\s*(timestamp|date)", m.string[m.end():]) \
+            or re.search(r"(?i)\bcast\s*\(\s*$", m.string[:m.start()]) \
+            and re.match(r"(?i)\s+as\s+(timestamp|date)", m.string[m.end():])
+
     def param(m):
         before = sql[max(0, m.start() - 60):m.start()]
         assumed.add("query parameters given fixed values")
         dated = _DATEISH.search(m.groupdict().get("name") or "") or re.search(
             r"(?i)(date|time|dt|day|month)\w*(\W*(=|<|>|between|and|::)\W*|\s+between\s+\S+\s+and\s+)$", before)
+        dated = dated or cast_to_a_date(m)
         value = f"'{DATE}'" if dated else "'1'"
         if re.search(r"(?i)\boffset\s*$", before):   # a first page starts at row 0, so no row is skipped
             return "0"
@@ -269,7 +276,7 @@ def _templates(sql: str, assumed: set) -> str:
         """A stand-in that is compared with something is a value, not the name of a column."""
         if m.string[:m.start()].count("'") % 2:
             return m[0]
-        return m[1] + (f"'{DATE}'" if _DATEISH.search(m[2][4:]) else "'1'")
+        return m[1] + (f"'{DATE}'" if _DATEISH.search(m[2][4:]) or cast_to_a_date(m) else "'1'")
 
     # a list that the file builds as text, such as a tuple of ids or the rows of an insert
     sql = re.sub(r"(?i)(\b(?:in|values)\s+)(fwx_\w+)\b(?![.(])",
@@ -420,6 +427,7 @@ class Shape:
     known: dict = field(default_factory=dict)       # the tasks whose id is written once, even when not all are
     bodies: dict = field(default_factory=dict)      # task id -> its code, for a function used as a task
     untold: list = field(default_factory=list)      # the code that makes tasks whose id cannot be told
+    repeated: dict = field(default_factory=dict)    # (function, task id) -> settings, for an id written in several
 
 
 def _squash(text: str) -> str:
@@ -515,6 +523,9 @@ def shape(source: str) -> Shape:
     twice: set = set()
     untold: list = []
     marks: set = set()   # decorators already read with their function
+    owners = {child: fn.name for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+              for child in ast.walk(fn) if isinstance(child, ast.Call)}
+    placed: dict = collections.defaultdict(list)
 
     def add(task_id, settings):
         nonlocal told
@@ -562,6 +573,8 @@ def shape(source: str) -> Shape:
                 continue
             kind = _RENAMED.get(kind, kind)
             add(task_id, {"kind": (kind, kind), **_settings(node, scopes, ("task_id", "dag"))})
+            if node in owners:
+                placed[owners[node], task_id].append(tasks[task_id])
             ids[node] = task_id
 
     for node in ast.walk(tree):
@@ -611,7 +624,8 @@ def shape(source: str) -> Shape:
             ordered = False
     known = {k: v for k, v in tasks.items() if k is not None and k not in twice}
     return Shape(dags, tasks if told else None, edges if told and ordered else None, functions, known, bodies,
-                 sorted(untold))
+                 sorted(untold),
+                 {key: made[0] for key, made in placed.items() if key[1] in twice and len(made) == 1})
 
 
 def _short(text: str) -> str:
@@ -669,6 +683,8 @@ def run_changes(old_source: str, new_source: str) -> list[str]:
     if a.tasks is None or b.tasks is None:   # which tasks there are cannot be told; those written once can be compared
         for task_id in sorted(set(a.known) & set(b.known)):
             out += _task_changes(task_id, a, b)
+        for key in sorted(set(a.repeated) & set(b.repeated)):
+            out += _changed_settings(a.repeated[key], b.repeated[key], f"task {key[1]} (in {key[0]}) ", a, b)
         if a.untold == b.untold:   # the same code makes the other tasks, so an id the other file never names is new
             for side, other, source, word in ((a, b, new_source, "removed"), (b, a, old_source, "added")):
                 out += [f"task {t} {word}" for t in sorted(set(side.known) - set(other.known))

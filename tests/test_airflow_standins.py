@@ -312,3 +312,34 @@ def test_values_cast_by_the_statement_are_filled_with_that_type(postgres):
     old = ["SELECT count(*) FROM runs WHERE kind = 'a'"]
     new = ["SELECT count(*) FROM runs WHERE kind = 'a' AND run_id = CAST(:run AS uuid) AND at >= CAST(:ws AS timestamptz)"]
     assert _check(old, new).status != airflowrun.UNVERIFIED
+
+
+def test_a_wider_window_of_days_is_seen(postgres):
+    query = "SELECT id FROM m WHERE seen_at >= NOW() - INTERVAL '%s days'"
+    assert _check([query % 7], [query % 14]).status == airflowrun.DIFFERENT
+    assert _check([query % 30], [query % 31]).status == airflowrun.DIFFERENT
+
+
+def test_a_changed_value_that_no_row_separates_is_not_called_the_same(postgres):
+    old = "SELECT id FROM m WHERE seen_at >= NOW() - INTERVAL '7 days'"
+    new = "SELECT id FROM m WHERE seen_at >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'"
+    result = _check([old], [new])
+    assert result.status == airflowrun.STATEMENTS, result.detail
+
+
+def test_a_parameter_cast_to_a_moment_is_given_one():
+    assert _found('cur.execute("DELETE FROM t WHERE c < %s::timestamptz", (end,))') == \
+        ["DELETE FROM t WHERE c < '2024-01-05'::timestamptz"]
+    assert _found('cur.execute("DELETE FROM t WHERE c < CAST(%s AS timestamp)", (end,))') == \
+        ["DELETE FROM t WHERE c < CAST('2024-01-05' AS timestamp)"]
+
+
+def test_counts_written_for_another_database_are_listed(postgres):
+    result = _check(["SELECT count() AS n FROM t"], ["SELECT count() AS n, countIf(x = 1) AS m FROM t"])
+    assert result.status == airflowrun.STATEMENTS, result.detail
+
+
+def test_a_task_id_written_in_several_dags_is_compared_dag_by_dag():
+    old = "".join(f'def {n}():\n    with DAG("{n}") as dag:\n        Ask(task_id="ask", prompt="{n}")\n' for n in ("one", "two"))
+    new = old.replace('prompt="two"', 'prompt="two, by region"')
+    assert airflowsql.run_changes(old, new) == ["task ask (in two) prompt: 'two' -> 'two, by region'"]
