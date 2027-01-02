@@ -1,5 +1,10 @@
 """Differences that need a particular code in a long key/value table, or dates far apart, are found."""
+import pytest
+
 from fixwitness.sqlequiv import check_equivalence
+
+pytest.importorskip("sqlglot")
+pytest.importorskip("duckdb")
 
 PEOPLE = {"admissions": {"person_id": "integer", "admitted": "timestamp"}, "people": {"person_id": "integer", "born": "timestamp"}}
 EVENTS = {"events": {"stay_id": "integer", "itemid": "integer", "num": "number", "charted": "timestamp"}}
