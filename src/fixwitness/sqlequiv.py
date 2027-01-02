@@ -2666,6 +2666,142 @@ def _twin_inputs(inputs: list, schema: dict, sqls: tuple, dialect: str | None) -
     return out
 
 
+def _parsed(sqls: tuple, dialect: str | None) -> list:
+    import sqlglot
+    return [sqlglot.parse_one(s.strip().rstrip(";"), read=dialect or None) for s in sqls]
+
+
+def _spanned_columns(schema: dict, sqls: tuple, dialect: str | None) -> list:
+    """(table, column) of the date and time columns a query subtracts from one another."""
+    try:
+        from sqlglot import exp
+        spans = (exp.Sub, exp.DateDiff, exp.TimestampDiff, exp.DatetimeDiff, exp.TimestampSub, exp.DatetimeSub)
+        temporal = {(t, c) for t, cols in schema.items() for c, k in cols.items() if k in ("date", "timestamp")}
+        names: set = set()
+        for tree in _parsed(sqls, dialect):
+            named = [n for n in tree.find_all(exp.Anonymous) if str(n.this).lower() in ("age", "datediff", "date_diff")]
+            for node in list(tree.find_all(*spans)) + named:
+                found = {c.name.lower() for c in node.find_all(exp.Column)} & {c.lower() for _, c in temporal}
+                if len(found) > 1:
+                    names |= found
+    except Exception:
+        return []
+    return sorted((t, c) for t, c in temporal if c.lower() in names)
+
+
+def _spread_date_inputs(inputs: list, schema: dict, columns: list) -> list:
+    """Copies of `inputs` with dates decades apart: `admitted - born > 15 years` is never true while every generated date
+    falls in the same year or two."""
+    out: list = []
+    for table, column in columns:
+        clock = "" if schema[table][column] == "date" else " 12:00:00"
+        for day in ("1950-06-15", "1994-06-15", "2008-06-15"):   # about 74, 30 and 16 years before the other dates
+            for inp in inputs:
+                rows = inp.tables.get(table)
+                if not rows:
+                    continue
+                changed = [{**r, column: day + clock} if i % 2 == 0 and r.get(column) is not None else r
+                           for i, r in enumerate(rows)]
+                out.append(Input(f"{inp.label}, {table}.{column} = {day}", {**inp.tables, table: changed}, inp.mechanism))
+    return out
+
+
+def _listed_id_inputs(schema: dict, sqls: tuple, dialect: str | None, seed: int) -> list:
+    """Extra inputs for a long key/value table read by listed codes (`itemid IN (220045, 220179, ...) AND value > 0`), and
+    for a text column matched against many names or patterns: each table that has such a column gets two rows per code, the
+    other columns drawn from the values the queries compare with, times rising, and shared small ids so rows group and join."""
+    try:
+        from sqlglot import exp
+        ints: dict[str, list] = {}
+        names: dict[str, list] = {}
+        numbers: list = []
+        texts: list = []
+        for tree in _parsed(sqls, dialect):
+            for node in tree.find_all(exp.EQ, exp.In, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Like, exp.ILike):
+                left, rest = node.this, node.args.get("expressions") or [node.args.get("expression")]
+                if isinstance(left, exp.Literal):
+                    left, rest = node.args.get("expression"), [node.this]
+                while isinstance(left, (exp.Upper, exp.Lower, exp.Trim, exp.Paren)):
+                    left = left.this
+                column = left.name.lower() if isinstance(left, exp.Column) else None
+                equality = isinstance(node, (exp.EQ, exp.In, exp.NEQ, exp.Like, exp.ILike))
+                for value in rest:
+                    if not isinstance(value, exp.Literal):
+                        continue
+                    if value.is_string:
+                        text = value.this
+                        if isinstance(node, (exp.Like, exp.ILike)):
+                            text = text.strip("%").replace("%", " ").replace("_", "a")
+                        texts.append(text)
+                        if column and equality and text not in names.setdefault(column, []):
+                            names[column].append(text)
+                        continue
+                    number = float(value.this)
+                    if column and equality and number >= 100 and number.is_integer():
+                        if int(number) not in ints.setdefault(column, []):
+                            ints[column].append(int(number))
+                    else:
+                        numbers.append(number)
+    except Exception:
+        return []
+    codes: dict[tuple, list] = {}
+    for table, cols in schema.items():
+        for column, kind in cols.items():
+            found = ints.get(column.lower()) if kind == "integer" else names.get(column.lower()) if kind == "text" else None
+            if found and (kind == "integer" or len(found) >= 5):
+                codes[(table, column)] = found[:80]
+    if not codes:
+        return []
+    keys = {}   # per table, the column with the longest list
+    for (table, column), found in codes.items():
+        if table not in keys or len(found) > len(codes[(table, keys[table])]):
+            keys[table] = column
+    rnd = random.Random(seed)
+    numbers = sorted({x for n in numbers if abs(n) < 100000 for x in (n - 1, n, n + 1)} | {0.0, 1.0, 2.5})
+    texts = sorted(set(texts)) + ["a", "b"]
+
+    def value(table: str, column: str, kind: str, row: int, trial: int):
+        if (table, column) in codes:
+            return rnd.choice(codes[(table, column)] + [1 if kind == "integer" else "a"])
+        if kind == "integer":
+            return 1 if column.lower().endswith("id") else rnd.choice([int(n) for n in numbers])
+        if rnd.random() < 0.15:
+            return None
+        if kind == "number":
+            return rnd.choice(numbers)
+        if kind == "text":
+            return rnd.choice(texts)
+        if kind in ("date", "timestamp"):
+            # every other draw keeps all rows within one day, so that `within 24 hours of admission` joins keep them
+            day = "2024-03-01" if trial % 2 == 0 else f"2024-03-{1 + row % 28:02d}"
+            return day if kind == "date" else f"{day} {row % 24:02d}:{row % 60:02d}:00"
+        if kind == "boolean":
+            return rnd.random() < 0.5
+        return None
+
+    out: list = []
+    for trial in range(12):
+        tables = {}
+        for table, cols in schema.items():
+            key = keys.get(table)
+            listed = codes[(table, key)] if key else [None, None]
+            rows = []
+            for _turn in range(max(2, 8 // len(listed)) if key else 1):
+                for code in listed:
+                    row = {c: value(table, c, k, len(rows), trial) for c, k in cols.items()}
+                    if key:
+                        # now and then an empty code, so that a changed part's NULL case is reached
+                        row[key] = None if trial % 4 == 3 and len(rows) % 11 == 10 else code
+                    rows.append(row)
+            tables[table] = rows
+        out.append(Input(f"two rows for each listed code, draw {trial + 1}", tables))
+    for table, key in keys.items():   # one column empty in every row: max() or count() of it then shows which is read
+        for column in [c for c in schema[table] if c != key][:12]:
+            blank = [{**r, column: None} for r in out[0].tables[table]]
+            out.append(Input(f"two rows for each listed code, {table}.{column} empty", {**out[0].tables, table: blank}))
+    return out
+
+
 def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                       ordered: bool = False,
@@ -2739,6 +2875,28 @@ def _time_limit(value: float | None) -> float | None:
     return value if value and value > 0 else None
 
 
+_WIDE: contextvars.ContextVar = contextvars.ContextVar("_wide", default=False)
+
+
+def _look_wider(record: dict, args: tuple) -> dict:
+    """No difference found, or no answer: look once more on long key/value rows and dates decades apart. This look can
+    only turn the answer into `different`. It never feeds a gate, so it cannot turn a refusal into `equivalent`."""
+    if record.get("verdict") not in ("equivalent", "unverified") or record.get("static") or record.get("time_budget_reached"):
+        return record
+    old_sql, new_sql, schema, old_dialect, new_dialect, _max, seed = args[:7]
+    d = old_dialect or new_dialect
+    if not (_listed_id_inputs(schema, (old_sql, new_sql), d, seed) or _spanned_columns(schema, (old_sql, new_sql), d)):
+        return record
+    token = _WIDE.set(True)
+    try:
+        wide = _check_equivalence_impl(*args[:11], False, require_coverage=False)
+    except TimeBudgetExceeded:
+        return record
+    finally:
+        _WIDE.reset(token)
+    return wide if wide.get("verdict") == "different" else record
+
+
 def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dialect, max_inputs, seed, ordered,
                                  sample_rows, prove, constraints, planner, columns_by_name, require_coverage=False,
                                  literal_gate=False) -> dict:
@@ -2776,7 +2934,19 @@ def _check_equivalence_unlimited(old_sql, new_sql, schema, old_dialect, new_dial
             a = sanitize_refs(old_sql, schema, old_dialect)   # a db.schema.table name fails on every input, and a mutant
             b = sanitize_refs(new_sql, schema, new_dialect)   # that never runs tests nothing, so the gate said nothing
         _apply_sensitivity_gate(record, a, b, old_dialect, new_dialect)
-    return record
+    token = _COLUMNS_BY_NAME.set(bool(columns_by_name))
+    try:
+        found = _look_wider(record, (old_sql, new_sql, schema, old_dialect, new_dialect, max_inputs, seed, ordered,
+                                     sample_rows, prove, constraints, planner))
+    finally:
+        _COLUMNS_BY_NAME.reset(token)
+    if found is not record:
+        if columns_by_name:
+            found["columns_by_name"] = True
+        if literal_gate:
+            found["gated"] = True
+        _apply_statement_gate(found, old_sql, new_sql, old_dialect, new_dialect)
+    return found
 
 
 def _apply_never_runs_gate(record: dict) -> None:
@@ -3071,6 +3241,10 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         record.setdefault("planner", {})["budget"] = rep
     inputs += _null_param_inputs(inputs, (old_sql, new_sql), old_dialect or new_dialect)
     inputs += _twin_inputs(inputs, schema, (old_sql, new_sql), old_dialect or new_dialect)
+    if _WIDE.get():   # the second look: these inputs alone, see _look_wider
+        d = old_dialect or new_dialect
+        listed = _listed_id_inputs(schema, (old_sql, new_sql), d, seed)
+        inputs = listed + _spread_date_inputs(inputs[:40] + listed, schema, _spanned_columns(schema, (old_sql, new_sql), d))
     if engine is not None:
         inputs += engine.extra_inputs(inputs, schema)
         engine.expect(inputs, schema)
@@ -3234,6 +3408,8 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         record.update(verdict="equivalent", inputs_run=ran, inputs_both_failed=both_failed,
                       inputs_with_rows=with_rows, detail=detail)
         _LAST_INPUTS.set((inputs[:ran], schema, ordered))
+        if _WIDE.get():
+            return record   # the second look only asks whether any input differs
         try:
             from fixwitness.coverage import coverage_gaps
             record["coverage"] = coverage_gaps(old_sql, new_sql, schema, old_dialect, new_dialect, inputs)

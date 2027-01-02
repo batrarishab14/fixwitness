@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `check-edit`: when it finds no difference, it looks again on long key/value rows and on dates decades apart. This
+  second look can only answer "differs".
 - `verify` (BigQuery): more edits get an answer without table definitions; a difference in output columns no longer
   crashes the report.
 - Python checks: fixed a wrong "same" for functions that take any object, where records with differing keys give
