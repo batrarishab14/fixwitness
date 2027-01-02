@@ -457,3 +457,33 @@ def test_a_task_added_is_named_when_the_rows_do_not_differ(postgres):
     result = airflowrun.check(old, new)
     assert result.status == airflowrun.NO_DIFFERENCE
     assert result.changes == ["task b added"] and "task b added" in result.detail
+
+
+def test_a_task_is_not_called_removed_when_a_helper_may_make_it():
+    old = ('from airflow.decorators import dag\n@dag()\ndef f():\n'
+           '    BashOperator(task_id="dbt_run", bash_command="dbt run")\nf()\n')
+    new = 'from airflow.decorators import dag\nfrom include.dbt import run_test\n@dag()\ndef f():\n    run_test("x")\nf()\n'
+    assert airflowsql.run_changes(old, new) == []
+    assert airflowsql.run_changes(new, old) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("timedelta(minutes=5)", "pendulum.duration(minutes=5)"),
+    ("timedelta(hours=1)", "timedelta(minutes=60)"),
+    ("datetime(2024, 1, 1)", "pendulum.datetime(2024, 1, 1, tz='UTC')"),
+])
+def test_one_value_in_other_words_is_not_a_change(old, new):
+    source = 'with DAG("d", default_args={{"retry_delay": {}}}) as dag:\n    pass\n'
+    assert airflowsql.run_changes(source.format(old), source.format(new)) == []
+
+
+def test_a_longer_span_is_a_change():
+    source = 'with DAG("d", default_args={{"retry_delay": {}}}) as dag:\n    pass\n'
+    assert airflowsql.run_changes(source.format("timedelta(minutes=5)"), source.format("timedelta(minutes=50)"))
+
+
+def test_a_call_inside_a_task_function_does_not_hide_a_removed_task():
+    old = ('from airflow.decorators import dag, task\nfrom include.io import save\n@dag()\ndef f():\n'
+           '    BashOperator(task_id="a", bash_command="x")\n    @task\n    def b():\n        save(1)\n    b()\nf()\n')
+    new = old.replace('    BashOperator(task_id="a", bash_command="x")\n', '')
+    assert airflowsql.run_changes(old, new) == ["task a removed"]
