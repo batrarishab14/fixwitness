@@ -850,6 +850,25 @@ def _bare(node) -> str:
     return node.sql().lower()
 
 
+def _is_number(node, value: str) -> bool:
+    from sqlglot import exp
+    return isinstance(node, exp.Literal) and not node.is_string and node.this == value
+
+
+def _aggregate(node) -> str:
+    """Which aggregate this is. SUM(1) counts rows, and SUM of 1 or else 0 is a COUNT of the matching rows."""
+    from sqlglot import exp
+    arg = node.this
+    if isinstance(node, exp.Sum):
+        if _is_number(arg, "1"):
+            return "Count of rows"
+        if isinstance(arg, exp.Case) and _is_number(arg.args.get("default"), "0") \
+                and all(_is_number(i.args.get("true"), "1") for i in arg.args.get("ifs") or []):
+            return "Count"
+    whole = isinstance(node, exp.Count) and isinstance(arg, (exp.Star, exp.Literal))
+    return type(node).__name__ + (" of rows" if whole else "") + (" DISTINCT" if isinstance(arg, exp.Distinct) else "")
+
+
 def _sorted_by(node) -> str:
     """One ORDER BY item, the same whether or not the default direction is written out."""
     first = " nulls first" if node.args.get("nulls_first") else ""
@@ -892,10 +911,7 @@ def shape(trees, constraints=None) -> Counter:
             found["window partition or order", "|".join(sorted(map(_bare, node.args.get("partition_by") or [])))
                   + " / " + ", ".join(map(_sorted_by, order.expressions if order is not None else []))] += 1
         elif isinstance(node, exp.AggFunc) and not isinstance(node, exp.AnyValue) and id(node) not in quiet:
-            arg = node.this
-            whole = isinstance(node, exp.Count) and isinstance(arg, (exp.Star, exp.Literal))
-            found["aggregate function", type(node).__name__ + (" of rows" if whole else "")
-                  + (" DISTINCT" if isinstance(arg, exp.Distinct) else "")] += 1
+            found["aggregate function", _aggregate(node)] += 1
         elif isinstance(node, exp.WindowSpec):
             found["window frame", node.sql().lower()] += 1
         elif isinstance(node, exp.Lateral):

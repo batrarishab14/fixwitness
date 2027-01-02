@@ -18,6 +18,7 @@ def _shape(sql):
     ("select a, b from t group by a, b", "select distinct (a), b from t"),
     ("select k, count(1), max(t.a) from t group by k", "select k, count(*), max(a) from t group by k"),
     ("select a from t order by a", "select a from t order by a desc"),
+    ("select k, sum(1) from t group by k", "select k, count(*) from t group by k"),
     ("select a from t order by a limit 1", "select a from t order by a asc limit 1"),
     ("select a, max(b) from t group by a order by a limit 5", "with s as (select * from t) select a, max(b) from s group by 1 order by a limit 5"),
     ("select a from t where a in (select k from u)", "select a from t where a in (select distinct k from u)"),
