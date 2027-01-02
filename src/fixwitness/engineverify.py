@@ -838,8 +838,9 @@ class Runner:
         # a key or row that is too long in utf8mb4 fitted on the server these tables come from, so build them all in
         # latin1: one table alone could not keep its foreign keys
         if mysql and not self.narrow and any(f.startswith(("(1071,", "(1118,")) for f in self.failed[failed:]):
-            for table in self.engine.tables(cur):
-                self.engine.drop_table(cur, table)
+            cur.execute("SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = database()")
+            for name, kind in cur.fetchall():
+                cur.execute(f"DROP {'VIEW' if kind == 'VIEW' else 'TABLE'} IF EXISTS {self.engine.quote(name)}")
             con.close()
             del self.failed[failed:]
             self._setup.pop()
@@ -903,7 +904,7 @@ class Runner:
         e = self.engine
         if self.zero_dates:
             cur.execute(_ZERO_DATES)
-        tables = list(data)
+        tables, unchecked = list(data), False
         while tables:                     # a parent cannot be emptied before its children
             stuck, why = [], None
             for table in tables:
@@ -913,8 +914,13 @@ class Runner:
                     stuck.append(table)
                     why = exc
             if len(stuck) == len(tables):
-                raise why
+                if e.name != "mysql" or unchecked:
+                    raise why
+                cur.execute("SET foreign_key_checks = 0")     # tables that point at each other, or at themselves
+                unchecked = True
             tables = stuck
+        if unchecked:
+            cur.execute("SET foreign_key_checks = 1")
         took: dict = {table: [] for table in data}
         pending = []                      # (table, row) still to be put in
         for table, rows in data.items():
