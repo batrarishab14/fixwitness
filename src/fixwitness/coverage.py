@@ -11,6 +11,7 @@ changes, and conditions the probe query cannot run.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 
 
@@ -685,6 +686,7 @@ def _merge_keys(select):
             node = shown[int(node.this) - 1].unalias()
         elif isinstance(node, exp.Column) and not node.table and node.name.lower() in named:
             node = named[node.name.lower()]
+        node = node.unnest()   # parentheses round a key change nothing
         if node.find(exp.Column) is None and not isinstance(node, exp.Star):
             return None
         node = node.copy()
@@ -710,18 +712,71 @@ def _merge_keys(select):
     return frozenset(k for k in keys if k is not None)
 
 
+def _members_only(select) -> bool:
+    """A list behind IN or EXISTS holds the same members however often each one appears."""
+    from sqlglot import exp
+    p = select.parent
+    behind = isinstance(p, (exp.In, exp.Exists)) or isinstance(p, exp.Subquery) and isinstance(p.parent, exp.In)
+    return behind and not select.args.get("limit") and not any(select.find_all(exp.AggFunc))
+
+
+def shape(trees) -> Counter:
+    """The parts of a query that decide which rows come out and how often: set operators with ALL, DISTINCT, DISTINCT ON and
+    GROUP BY keys, LIMIT and OFFSET, window frames and join kinds, each counted with every CTE written out where it is read."""
+    from sqlglot import exp
+    found: Counter = Counter()
+
+    def visit(node, ctes: dict, open_: frozenset) -> None:
+        with_ = node.args.get("with_") or node.args.get("with")
+        if with_ is not None:
+            ctes = dict(ctes)
+            for cte in with_.expressions:
+                name, seen = cte.alias.lower(), dict(ctes)
+                ctes[name] = (cte.this, ctes if with_.args.get("recursive") else seen, cte)
+        if isinstance(node, (exp.Union, exp.Intersect, exp.Except)):
+            found["set operator", type(node).__name__.upper() + ("" if node.args.get("distinct") else " ALL")] += 1
+        elif isinstance(node, exp.Select):
+            distinct = node.args.get("distinct")
+            if (distinct is not None or node.args.get("group") is not None) and not _members_only(node):
+                on = distinct is not None and distinct.args.get("on") is not None
+                found["DISTINCT ON" if on else "DISTINCT or GROUP BY keys", ", ".join(sorted(_merge_keys(node) or ()))] += 1
+        elif isinstance(node, (exp.Limit, exp.Offset, exp.Fetch)):
+            found["LIMIT or OFFSET", node.sql().lower()] += 1
+        elif isinstance(node, exp.WindowSpec):
+            found["window frame", node.sql().lower()] += 1
+        elif isinstance(node, exp.Lateral):
+            found["join kind", f"lateral {node.args.get('cross_apply')}"] += 1
+        elif isinstance(node, exp.Join):
+            method, side, kind = (str(node.args.get(k) or "").upper() for k in ("method", "side", "kind"))
+            if kind in ("INNER", "OUTER", "CROSS", "STRAIGHT_JOIN"):   # a comma, CROSS or inner join differs only by condition
+                kind = ""
+            if method or side or kind:
+                found["join kind", " ".join(w for w in (method, side, kind) if w)] += 1
+        if isinstance(node, exp.Table) and not node.args.get("db"):
+            name = node.name.lower()
+            if name in ctes:
+                body, seen, cte = ctes[name]
+                if id(cte) not in open_:
+                    visit(body, seen, open_ | {id(cte)})
+        for child in node.iter_expressions():
+            if not isinstance(child, exp.With):
+                visit(child, ctes, open_)
+
+    for tree in trees:
+        if tree is not None:
+            visit(tree, {}, frozenset())
+    return found
+
+
 def _merge_gaps(old_selects, new_selects) -> list:
     """Which rows count as duplicates changed (GROUP BY a, b turned into DISTINCT ON (a), a dropped DISTINCT). Inputs that
     show it need rows alike on some keys and unlike on others, matched through every join above, so not finding a
     difference is no evidence."""
     gaps = []
-    from sqlglot import exp
     for number, (a, b) in enumerate(zip(old_selects, new_selects), 1):
         if not any(x.args.get("group") or x.args.get("distinct") for x in (a, b)):
             continue
-        # a list behind IN or EXISTS holds the same members however often each one appears
-        if all(isinstance(x.parent, (exp.In, exp.Exists)) or isinstance(x.parent, exp.Subquery) and isinstance(x.parent.parent, exp.In)
-               for x in (a, b)) and not any(x.args.get("limit") or any(x.find_all(exp.AggFunc)) for x in (a, b)):
+        if _members_only(a) and _members_only(b):
             continue
         if _merge_keys(a) != _merge_keys(b):
             gaps.append({"where": f"SELECT #{number}, rows merged into one",
