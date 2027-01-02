@@ -37,7 +37,8 @@ def _clear_with(node) -> None:
 
 def _strip(expr):
     from sqlglot import exp
-    c = expr.copy()
+    from fixwitness.coverage import _ordered
+    c = _ordered(expr)
     for col in c.find_all(exp.Column):
         col.set("table", None)
     return c
