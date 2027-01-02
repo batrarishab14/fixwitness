@@ -322,6 +322,35 @@ def _is_message(node, parent) -> bool:
     return False
 
 
+_MESSAGE_LISTS = re.compile(r"(?i)(\w*_)?(lines|messages?|msg)")
+
+
+def _message_lists(tree) -> set:
+    """The parts appended to a list of message lines (one that also holds text that is not SQL): the SQL written
+    there is shown to a person, not run."""
+    parts: dict = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                and isinstance(node.value, ast.List):
+            name, given = node.targets[0].id, node.value.elts
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "append" \
+                and isinstance(node.func.value, ast.Name) and len(node.args) == 1:
+            name, given = node.func.value.id, node.args
+        else:
+            continue
+        if _MESSAGE_LISTS.fullmatch(name):
+            parts.setdefault(name, []).extend(given)
+
+    def words(part) -> bool:
+        if isinstance(part, ast.JoinedStr):
+            text = "".join(v.value if isinstance(v, ast.Constant) else "x" for v in part.values)
+        else:
+            text = part.value if isinstance(part, ast.Constant) and isinstance(part.value, str) else ""
+        return bool(text.strip()) and not looks_like_sql(text.strip())
+
+    return {n for given in parts.values() if any(map(words, given)) for part in given for n in ast.walk(part)}
+
+
 def _insert_rows(node, fold, assumed: set) -> str | None:
     """The INSERT a hook's insert_rows(table, rows, target_fields) runs, when the table and the columns are written out."""
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "insert_rows"):
@@ -384,7 +413,7 @@ def statements(source: str) -> list[Statement]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
             docs.add(node.value)
-    found, inner = [], set()
+    found, inner = [], _message_lists(tree)
     for node in ast.walk(tree):   # breadth first: an outer expression is seen before its parts
         if node in inner or node in docs or not isinstance(node, (ast.Constant, ast.JoinedStr, ast.BinOp, ast.Call)):
             continue
@@ -415,7 +444,8 @@ def statements(source: str) -> list[Statement]:
 _WORDS_ONLY = re.compile(r"^(doc(_\w+)?|description|tags|owner|owner_links|\w*display_name)$")   # change nothing that runs
 _RENAMED = {"schedule_interval": "schedule", "timetable": "schedule", "concurrency": "max_active_tasks",
             "DummyOperator": "EmptyOperator"}
-_FROM_FUNCTION = ("bash_command", "python_callable", "op_args", "op_kwargs")
+_WRITTEN = "bash_command as written"   # a command with parts only known at run time
+_FROM_FUNCTION = (_WRITTEN, "bash_command", "python_callable", "op_args", "op_kwargs")
 
 
 @dataclass
@@ -512,6 +542,9 @@ def _settings(call, scopes, skip=()) -> dict:
             continue
         if name == "**" or _unknown(value, scopes):
             out[name] = _UNKNOWN
+            if name == "bash_command" and isinstance(value, ast.JoinedStr):   # its written words can still be compared
+                written = _render(value, scopes)
+                out[_WRITTEN] = (written, written)
             continue
         text = _render(value, scopes)
         out[name] = (text, value.id if name == "python_callable" and isinstance(value, ast.Name) else text)
@@ -676,6 +709,9 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
                 | ({group} if group in old and group in new else set())
     for name in sorted(names):
         before, after = old.get(name), new.get(name)
+        if name.startswith("params.") and (before is None) != (after is None) and _UNKNOWN in (before, after):
+            out.append(f"{where}{name} {'added' if before is None else 'removed'}")   # named, whatever it holds
+            continue
         if _UNKNOWN in (before, after):
             continue
         if before and after:
@@ -685,6 +721,11 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
                 x, y = a.functions.get(before[1]), b.functions.get(after[1])
                 if before[1] == after[1] or (x is not None and x == y):
                     continue
+        if name == _WRITTEN:
+            if not (before and after) or before[0].count("{...}") != after[0].count("{...}"):
+                continue
+            out.append(f"{where}bash_command changed")
+            continue
         shown = [_short(v[1]) if v else "not set" for v in (before, after)]
         if shown[0] == shown[1]:   # a long text that differs further on
             out.append(f"{where}{name} changed")

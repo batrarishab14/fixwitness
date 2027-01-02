@@ -219,6 +219,34 @@ def _definitions_changed(removed: list[str], added: list[str]) -> bool:
     return defined(removed) != defined(added)
 
 
+def _filled_alike(gone: list, came: list) -> tuple[list, list, bool]:
+    """Without the statements that differ only where one file fills a name in while it runs and the other writes more
+    of it: `FROM stg_{t}` and `FROM stg_orders` may be one and the same, so neither is called removed or added."""
+    written = lambda normal: len(re.sub(r"fwx_\w+", "", normal))
+
+    def shape_of(text: str):
+        parts, holes = [""], 0
+        for i, token in enumerate(_normal(text).split(" ")):
+            parts[-1] += " " if i else ""
+            if token.startswith("'"):   # a placeholder in quotes stands for a value, not for a name
+                parts[-1] += token
+                continue
+            first, *more = re.split(r"fwx_\w+", token)
+            parts[-1] += first
+            parts += more
+            holes += len(more)
+        if not holes or len("".join(parts).split()) < 2:
+            return None
+        return re.compile(r"\w+(?: \. \w+)*".join(map(re.escape, parts)))
+
+    old, new = [(s, _normal(s.text), shape_of(s.text)) for s in gone], [(s, _normal(s.text), shape_of(s.text)) for s in came]
+    alike = [(i, j) for i, (_, x, p) in enumerate(old) for j, (_, y, q) in enumerate(new)
+             if p and written(y) > written(x) and p.fullmatch(y) or q and written(x) > written(y) and q.fullmatch(x)]
+    left, right = {i for i, _ in alike}, {j for _, j in alike}
+    return ([s for i, (s, _, _) in enumerate(old) if i not in left],
+            [s for j, (s, _, _) in enumerate(new) if j not in right], bool(alike))
+
+
 def _unwrap_copy(sql: str) -> str:
     m = re.match(r"(?is)^copy\s*\((.*)\)\s*to\b.*$", airflowsql._strip_comments(sql))
     return m[1] if m else sql
@@ -943,7 +971,7 @@ def _zoned(queries: list[str]) -> set:
     return {m.lower() for q in queries for m in re.findall(r"(?i)\b(?!now\b)(\w+)\)?\s+at\s+time\s+zone\b", q)}
 
 
-def _column_change(witness: dict) -> str | None:
+def _column_change(witness: dict, queries: list[str] = ()) -> str | None:
     """Set when the only difference is the column list of what is returned."""
     if set(witness["old"]) != {"returned"} or set(witness["new"]) != {"returned"}:
         return None
@@ -951,6 +979,18 @@ def _column_change(witness: dict) -> str | None:
     if not old or not new or old[0] == new[0]:
         return None
     gone, came = [c for c in old[0] if c not in new[0]], [c for c in new[0] if c not in old[0]]
+    text = " ".join(queries)
+
+    def said(name: str) -> str:
+        """A column the SQL gives no name gets one from the server (count for COUNT(*)), which differs by database."""
+        if name == "?column?":
+            return "an unnamed column"
+        word = rf"(?i)(?<!\w){re.escape(name)}(?!\w)"
+        if re.search(word + r"\s*\(", text) and not re.search(word + r"(?!\s*\()", text):
+            return f"an unnamed {name}(...) column"
+        return name
+
+    gone, came = [said(c) for c in gone], [said(c) for c in came]
     parts = ([f"no longer returned: {', '.join(gone)}"] if gone else []) + ([f"newly returned: {', '.join(came)}"] if came else [])
     return "the columns returned changed (" + ("; ".join(parts) or "same names, new order") + ")"
 
@@ -1018,8 +1058,15 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         gone, came = changed(old, new)
     except _No as why:
         return Result(UNVERIFIED, str(why))
+    gone, came, blurred = _filled_alike(gone, came)
     listed = dict(removed=[s.text for s in gone], added=[s.text for s in came],
                   assumed=sorted({a for s in gone + came for a in s.assumed}))
+    if blurred:   # what is left cannot be compared without knowing what the filled-in statements stand for
+        why = "parts of some statements are filled in while the file runs, so they may be the same as ones the other " \
+              "file writes out"
+        if not gone and not came:
+            return _without_sql_change(old_source, new_source, why, Result(UNVERIFIED, why + "; no rows were compared"))
+        return Result(STATEMENTS, why + "; those are not listed and no rows were compared", **listed)
     if not gone and not came:
         return _without_sql_change(
             old_source, new_source, "the SQL read from both files is the same",
@@ -1195,7 +1242,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
                       f"a way that is not read, so this is not called a difference{extra}",
                       witness=witness, tables=tables, inputs=ran, **listed)
     if witness:
-        columns = _column_change(witness)
+        columns = _column_change(witness, a + b)
         star = any(_STAR.search(q) for q in a + b) and any(k not in world.fixed for k in world.tables)
         named = [n for side in ("old", "new") for n in witness[side].get("returned", ((), ()))[0]] if columns else []
         if columns and (star or any(n.startswith("fwx_") for n in named)):

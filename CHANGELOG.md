@@ -228,6 +228,8 @@
   the script: geometry, byte strings, intervals, dates past 2038 and accent, case and repeated forms of text.
 - `airflow`: a changed date window is shown with rows that differ; a changed time zone, unseparated value or table
   definition is no longer answered "no difference"; task ids repeated across DAGs are compared per DAG.
+- `airflow`: a query the new file may build at run time is no longer listed as removed or added; SQL written in a
+  message line is not read as run; a changed command with a run-time part and added parameters are named.
 
 ## 0.4.0 (23 November 2026)
 

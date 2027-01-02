@@ -375,3 +375,49 @@ def test_a_task_is_called_removed_when_the_loop_could_not_make_it():
            '    for n in names():\n        BashOperator(task_id=f"stg__{n}", bash_command="load")\n'
     new = loop.replace('"check_schema"', '"check_quality"').replace('stg__', 'stg_')
     assert airflowsql.run_changes(loop, new) == ["task check_schema removed", "task check_quality added"]
+
+
+def test_a_query_built_in_a_loop_is_not_listed_as_replacing_the_ones_written_out():
+    pytest.importorskip("sqlglot")
+    old = 'hook.run("SELECT * FROM staging.stg_orders")\nhook.run("SELECT * FROM staging.stg_sellers")\n'
+    new = 'for t in names():\n    hook.run(f"SELECT * FROM staging.stg_{t}")\n'
+    result = airflowrun.check(old, new)
+    assert result.status == airflowrun.UNVERIFIED and not result.removed and not result.added, result.detail
+
+
+def test_a_changed_word_in_a_command_with_a_run_time_part_is_named():
+    old = 'import os\nHOME = os.environ["H"]\nHOME = HOME or "/x"\nwith DAG("d") as dag:\n' \
+          '    BashOperator(task_id="t", bash_command=f"run --select a --dir {HOME}")\n'
+    assert airflowsql.run_changes(old, old.replace("--select a", "--select a b")) == ["task t bash_command changed"]
+    assert airflowsql.run_changes(old, old.replace("{HOME}", "{HOME}/")) == ["task t bash_command changed"]
+    assert airflowsql.run_changes(old, old) == []
+
+
+def test_a_parameter_added_is_named_whatever_it_holds():
+    old = 'with DAG("d", params={"a": 1}) as dag:\n    pass\n'
+    new = 'def make(choices):\n    with DAG("d", params={"a": 1, "env": Param(choices[0])}) as dag:\n        pass\n'
+    assert airflowsql.run_changes(old, new) == ["params.env added"]
+
+
+def test_a_renamed_run_time_table_beside_quoted_parts_is_seen_as_filled_alike():
+    pytest.importorskip("sqlglot")
+    one = airflowsql.statements('hook.run(f"COPY tmp_{name} FROM \'{uri}\'")\n')
+    two = airflowsql.statements('hook.run(f"COPY {table} FROM \'{uri}\'")\n')
+    gone, came = airflowrun.changed(one, two)
+    assert airflowrun._filled_alike(gone, came) == ([], [], True)
+
+
+def test_sql_written_in_a_message_line_is_not_taken_as_run():
+    source = ('def text(relation, name):\n'
+              '    lines = [f"run {name}"]\n'
+              '    lines.append(f"  select * from {relation}")\n'
+              '    return "\\n".join(lines)\n')
+    assert airflowsql.statements(source) == []
+    assert len(airflowsql.statements('queries = []\nqueries.append("select * from t")\n')) == 1
+
+
+def test_a_column_the_sql_gives_no_name_is_not_named():
+    witness = {"old": {"returned": (("count",), [(0,)])}, "new": {"returned": (("n",), [(0,)])}}
+    queries = ["SELECT COUNT(*) FROM t", "SELECT COUNT(*) AS n FROM t"]
+    assert airflowrun._column_change(witness, queries) == \
+        "the columns returned changed (no longer returned: an unnamed count(...) column; newly returned: n)"
