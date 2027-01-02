@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `check-edit`: no longer answers "same" when which rows count as duplicates changed (`GROUP BY` or `DISTINCT` keys),
+  and no longer reports `ROW_NUMBER() OVER ()` numbering as a difference.
 - `check-edit`: when it finds no difference, it looks again on long key/value rows and on dates decades apart. This
   second look can only answer "differs".
 - `verify` (BigQuery): more edits get an answer without table definitions; a difference in output columns no longer
