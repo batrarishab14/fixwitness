@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 import collections
 import random
+import logging
 import re
 import time
 from datetime import datetime, timedelta
@@ -20,6 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fixwitness import airflowsql, pglocal, pgsetup
+
+logging.getLogger("sqlglot").setLevel(logging.ERROR)   # its note on a statement it cannot parse is not for the report
 
 DIFFERENT, STATEMENTS, NO_DIFFERENCE, UNVERIFIED = "DIFFERENT", "STATEMENTS", "NO_DIFFERENCE_FOUND", "UNVERIFIED"
 SETTINGS = "SETTINGS_CHANGED"
@@ -117,7 +120,10 @@ class Result:
     changes: list = field(default_factory=list)   # schedule, tasks, settings and order, when the SQL is not changed
 
     def as_dict(self) -> dict:
-        return dict(self.__dict__)
+        """As printed with --json. A statement one file does not write may still run there in a way that is not read, so
+        the lists say only where each is written."""
+        names = {"removed": "only_in_old", "added": "only_in_new"}
+        return {names.get(k, k): v for k, v in self.__dict__.items()}
 
 
 def _normal(sql: str) -> str:
@@ -1009,7 +1015,8 @@ def _column_change(witness: dict, queries: list[str] = ()) -> str | None:
         return name
 
     gone, came = [said(c) for c in gone], [said(c) for c in came]
-    parts = ([f"no longer returned: {', '.join(gone)}"] if gone else []) + ([f"newly returned: {', '.join(came)}"] if came else [])
+    parts = ([f"returned only by the old: {', '.join(gone)}"] if gone else []) \
+        + ([f"returned only by the new: {', '.join(came)}"] if came else [])
     return "the columns returned changed (" + ("; ".join(parts) or "same names, new order") + ")"
 
 
@@ -1091,15 +1098,26 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     except _No as why:
         return Result(UNVERIFIED, str(why))
     gone, came, blurred = _filled_alike(gone, came, old, new)
+    before, after = airflowsql.outside_sql(old_source), airflowsql.outside_sql(new_source)
+    moved_out, moved_in = bool(gone and after - before), bool(came and before - after)
+    if moved_out:
+        gone = []
+    if moved_in:
+        came = []
     listed = dict(removed=[s.text for s in gone], added=[s.text for s in came],
                   assumed=sorted({a for s in gone + came for a in s.assumed}))
-    if blurred:   # what is left cannot be compared without knowing what the filled-in statements stand for
+    if blurred or moved_out or moved_in:   # what is left cannot be compared without knowing what these stand for
         why = "parts of some statements are filled in while the file runs, so they may be the same as ones the other " \
-              "file writes out"
+              "file writes out" if blurred else \
+              "one file takes SQL from a module or a file, which may hold the statements the other writes out"
         if not gone and not came:
             return _without_sql_change(old_source, new_source, why, Result(UNVERIFIED, why + "; no rows were compared"))
         return Result(STATEMENTS, why + "; those are not listed and no rows were compared", **listed)
     if not gone and not came:
+        if airflowsql.unread_sql(old_source) != airflowsql.unread_sql(new_source):
+            found = "the statements read from both files are the same, but other text that looks like SQL changed and " \
+                    "was not read"
+            return _without_sql_change(old_source, new_source, found, Result(UNVERIFIED, found))
         return _without_sql_change(
             old_source, new_source, "the SQL read from both files is the same",
             Result(UNVERIFIED, "the SQL read from both files is the same; this says nothing about the Python around it"))
@@ -1149,10 +1167,10 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         declared = {**_project_tables(setup, a + b + definitions), **declared}
         spatial = spatial or any(re.search(r"(?i)\bst_\w+\s*\(|\bgeometry\b", d) for d in definitions)
     probes = [bool(side) and all(_PROBE.fullmatch(q) for q in side) for side in (a, b)]
-    only = "statements were only added or only removed, so there is no old result to compare with"
+    only = "statements are written in only one of the two files, so there is no pair to compare"
     if a and b and probes[0] != probes[1]:   # a connection check answers to no statement on the other side
         a, b = [] if probes[0] else a, [] if probes[1] else b
-        only = "one side only checks the connection, so there is no old result to compare the other with"
+        only = "one side only checks the connection, so there is no pair to compare"
     originals = list(a), list(b)
     deadline = time.monotonic() + budget_s
     if not a or not b:   # the other side may run these in a way that is not read, such as a .sql file or a hook method
@@ -1303,10 +1321,10 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
 def render(result: Result, limit: int = 12) -> str:
     lines = [f"fixwitness airflow [{result.status}]: {result.detail}"]
     if result.changes:
-        lines.append("\nChanged in how the tasks run:")
+        lines.append("\nDifferences in how the tasks are set up:")
         lines += [f"  {c}" for c in result.changes[:limit * 3]]
-    for title, statements in (("The old file ran, the new one does not", result.removed),
-                              ("The new file runs, the old one did not", result.added)):
+    for title, statements in (("Written only in the old file", result.removed),
+                              ("Written only in the new file", result.added)):
         if statements:
             lines.append(f"\n{title}:")
             for sql in statements[:limit]:

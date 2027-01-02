@@ -171,12 +171,12 @@ with DAG("daily", schedule="@daily", default_args={"retries": 1, "owner": "ann"}
     ('schedule="@daily"', 'schedule_interval="@hourly"', "schedule: '@daily' -> '@hourly'"),
     ('"retries": 1', '"retries": 3', "default_args.retries: 1 -> 3"),
     ('TAG = "stocks"', 'TAG = "weather"', "task run bash_command"),
-    ("a >> b >> c", "a >> c >> b", "load now runs directly before test"),
-    ('    b = BashOperator(task_id="test", bash_command="dbt test")\n    c', "    c", "task test removed"),
+    ("a >> b >> c", "a >> c >> b", "the order load >> test is written only in the new file"),
+    ('    b = BashOperator(task_id="test", bash_command="dbt test")\n    c', "    c", "task test is written only in the old file"),
 ])
 def test_a_change_in_how_tasks_run_is_named(old, new, says):
     edited = DAG_FILE.replace(old, new)
-    if "removed" in says:
+    if "old file" in says:
         edited = edited.replace("a >> b >> c", "a >> c")
     changes = airflowsql.run_changes(DAG_FILE, edited)
     assert any(says in c for c in changes), changes
@@ -203,7 +203,7 @@ def test_tasks_made_in_a_loop_are_not_guessed_at():
 def test_the_command_answers_with_the_change_when_the_sql_is_the_same():
     result = airflowrun.check(DAG_FILE, DAG_FILE.replace('"@daily"', '"@hourly"'))
     assert result.status == airflowrun.SETTINGS and "schedule" in result.detail, result.detail
-    assert "Changed in how the tasks run" in airflowrun.render(result)
+    assert "Differences in how the tasks are set up" in airflowrun.render(result)
     assert airflowrun.check(DAG_FILE, DAG_FILE + "# note\n").status == airflowrun.UNVERIFIED
 
 
@@ -269,7 +269,9 @@ def test_functions_used_as_tasks_are_paired_by_their_code_not_their_place():
             assert len(rows) > 1
         """)
     assert airflowsql.run_changes(old, new) == [
-        "task extract renamed to pull", "task check removed", "task check_rows added", "task metadata added"]
+        "task extract is written as pull in the new file, with the same settings",
+        "task check is written only in the old file", "task check_rows is written only in the new file",
+        "task metadata is written only in the new file"]
 
 
 def test_a_command_moved_from_a_function_to_an_operator_is_not_called_new():
@@ -292,14 +294,14 @@ def test_a_task_written_once_is_compared_when_others_come_from_a_loop():
 def test_a_task_decorator_that_names_its_id_is_one_task():
     old = _tasks('@task(task_id="load_it")\ndef one():\n    return 1\n')
     new = _tasks('@task(task_id="load_all")\ndef two():\n    return 2\n')
-    assert airflowsql.run_changes(old, new) == ["task load_it removed", "task load_all added"]
+    assert airflowsql.run_changes(old, new) == ["task load_it is written only in the old file", "task load_all is written only in the new file"]
 
 
 def test_a_written_task_is_called_added_only_when_the_other_file_never_names_it():
     loop = 'with DAG("d") as dag:\n    for n in names():\n        BashOperator(task_id=f"load_{n}", bash_command="load")\n'
     more = loop + '    BashOperator(task_id="archive", bash_command="go")\n'
-    assert airflowsql.run_changes(loop, more) == ["task archive added"]
-    assert airflowsql.run_changes(more, loop) == ["task archive removed"]
+    assert airflowsql.run_changes(loop, more) == ["task archive is written only in the new file"]
+    assert airflowsql.run_changes(more, loop) == ["task archive is written only in the old file"]
     assert airflowsql.run_changes(loop + "# archive\n", more) == []
 
 
@@ -374,7 +376,7 @@ def test_a_task_is_called_removed_when_the_loop_could_not_make_it():
     loop = 'with DAG("d") as dag:\n    BashOperator(task_id="check_schema", bash_command="a")\n' \
            '    for n in names():\n        BashOperator(task_id=f"stg__{n}", bash_command="load")\n'
     new = loop.replace('"check_schema"', '"check_quality"').replace('stg__', 'stg_')
-    assert airflowsql.run_changes(loop, new) == ["task check_schema removed", "task check_quality added"]
+    assert airflowsql.run_changes(loop, new) == ["task check_schema is written only in the old file", "task check_quality is written only in the new file"]
 
 
 def test_a_query_built_in_a_loop_is_not_listed_as_replacing_the_ones_written_out():
@@ -388,15 +390,15 @@ def test_a_query_built_in_a_loop_is_not_listed_as_replacing_the_ones_written_out
 def test_a_changed_word_in_a_command_with_a_run_time_part_is_named():
     old = 'import os\nHOME = os.environ["H"]\nHOME = HOME or "/x"\nwith DAG("d") as dag:\n' \
           '    BashOperator(task_id="t", bash_command=f"run --select a --dir {HOME}")\n'
-    assert airflowsql.run_changes(old, old.replace("--select a", "--select a b")) == ["task t bash_command changed"]
-    assert airflowsql.run_changes(old, old.replace("{HOME}", "{HOME}/")) == ["task t bash_command changed"]
+    assert airflowsql.run_changes(old, old.replace("--select a", "--select a b")) == ["task t bash_command is written differently"]
+    assert airflowsql.run_changes(old, old.replace("{HOME}", "{HOME}/")) == ["task t bash_command is written differently"]
     assert airflowsql.run_changes(old, old) == []
 
 
 def test_a_parameter_added_is_named_whatever_it_holds():
     old = 'with DAG("d", params={"a": 1}) as dag:\n    pass\n'
     new = 'def make(choices):\n    with DAG("d", params={"a": 1, "env": Param(choices[0])}) as dag:\n        pass\n'
-    assert airflowsql.run_changes(old, new) == ["params.env added"]
+    assert airflowsql.run_changes(old, new) == ["params.env is written only in the new file"]
 
 
 def test_a_renamed_run_time_table_beside_quoted_parts_is_seen_as_filled_alike():
@@ -420,7 +422,7 @@ def test_a_column_the_sql_gives_no_name_is_not_named():
     witness = {"old": {"returned": (("count",), [(0,)])}, "new": {"returned": (("n",), [(0,)])}}
     queries = ["SELECT COUNT(*) FROM t", "SELECT COUNT(*) AS n FROM t"]
     assert airflowrun._column_change(witness, queries) == \
-        "the columns returned changed (no longer returned: an unnamed count(...) column; newly returned: n)"
+        "the columns returned changed (returned only by the old: an unnamed count(...) column; returned only by the new: n)"
 
 
 def test_a_statement_run_in_a_loop_in_both_files_may_stand_for_ones_written_out():
@@ -456,7 +458,7 @@ def test_a_task_added_is_named_when_the_rows_do_not_differ(postgres):
     new = old.replace("x > 1", "1 < x") + '    BashOperator(task_id="b", bash_command="dbt run")\n'
     result = airflowrun.check(old, new)
     assert result.status == airflowrun.NO_DIFFERENCE
-    assert result.changes == ["task b added"] and "task b added" in result.detail
+    assert result.changes == ["task b is written only in the new file"] and "task b is written only in the new file" in result.detail
 
 
 def test_a_task_is_not_called_removed_when_a_helper_may_make_it():
@@ -486,4 +488,43 @@ def test_a_call_inside_a_task_function_does_not_hide_a_removed_task():
     old = ('from airflow.decorators import dag, task\nfrom include.io import save\n@dag()\ndef f():\n'
            '    BashOperator(task_id="a", bash_command="x")\n    @task\n    def b():\n        save(1)\n    b()\nf()\n')
     new = old.replace('    BashOperator(task_id="a", bash_command="x")\n', '')
-    assert airflowsql.run_changes(old, new) == ["task a removed"]
+    assert airflowsql.run_changes(old, new) == ["task a is written only in the old file"]
+
+
+def test_a_name_and_the_call_it_holds_fill_in_alike():
+    one = airflowsql.statements('hook.run(f"SELECT a FROM t WHERE {span(x)}")\n')
+    two = airflowsql.statements('c = span(x)\nhook.run(f"SELECT a FROM t WHERE {c}")\n')
+    assert [s.text for s in one] == [s.text for s in two]
+
+
+def test_a_statement_moved_into_a_module_is_not_called_removed():
+    pytest.importorskip("sqlglot")
+    old = 'hook.run("CREATE TABLE t (a int)")\n'
+    new = 'from ingestion.load import ensure_sql\nhook.run(ensure_sql("t"))\n'
+    for first, second in ((old, new), (new, old)):
+        result = airflowrun.check(first, second)
+        assert result.status == airflowrun.UNVERIFIED
+        assert not result.removed and not result.added
+    assert airflowsql.outside_sql('x.run("queries/a.sql")\n') == {"queries/a.sql"}
+    assert airflowsql.outside_sql('from airflow.hooks import H\nH().run("SELECT 1")\n') == set()
+
+
+def test_a_model_class_or_a_query_runner_is_not_taken_for_sql_from_elsewhere():
+    assert airflowsql.outside_sql('from app.models import User\nsession.query(User)\n') == set()
+    assert airflowsql.outside_sql('from app.db import execute_query\nexecute_query("SELECT 1")\n') == set()
+    assert airflowsql.outside_sql('from databricks import sql\nsql.connect()\n') == set()
+
+
+def test_changed_text_that_holds_sql_but_is_not_read_is_said():
+    pytest.importorskip("sqlglot")
+    old = 'a = "SELECT 1 FROM t"\nscript = "SET NOCOUNT ON run: SELECT a FROM t WHERE b"\nh.run(a)\n'
+    result = airflowrun.check(old, old.replace("SELECT a FROM", "SELECT c FROM"))
+    assert "was not read" in result.detail
+
+
+def test_a_setting_whose_value_is_not_written_out_is_only_said_to_be_written_differently():
+    source = 'from x import team\nwith DAG("d", default_args={{"on_failure_callback": {}}}) as dag:\n    pass\n'
+    assert airflowsql.run_changes(source.format("team.a"), source.format("team.b")) == \
+        ["default_args.on_failure_callback is written differently: team.a -> team.b"]
+    source = 'with DAG("d", default_args={{"retries": {}}}) as dag:\n    pass\n'
+    assert airflowsql.run_changes(source.format(1), source.format(2)) == ["default_args.retries: 1 -> 2"]
