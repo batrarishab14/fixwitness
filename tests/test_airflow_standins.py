@@ -219,3 +219,96 @@ def test_numbered_parameters_are_given_values():
         ["SELECT a FROM t WHERE id = ANY('{1}'::int[]) AND dt >= '2024-01-05'"]
     assert _found('q = "CREATE FUNCTION f(int) RETURNS int AS $$ SELECT $1 $$ LANGUAGE sql"') == \
         ["CREATE FUNCTION f(int) RETURNS int AS $$ SELECT $1 $$ LANGUAGE sql"]
+
+
+def test_a_first_page_skips_no_row():
+    assert _found('cur.execute("SELECT a FROM t ORDER BY a LIMIT %s OFFSET %s", (n, at))') == \
+        ["SELECT a FROM t ORDER BY a LIMIT '1' OFFSET 0"]
+
+
+def test_a_batch_limit_filled_at_run_time_alone_makes_no_difference(postgres):
+    paged = 'cur.execute("SELECT id FROM t WHERE at >= \'2024-01-01\' ORDER BY id LIMIT %s", (size,))'
+    result = airflowrun.check(paged, _file("SELECT id FROM t WHERE at >= '2024-01-01' ORDER BY id LIMIT 1000"))
+    assert result.status == airflowrun.STATEMENTS and "LIMIT" in result.detail, result.detail
+
+
+def test_an_earlier_query_that_returns_other_rows_is_not_called_the_same(postgres):
+    old = ["SELECT max(at) FROM a WHERE gone IS NOT NULL", "SELECT id FROM b WHERE id NOT IN (SELECT id FROM c WHERE id IS NOT NULL)"]
+    new = ["SELECT max(at) FROM a WHERE gone IS NULL", "SELECT id FROM b WHERE NOT EXISTS (SELECT 1 FROM c WHERE c.id = b.id) AND id IS NOT NULL"]
+    result = _check(old, new)
+    assert result.status != airflowrun.NO_DIFFERENCE, result.detail
+
+
+def test_for_update_over_an_aggregate_is_reported_as_rejected(postgres):
+    result = _check(["SELECT max(v) FROM t WHERE k = 1"], ["SELECT max(v) FROM t WHERE k = 1 FOR UPDATE"])
+    assert result.status == airflowrun.STATEMENTS and "FOR UPDATE" in result.detail, result.detail
+
+
+def _tasks(body):
+    return 'from airflow.decorators import dag, task\n@dag(schedule="@daily")\ndef load():\n' + textwrap.indent(textwrap.dedent(body), "    ")
+
+
+def test_functions_used_as_tasks_are_paired_by_their_code_not_their_place():
+    old = _tasks("""
+        @task
+        def extract():
+            return fetch()
+        @task
+        def check(rows):
+            assert rows
+        """)
+    new = _tasks("""
+        @task
+        def metadata():
+            return describe()
+        @task
+        def pull():
+            return fetch()
+        @task
+        def check_rows(rows):
+            assert len(rows) > 1
+        """)
+    assert airflowsql.run_changes(old, new) == [
+        "task extract renamed to pull", "task check removed", "task check_rows added", "task metadata added"]
+
+
+def test_a_command_moved_from_a_function_to_an_operator_is_not_called_new():
+    old = _tasks("""
+        @task.bash
+        def build():
+            return "dbt run"
+        """)
+    new = _tasks('BashOperator(task_id="build", bash_command="dbt run")\n')
+    assert airflowsql.run_changes(old, new) == ["task build kind: task.bash -> BashOperator"]
+
+
+def test_a_task_written_once_is_compared_when_others_come_from_a_loop():
+    old = ('with DAG("d") as dag:\n    BashOperator(task_id="check", bash_command="check")\n'
+           '    for n in names():\n        BashOperator(task_id=f"load_{n}", bash_command="load")\n')
+    new = old.replace('bash_command="check"', 'bash_command="check --all"')
+    assert airflowsql.run_changes(old, new) == ["task check bash_command: 'check' -> 'check --all'"]
+
+
+def test_a_task_decorator_that_names_its_id_is_one_task():
+    old = _tasks('@task(task_id="load_it")\ndef one():\n    return 1\n')
+    new = _tasks('@task(task_id="load_all")\ndef two():\n    return 2\n')
+    assert airflowsql.run_changes(old, new) == ["task load_it removed", "task load_all added"]
+
+
+def test_a_written_task_is_called_added_only_when_the_other_file_never_names_it():
+    loop = 'with DAG("d") as dag:\n    for n in names():\n        BashOperator(task_id=f"load_{n}", bash_command="load")\n'
+    more = loop + '    BashOperator(task_id="archive", bash_command="go")\n'
+    assert airflowsql.run_changes(loop, more) == ["task archive added"]
+    assert airflowsql.run_changes(more, loop) == ["task archive removed"]
+    assert airflowsql.run_changes(loop + "# archive\n", more) == []
+
+
+def test_a_connection_check_is_not_compared_with_a_write(postgres):
+    result = _check(["SELECT current_database(), current_user"], ["INSERT INTO t (a) VALUES (1)"])
+    assert result.status == airflowrun.STATEMENTS, result.detail
+
+
+def test_values_cast_by_the_statement_are_filled_with_that_type(postgres):
+    old = ["SELECT count(*) FROM runs WHERE kind = 'a'"]
+    new = ["SELECT count(*) FROM runs WHERE kind = 'a' AND run_id = CAST(:run AS uuid) AND at >= CAST(:ws AS timestamptz)"]
+    assert _check(old, new).status != airflowrun.UNVERIFIED
