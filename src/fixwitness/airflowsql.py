@@ -233,6 +233,8 @@ def _templates(sql: str, assumed: set) -> str:
         dated = _DATEISH.search(m.groupdict().get("name") or "") or re.search(
             r"(?i)(date|time|dt|day|month)\w*(\W*(=|<|>|between|and|::)\W*|\s+between\s+\S+\s+and\s+)$", before)
         value = f"'{DATE}'" if dated else "'1'"
+        if re.search(r"(?i)\boffset\s*$", before):   # a first page starts at row 0, so no row is skipped
+            return "0"
         if re.search(r"(?i)\b(any|all)\s*\(\s*$", before):   # the parameter is a list
             return "'{" + (DATE if dated else "1") + "}'"
         if re.search(r"(?i)\bin\s*$", before):   # `IN %s` is given a tuple
@@ -406,6 +408,7 @@ def statements(source: str) -> list[Statement]:
 _WORDS_ONLY = re.compile(r"^(doc(_\w+)?|description|tags|owner|owner_links|\w*display_name)$")   # change nothing that runs
 _RENAMED = {"schedule_interval": "schedule", "timetable": "schedule", "concurrency": "max_active_tasks",
             "DummyOperator": "EmptyOperator"}
+_FROM_FUNCTION = ("bash_command", "python_callable", "op_args", "op_kwargs")
 
 
 @dataclass
@@ -414,6 +417,9 @@ class Shape:
     tasks: dict | None          # task id -> {setting: (compared, shown)}; None when some id cannot be told
     edges: set | None           # (before, after); None when some end of an arrow cannot be told
     functions: dict = field(default_factory=dict)   # name -> its code, to see a pure rename
+    known: dict = field(default_factory=dict)       # the tasks whose id is written once, even when not all are
+    bodies: dict = field(default_factory=dict)      # task id -> its code, for a function used as a task
+    untold: list = field(default_factory=list)      # the code that makes tasks whose id cannot be told
 
 
 def _squash(text: str) -> str:
@@ -505,11 +511,16 @@ def shape(source: str) -> Shape:
     fold = _Fold(scopes)
     dags, tasks, ids, variables, functions = [], {}, {}, {}, {}
     told = ordered = True
+    bodies: dict = {}
+    twice: set = set()
+    untold: list = []
+    marks: set = set()   # decorators already read with their function
 
     def add(task_id, settings):
         nonlocal told
         if task_id in tasks:
             told = False
+            twice.add(task_id)
         tasks[task_id] = settings
 
     for node in ast.walk(tree):
@@ -521,9 +532,17 @@ def shape(source: str) -> Shape:
                 if spelled == "task" or spelled.startswith("task."):   # a function used as a task; its arrows are calls
                     given = _settings(mark, scopes, ("task_id",)) if isinstance(mark, ast.Call) else {}
                     named = next((k.value for k in getattr(mark, "keywords", []) if k.arg == "task_id"), None)
-                    add(fold(named, set()) if named else node.name, {"kind": (spelled, spelled), **given})
+                    marks.add(mark)
+                    assumed: set = set()
+                    task_id = fold(named, assumed) if named else node.name
                     ordered = False
-        if not isinstance(node, ast.Call):
+                    if task_id is None or assumed:
+                        told = False
+                        untold.append(ast.dump(node))
+                        continue
+                    add(task_id, {"kind": (spelled, spelled), **given})
+                    bodies[task_id] = functions[node.name]
+        if not isinstance(node, ast.Call) or node in marks:
             continue
         name, keywords = _call_name(node), {k.arg: k.value for k in node.keywords if k.arg}
         if name in ("DAG", "dag"):
@@ -539,6 +558,7 @@ def shape(source: str) -> Shape:
             task_id = fold(keywords.get("task_id"), assumed)
             if task_id is None or assumed:   # made in a loop or a helper: which tasks there are cannot be told
                 told = False
+                untold.append(ast.dump(node))
                 continue
             kind = _RENAMED.get(kind, kind)
             add(task_id, {"kind": (kind, kind), **_settings(node, scopes, ("task_id", "dag"))})
@@ -589,7 +609,9 @@ def shape(source: str) -> Shape:
                     join(a, b)
         elif isinstance(value, ast.Call) and _call_name(value) == "cross_downstream":
             ordered = False
-    return Shape(dags, tasks if told else None, edges if told and ordered else None, functions)
+    known = {k: v for k, v in tasks.items() if k is not None and k not in twice}
+    return Shape(dags, tasks if told else None, edges if told and ordered else None, functions, known, bodies,
+                 sorted(untold))
 
 
 def _short(text: str) -> str:
@@ -624,6 +646,13 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
     return out
 
 
+def _task_changes(task_id: str, a: Shape, b: Shape) -> list[str]:
+    old, new = a.known[task_id], b.known[task_id]
+    if (task_id in a.bodies) != (task_id in b.bodies):   # a function used as a task gives its command itself
+        old, new = ({k: v for k, v in side.items() if k not in _FROM_FUNCTION} for side in (old, new))
+    return _changed_settings(old, new, f"task {task_id} ", a, b)
+
+
 def run_changes(old_source: str, new_source: str) -> list[str]:
     """What an edit changes in when and how the tasks run. Only what can be told from both files is named."""
     a, b = shape(old_source), shape(new_source)
@@ -637,18 +666,28 @@ def run_changes(old_source: str, new_source: str) -> list[str]:
             out += [f"DAG {i} added" for i in sorted(set(named[1]) - set(named[0]))]
             for i in sorted(set(named[0]) & set(named[1])):
                 out += _changed_settings(named[0][i], named[1][i], f"DAG {i} ", a, b)
-    if a.tasks is None or b.tasks is None:
+    if a.tasks is None or b.tasks is None:   # which tasks there are cannot be told; those written once can be compared
+        for task_id in sorted(set(a.known) & set(b.known)):
+            out += _task_changes(task_id, a, b)
+        if a.untold == b.untold:   # the same code makes the other tasks, so an id the other file never names is new
+            for side, other, source, word in ((a, b, new_source, "removed"), (b, a, old_source, "added")):
+                out += [f"task {t} {word}" for t in sorted(set(side.known) - set(other.known))
+                        if not re.search(rf"(?<!\w){re.escape(t)}(?!\w)", source)]
         return out
     gone, came = sorted(set(a.tasks) - set(b.tasks)), sorted(set(b.tasks) - set(a.tasks))
-    for task_id in list(gone):
-        twin = next((n for n in came if b.tasks[n] == a.tasks[task_id] and _UNKNOWN not in a.tasks[task_id].values()), None)
-        if twin is not None:
-            out.append(f"task {task_id} renamed to {twin}")
-            gone.remove(task_id)
-            came.remove(twin)
+
+    def same(x, y):   # the same settings and, for a function used as a task, the same code
+        return b.tasks[y] == a.tasks[x] and a.bodies.get(x) == b.bodies.get(y) and _UNKNOWN not in a.tasks[x].values()
+
+    renamed = [(x, y) for x in gone for y in came
+               if same(x, y) and sum(same(x, n) for n in came) == 1 == sum(same(g, y) for g in gone)]
+    for x, y in renamed:
+        out.append(f"task {x} renamed to {y}")
+        gone.remove(x)
+        came.remove(y)
     out += [f"task {t} removed" for t in gone] + [f"task {t} added" for t in came]
     for task_id in sorted(set(a.tasks) & set(b.tasks)):
-        out += _changed_settings(a.tasks[task_id], b.tasks[task_id], f"task {task_id} ", a, b)
+        out += _task_changes(task_id, a, b)
     if a.edges is not None and b.edges is not None:
         both = set(a.tasks) & set(b.tasks)
         kept = [{e for e in s.edges if set(e) <= both} for s in (a, b)]
