@@ -2620,6 +2620,52 @@ def _null_param_inputs(inputs: list, sqls: tuple, dialect: str | None) -> list:
     return out
 
 
+def _twin_inputs(inputs: list, schema: dict, sqls: tuple, dialect: str | None) -> list:
+    """Extra inputs for a UNION / INTERSECT / EXCEPT whose ALL flag changed: two rows alike except for a column the query
+    compares with literals, so the branches that filter on it can return the same row."""
+    try:
+        import sqlglot
+        from sqlglot import exp
+        from fixwitness.coverage import changed_set_ops
+        trees = [sqlglot.parse_one(s.strip().rstrip(";"), read=dialect or None) for s in sqls]
+        if not changed_set_ops(*trees):
+            return []
+        literals: dict[str, list] = {}
+        for tree in trees:
+            for node in tree.find_all(exp.EQ, exp.In, exp.NEQ):
+                left, rest = node.this, node.args.get("expressions") or [node.args.get("expression")]
+                if not isinstance(left, exp.Column):
+                    left, rest = node.args.get("expression"), [node.this]
+                if not isinstance(left, exp.Column):
+                    continue
+                for value in rest:
+                    if isinstance(value, exp.Literal):
+                        v = value.this if value.is_string else (float(value.this) if "." in value.this else int(value.this))
+                        found = literals.setdefault(left.name.lower(), [])
+                        if v not in found:
+                            found.append(v)
+    except Exception:
+        return []
+    base = next((i.tables for i in inputs if i.label == "typical rows"), None)
+    if base is None:
+        return []
+    out: list = []
+    for table, cols in schema.items():
+        if not base.get(table):
+            continue
+        row = base[table][0]
+        for column, kind in cols.items():
+            values = [v for v in literals.get(column.lower(), [])
+                      if isinstance(v, str) == (kind not in ("int", "float", "decimal"))][:4]
+            for i, first in enumerate(values):
+                for second in values[i + 1:]:
+                    for name, other in (("the others NULL", {c: None for c in cols}), ("the others equal", row)):
+                        pair = [{**other, column: first}, {**other, column: second}]
+                        out.append(Input(f"{table}: two rows with {column} = {first!r} and {second!r}, {name}",
+                                         {**base, table: pair}))
+    return out
+
+
 def check_equivalence(old_sql: str, new_sql: str, schema: dict[str, dict[str, str]], old_dialect: str | None = None,
                       new_dialect: str | None = None, max_inputs: int = 200, seed: int = 1337,
                       ordered: bool = False,
@@ -3024,6 +3070,7 @@ def _check_equivalence_impl(old_sql: str, new_sql: str, schema: dict[str, dict[s
         inputs += [i for i in between if i.label not in kept]
         record.setdefault("planner", {})["budget"] = rep
     inputs += _null_param_inputs(inputs, (old_sql, new_sql), old_dialect or new_dialect)
+    inputs += _twin_inputs(inputs, schema, (old_sql, new_sql), old_dialect or new_dialect)
     if engine is not None:
         inputs += engine.extra_inputs(inputs, schema)
         engine.expect(inputs, schema)

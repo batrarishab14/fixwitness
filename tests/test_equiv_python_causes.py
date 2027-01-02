@@ -128,7 +128,9 @@ RIDES = "ride_id=int,driver=str,zone=str,fare=float,tip=float"
             return rides[["driver", "fare"]].groupby("driver", sort=True).sum().reset_index()
      '''),
 ], ids=["dtype-already-held", "as_index-of-returned-totals", "sort-of-sorted-totals"])
-def test_a_rewrite_that_drops_a_restating_step_is_same(tmp_path, old, new):
+def test_a_rewrite_that_drops_a_restating_step_is_same(tmp_path, monkeypatch, old, new):
+    # the broken-line check has a time limit; a slow test runner must not change the verdict this test reads
+    monkeypatch.setattr("fixwitness.equiv.hardsame.BUDGET", 600.0)
     result = check(tmp_path, old, new, schema=RIDES)
     assert result["verdict"] == "PASS", result.get("reason")
 

@@ -629,6 +629,50 @@ def _seeing_outer(select):
     return copy
 
 
+def changed_set_ops(old_tree, new_tree) -> list:
+    """(old node, new node) for each UNION / INTERSECT / EXCEPT whose ALL flag differs between the two queries."""
+    from sqlglot import exp
+    olds = list(old_tree.find_all(exp.Union, exp.Intersect, exp.Except))
+    news = list(new_tree.find_all(exp.Union, exp.Intersect, exp.Except))
+    if len(olds) != len(news):
+        return []
+    return [(a, b) for a, b in zip(olds, news) if bool(a.args.get("distinct")) != bool(b.args.get("distinct"))]
+
+
+def _set_op_gaps(old_tree, new_tree, dialect, schema, inputs) -> list:
+    """A change between ALL and DISTINCT shows only where the two forms return different rows. No such input, no answer."""
+    from sqlglot import exp
+    from fixwitness.sqlequiv import _run
+    gaps = []
+    for old_node, new_node in changed_set_ops(old_tree, new_tree):
+        word = type(old_node).__name__.upper()
+        label = f"old query, {word}{'' if old_node.args.get('distinct') else ' ALL'}"
+        key = "with_" if "with_" in exp.Select.arg_types else "with"
+        probes = []
+        for distinct in (False, True):
+            q = old_node.copy()
+            q.set("distinct", distinct)
+            if old_node is not old_tree and old_tree.args.get(key) is not None:
+                q.set(key, old_tree.args[key].copy())
+            probes.append(q.sql(dialect=dialect))
+        shown, ran, err = False, 0, None
+        for inp in inputs:
+            both = [_run(p, dialect, schema, inp.tables) for p in probes]
+            bad = [r for r in both if r[0] != "ok"]
+            if bad:
+                err = bad[0][1]
+                continue
+            ran += 1
+            if sorted(map(repr, both[0][1].rows)) != sorted(map(repr, both[1][1].rows)):
+                shown = True
+                break
+        if not shown:
+            why = (f"no generated input produced a duplicate row, so ALL against DISTINCT was never exercised" if ran
+                   else f"ALL against DISTINCT could not be measured ({str(err)[:200]})")
+            gaps.append({"where": label, "reason": why, "rows": 0, "true": 0, "false": 0})
+    return gaps
+
+
 def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, inputs) -> dict:
     """`inputs`: list of objects with .tables ({table: rows}) as made by sqlequiv.generate_inputs."""
     import sqlglot
@@ -772,6 +816,10 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
             elif removed == 0:
                 gaps.append({"where": label, "reason": f"removed no rows on any of {ran} inputs (no input repeated the key it keeps one row for), so a difference there could not show", "rows": 0, "true": 0, "false": 0})
     (old_tree, old_dialect_), (new_tree, _) = trees["old"], trees["new"]
+    flags = changed_set_ops(old_tree, new_tree)
+    if flags:
+        changed += len(flags)
+        gaps += _set_op_gaps(old_tree, new_tree, old_dialect_, schema, inputs)
     old_selects, new_selects = _selects(old_tree), _selects(new_tree)
     if len(old_selects) != len(new_selects):
         # an added or dropped wrapper (a CTE that only selects) has no condition, CASE or HAVING of its own: leave it out
