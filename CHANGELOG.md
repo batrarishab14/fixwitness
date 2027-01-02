@@ -2,6 +2,9 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `sql-equiv` and `check-edit`: "same" now also needs matching set operators (with or without `ALL`), `DISTINCT` and
+  `DISTINCT ON`, `GROUP BY` keys, `LIMIT` and `OFFSET`, window frames and join kinds; otherwise the answer is
+  "unverified" and names the part.
 - `check-edit`: no longer answers "same" when which rows count as duplicates changed (`GROUP BY` or `DISTINCT` keys),
   and no longer reports `ROW_NUMBER() OVER ()` numbering as a difference.
 - `check-edit`: when it finds no difference, it looks again on long key/value rows and on dates decades apart. This
