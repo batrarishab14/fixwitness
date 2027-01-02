@@ -240,6 +240,9 @@
   reported as no longer run or as removed and added.
 - `airflow`: a statement written in only one of the two files is no longer called removed or added, changed SQL text
   that was not read is said to be unread, and the `--json` lists are now `only_in_old` and `only_in_new`.
+- `try` answers on more projects within its time budget.
+- Checks of one query or model run on idle cores and finish sooner (`FIXWITNESS_THREADS=1` turns this off).
+
 
 ## 0.4.0 (23 November 2026)
 
