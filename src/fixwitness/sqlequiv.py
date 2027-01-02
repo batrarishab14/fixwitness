@@ -3157,8 +3157,8 @@ def _apply_literal_gate(record: dict, old_sql: str, new_sql: str, dialect: str |
 
 def _apply_shape_gate(record: dict, old_sql: str, new_sql: str, old_dialect: str | None, new_dialect: str | None,
                       constraints: dict | None = None) -> None:
-    """No `equivalent` unless set operators, DISTINCT and GROUP BY keys, LIMIT and OFFSET, window frames and join kinds match
-    once CTEs are written out. Generated inputs can miss the rows that tell two such queries apart."""
+    """No `equivalent` unless the parts that merge, pick or multiply rows match once CTEs are written out (coverage.shape).
+    Generated inputs can miss the rows that tell two such queries apart."""
     if record.get("verdict") != "equivalent" or record.get("static"):
         return
     if old_sql.split() == new_sql.split() and old_dialect == new_dialect:

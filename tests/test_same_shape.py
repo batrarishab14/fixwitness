@@ -16,6 +16,9 @@ def _shape(sql):
     ("with c as (select a from t where a > 1) select * from c", "select * from (select a from t where 1 < a) c"),
     ("select a from t join u on t.k = u.k where b = 1 and c = 2", "select a from t, u where c = 2 and t.k = u.k and b = 1"),
     ("select a, b from t group by a, b", "select distinct (a), b from t"),
+    ("select k, count(1), max(t.a) from t group by k", "select k, count(*), max(a) from t group by k"),
+    ("select a from t order by a", "select a from t order by a desc"),
+    ("select a from t order by a limit 1", "select a from t order by a asc limit 1"),
     ("select a, max(b) from t group by a order by a limit 5", "with s as (select * from t) select a, max(b) from s group by 1 order by a limit 5"),
     ("select a from t where a in (select k from u)", "select a from t where a in (select distinct k from u)"),
     ("with recursive r(n) as (select 1 union all select n + 1 from r where n < 3) select n from r",
@@ -35,6 +38,12 @@ def test_rewrites_keep_the_shape(old, new):
      "select sum(a) over (order by b rows between 2 preceding and current row) from t"),
     ("select a from t join u on t.k = u.k", "select a from t left join u on t.k = u.k"),
     ("with c as (select a from t) select * from c", "with c as (select distinct a from t) select * from c"),
+    ("with c as (select k, max(d) m from t group by k) select * from c", "with c as (select k, min(d) m from t group by k) select * from c"),
+    ("select k, count(*) from t group by k", "select k, count(a) from t group by k"),
+    ("select k, sum(a) from t group by k", "select k, sum(distinct a) from t group by k"),
+    ("select row_number() over (partition by k order by d) from t", "select row_number() over (partition by k order by d desc) from t"),
+    ("select a from t order by b limit 1", "select a from t order by b desc limit 1"),
+    ("select distinct on (a) a, b from t order by a, b", "select distinct on (a) a, b from t order by a, b desc"),
 ])
 def test_changes_that_alter_the_shape(old, new):
     assert _shape(old) != _shape(new)
@@ -67,6 +76,8 @@ KEYS = {"t": {"unique": [["id"]], "not_null": ["id"], "primary_key": None}, "u":
 
 @pytest.mark.parametrize("old,new", [
     ("select distinct id, a from t", "select id, a from t"),
+    ("select t.id, t.a, sum(v.n) from t join v on v.k = t.id group by t.id, t.a",
+     "select t.id, max(t.a), sum(v.n) from t join v on v.k = t.id group by t.id"),
     ("select t.id, t.a, sum(v.n) from t join v on v.k = t.id group by t.id, t.a",
      "select t.id, t.a, sum(v.n) from t join v on v.k = t.id group by t.id"),
     ("select sum(o.n) from o", "select sum(o.n) from o left join (select distinct code from p) q on o.c = q.code"),

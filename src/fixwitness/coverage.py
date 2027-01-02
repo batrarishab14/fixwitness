@@ -788,7 +788,7 @@ def _adds_no_rows(select, join, ctes: dict, declared: dict) -> str:
     return "unread" if all(isinstance(a, (exp.Min, exp.Max)) or isinstance(a.this, exp.Distinct) for a in own) else ""
 
 
-def _keyed_entry(select, joins: list, ctes: dict, declared: dict):
+def _keyed_entry(select, joins: list, ctes: dict, declared: dict, quiet: set):
     """(the DISTINCT / GROUP BY keys that matter, whether they merge anything). A column of a table whose declared key is
     already among the keys splits no group; DISTINCT over one table's declared key merges no rows."""
     from sqlglot import exp
@@ -822,6 +822,12 @@ def _keyed_entry(select, joins: list, ctes: dict, declared: dict):
             if never_null and all((alias, c) in have for c in key):
                 fixed[alias] = key
                 break
+    if group is not None and fixed:   # MAX or MIN of a column the keys determine is just that column
+        for e in shown:
+            for a in e.find_all(exp.Max, exp.Min):
+                found = column(a.this) if isinstance(a.this, exp.Column) else None
+                if found and found[0] in fixed:
+                    quiet.add(id(a))
     aggregates = any(a.find_ancestor(exp.Select) is select and a.find_ancestor(exp.Window) is None
                      for e in shown for a in e.find_all(exp.AggFunc))
     if len(sources) == 1 and fixed and not aggregates and not any(e.find(exp.Explode, exp.Unnest) for e in shown):
@@ -834,13 +840,30 @@ def _keyed_entry(select, joins: list, ctes: dict, declared: dict):
     return _merge_keys(select), True
 
 
+def _bare(node) -> str:
+    """An expression's text without table names or outer parentheses."""
+    from sqlglot import exp
+    node = node.unnest().copy()
+    for column in node.find_all(exp.Column):
+        for part in ("table", "db", "catalog"):
+            column.set(part, None)
+    return node.sql().lower()
+
+
+def _sorted_by(node) -> str:
+    """One ORDER BY item, the same whether or not the default direction is written out."""
+    first = " nulls first" if node.args.get("nulls_first") else ""
+    return f"{_bare(node.this)} {'desc' if node.args.get('desc') else 'asc'}{first}"
+
+
 def shape(trees, constraints=None) -> Counter:
-    """The parts of a query that decide which rows come out and how often: set operators with ALL, DISTINCT, DISTINCT ON and
-    GROUP BY keys, LIMIT and OFFSET, window frames and join kinds, each counted with every CTE written out where it is read."""
+    """The parts of a query that merge, pick or multiply rows: set operators with ALL, DISTINCT, DISTINCT ON and GROUP BY
+    keys, LIMIT and OFFSET, join kinds, aggregate functions, window partitions, orders and frames, and the ORDER BY that
+    decides which rows LIMIT or DISTINCT ON keep, each counted with every CTE written out where it is read."""
     from sqlglot import exp
     found: Counter = Counter()
     declared = _declared_keys(constraints)
-    quiet: set = set()   # joins that repeat no row
+    quiet: set = set()   # joins that repeat no row, aggregates of one value
 
     def visit(node, ctes: dict, open_: frozenset) -> None:
         with_ = node.args.get("with_") or node.args.get("with")
@@ -859,11 +882,20 @@ def shape(trees, constraints=None) -> Counter:
             distinct = node.args.get("distinct")
             if (distinct is not None or node.args.get("group") is not None) and not _members_only(node):
                 on = distinct is not None and distinct.args.get("on") is not None
-                keys, merges = _keyed_entry(node, [j for j in joins if not any(j is i for i in idle)], ctes, declared)
+                keys, merges = _keyed_entry(node, [j for j in joins if not any(j is i for i in idle)], ctes, declared, quiet)
                 if merges:
                     found["DISTINCT ON" if on else "DISTINCT or GROUP BY keys", ", ".join(sorted(keys or ()))] += 1
         elif isinstance(node, (exp.Limit, exp.Offset, exp.Fetch)):
             found["LIMIT or OFFSET", node.sql().lower()] += 1
+        elif isinstance(node, exp.Window):
+            order = node.args.get("order")
+            found["window partition or order", "|".join(sorted(map(_bare, node.args.get("partition_by") or [])))
+                  + " / " + ", ".join(map(_sorted_by, order.expressions if order is not None else []))] += 1
+        elif isinstance(node, exp.AggFunc) and not isinstance(node, exp.AnyValue) and id(node) not in quiet:
+            arg = node.this
+            whole = isinstance(node, exp.Count) and isinstance(arg, (exp.Star, exp.Literal))
+            found["aggregate function", type(node).__name__ + (" of rows" if whole else "")
+                  + (" DISTINCT" if isinstance(arg, exp.Distinct) else "")] += 1
         elif isinstance(node, exp.WindowSpec):
             found["window frame", node.sql().lower()] += 1
         elif isinstance(node, exp.Lateral):
@@ -874,6 +906,10 @@ def shape(trees, constraints=None) -> Counter:
                 kind = ""
             if (method or side or kind) and id(node) not in quiet:
                 found["join kind", " ".join(w for w in (method, side, kind) if w)] += 1
+        order, distinct = node.args.get("order"), node.args.get("distinct")
+        if isinstance(node, exp.Query) and isinstance(order, exp.Order) and (
+                node.args.get("limit") or node.args.get("offset") or isinstance(distinct, exp.Distinct) and distinct.args.get("on")):
+            found["ORDER BY that picks rows", ", ".join(map(_sorted_by, order.expressions))] += 1
         if isinstance(node, exp.Table) and not node.args.get("db"):
             name = node.name.lower()
             if name in ctes:
