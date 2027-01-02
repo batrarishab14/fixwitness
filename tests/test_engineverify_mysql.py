@@ -44,6 +44,20 @@ class RealMySql(unittest.TestCase):
         self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
         self.assertIn("left out", " ".join(rec["notes"]))
 
+    def test_tables_too_wide_for_utf8mb4_are_built_in_latin1(self):
+        columns = ", ".join(f"c{i} varchar(4000)" for i in range(6))
+        schema = f"create table p (id int primary key); create view v as select id from p; " \
+                 f"create table w (id int, a int, {columns}, foreign key (id) references p (id));"
+        rec = self.check("SELECT a FROM w WHERE a > 1;", "SELECT a FROM w WHERE a > 2;", schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("latin1", " ".join(rec["notes"]))
+
+    def test_tables_that_point_at_each_other_can_be_emptied(self):
+        schema = ("create table u (id int primary key, by_id int, foreign key (by_id) references u (id)); "
+                  "create table g (id int primary key, u_id int, foreign key (u_id) references u (id));")
+        rec = self.check("SELECT id FROM u WHERE id > 1;", "SELECT id FROM u WHERE id > 2;", schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+
     def test_new_ids_are_the_same_on_every_run(self):
         schema = "create table s (a int); create table t (id int auto_increment primary key, a int);"
         rec = self.check("INSERT INTO t (a) SELECT a FROM s;", "INSERT INTO t (a) SELECT a FROM s WHERE 1 = 1;", schema)

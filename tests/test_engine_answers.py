@@ -107,6 +107,13 @@ class Loaders(unittest.TestCase):
         self.assertIn("-- getdate()", fixed)
         self.assertNotEqual(engineverify.fixed_clock("GETDATE()")[0], engineverify.fixed_clock("GETUTCDATE()")[0])
 
+    def test_the_oracle_clock_is_fixed_outside_strings(self):
+        text = "SELECT SYSDATE, systimestamp, 'sysdate', t.sysdate, my_sysdate FROM dual -- sysdate"
+        fixed, found = engineverify.fixed_clock(text, "oracle")
+        self.assertEqual(found, 2)
+        for kept in ("'sysdate'", "t.sysdate", "my_sysdate", "-- sysdate"):
+            self.assertIn(kept, fixed)
+
     def test_named_arguments_and_declared_names_are_not_asked_for(self):
         text = "EXEC sys.sp_executesql @statement = N'x'; CREATE PROCEDURE p @id uniqueidentifier AS SELECT @id + @other"
         self.assertEqual(engineverify.missing_parameters(text, "sqlserver"), ["@other"])

@@ -2,10 +2,23 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `verify` (BigQuery): more edits get an answer without table definitions; a difference in output columns no longer
+  crashes the report.
+- Python checks: fixed a wrong "same" for functions that take any object, where records with differing keys give
+  different results; text and constants both versions name are tried, and a changed line that never ran gives no verdict.
+- `verify`: a change of `UNION ALL` to `UNION` (or the same on `INTERSECT` and `EXCEPT`) is never answered "same" when
+  no input could show it.
+- Python checks: an alias that repeats a name and a column selection before a grouping are no longer answered "cannot
+  tell".
+- `dbt-check`: a model that reads a seed with undocumented columns gets an answer when a column shares its name with a
+  `SELECT` alias.
 - `verify --engine sqlserver`: scripts that read the current time run with it fixed; named arguments of `EXEC` are not
   asked for; a byte-order mark is ignored.
 - `airflow`: a changed earlier query is no longer covered by a "no difference" answer, a task is reported as renamed only
   when its code is the same, and examples no longer depend on a small made-up `LIMIT` or a skipped first row.
+- `verify --engine oracle`: scripts that read the current time run with it fixed.
+- `verify --engine mysql`: a `--schema` too wide for utf8mb4 is built in latin1, and tables that point at each other
+  can be emptied between runs.
 - `verify --engine mysql`: upgrade scripts and schema files with loader-style comments, zero-date defaults or already
   applied statements now run, and the answer says what was left out.
 - `verify --engine`: upgrade scripts are run when `--schema` already holds the columns or indexes they add; spacing in a

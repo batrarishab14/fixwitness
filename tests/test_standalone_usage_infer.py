@@ -17,7 +17,8 @@ UN_NEW = UN_OLD.replace("t.id > 3", "t.id >= 3")
 class UsageInfer(unittest.TestCase):
     def test_default_stays_strict(self):
         from fixwitness.standalone import verify_sql
-        rec = verify_sql(OLD, NEW, dialect="bigquery")
+        # the field's value is read (an ordering), so its type matters and is not guessed
+        rec = verify_sql(OLD + " ORDER BY meta.name", NEW + " ORDER BY meta.name", dialect="bigquery")
         self.assertEqual(rec["status"], "NEEDS_SCHEMA")
 
     def test_flag_gives_a_verdict_and_says_types_were_guessed(self):
@@ -33,7 +34,8 @@ class UsageInfer(unittest.TestCase):
 
     def test_unnest_element_fields_get_a_schema_but_the_dialect_gate_still_gives_no_verdict(self):
         from fixwitness.standalone import verify_sql
-        self.assertEqual(verify_sql(UN_OLD, UN_NEW, dialect="bigquery")["status"], "NEEDS_SCHEMA")
+        # the element fields are only compared with text or carried to the output, so no flag is needed for a schema
+        self.assertEqual(verify_sql(UN_OLD, UN_NEW, dialect="bigquery")["status"], "UNSURE")
         rec = verify_sql(UN_OLD, UN_NEW, dialect="bigquery", usage_infer=True)
         # arrays are translated now, but "no difference on generated inputs" over UNNEST is not reported as PASS
         self.assertEqual(rec["status"], "UNSURE")

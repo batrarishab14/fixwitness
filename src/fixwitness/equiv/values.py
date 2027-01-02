@@ -23,7 +23,10 @@ _POOL = {
     "int": [lambda: 0, lambda: 1, lambda: -1, lambda: 7],
     "float": [lambda: 0.0, lambda: 2.5, lambda: -1.0, _NAN, lambda: float("inf")],
     "str": [lambda: "", lambda: "a", lambda: "A", lambda: " a ", lambda: "1"],
-    "list": [lambda: [], lambda: [1], lambda: [1, _NAN()], lambda: [2, 1], lambda: [{"a": _NAN()}]],
+    "list": [lambda: [], lambda: [1], lambda: [1, _NAN()], lambda: [2, 1], lambda: [{"a": _NAN()}],
+             # records: rows that agree on their keys, rows that do not, and the same keys in another order
+             lambda: [{"a": 1}, {"a": 2}], lambda: [{"a": 1}, {"a": 2, "b": 3}], lambda: [{"a": 1, "b": 2}, {"a": 3}],
+             lambda: [{"a": 1, "b": 2}, {"b": 4, "a": 3}]],
     "tuple": [lambda: (), lambda: (1, _NAN())],
     "dict": [lambda: {}, lambda: {"a": 1}, lambda: {"a": _NAN()}, lambda: {"a": 2}, lambda: {"b": 1},
              lambda: {"a": 1, "b": _NAN()}, lambda: {"a": {"b": _NAN()}}, lambda: {"a": [_NAN()]}],
@@ -219,11 +222,37 @@ def _show(outcome) -> str:
     return f"raises {outcome[1]}" if outcome[0] == "raises" else plain(outcome[1])
 
 
-def calls(kinds: list, n: int, seed: int = 1337) -> list:
+def _written(*fns) -> dict:
+    """The text and whole numbers the two versions name: as literals, or as module constants they read. Code that looks
+    for "cargo" never gets past that line on made-up text alone."""
+    found: list = []
+
+    def walk(code, scope):
+        for const in code.co_consts:
+            if isinstance(const, types.CodeType):
+                walk(const, scope)
+            else:
+                found.extend(const if isinstance(const, (tuple, frozenset)) else [const])
+        for name in code.co_names:
+            value = scope.get(name)
+            found.extend(value if isinstance(value, (tuple, list, set, frozenset)) and len(value) <= 20 else [value])
+
+    for fn in fns:
+        if hasattr(fn, "__code__"):
+            walk(fn.__code__, fn.__globals__)
+    doc = {getattr(fn, "__doc__", None) for fn in fns}
+    text = sorted({v for v in found if type(v) is str and 0 < len(v) <= 40 and v not in doc})[:16]
+    whole = sorted({v for v in found if type(v) is int and abs(v) < 2**31})[:12]
+    joined = [f"{a} x" for a in text] + [f"x {a}" for a in text] + [f"{a} {b}" for a in text[:6] for b in text[:6]]
+    return {"str": [lambda v=v: v for v in text + joined],
+            "int": [lambda v=v: v for v in sorted({w + d for w in whole for d in (-1, 0, 1)})]}
+
+
+def calls(kinds: list, n: int, seed: int = 1337, written: dict | None = None) -> list:
     """Argument factories. First every value against an equal copy of itself, then a seeded mix."""
     if any("DataType" in ks for ks in kinds) and "DataType" not in _POOL:
         _POOL["DataType"] = _spark_types()
-    pools = [[f for k in ks for f in _POOL[k]] for ks in kinds]
+    pools = [[f for k in ks for f in _POOL[k] + (written or {}).get(k, [])] for ks in kinds]
     if not pools:
         return [()]
     out = [tuple(pools[i][j % len(pools[i])] if i else f for i in range(len(pools)))
@@ -293,10 +322,11 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> di
             tracer = linecov.Tracer(old_fn, new_fn)
     ran, returned = 0, 0
     found, through_returned = None, False
+    written = _written(old_fn, new_fn)
     if tracer is not None:
         tracer.__enter__()
     try:
-        for factories in calls(kinds, max(n, 600)):   # values are cheap: rows-per-frame counts do not apply
+        for factories in calls(kinds, max(n, 600), written=written):   # values are cheap: rows-per-frame counts do not apply
             sides = []
             for side, fn in (("old", old_fn), ("new", new_fn), ("old", old_fn)):
                 if tracer is not None:
@@ -341,8 +371,9 @@ def compare(old_fn, new_fn, kinds: list, n: int = 0, across: bool = False) -> di
         if total and not hit:
             return {"verdict": "INCONCLUSIVE", "status": "UNSURE",
                     "reason": f"no generated argument ran any of the {total} changed lines"}
-        if total and hit < total:
-            base["limits"] = [f"{total - hit} of {total} changed lines never ran on any generated argument"]
+        if total and hit < total:   # part of the change was never exercised: equal results say nothing about it
+            return {**base, "verdict": "INCONCLUSIVE", "status": "UNSURE",
+                    "reason": f"{total - hit} of {total} changed lines never ran on any generated argument"}
     return {**base, "verdict": "PASS", "status": "PASS", "proof": {"digest": _digest(old_fn, kinds, ran)}}
 
 

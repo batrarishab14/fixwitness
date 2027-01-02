@@ -559,6 +559,10 @@ def _resolve(col, scope, facts: _Facts, depth: int = 0):
         cands = [(n, src) for n, (_, src) in scope.selected_sources.items()]
     if cands and not col.table and (len(cands) > 1 or col.name in facts.params):
         owners = _possible_owners(col.name, cands, scope, facts.declared)
+        if owners is None and not col.name in facts.params:
+            from fixwitness.sqlreadings import owner_of
+            assumed = owner_of(col.name, cands)
+            owners = [assumed] if assumed else None
         if owners is None:
             facts.problems.append(f"column {col.name} is not qualified and more than one table is in scope")
             return []
@@ -737,8 +741,8 @@ def _resolve_in(col, cand, scope, facts: _Facts, depth: int):
                 return _extend_field_keys(arr_keys, ("[]",), facts)
             return []
         _names_u = _unnest_names(sel)
-        if _usage_infer() and (_names_u is None or (col.table and col.table.lower() in _names_u)):
-            # opt-in: UNNEST(arr) AS e, `e.field` reads a field of the array's element struct
+        if (col.table and _names_u and col.table.lower() in _names_u) or (_usage_infer() and _names_u is None):
+            # UNNEST(arr) AS e: `e.field` reads a field of the array's element struct (without an alias: opt-in)
             arr_keys = _unnest_array_keys(sel, n, scope, facts, depth)
             if arr_keys:
                 return _extend_field_keys(arr_keys, ("[]", col.name), facts)
@@ -1074,7 +1078,8 @@ def _collect(tree, facts: _Facts):
             if _names_select_alias(col, scope, facts):
                 continue   # GROUP BY k / HAVING k / ORDER BY k after `expr AS k`: not an input column
             keys = _resolve(col, scope, facts)
-            if facts.lateral_alias and any(k[0] != "_derived" for k in keys) and _may_be_select_alias(col, scope):
+            if facts.lateral_alias and any(k[0] != "_derived" for k in keys) and _may_be_select_alias(col, scope) \
+                    and not _a_source_has(col.name, scope, facts):
                 # a source column wins when there is one, else the SELECT's own alias: the SQL cannot say which,
                 # and inventing the column made two different queries agree
                 facts.problems.append(f"column {col.name} is also a SELECT alias, so it may not be an input column")
@@ -1152,13 +1157,20 @@ def _names_select_alias(col, scope, facts: _Facts) -> bool:
                and not any(c.name.lower() == name for c in e.this.find_all(exp.Column))
                for e in select.expressions):
         return False
+    return not _a_source_has(name, scope, facts)
+
+
+def _a_source_has(name: str, scope, facts: _Facts) -> bool:
+    """A declared table, CTE or subquery in scope has a column of this name, which the database takes before an alias."""
+    from sqlglot import exp
+    low = name.lower()
     for _, src in scope.selected_sources.values():
         if isinstance(src, exp.Table):
-            if any(c.lower() == name for c in (facts.declared or {}).get(src.name, {})):
-                return False
-        elif any(n.lower() == name for n in getattr(src.expression, "named_selects", [])):
-            return False   # a CTE or subquery in scope has a column of that name
-    return True
+            if any(c.lower() == low for c in (facts.declared or {}).get(src.name, {})):
+                return True
+        elif any(n.lower() == low for n in getattr(src.expression, "named_selects", [])):
+            return True
+    return False
 
 
 def _evidence(col, key, scope, facts: _Facts):
@@ -1456,6 +1468,11 @@ def _infer_sql_schema_collect(*sqls: str, dialect: str | None = None, declared: 
                     fk = _decide(p[-1], {})   # opt-in: no evidence, so the field name decides (text when it says nothing)
                     usage_guesses.append(f"{t}.{c}.{field_name} {fk}")
                     field_kinds[p] = fk
+                    continue
+                from fixwitness.sqlreadings import only_passed_through
+                if (dialect or "").lower() == "bigquery" and only_passed_through(sqls, dialect, p[-1]):
+                    # carried to the output: any type gives the same answer
+                    field_kinds[p] = _decide(p[-1], {})
                     continue
                 nested_problems.append(f"struct field {c}.{field_name} has no provable type")
                 missing = True
@@ -2465,6 +2482,17 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
         "sqls": (old_text, new_text), "star_active": False,
         "inferred_star": set(), "star_unresolved_msg": None, "usage_infer": usage_infer,
     }
+    from fixwitness import sqlreadings
+    pairs = sqlreadings.function_pairs(old_text, new_text, dialect)
+    if pairs:
+        per_function = sqlreadings.combined(pairs, lambda a, b: verify_sql(
+            a, b, schema_text, dialect, max_cases, seed, ordered, prove, project_old, project_new, model_name, manifest_old,
+            manifest_new, dbt_parse, emit_schema_template, shared_lineage, null_order_runs, window_runs, usage_infer,
+            catalog, time_budget_seconds))
+        if per_function is not None:
+            return per_function
+    ambiguous: dict = {}
+    seen_token = sqlreadings.AMBIGUOUS.set(ambiguous)
     token = _STAR_CTX.set(ctx)
     try:
         from fixwitness.equiv.sql_adapter import time_budget
@@ -2474,7 +2502,16 @@ def verify_sql(old_text: str, new_text: str, schema_text: str | None = None, dia
                                    shared_lineage, null_order_runs, window_runs, catalog)
     finally:
         _STAR_CTX.reset(token)
+        sqlreadings.AMBIGUOUS.reset(seen_token)
     _downgrade_vacuous_pass(rec)
+    if rec.get("status") == "NEEDS_SCHEMA" and (dialect or "").lower() == "bigquery" and ambiguous \
+            and sqlreadings.OWNERS.get() is None and not schema_text:
+        again = sqlreadings.every_owner(lambda: verify_sql(
+            old_text, new_text, schema_text, dialect, max_cases, seed, ordered, prove, project_old, project_new, model_name,
+            manifest_old, manifest_new, dbt_parse, emit_schema_template, shared_lineage, null_order_runs, window_runs,
+            usage_infer, catalog, time_budget_seconds), rec, ambiguous)
+        if again is not rec:
+            return again
     if ctx.get("star_unresolved_msg") and rec.get("verdict") == "unverified":
         rec["status"] = "NEEDS_SCHEMA"
         rec["detail"] = f"nothing was run: {ctx['star_unresolved_msg']}"
@@ -3189,7 +3226,11 @@ def verify_command(args) -> int:
         if args.json:
             print(json.dumps(rec, indent=2))
         else:
-            rendered = sqlequiv.render(rec).replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1)
+            if rec.get("verdict") == "different" and "counterexample" not in rec:   # read from the SQL: nothing was run
+                rendered = f"fixwitness sql-equiv: DIFFERENT - {rec.get('detail', '')}"
+            else:
+                rendered = sqlequiv.render(rec)
+            rendered = rendered.replace("fixwitness sql-equiv:", f"fixwitness verify [{rec.get('status', '')}]:", 1)
             head, *rest = rendered.splitlines()
             print(head)
             for w in rec.get("warnings", []):
