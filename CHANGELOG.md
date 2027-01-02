@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not yet published to PyPI)
 
+- `check-edit`: a condition in a `SELECT` with no `FROM` is now measured; edits that touch it are no longer always
+  unverified.
 - `check-edit`: `a >= b` written as `b <= a`, or `AND` and `OR` terms in another order, no longer count as a changed
   condition that has to be exercised.
 - `sql-equiv` and `check-edit`: "same" now also needs matching set operators (with or without `ALL`), `DISTINCT` and
