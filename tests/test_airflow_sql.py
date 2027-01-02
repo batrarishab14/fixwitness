@@ -101,7 +101,7 @@ def test_a_reordered_condition_shows_no_difference(postgres):
 
 def test_returned_columns_are_named(postgres):
     result = airflowrun.check('q = "SELECT a, b FROM t"', 'q = "SELECT a FROM t"')
-    assert result.status == airflowrun.DIFFERENT and "no longer returned: b" in result.detail
+    assert result.status == airflowrun.DIFFERENT and "returned only by the old: b" in result.detail
 
 
 def test_a_function_that_is_not_in_the_file_gets_a_stand_in(postgres):

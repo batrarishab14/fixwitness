@@ -409,6 +409,30 @@ def _join_appends(tree) -> None:
             body[:] = kept
 
 
+_SQL_INSIDE = re.compile(r"(?is)\b(select\s.{0,400}?\sfrom\s|insert\s+into\s|delete\s+from\s|alter\s+table\s|drop\s+(table|view|index)\s"
+                         r"|create\s+((unique\s+)?(non)?clustered\s+)?(table|view|index|procedure)\s|merge\s+\S+\s+(as\s+\w+\s+)?using\s)")
+
+
+def unread_sql(source: str) -> list[str]:
+    """Text in the file that looks to hold SQL but is not read as a statement, such as SQL after other words."""
+    tree = ast.parse(source)
+    scopes = _Scopes(tree)
+    docs = {n.value for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+    found = []
+    for node in ast.walk(tree):
+        if node in docs or not isinstance(node, (ast.Constant, ast.JoinedStr)):
+            continue
+        if isinstance(node, ast.JoinedStr):
+            text = "".join(p.value if isinstance(p, ast.Constant) else "fwx" for p in node.values)
+        elif isinstance(node.value, str) and not isinstance(scopes.parent.get(node), ast.JoinedStr):
+            text = node.value
+        else:
+            continue
+        if _SQL_INSIDE.search(text) and not looks_like_sql(_unblock(text)) and not _is_message(node, scopes.parent):
+            found.append(" ".join(text.split()))
+    return sorted(found)
+
+
 def statements(source: str) -> list[Statement]:
     """Every SQL string in the file, in file order. Raises SyntaxError when the file is not Python 3."""
     tree = ast.parse(source)
@@ -861,6 +885,32 @@ def _same_value(name: str, text: str) -> str:
     return re.sub(r"\b(datetime)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)", midnight, text)
 
 
+def _is_value(text: str) -> bool:
+    """Whether the setting is written out in full, so that two of them can be told apart by what they are."""
+    def value(node) -> bool:
+        if isinstance(node, ast.Constant):
+            return True
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return all(map(value, node.elts))
+        if isinstance(node, ast.Dict):
+            return all(k is not None and value(k) and value(v) for k, v in zip(node.keys, node.values))
+        if isinstance(node, ast.UnaryOp):
+            return value(node.operand)
+        return isinstance(node, ast.Call) and ast.unparse(node.func).split(".")[-1] in ("timedelta", "datetime", "duration",
+                                                                                      "timezone", "date") \
+            and all(map(value, [*node.args, *(k.value for k in node.keywords)]))
+
+    try:
+        return "{...}" not in text and value(ast.parse(text, mode="eval").body)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+
+
+def _only_in(what: str, side: str) -> str:
+    """What one file writes and the other does not; whether it still runs is not something the files can tell."""
+    return f"{what} is written only in the {side} file"
+
+
 def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> list[str]:
     out = []
     names = set(old) | set(new)
@@ -873,7 +923,7 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
     for name in sorted(names):
         before, after = old.get(name), new.get(name)
         if name.startswith("params.") and (before is None) != (after is None) and _UNKNOWN in (before, after):
-            out.append(f"{where}{name} {'added' if before is None else 'removed'}")   # named, whatever it holds
+            out.append(_only_in(where + name, "new" if before is None else "old"))   # named, whatever it holds
             continue
         if _UNKNOWN in (before, after):
             continue
@@ -890,13 +940,15 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
         if name == _WRITTEN:
             if not (before and after) or before[0].count("{...}") != after[0].count("{...}"):
                 continue
-            out.append(f"{where}bash_command changed")
+            out.append(f"{where}bash_command is written differently")
             continue
         shown = [_short(v[1]) if v else "not set" for v in (before, after)]
+        values = key in ("kind", "schedule", "schedule_interval") or all(not v or _is_value(v[0]) for v in (before, after))
+        how = name if values else f"{name} is written differently"
         if shown[0] == shown[1]:   # a long text that differs further on
-            out.append(f"{where}{name} changed")
+            out.append(f"{where}{name}: the two differ" if values else f"{where}{how}")
         else:
-            out.append(f"{where}{name}: {shown[0]} -> {shown[1]}")
+            out.append(f"{where}{how}: {shown[0]} -> {shown[1]}")
     return out
 
 
@@ -917,8 +969,8 @@ def run_changes(old_source: str, new_source: str) -> list[str]:
     else:
         named = [{d["dag_id"][0]: d for d in s.dags if "dag_id" in d} for s in (a, b)]
         if len(named[0]) == len(a.dags) and len(named[1]) == len(b.dags):
-            out += [f"DAG {i} removed" for i in sorted(set(named[0]) - set(named[1]))]
-            out += [f"DAG {i} added" for i in sorted(set(named[1]) - set(named[0]))]
+            out += [_only_in(f"DAG {i}", "old") for i in sorted(set(named[0]) - set(named[1]))]
+            out += [_only_in(f"DAG {i}", "new") for i in sorted(set(named[1]) - set(named[0]))]
             for i in sorted(set(named[0]) & set(named[1])):
                 out += _changed_settings(named[0][i], named[1][i], f"DAG {i} ", a, b)
     if a.tasks is None or b.tasks is None:   # which tasks there are cannot be told; those written once can be compared
@@ -926,8 +978,8 @@ def run_changes(old_source: str, new_source: str) -> list[str]:
             out += _task_changes(task_id, a, b)
         for key in sorted(set(a.repeated) & set(b.repeated)):
             out += _changed_settings(a.repeated[key], b.repeated[key], f"task {key[1]} (in {key[0]}) ", a, b)
-        for side, other, source, word in ((a, b, new_source, "removed"), (b, a, old_source, "added")):
-            out += [f"task {t} {word}" for t in sorted(set(side.known) - set(other.known))
+        for side, other, source, word in ((a, b, new_source, "old"), (b, a, old_source, "new")):
+            out += [_only_in(f"task {t}", word) for t in sorted(set(side.known) - set(other.known))
                     if not re.search(rf"(?<!\w){re.escape(t)}(?!\w)", source) and _cannot_make(other, side, t)]
         return out
     gone, came = sorted(set(a.tasks) - set(b.tasks)), sorted(set(b.tasks) - set(a.tasks))
@@ -938,15 +990,15 @@ def run_changes(old_source: str, new_source: str) -> list[str]:
     renamed = [(x, y) for x in gone for y in came
                if same(x, y) and sum(same(x, n) for n in came) == 1 == sum(same(g, y) for g in gone)]
     for x, y in renamed:
-        out.append(f"task {x} renamed to {y}")
+        out.append(f"task {x} is written as {y} in the new file, with the same settings")
         gone.remove(x)
         came.remove(y)
-    out += [f"task {t} removed" for t in gone] + [f"task {t} added" for t in came]
+    out += [_only_in(f"task {t}", "old") for t in gone] + [_only_in(f"task {t}", "new") for t in came]
     for task_id in sorted(set(a.tasks) & set(b.tasks)):
         out += _task_changes(task_id, a, b)
     if a.edges is not None and b.edges is not None:
         both = set(a.tasks) & set(b.tasks)
         kept = [{e for e in s.edges if set(e) <= both} for s in (a, b)]
-        out += [f"{x} no longer runs directly before {y}" for x, y in sorted(kept[0] - kept[1])]
-        out += [f"{x} now runs directly before {y}" for x, y in sorted(kept[1] - kept[0])]
+        out += [_only_in(f"the order {x} >> {y}", "old") for x, y in sorted(kept[0] - kept[1])]
+        out += [_only_in(f"the order {x} >> {y}", "new") for x, y in sorted(kept[1] - kept[0])]
     return out
