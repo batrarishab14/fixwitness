@@ -91,6 +91,39 @@ class UpgradeScripts(unittest.TestCase):
         self.assertNotEqual(engineverify._unspaced(["default 'a ('"]), engineverify._unspaced(["default 'a('"]))
 
 
+class Loaders(unittest.TestCase):
+    def test_a_dash_line_with_no_space_is_read_as_a_comment_outside_strings(self):
+        text = "--Dictionary\nSELECT '\n--kept', 5\n--1;\n  --noqa:disable=LT09\nSELECT 1; -- note"
+        cleaned, found = engineverify.bare_comments(text)
+        self.assertEqual(found, 2)
+        for kept in ("'\n--kept'", "--1;", "-- note"):
+            self.assertIn(kept, cleaned)
+
+    def test_the_sql_server_clock_is_fixed_outside_strings(self):
+        text = "SELECT GETDATE(), getutcdate (), CURRENT_TIMESTAMP, 'getdate()', t.current_timestamp FROM t -- getdate()"
+        fixed, found = engineverify.fixed_clock(text)
+        self.assertEqual(found, 3)
+        self.assertIn("'getdate()'", fixed)
+        self.assertIn("-- getdate()", fixed)
+        self.assertNotEqual(engineverify.fixed_clock("GETDATE()")[0], engineverify.fixed_clock("GETUTCDATE()")[0])
+
+    def test_named_arguments_and_declared_names_are_not_asked_for(self):
+        text = "EXEC sys.sp_executesql @statement = N'x'; CREATE PROCEDURE p @id uniqueidentifier AS SELECT @id + @other"
+        self.assertEqual(engineverify.missing_parameters(text, "sqlserver"), ["@other"])
+
+    def test_a_table_altered_before_the_script_creates_it_was_there_already(self):
+        script = "ALTER TABLE app.t ADD b int; CREATE TABLE app.t (a int); CREATE TABLE u (a int); ALTER TABLE u ADD b int;"
+        self.assertEqual(engineverify._creates_anew(script), {"u"})
+
+    def test_a_comment_after_code_with_no_space_is_removed_outside_strings_only(self):
+        text = "name varchar(20)\t  --name used\n, b int DEFAULT ' --x', c int --1\n"
+        cut, found = engineverify.bare_comments(text, engineverify._STRING_OR_TRAILING)
+        self.assertEqual(found, 1)
+        self.assertNotIn("--name", cut)
+        self.assertIn("' --x'", cut)
+        self.assertIn("--1", cut)
+
+
 class CaseInsensitive(FileEngine):
     name = "sqlserver"                               # the rules for a case-insensitive collation apply
 

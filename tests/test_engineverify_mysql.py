@@ -7,9 +7,42 @@ from fixwitness import engineverify
 
 @unittest.skipUnless(os.environ.get("FIXWITNESS_MYSQL_URL"), "needs a MySQL server")
 class RealMySql(unittest.TestCase):
+    def test_what_the_schema_already_holds_and_old_defaults_do_not_stop_a_run(self):
+        schema = ("--Orders\nCREATE TABLE orders (order_id int not null, amount int, "
+                  "due datetime not null default '0000-00-00 00:00:00');")
+        script = "DROP INDEX gone ON orders; SELECT order_id FROM orders WHERE amount > {}"
+        rec = engineverify.verify_engine(script.format(1), script.format(2), "mysql", schema,
+                                         url=os.environ["FIXWITNESS_MYSQL_URL"])
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec)
+        notes = " ".join(rec["notes"])
+        self.assertIn("left out", notes)
+        self.assertIn("no space", notes)
+
     def check(self, old, new, schema):
         return engineverify.verify_engine(old, new, "mysql", schema, url=os.environ["FIXWITNESS_MYSQL_URL"],
                                           max_inputs=10)
+
+    def test_a_table_with_a_comment_after_code_and_no_space_is_created(self):
+        schema = "create table t (a int  --the amount\n, due datetime not null default '0000-00-00 00:00:00'\n);"
+        rec = self.check("SELECT a FROM t WHERE a > 1;", "SELECT a FROM t WHERE a > 2;", schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("no space", " ".join(rec["notes"]))
+
+    def test_a_table_with_new_ids_and_a_zero_date_default_can_be_filled(self):
+        schema = "create table t (id int auto_increment primary key, a int, due datetime not null default 0);"
+        script = "CREATE INDEX t_a ON t (a); SELECT a FROM t WHERE a > {};"
+        rec = self.check(script.format(1), script.format(2), schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("strict mode", " ".join(rec["notes"]))
+
+    def test_a_primary_or_foreign_key_that_is_already_there_is_left_out(self):
+        schema = ("create table p (id int primary key); create table c (p int, constraint fk_c foreign key (p) "
+                  "references p (id));")
+        script = ("ALTER TABLE p ADD PRIMARY KEY (id); ALTER TABLE c ADD CONSTRAINT fk_c FOREIGN KEY (p) "
+                  "REFERENCES p (id); SELECT p FROM c WHERE p > {};")
+        rec = self.check(script.format(1), script.format(2), schema)
+        self.assertEqual(rec["status"], "FAIL_DIVERGENCE", rec["detail"])
+        self.assertIn("left out", " ".join(rec["notes"]))
 
     def test_new_ids_are_the_same_on_every_run(self):
         schema = "create table s (a int); create table t (id int auto_increment primary key, a int);"

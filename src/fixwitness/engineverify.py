@@ -148,6 +148,9 @@ def missing_parameters(text: str, engine: str) -> list[str]:
     if engine not in ("oracle", "db2"):
         declared = {n.lower() for n in re.findall(r"(?:declare|set|,|into)\s+@(\w+)", bare, re.I)}
         declared |= {n.lower() for n in re.findall(r"@(\w+)\s*(?::=|(?:n?varchar|int|bigint|date|datetime|decimal|numeric|bit|float|table)\b)", bare, re.I)}
+        declared |= {n.lower() for n in re.findall(r"@(\w+)\s+(?:as\s+)?(?:smallint|tinyint|uniqueidentifier|datetime2|smalldatetime|datetimeoffset|"
+                                                   r"money|n?char|n?text|xml|sysname|varbinary)\b", bare, re.I)}
+        declared |= {n.lower() for n in re.findall(r"\bexec(?:ute)?\s+[\w.\[\]]+\s+@(\w+)\s*=", bare, re.I)}
         found += ["@" + n for n in re.findall(r"(?<![@\w])@(\w+)", bare) if n.lower() not in declared]
     else:
         found += ["@" + n for n in re.findall(r"(?<![@\w])@(\w+)\.", bare)]
@@ -249,6 +252,25 @@ def unseen_drops(old: str, new: str, tables: set[str]) -> list[str]:
 _MYSQL = re.compile(r"""(?i:^[ \t]*delimiter[ \t][^\n]*)|'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`|(?:\#|--(?=\s|$))[^\n]*|/\*.*?\*/""", re.S | re.M)
 
 
+_STRING_OR_BARE = re.compile(r"('(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|`[^`]*`|/\*.*?\*/|(?:\#|--\s)[^\n]*)|"
+                             r"^[ \t]*--(?=[A-Za-z])[^\n]*", re.S | re.M)
+_STRING_OR_TRAILING = re.compile(_STRING_OR_BARE.pattern + r"|(?<=[ \t,(])--(?=[A-Za-z])[^\n]*", re.S | re.M)
+
+
+def bare_comments(text: str, pattern: re.Pattern = _STRING_OR_BARE) -> tuple[str, int]:
+    """The script without lines that start `--` with no space, and how many there were. MySQL does not read them as
+    comments, but the loaders of projects that write them drop them; as a statement they can only fail."""
+    found = 0
+
+    def one(m):
+        nonlocal found
+        if m.group(1) is not None:
+            return m.group(1)
+        found += 1
+        return ""
+    return pattern.sub(one, text), found
+
+
 def mysql_text(text: str) -> str:
     """A MySQL script in the form the rest of this module reads: comments dropped, the body of a `/*! */` comment kept
     (the server runs it), and every string in single quotes with a quote written as two."""
@@ -331,6 +353,30 @@ def _split_oracle(text: str) -> list[str]:
         at = after
 
 
+_TSQL_NOW = re.compile(r"('(?:[^']|'')*'|\"[^\"]*\"|\[[^\]]*\]|--[^\n]*|/\*.*?\*/)|(?<![\w.@#])(?:(getdate|getutcdate|"
+                       r"sysdatetime|sysutcdatetime|sysdatetimeoffset)\s*\(\s*\)|(current_timestamp)\b)", re.S | re.I)
+# one value for each function, so that a script that swaps one for another still differs
+_TSQL_TIMES = {"getdate": ("2030-01-01T00:00:00", "datetime"), "getutcdate": ("2030-01-01T05:00:00", "datetime"),
+               "sysdatetime": ("2030-01-01T00:00:00.0000001", "datetime2"),
+               "sysutcdatetime": ("2030-01-01T05:00:00.0000001", "datetime2"),
+               "sysdatetimeoffset": ("2030-01-01T00:00:00.0000001-05:00", "datetimeoffset")}
+
+
+def fixed_clock(text: str) -> tuple[str, int]:
+    """T-SQL with the functions that read the current time replaced by fixed values, and how many were. SQL Server
+    has no setting for "now", and both scripts and every run need the same one."""
+    found = 0
+
+    def one(m):
+        nonlocal found
+        if m.group(1) is not None:
+            return m.group(1)
+        found += 1
+        value, kind = _TSQL_TIMES[(m.group(2) or "getdate").lower()]
+        return f"CAST('{value}' AS {kind})"
+    return _TSQL_NOW.sub(one, text), found
+
+
 def check_text(text: str, engine: str = "") -> None:
     bare = _NOISE.sub(" ", text)
     bad = _REFUSED.search(bare)
@@ -351,12 +397,28 @@ _SYNTAX = re.compile(r"^\((102|105|109|110|120|121|156|205|319|1064|1136)\b|\bOR
 _TEXT_DEFAULT = re.compile(r"(?i)(\b(?:(?:tiny|medium|long)?(?:text|blob)|json)\b[^,\n]*?)\s+default\s+'(?:[^']|'')*'")
 
 
+# for a --schema that could only be created with zero dates allowed: a server that holds those tables allows them
+_ZERO_DATES = "SET SESSION sql_mode = REPLACE(REPLACE(@@SESSION.sql_mode, 'NO_ZERO_DATE', ''), 'NO_ZERO_IN_DATE', '')"
+
+
 def _creates(text: str) -> set[str]:
     """Names (without schema, lower-case) of the tables a piece of SQL creates."""
     bare = _NOISE.sub(" ", text)
     found = re.findall(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?([\w.#\[\]\"`]+)", bare)
     found += re.findall(r"(?i)\bselect\b[^;]*?\binto\s+([\w.#\[\]\"`]+)\s", bare)
     return {n.split(".")[-1].strip('[]"`').lower() for n in found}
+
+
+def _creates_anew(text: str) -> set[str]:
+    """The tables a script creates and has not altered before that: only those can be missing when it starts."""
+    bare, out = _NOISE.sub(" ", text), set()
+    for name in _creates(text):
+        to_it = r"(?:[\w\[\]\"`]+\.)?[\[\"`]?" + re.escape(name) + r"(?![\w$#])"
+        altered = re.search(r"(?i)\balter\s+table\s+(?:if\s+exists\s+)?" + to_it, bare)
+        made = re.search(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?" + to_it, bare)
+        if not (altered and made and altered.start() < made.start()):
+            out.add(name)
+    return out
 
 
 def reads_clock(text: str) -> bool:
@@ -690,6 +752,10 @@ class Runner:
         self.temporary: list[str] = []    # temporary tables the scripts create; compared if still there at the end
         self.failed: list[str] = []      # statements of --schema the server rejected
         self.left_out: list[str] = []    # columns and indexes of --schema that both scripts add themselves
+        self.shared: set[str] = set()    # statements that both scripts hold
+        self.skipped: dict = {}          # those of them that --schema had already applied: statement -> error
+        self.uncommented: set = set()    # --schema statements that ran only without their `--text` comments
+        self.zero_dates = False          # --schema has a default that today's strict mode refuses
         self.fresh = False               # the scripts define or alter objects, so each run needs a new space
         self._setup: list = []           # the calls that build a space, to repeat in a new one
         self._runs = 0
@@ -746,17 +812,37 @@ class Runner:
                 if made and made <= made_by_script or _SERVER.search(_NOISE.sub(" ", statement)):
                     continue
                 try:
-                    try:
+                    if mysql:
+                        self._create_mysql(cur, statement)
+                    else:
                         cur.execute(statement)
-                    except Exception as exc:
-                        if not (mysql and "can't have a default value" in str(exc)):
-                            raise
-                        cur.execute(_TEXT_DEFAULT.sub(r"\1", statement))    # MariaDB allows these defaults
                 except Exception as exc:
                     if re.match(r"\s*create\s+(or\s+replace\s+)?table", _NOISE.sub(" ", statement), re.I) \
                             and "already" not in str(exc).lower():
                         self.failed.append(_short(exc))
         con.close()
+
+    def _create_mysql(self, cur, statement: str) -> None:
+        """Run a --schema statement, allowing what MySQL rejects today in schema files that install elsewhere."""
+        try:
+            cur.execute(statement)
+        except Exception as exc:
+            if "Invalid default value" in str(exc):               # zero dates, from before strict mode
+                self.zero_dates = True
+                cur.execute("SET @fw_mode = @@SESSION.sql_mode, SESSION sql_mode = ''")
+                try:
+                    cur.execute(statement)
+                finally:
+                    cur.execute("SET SESSION sql_mode = @fw_mode")
+            elif "can't have a default value" in str(exc):        # MariaDB allows these defaults
+                cur.execute(_TEXT_DEFAULT.sub(r"\1", statement))
+            else:
+                # `name varchar(20)  --note`: only once the server has refused it, as `1 --x` is arithmetic
+                cut, found = bare_comments(statement, _STRING_OR_TRAILING)
+                if not found or "syntax" not in str(exc).lower():
+                    raise
+                self.uncommented.add(statement)
+                self._create_mysql(cur, cut)
 
     def define(self, table: str, columns: list[tuple[str, str]]) -> None:
         """(Re)create an input table with these columns."""
@@ -790,6 +876,8 @@ class Runner:
         con = self.engine.connect()
         cur = con.cursor()
         e = self.engine
+        if self.zero_dates:
+            cur.execute(_ZERO_DATES)
         tables = list(data)
         while tables:                     # a parent cannot be emptied before its children
             stuck, why = [], None
@@ -860,9 +948,18 @@ class Runner:
         out, error = [], None
         if e.name == "mysql":
             cur.execute("SET timestamp = 1893456000")     # the same "now" for both scripts and every run
+            if self.zero_dates:
+                cur.execute(_ZERO_DATES)
         try:
             for piece in pieces:
-                cur.execute(piece)
+                try:
+                    cur.execute(piece)
+                except Exception as exc:
+                    if not (e.name == "mysql" and getattr(exc, "args", None) and exc.args[0] in _ALREADY
+                            and plain(piece) in self.shared):
+                        raise
+                    self.skipped[plain(piece)] = _short(exc)
+                    continue
                 while True:
                     if cur.description:
                         cols = [(d[0].lower(), _result_type(e.name, d[1])) for d in cur.description]
@@ -916,6 +1013,11 @@ class Runner:
     def _rows(self, rows) -> list:
         out = [tuple(cell(v) for v in r) for r in rows]
         return out if self.ordered else sorted(out)
+
+
+# MySQL: table exists, unknown table, column exists, index exists, second primary key, nothing to drop, foreign
+# key exists
+_ALREADY = (1050, 1051, 1060, 1061, 1068, 1091, 1826)
 
 
 # pymssql names a result column's type only by a number that stands for a family of types
@@ -1045,13 +1147,19 @@ def _result(verdict: str, status: str, detail: str, **more) -> dict:
 def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: str | None = None,
                   max_inputs: int = 40, seed: int = 1337, ordered: bool = False, budget_s: int = 600,
                   url: str | None = None, variables: dict[str, str] | None = None) -> dict:
+    # a byte-order mark, as editors on Windows write it, is not part of the script
+    old_text, new_text = old_text.lstrip("\ufeff"), new_text.lstrip("\ufeff")
+    schema_text = schema_text and schema_text.lstrip("\ufeff")
     moved = moved_schemas(old_text, new_text)
     try:
         old, new = (fill(t, dict(variables or {})) for t in (old_text, new_text))
         if engine_name == "oracle":
             old, new = without_sqlplus(old), without_sqlplus(new)
         schema = fill(schema_text or "", dict(variables or {}))
+        dropped_lines = 0
         if engine_name == "mysql":
+            (old, a), (new, b), (schema, c) = bare_comments(old), bare_comments(new), bare_comments(schema)
+            dropped_lines = a + b + c
             old, new, schema = mysql_text(old), mysql_text(new), mysql_text(schema)
         if plain(old) == plain(new) and not moved:
             filled = " with these --var values" if variables else ""
@@ -1065,6 +1173,10 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
                 " ".join(f"--var {k}={v}" for k, v in offered.items())
             return _result("unverified", "NEEDS_INPUT", f"nothing was run: give a value for {', '.join(missing[:8])} "
                            f"(--var NAME=VALUE){hint}", **({"suggested_vars": offered} if offered else {}))
+        clocks = 0
+        if engine_name == "sqlserver":
+            (old, a), (new, b), (schema, c) = fixed_clock(old), fixed_clock(new), fixed_clock(schema)
+            clocks = a + b + c
         check_text(old, engine_name)
         check_text(new, engine_name)
         if not schema_text and not (_creates(old) and _creates(new)):    # self-contained scripts need none
@@ -1080,9 +1192,15 @@ def verify_engine(old_text: str, new_text: str, engine_name: str, schema_text: s
         if rec["verdict"] == "equivalent" and _unspaced(definitions_of(old)) != _unspaced(definitions_of(new)):
             rec.update(verdict="unverified", status="UNSURE", detail="same rows and columns, but a definition changed "
                        "that running does not compare (constraints, defaults, indexes, views, routines or grants)")
-        elif rec["verdict"] == "equivalent" and engine_name == "mysql" and (reads_clock(old) or reads_clock(new)):
+        elif rec["verdict"] == "equivalent" and (clocks or engine_name == "mysql" and (reads_clock(old) or
+                                                                                      reads_clock(new))):
             rec.update(verdict="unverified", status="UNSURE", detail="no difference with the clock held at one fixed "
                        "time, but the scripts use the current time and other times were not tried")
+        if clocks:
+            rec.setdefault("notes", []).append("the current time was read as a fixed time on 1 January 2030")
+        if dropped_lines:
+            rec.setdefault("notes", []).append(f"{dropped_lines} line(s) starting with -- and no space were read as "
+                                               "comments, which the MySQL server itself does not do")
         unmatched = dict.fromkeys(n for t in (old_text, new_text) for n in unmatched_values(t, dict(variables or {})))
         if unmatched:
             rec["detail"] += ". Note: " + "; ".join(unmatched)
@@ -1097,6 +1215,17 @@ def _check(engine, old: str, new: str, schema_text: str, dialect, max_inputs: in
            budget_s: int) -> dict:
     runner = Runner(engine, ordered)
     rec = _compare(runner, old, new, schema_text, dialect, max_inputs, seed, budget_s)
+    if runner.uncommented:
+        rec.setdefault("notes", []).append(f"{len(runner.uncommented)} statement(s) in --schema ran only with their "
+                                           "`--` comments that have no space removed, which the MySQL server itself "
+                                           "does not do")
+    if runner.zero_dates:
+        rec.setdefault("notes", []).append("--schema holds defaults that MySQL's strict mode refuses today, so "
+                                           "they were allowed")
+    if runner.skipped:
+        first, why = next(iter(runner.skipped.items()))
+        rec.setdefault("notes", []).append(f"{len(runner.skipped)} statement(s) that both scripts hold were left out "
+                                           f"because --schema already has their effect, for example: {first[:80]} ({why})")
     if runner.left_out:
         rec.setdefault("notes", []).append("both scripts add these, so the test tables were built without them: " +
                                            ", ".join(runner.left_out[:8]))
@@ -1132,7 +1261,8 @@ def _compare_inputs(runner: Runner, old: str, new: str, schema_text: str, dialec
     runner.fresh = any(not d.lower().startswith("create table") for d in definitions_of(old) + definitions_of(new))
     old_p, new_p = split_script(old, engine.name), split_script(new, engine.name)
     runner.left_out = added
-    runner.create(definitions, _creates(old) & _creates(new))
+    runner.shared = {plain(p) for p in old_p} & {plain(p) for p in new_p}
+    runner.create(definitions, _creates_anew(old) & _creates_anew(new))
     views = views_used(definitions, old + "\n" + new)
     tables = runner.read_tables(old + "\n" + new, views)
     if engine.name in ("sqlserver", "mysql"):
