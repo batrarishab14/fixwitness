@@ -219,14 +219,18 @@ def _definitions_changed(removed: list[str], added: list[str]) -> bool:
     return defined(removed) != defined(added)
 
 
-def _filled_alike(gone: list, came: list) -> tuple[list, list, bool]:
+def _filled_alike(gone: list, came: list, old_all: list = (), new_all: list = ()) -> tuple[list, list, bool]:
     """Without the statements that differ only where one file fills a name in while it runs and the other writes more
-    of it: `FROM stg_{t}` and `FROM stg_orders` may be one and the same, so neither is called removed or added."""
+    of it: `FROM stg_{t}` and `FROM stg_orders` may be one and the same, so neither is called removed or added. A
+    filled-in statement that both files hold, such as one run in a loop, can stand for one that only one of them
+    writes out, so each side is held against all of the other file's statements."""
     written = lambda normal: len(re.sub(r"fwx_\w+", "", normal))
+    # the rows of a VALUES list are as many as are handed over, which a file may leave to the run
+    normal = lambda s: re.sub(r"'1'(?: , '1')+", "'1'", _normal(s.text))
 
     def shape_of(text: str):
         parts, holes = [""], 0
-        for i, token in enumerate(_normal(text).split(" ")):
+        for i, token in enumerate(text.split(" ")):
             parts[-1] += " " if i else ""
             if token.startswith("'"):   # a placeholder in quotes stands for a value, not for a name
                 parts[-1] += token
@@ -235,16 +239,30 @@ def _filled_alike(gone: list, came: list) -> tuple[list, list, bool]:
             parts[-1] += first
             parts += more
             holes += len(more)
-        if not holes or len("".join(parts).split()) < 2:
+        words = "".join(parts).split()
+        if not holes or len(words) < 2 and [w.lower() for w in words] != ["truncate"]:
             return None
-        return re.compile(r"\w+(?: \. \w+)*".join(map(re.escape, parts)))
+        name = r"\w+(?: \. \w+)*"
+        out = re.escape(parts[0])
+        for before, after in zip(parts, parts[1:]):   # between brackets one name may stand for a list of them
+            listed = before.rstrip().endswith("(") and after.lstrip().startswith(")")
+            out += (rf"{name}(?: , {name})*" if listed else name) + re.escape(after)
+        return re.compile(out)
 
-    old, new = [(s, _normal(s.text), shape_of(s.text)) for s in gone], [(s, _normal(s.text), shape_of(s.text)) for s in came]
-    alike = [(i, j) for i, (_, x, p) in enumerate(old) for j, (_, y, q) in enumerate(new)
-             if p and written(y) > written(x) and p.fullmatch(y) or q and written(x) > written(y) and q.fullmatch(x)]
-    left, right = {i for i, _ in alike}, {j for _, j in alike}
-    return ([s for i, (s, _, _) in enumerate(old) if i not in left],
-            [s for j, (s, _, _) in enumerate(new) if j not in right], bool(alike))
+    def matched(mine: list, others: list) -> set:
+        theirs = [(y, shape_of(y)) for y in {normal(s) for s in others}]
+        found = set()
+        for i, s in enumerate(mine):
+            x = normal(s)
+            p = shape_of(x)
+            if any(p and written(y) > written(x) and p.fullmatch(y) or q and written(x) > written(y) and q.fullmatch(x)
+                   for y, q in theirs):
+                found.add(i)
+        return found
+
+    left, right = matched(gone, [*came, *new_all]), matched(came, [*gone, *old_all])
+    return ([s for i, s in enumerate(gone) if i not in left], [s for j, s in enumerate(came) if j not in right],
+            bool(left or right))
 
 
 def _unwrap_copy(sql: str) -> str:
@@ -1039,6 +1057,20 @@ def _without_sql_change(old_source: str, new_source: str, found: str, status: Re
     return Result(SETTINGS, f"{found}, but the edit changes how the tasks run: {named}", changes=changes)
 
 
+def _with_task_changes(old_source: str, new_source: str, result: Result) -> Result:
+    """The rows say nothing about a task that was added, dropped or set up differently, so those are named too."""
+    try:
+        changes = airflowsql.run_changes(old_source, new_source)
+    except (RecursionError, ValueError, KeyError):
+        return result
+    changes = [c for c in changes if not re.match(r"task \S+( \(in [^)]*\))? sql\b", c)]   # the statements compared
+    if changes:
+        named = "; ".join(changes[:4]) + (f"; and {len(changes) - 4} more" if len(changes) > 4 else "")
+        result.detail += f". The rows do not cover how the tasks run, which also changes: {named}"
+        result.changes = changes
+    return result
+
+
 def check(old_source: str, new_source: str, schema_text: str | None = None, setup: list[str] | None = None,
           seed: int = 0, inputs: int = 90, budget_s: float = 90.0) -> Result:
     try:
@@ -1058,7 +1090,7 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         gone, came = changed(old, new)
     except _No as why:
         return Result(UNVERIFIED, str(why))
-    gone, came, blurred = _filled_alike(gone, came)
+    gone, came, blurred = _filled_alike(gone, came, old, new)
     listed = dict(removed=[s.text for s in gone], added=[s.text for s in came],
                   assumed=sorted({a for s in gone + came for a in s.assumed}))
     if blurred:   # what is left cannot be compared without knowing what the filled-in statements stand for
@@ -1263,8 +1295,9 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     if _replaced(a, b):
         return Result(STATEMENTS, "no generated row told the two apart, although the edit changes a value or a time zone "
                       f"written in the statements, so no claim is made{extra}", tables=tables, inputs=ran, **listed)
-    return Result(NO_DIFFERENCE, f"no different rows on {ran} generated inputs; this does not prove the edit is harmless{extra}",
-                  tables=tables, inputs=ran, **listed)
+    return _with_task_changes(old_source, new_source, Result(
+        NO_DIFFERENCE, f"no different rows on {ran} generated inputs; this does not prove the edit is harmless{extra}",
+        tables=tables, inputs=ran, **listed))
 
 
 def render(result: Result, limit: int = 12) -> str:

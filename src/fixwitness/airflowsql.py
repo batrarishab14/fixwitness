@@ -698,6 +698,28 @@ def _short(text: str) -> str:
     return text if len(text) <= 60 else text[:57] + "..."
 
 
+_PRESETS = {"'@hourly'": "'0 * * * *'", "'@daily'": "'0 0 * * *'", "'@weekly'": "'0 0 * * 0'",
+            "'@monthly'": "'0 0 1 * *'", "'@yearly'": "'0 0 1 1 *'", "'@annually'": "'0 0 1 1 *'"}
+# what Airflow uses when a DAG's default_args leave these out
+_DEFAULTS = {"depends_on_past": "False", "wait_for_downstream": "False", "do_xcom_push": "True",
+             "trigger_rule": "'all_success'"}
+
+
+def _same_value(name: str, text: str) -> str:
+    """One way of writing a value that can be written in several: midnight left out or written, a cron preset."""
+    if name in ("schedule", "schedule_interval"):
+        return _PRESETS.get(text, text)
+
+    def midnight(m):
+        parts = [p for p in m[2].split(", ") if not re.fullmatch(r"(hour|minute|second|microsecond)=0", p)]
+        parts = [re.sub(r"^(year|month|day)=", "", p) for p in parts]
+        while len(parts) > 3 and parts[3] == "0":
+            del parts[3]
+        return f"{m[1]}({', '.join(parts)})"
+
+    return re.sub(r"\b(datetime)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)", midnight, text)
+
+
 def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> list[str]:
     out = []
     names = set(old) | set(new)
@@ -714,8 +736,11 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
             continue
         if _UNKNOWN in (before, after):
             continue
+        group, _, key = name.rpartition(".")
+        if group == "default_args" and bool(before) != bool(after) and (before or after)[0] == _DEFAULTS.get(key):
+            continue
         if before and after:
-            if before[0] == after[0]:
+            if _same_value(key, before[0]) == _same_value(key, after[0]):
                 continue
             if name == "python_callable":   # a function that was only renamed is not a change
                 x, y = a.functions.get(before[1]), b.functions.get(after[1])

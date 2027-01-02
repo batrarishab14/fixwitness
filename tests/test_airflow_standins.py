@@ -421,3 +421,39 @@ def test_a_column_the_sql_gives_no_name_is_not_named():
     queries = ["SELECT COUNT(*) FROM t", "SELECT COUNT(*) AS n FROM t"]
     assert airflowrun._column_change(witness, queries) == \
         "the columns returned changed (no longer returned: an unnamed count(...) column; newly returned: n)"
+
+
+def test_a_statement_run_in_a_loop_in_both_files_may_stand_for_ones_written_out():
+    pytest.importorskip("sqlglot")
+    loop = 'def f(cur, table):\n    cur.execute(f"TRUNCATE {table}")\n'
+    old = airflowsql.statements(loop + 'cur.execute("TRUNCATE silver.sales")\ncur.execute("TRUNCATE silver.stock")\n')
+    new = airflowsql.statements(loop)
+    gone, came = airflowrun.changed(old, new)
+    assert airflowrun._filled_alike(gone, came, old, new) == ([], [], True)
+    inserts = airflowsql.statements('hook.run("INSERT INTO s.t (a, b) VALUES (%s, %s)", p)\n')
+    listed = airflowsql.statements('cur.execute(f"INSERT INTO {t} ({cols}) VALUES %s", rows)\n')
+    assert airflowrun._filled_alike(inserts, [], inserts, listed) == ([], [], True)
+
+
+@pytest.mark.parametrize("old, new", [
+    ('"start_date": datetime(2025, 8, 1, 0, 0, tz=TZ)', '"start_date": datetime(2025, 8, 1, tz=TZ)'),
+    ('"start_date": datetime(year=2025, month=8, day=1)', '"start_date": datetime(2025, 8, 1)'),
+    ('"depends_on_past": False', '"owner": "x"'),
+])
+def test_the_same_setting_written_differently_is_not_a_change(old, new):
+    source = 'with DAG("d", default_args={{"owner": "x", {}}}) as dag:\n    pass\n'
+    assert airflowsql.run_changes(source.format(old), source.format(new)) == []
+
+
+def test_a_cron_preset_and_its_cron_line_are_one_schedule():
+    source = 'with DAG("d", schedule={!r}) as dag:\n    pass\n'
+    assert airflowsql.run_changes(source.format("@daily"), source.format("0 0 * * *")) == []
+    assert airflowsql.run_changes(source.format("@daily"), source.format("0 1 * * *")) != []
+
+
+def test_a_task_added_is_named_when_the_rows_do_not_differ(postgres):
+    old = ('with DAG("d") as dag:\n    SQLExecuteQueryOperator(task_id="a", sql="DELETE FROM t WHERE x > 1")\n')
+    new = old.replace("x > 1", "1 < x") + '    BashOperator(task_id="b", bash_command="dbt run")\n'
+    result = airflowrun.check(old, new)
+    assert result.status == airflowrun.NO_DIFFERENCE
+    assert result.changes == ["task b added"] and "task b added" in result.detail
