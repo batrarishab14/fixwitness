@@ -673,6 +673,63 @@ def _set_op_gaps(old_tree, new_tree, dialect, schema, inputs) -> list:
     return gaps
 
 
+def _merge_keys(select):
+    """What makes two rows of this SELECT count as one: its GROUP BY keys, DISTINCT [ON] columns, or the whole input for an
+    aggregate without GROUP BY. None: no rows are merged. Constants and table names are left out."""
+    from sqlglot import exp
+    shown = list(select.expressions)
+    named = {e.alias.lower(): e.unalias() for e in shown if isinstance(e, exp.Alias)}
+
+    def key(node):
+        if isinstance(node, exp.Literal) and not node.is_string and node.this.isdigit() and 0 < int(node.this) <= len(shown):
+            node = shown[int(node.this) - 1].unalias()
+        elif isinstance(node, exp.Column) and not node.table and node.name.lower() in named:
+            node = named[node.name.lower()]
+        if node.find(exp.Column) is None and not isinstance(node, exp.Star):
+            return None
+        node = node.copy()
+        for column in node.find_all(exp.Column):
+            for part in ("table", "db", "catalog"):
+                column.set(part, None)
+        return node.sql().lower()
+
+    distinct, group = select.args.get("distinct"), select.args.get("group")
+    keys: list = []
+    if group is not None:
+        if any(group.args.get(k) for k in ("rollup", "cube", "grouping_sets", "all", "totals")):
+            return frozenset([group.sql().lower()])
+        keys += [key(g) for g in group.expressions]
+    if distinct is not None:
+        on = distinct.args.get("on")
+        nodes = (list(on.expressions) if isinstance(on, exp.Tuple) else [on]) if on is not None else [e.unalias() for e in shown]
+        keys += [key(n) for n in nodes]
+    if group is None and distinct is None:
+        own = [a for e in shown for a in e.find_all(exp.AggFunc)
+               if a.find_ancestor(exp.Select) is select and a.find_ancestor(exp.Window) is None]
+        return frozenset() if own else None
+    return frozenset(k for k in keys if k is not None)
+
+
+def _merge_gaps(old_selects, new_selects) -> list:
+    """Which rows count as duplicates changed (GROUP BY a, b turned into DISTINCT ON (a), a dropped DISTINCT). Inputs that
+    show it need rows alike on some keys and unlike on others, matched through every join above, so not finding a
+    difference is no evidence."""
+    gaps = []
+    from sqlglot import exp
+    for number, (a, b) in enumerate(zip(old_selects, new_selects), 1):
+        if not any(x.args.get("group") or x.args.get("distinct") for x in (a, b)):
+            continue
+        # a list behind IN or EXISTS holds the same members however often each one appears
+        if all(isinstance(x.parent, (exp.In, exp.Exists)) or isinstance(x.parent, exp.Subquery) and isinstance(x.parent.parent, exp.In)
+               for x in (a, b)) and not any(x.args.get("limit") or any(x.find_all(exp.AggFunc)) for x in (a, b)):
+            continue
+        if _merge_keys(a) != _merge_keys(b):
+            gaps.append({"where": f"SELECT #{number}, rows merged into one",
+                         "reason": "which rows count as duplicates changed (GROUP BY or DISTINCT keys)",
+                         "rows": 0, "true": 0, "false": 0})
+    return gaps
+
+
 def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, inputs) -> dict:
     """`inputs`: list of objects with .tables ({table: rows}) as made by sqlequiv.generate_inputs."""
     import sqlglot
@@ -825,6 +882,9 @@ def coverage_gaps(old_sql: str, new_sql: str, schema, old_dialect, new_dialect, 
         # an added or dropped wrapper (a CTE that only selects) has no condition, CASE or HAVING of its own: leave it out
         old_selects, new_selects = ([s for s in side if _has_logic(s)] for side in (old_selects, new_selects))
     if len(old_selects) == len(new_selects):
+        found = _merge_gaps(old_selects, new_selects)
+        changed += len(found)
+        gaps += found
         for a, b in zip(old_selects, new_selects):
             try:
                 found = _pair_gaps(old_tree, new_tree, a, b, old_dialect_, schema, inputs)
