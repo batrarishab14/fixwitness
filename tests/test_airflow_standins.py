@@ -352,6 +352,7 @@ def test_a_column_type_that_changes_is_not_called_the_same(postgres):
 
 
 def test_a_statement_both_files_write_is_not_listed_however_often():
+    pytest.importorskip("sqlglot")
     one = airflowsql.statements('hook.run("DELETE FROM t")\n')
     two = airflowsql.statements('hook.run("DELETE FROM t")\nhook.run("delete from t;")\n')
     assert airflowrun.changed(one, two) == ([], []) == airflowrun.changed(two, one)
