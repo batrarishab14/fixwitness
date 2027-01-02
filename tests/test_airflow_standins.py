@@ -487,3 +487,27 @@ def test_a_call_inside_a_task_function_does_not_hide_a_removed_task():
            '    BashOperator(task_id="a", bash_command="x")\n    @task\n    def b():\n        save(1)\n    b()\nf()\n')
     new = old.replace('    BashOperator(task_id="a", bash_command="x")\n', '')
     assert airflowsql.run_changes(old, new) == ["task a removed"]
+
+
+def test_a_name_and_the_call_it_holds_fill_in_alike():
+    one = airflowsql.statements('hook.run(f"SELECT a FROM t WHERE {span(x)}")\n')
+    two = airflowsql.statements('c = span(x)\nhook.run(f"SELECT a FROM t WHERE {c}")\n')
+    assert [s.text for s in one] == [s.text for s in two]
+
+
+def test_a_statement_moved_into_a_module_is_not_called_removed():
+    pytest.importorskip("sqlglot")
+    old = 'hook.run("CREATE TABLE t (a int)")\n'
+    new = 'from ingestion.load import ensure_sql\nhook.run(ensure_sql("t"))\n'
+    for first, second in ((old, new), (new, old)):
+        result = airflowrun.check(first, second)
+        assert result.status == airflowrun.UNVERIFIED
+        assert not result.removed and not result.added
+    assert airflowsql.outside_sql('x.run("queries/a.sql")\n') == {"queries/a.sql"}
+    assert airflowsql.outside_sql('from airflow.hooks import H\nH().run("SELECT 1")\n') == set()
+
+
+def test_a_model_class_or_a_query_runner_is_not_taken_for_sql_from_elsewhere():
+    assert airflowsql.outside_sql('from app.models import User\nsession.query(User)\n') == set()
+    assert airflowsql.outside_sql('from app.db import execute_query\nexecute_query("SELECT 1")\n') == set()
+    assert airflowsql.outside_sql('from databricks import sql\nsql.connect()\n') == set()

@@ -1091,11 +1091,18 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
     except _No as why:
         return Result(UNVERIFIED, str(why))
     gone, came, blurred = _filled_alike(gone, came, old, new)
+    before, after = airflowsql.outside_sql(old_source), airflowsql.outside_sql(new_source)
+    moved_out, moved_in = bool(gone and after - before), bool(came and before - after)
+    if moved_out:
+        gone = []
+    if moved_in:
+        came = []
     listed = dict(removed=[s.text for s in gone], added=[s.text for s in came],
                   assumed=sorted({a for s in gone + came for a in s.assumed}))
-    if blurred:   # what is left cannot be compared without knowing what the filled-in statements stand for
+    if blurred or moved_out or moved_in:   # what is left cannot be compared without knowing what these stand for
         why = "parts of some statements are filled in while the file runs, so they may be the same as ones the other " \
-              "file writes out"
+              "file writes out" if blurred else \
+              "one file takes SQL from a module or a file, which may hold the statements the other writes out"
         if not gone and not came:
             return _without_sql_change(old_source, new_source, why, Result(UNVERIFIED, why + "; no rows were compared"))
         return Result(STATEMENTS, why + "; those are not listed and no rows were compared", **listed)

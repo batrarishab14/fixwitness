@@ -139,6 +139,11 @@ class _Fold:
         got = self(node, assumed, depth)
         if got is not None:
             return got
+        for _ in range(4):   # `c = f(x)` then `{c}` is the same part as `{f(x)}`
+            bound = self.scopes.value(node) if isinstance(node, ast.Name) else None
+            if not isinstance(bound, ast.Call):
+                break
+            node = bound
         assumed.add(ast.unparse(node)[:80])
         return DATE if _DATEISH.search(ast.unparse(node)) else _placeholder(node)
 
@@ -566,7 +571,62 @@ def _cannot_make(other: Shape, mine: Shape, task_id: str) -> bool:
 
 
 _LIBRARIES = {"airflow", "pendulum", "cosmos", "astro", "pandas", "numpy", "requests", "boto3", "psycopg2", "sqlalchemy",
-              "yaml", "pyspark", "google", "great_expectations", "snowflake", "duckdb", "dotenv"}   # none makes your tasks
+              "yaml", "pyspark", "google", "great_expectations", "snowflake", "duckdb", "dotenv", "databricks", "psycopg",
+              "clickhouse_connect", "clickhouse_driver", "clickhouse_provider", "pymysql", "pyodbc", "mysql", "oracledb",
+              "redshift_connector", "trino", "asyncpg", "sqlmodel", "botocore", "kafka", "confluent_kafka", "pyarrow",
+              "polars", "dbt", "minio"}   # libraries: none holds your SQL or makes your tasks
+
+
+def _own_imports(tree) -> set:
+    """The names the file imports from the project's own code."""
+    theirs = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                top = (getattr(node, "module", None) or alias.name).split(".")[0]
+                if getattr(node, "level", 0) or top not in sys.stdlib_module_names | _LIBRARIES:
+                    theirs.add(alias.asname or alias.name.split(".")[0])
+    return theirs
+
+
+def _root(node) -> str | None:
+    while isinstance(node, (ast.Attribute, ast.Call)):
+        node = node.value if isinstance(node, ast.Attribute) else node.func
+    return node.id if isinstance(node, ast.Name) else None
+
+
+_RUNNERS = {"execute", "executemany", "exec_driver_sql", "run", "get_records", "get_first", "get_pandas_df", "get_df",
+            "get_scalar", "command", "query", "read_sql"}
+_SQLISH = re.compile(r"(?i)(^|_)(sql|query|queries|ddl|dml)($|_)")
+
+
+def outside_sql(source: str) -> set:
+    """Where the file takes SQL it runs from somewhere else: a project module or a file. A statement that one version
+    writes out and the other takes from there may be the same one, moved."""
+    tree = ast.parse(source)
+    scopes, theirs = _Scopes(tree), _own_imports(tree)
+    handed = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            handed += [k.value for k in node.keywords if k.arg in ("sql", "query", "statement")]
+            if node.args and _call_name(node) in _RUNNERS:
+                handed.append(node.args[0])
+        elif isinstance(node, ast.Dict):
+            handed += [v for k, v in zip(node.keys, node.values)
+                       if isinstance(k, ast.Constant) and k.value in ("sql", "query")]
+    found = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id in theirs and _SQLISH.search(n.id)
+             and not re.match(r"(execute|run|fetch|log)_", n.id)}   # those run the SQL they are handed
+    for value in handed:
+        bound = scopes.value(value) if isinstance(value, ast.Name) else None
+        value = value if bound is None else bound
+        if isinstance(value, ast.Constant) and isinstance(value.value, str) and value.value.strip().endswith(".sql"):
+            found.add(value.value.strip())
+        elif isinstance(value, ast.Call) and _call_name(value) in ("read", "read_text"):
+            found.add(ast.unparse(value))
+        elif isinstance(value, (ast.Name, ast.Attribute, ast.Call)) and _root(value) in theirs \
+                and not re.fullmatch(r"[A-Z][a-z]\w*", _root(value)):   # a model class, as in session.query(User)
+            found.add(ast.unparse(value.func if isinstance(value, ast.Call) else value))
+    return found
 
 
 def _at_this_level(body):
@@ -581,13 +641,7 @@ def _at_this_level(body):
 
 def _helper_calls(tree) -> list:
     """Calls, inside a DAG, to a function imported from the project's own code: it may make tasks of any name."""
-    theirs = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            for alias in node.names:
-                top = (getattr(node, "module", None) or alias.name).split(".")[0]
-                if getattr(node, "level", 0) or top not in sys.stdlib_module_names | _LIBRARIES:
-                    theirs.add(alias.asname or alias.name.split(".")[0])
+    theirs = _own_imports(tree)
     bodies = []
     for node in ast.walk(tree):
         if isinstance(node, ast.With) and any(isinstance(i.context_expr, ast.Call) and
