@@ -15,6 +15,7 @@ import collections
 import random
 import re
 import time
+from datetime import datetime, timedelta
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -142,22 +143,80 @@ def _split(sql: str) -> list[str]:
 
 
 def changed(old: list, new: list) -> tuple[list, list]:
-    """(statements only the old file has, statements only the new file has), each as often as it is extra."""
+    """(statements only the old file has, statements only the new file has). One both files write is in neither list,
+    however often each writes it: that does not say how often it runs."""
     a = [(part, s) for s in old for part in _split(s.text)]
     b = [(part, s) for s in new for part in _split(s.text)]
 
     def extra(mine, theirs):
-        left = collections.Counter(_normal(p) for p, _ in theirs)
-        out = []
-        for part, s in mine:
-            key = _normal(part)
-            if left[key]:
-                left[key] -= 1
-            elif not _QUIET.match(airflowsql._strip_comments(part)):
-                out.append(airflowsql.Statement(part.strip(), s.line, s.assumed))
-        return out
+        seen = {_normal(p) for p, _ in theirs}
+        return [airflowsql.Statement(part.strip(), s.line, s.assumed) for part, s in mine
+                if _normal(part) not in seen and not _QUIET.match(airflowsql._strip_comments(part))]
 
     return extra(a, b), extra(b, a)
+
+
+_UNITS = {"second": 1, "minute": 60, "min": 60, "hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30 * 86400,
+          "mon": 30 * 86400, "year": 365 * 86400}
+
+
+def _windows(queries: list[str]) -> set:
+    """How far back from the fixed clock the statements reach: `INTERVAL '7 days'`, `CURRENT_DATE - 7`."""
+    unit = "(" + "|".join(sorted(_UNITS, key=len, reverse=True)) + ")s?"
+    spans = set()
+    for sql in queries:
+        for n, u in (re.findall(rf"(?i)\binterval\s*'?\s*(\d+)\s*'?\s*{unit}\b", sql)
+                     + re.findall(rf"(?i)'\s*(\d+)\s*{unit}\s*'\s*::\s*interval", sql)):
+            spans.add(int(n) * _UNITS[u.lower()])
+        for u, n in re.findall(rf"(?i)\bmake_interval\s*\(\s*{unit}\s*=>\s*(\d+)", sql):
+            spans.add(int(n) * _UNITS[u.lower()])
+        spans.update(int(n) * 86400 for n in re.findall(rf"'{_NOW[:10]}[^']*'(?:::\w+)?\)?\s*-\s*(\d+)\b", sql))
+    return {s for s in spans if 0 < s <= 20 * 365 * 86400}
+
+
+def _around(spans: set, kind: str) -> list[str]:
+    """Moments just inside and just outside each of those reaches, so that a changed window separates rows."""
+    now, out = datetime.fromisoformat(_NOW), []
+    for span in sorted(spans):
+        edge, step = now - timedelta(seconds=span), timedelta(seconds=max(1, min(span // 4, 43200)))
+        if kind == "date":
+            out += [(edge + timedelta(days=d)).date().isoformat() for d in (-1, 0, 1)]
+        else:
+            zone = "+00" if kind == "timestamptz" else ""
+            out += [(edge + d).strftime("%Y-%m-%d %H:%M:%S") + zone for d in (-step, step)]
+    return out
+
+
+def _values(queries: list[str]) -> set:
+    """The values written in the statements: quoted text and numbers."""
+    found = set()
+    for sql in queries:
+        text = re.sub(r"(?i)\bselect\s+1\b", "select", airflowsql._strip_comments(sql))
+        for quoted, number in re.findall(r"'((?:[^']|'')*)'|(?<![\w.$])(\d+(?:\.\d+)?)(?![\w.])", text):
+            listed = quoted.startswith("{") and quoted.endswith("}")
+            found.update([v.strip() for v in quoted[1:-1].split(",")] if listed else [number or quoted])
+    return found
+
+
+def _replaced(a: list[str], b: list[str]) -> bool:
+    """A value swapped for another, or a time zone named on one side only: rows that tell those apart may be very
+    particular, so finding none says little."""
+    old, new = _values(a), _values(b)
+    zones = [{z.lower() for q in side for z in re.findall(r"(?i)\bat\s+time\s+zone\s+'([^']+)'", q)} for side in (a, b)]
+    return bool(old - new and new - old) or zones[0] != zones[1]
+
+
+_DEFINES = re.compile(r"(?is)^\s*(alter\b|create\s+(unique\s+)?index\b"
+                      r"|create\s+(or\s+replace\s+)?((global|local|temp|temporary|unlogged)\s+)*table\b(?!.*\bas\s*\(?\s*(select|with)\b))")
+
+
+def _definitions_changed(removed: list[str], added: list[str]) -> bool:
+    """A table or index is defined differently, which rows put into it need not show."""
+    def defined(queries):
+        plain = (re.sub(r"[\s\"]+", "", airflowsql._strip_comments(q).lower()).replace("ifnotexists", "").rstrip(";")
+                 for q in queries if _DEFINES.match(airflowsql._strip_comments(q)))
+        return set(plain)
+    return defined(removed) != defined(added)
 
 
 def _unwrap_copy(sql: str) -> str:
@@ -186,6 +245,7 @@ class _World:
         shared = lambda part: {m.lower() for q in part for m in re.findall(r'([\w.]+)\s*\(', q.replace('"', ""))}
         self.both = shared(queries[:split]) & shared(queries[split:])
         self.literals = collections.defaultdict(set)
+        self.windows = _windows(queries)
         created: set = set()
         for sql in queries:   # first: the column order of a table that an INSERT fills by position
             try:
@@ -311,7 +371,7 @@ def _pin_clock(sql: str) -> str:
 # a written-out VALUES list of two or more (not a single placeholder that stands for whole rows)
 _SHORT_ROW = re.compile(r"(?is)^\W*insert\s+into\s+[\w.\"]+\s*\([^()]*\)\s*values\s*\((?![^;]*\bfwx_)[^()]*,")
 _OTHER_DATABASE = re.compile(r"(?i)\bselect\s+(distinct\s+)?top\s+\(?\d|\b(getdate|charindex|dateadd|datediff|try_cast|safe_cast|"
-                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto|group_concat|ifnull)\s*\(|\bexport\s+data\s+options\b|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
+                             r"sysdatetime|read_parquet|read_csv_auto|read_json_auto|group_concat|ifnull|countif|uniqexact)\s*\(|\bcount\(\s*\)|\bexport\s+data\s+options\b|\bidentity\s*\(\s*\d|\bdouble\b(?!\s+precision)\s*[,)]|\bas\s+(signed|unsigned)\b|\bsysdate\b|\bqualify\b|`[\w.-]+`|\bfrom\s+\[\w+\]")
 
 # a condition that is all one run-time value, such as WHERE {where_sql}
 _WHOLE_CONDITION = re.compile(r"(?i)\b(where|and|or)\s+fwx_\w+\s*($|[);]|\b(and|or|group|order|limit)\b)")
@@ -343,7 +403,10 @@ def _runtime_value(name: str, names: list[str], sql: str) -> str:
     if re.search(r"geom|point|polygon", words) or re.search(
             rf"(?i)\bst_\w+\s*\((?:[^()']|'[^']*'(?:::\w+)?|\([^()]*\))*?\b{name}\b", sql):
         return f"'SRID=4326;POINT(-97.7{4 + place % 5} 30.2{7 + place % 3})'::geometry"
-    cast = re.search(rf"(?i)\bcast\s*\(\s*{name}\s+as\s+(uuid|date|timestamp)|\b{name}\s*::\s*(uuid|date|timestamp)", sql)
+    cast = re.search(rf"(?i)\bcast\s*\(\s*{name}\s+as\s+(uuid|date|timestamp)|\b{name}\"?\s*\)?\s*::\s*(uuid|date|timestamp)", sql)
+    against = re.search(rf"(?i)\b{name}\"?\s*\)?\s*(?:<=|>=|<>|!=|=|<|>)\s*'[^']*'\s*::\s*(date|timestamp)", sql)
+    if against:   # compared with a moment in time, so it stands for one
+        return f"'2024-01-0{5 + place % 4}'"
     if cast and (cast[1] or cast[2]).lower() == "uuid":
         return f"'00000000-0000-4000-8000-{place + 1:012d}'"
     if cast:
@@ -674,6 +737,8 @@ class _Bench:
                     elif base in ("integer", "numeric", "bigint", "double precision", "date", "timestamp"):
                         pool += [v for v in sorted(self.world.literals.get(column.lower(), ()))
                                  if re.fullmatch(r"-?\d+" if base in ("integer", "bigint") else r"[\d.:\- ]+", v)]
+                    if base in ("date", "timestamp", "timestamptz"):
+                        pool += _around(self.world.windows, base)
                     if not clean and rng.random() < .12:
                         row.append(None)
                     elif clean and column == "id" and base in ("integer", "bigint"):
@@ -1059,6 +1124,9 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         if m := _SEMANTIC.search(str(why)):
             return Result(STATEMENTS, f"Postgres rejects a changed statement as written ({m[0]}), so no rows were "
                           "compared", **listed)
+        if "missing FROM-clause entry" in str(why) and any(q.lstrip().startswith("(") for q in a + b):
+            return Result(STATEMENTS, "a changed piece of SQL is a subquery of a larger statement that is put together while "
+                          "the file runs, so no rows were compared", **listed)
         if "more expressions than target columns" in str(why) and any(_RUNTIME_COLUMNS.match(q) for q in a + b):
             return Result(STATEMENTS, "a changed statement is put together while the file runs (such as a column list), so "
                           "it cannot be run and no rows were compared", **listed)
@@ -1142,6 +1210,12 @@ def check(old_source: str, new_source: str, schema_text: str | None = None, setu
         return Result(STATEMENTS, "the tables and the last result are the same, but a query on one side returns what none "
                       f"on the other does; which query answers which is not known, so no difference is claimed{extra}",
                       tables=tables, inputs=ran, **listed)
+    if _definitions_changed(listed["removed"], listed["added"]):
+        return Result(STATEMENTS, "the edit changes how a table or index is defined, which rows do not show, so no claim is "
+                      f"made{extra}", tables=tables, inputs=ran, **listed)
+    if _replaced(a, b):
+        return Result(STATEMENTS, "no generated row told the two apart, although the edit changes a value or a time zone "
+                      f"written in the statements, so no claim is made{extra}", tables=tables, inputs=ran, **listed)
     return Result(NO_DIFFERENCE, f"no different rows on {ran} generated inputs; this does not prove the edit is harmless{extra}",
                   tables=tables, inputs=ran, **listed)
 

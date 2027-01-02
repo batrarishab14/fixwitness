@@ -226,6 +226,8 @@
   a stack trace.
 - `upgrade mysql` and `upgrade postgres --from --to` also derive input values from column types and the literals in
   the script: geometry, byte strings, intervals, dates past 2038 and accent, case and repeated forms of text.
+- `airflow`: a changed date window is shown with rows that differ; a changed time zone, unseparated value or table
+  definition is no longer answered "no difference"; task ids repeated across DAGs are compared per DAG.
 
 ## 0.4.0 (23 November 2026)
 
