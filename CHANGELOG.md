@@ -234,6 +234,8 @@
   is not listed as changed, and added or removed tasks are named beside the row comparison.
 - `airflow`: statements moved into another module, and a query whose condition is held in a variable, are no longer
   reported as no longer run or as removed and added.
+- `airflow`: a statement written in only one of the two files is no longer called removed or added, changed SQL text
+  that was not read is said to be unread, and the `--json` lists are now `only_in_old` and `only_in_new`.
 
 ## 0.4.0 (23 November 2026)
 
