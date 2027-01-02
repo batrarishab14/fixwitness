@@ -944,7 +944,7 @@ def _changed_settings(old: dict, new: dict, where: str, a: Shape, b: Shape) -> l
             continue
         shown = [_short(v[1]) if v else "not set" for v in (before, after)]
         values = key in ("kind", "schedule", "schedule_interval") or all(not v or _is_value(v[0]) for v in (before, after))
-        how = name if values else f"{name} is written differently"
+        how = name if values or not (before and after) else f"{name} is written differently"
         if shown[0] == shown[1]:   # a long text that differs further on
             out.append(f"{where}{name}: the two differ" if values else f"{where}{how}")
         else:
